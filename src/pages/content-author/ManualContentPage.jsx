@@ -1,28 +1,13 @@
 import AudioTranscriptPanel from '../../components/AudioTranscriptPanel.jsx';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
-import {
-  ArrowDown,
-  ArrowUp,
-  CheckCircle2,
-  Eye,
-  FolderUp,
-  History,
-  Pencil,
-  Plus,
-  Search,
-  Send,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '@/api/client.js';
 import { uploadListeningAudio } from '@/features/content-author/api/contentImportApi.js';
-import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
 import { useAuth } from '@/app/auth/authContext.js';
 import { ContentAuthorShell } from '@/layouts';
 import { describeApiError } from '@/api/apiErrors.js';
-import { ContextualErrorState, SakuraLoader } from '@/components/ui';
+import { ContextualErrorState, SakuraLoader, notify } from '@/components/ui';
 import { AUTHOR_LEVELS } from '@/features/content-author/constants/authorLevels.js';
 import {
   ORDERING_TYPE,
@@ -31,7 +16,6 @@ import {
   withRowId,
 } from '@/features/content-author/utils/contentModel.js';
 import { useLocale } from '@/locales/locale.js';
-import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
 
 const endpoint = '/content-author/manual';
@@ -177,7 +161,7 @@ function Select({ label, value, change, items }) {
   );
 }
 
-function AudioUploadField({ data, change, error }) {
+function AudioUploadField({ data, change }) {
   const { tr } = useLocale();
 
   const upload = useMutation({
@@ -826,7 +810,7 @@ function Questions({ rows, onChange, mock, formats = [] }) {
                 />
               )}
 
-              <AudioField data={question} change={change} />
+              <AudioUploadField data={question} change={change} />
 
               <Field
                 definition={field(
@@ -1089,7 +1073,6 @@ export function ContentForm({
   const { trf, tr } = useLocale();
 
   const [data, setData] = useState(initial);
-  const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState('');
 
   const readOnly =
@@ -1184,11 +1167,7 @@ export function ContentForm({
 
     try {
       const serialized = serializeForm(type, data);
-      if (shouldSubmit && saveAndSubmit) {
-        saveAndSubmit.mutate(serialized);
-      } else {
-        save.mutate(serialized);
-      }
+      save.mutate(serialized);
     } catch (error) {
       if (error instanceof SyntaxError) {
         setFormError(
@@ -1283,7 +1262,7 @@ export function ContentForm({
               topics={lookups.topics ?? []}
             />
 
-            <AudioField data={data} change={change} />
+            <AudioUploadField data={data} change={change} />
           </>
         )}
 
@@ -1785,7 +1764,6 @@ export function ManualContentWorkspace({
     }
 
     save.reset();
-    saveAndSubmit.reset();
     send.reset();
     setEditor(item);
   }
@@ -1801,6 +1779,13 @@ export function ManualContentWorkspace({
         </h1>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            className={actionClass + ' border-rp-brand-border bg-rp-brand-tint'}
+            to="/content-plan/"
+          >
+            {tr('Soạn nội dung bằng AI')}
+          </Link>
+
           <Link
             className={actionClass}
             to="/bulk-import/?view=history"

@@ -1,4 +1,3 @@
-import LearnerFeedbackPanel from '../../components/LearnerFeedbackPanel.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -12,6 +11,7 @@ import {
   getMockTestQuestions,
   getMockTestReview,
   getMockTestsByLevel,
+  getMockQuestionExplanation,
   saveMockTestAnswers,
   startMockTest,
   submitMockTestAttempt,
@@ -41,6 +41,10 @@ import {
 } from '@/components/ui';
 import { useLocale, currentIntlTag } from '@/locales/locale.js';
 
+const reviewCard = 'rounded-rp-card border border-rp-line bg-rp-surface p-4';
+const reviewButton = 'rounded-rp-input border border-rp-brand-border bg-white px-3 py-2 text-sm font-semibold text-rp-brand-strong hover:bg-rp-brand-tint disabled:opacity-50';
+const reviewLink = 'font-semibold text-rp-brand-strong underline';
+
 function formatPercent(v) {
   return new Intl.NumberFormat(currentIntlTag(), { maximumFractionDigits: 2 }).format(v);
 }
@@ -58,25 +62,6 @@ function hasAnswerValue(value) {
     return Object.values(value).some((item) => item != null && String(item).trim().length > 0);
   }
   return false;
-}
-
-function formatAnswerKey(answerKey) {
-  if (answerKey == null) return '';
-  if (typeof answerKey === 'string' || typeof answerKey === 'number') return String(answerKey);
-  if (Array.isArray(answerKey)) {
-    return answerKey
-      .map((item) => (typeof item === 'object' && item !== null ? item.text ?? item.label ?? item.content ?? '' : String(item)))
-      .filter(Boolean)
-      .join(' · ');
-  }
-  if (typeof answerKey === 'object') {
-    if (Array.isArray(answerKey.tokens)) return answerKey.tokens.join(' ');
-    if (Array.isArray(answerKey.blanks)) return answerKey.blanks.join(' / ');
-    return Object.entries(answerKey)
-      .map(([k, v]) => `${k}: ${v}`)
-      .join(', ');
-  }
-  return '';
 }
 
 function optionContent(option, label) {
@@ -450,15 +435,16 @@ function MockReviewQuestion({ attemptId, question, number }) {
   const star = question.interactionData?.starPosition;
   const hasStarAnswer = Boolean(star && Array.isArray(question.answerKey));
 
-  return <article className={card + ' space-y-3 text-sm'}>
+  return <article className={reviewCard + ' space-y-3 text-sm'}>
     <h3 className="flex flex-wrap items-center justify-between gap-2">
       <span className="font-semibold">Câu {number}</span>
       <span className={question.isCorrect ? 'font-semibold text-emerald-800' : 'font-semibold text-rose-800'}>
         {question.isCorrect ? 'Đúng' : 'Sai hoặc bỏ trống'}
       </span>
     </h3>
-    <MockQuestionContext question={question} />
     {question.questionText && <p className="whitespace-pre-wrap font-semibold">{question.questionText}</p>}
+    {question.imageUrl && <img src={question.imageUrl} alt="Hình minh họa câu hỏi" className="max-h-80 max-w-full rounded-lg" />}
+    {question.audioUrl && <audio controls preload="none" src={question.audioUrl} className="w-full" aria-label="Âm thanh câu hỏi" />}
     {hasStarAnswer && <>
       <p><strong>Dấu ★</strong> · {question.answerKey[star - 1]}</p>
       <p><strong>Thứ tự đúng</strong> · {question.answerKey.join(' / ')}</p>
@@ -487,12 +473,12 @@ function MockReviewQuestion({ attemptId, question, number }) {
         {reasons.has(option.optionId) && <p className="whitespace-pre-wrap">{reasons.get(option.optionId)}</p>}
       </li>)}
     </ul>}
-    {!ai.data && <button className={button} type="button" disabled={ai.isPending} onClick={() => ai.mutate()}>
+    {!ai.data && <button className={reviewButton} type="button" disabled={ai.isPending} onClick={() => ai.mutate()}>
       {ai.isPending ? 'AI đang phân tích…' : 'Chấm và giải thích câu này · 1 lượt khi tạo'}
     </button>}
     {ai.isError && <p role="alert" className="text-rose-800">
       {ai.error.message}{' '}
-      {ai.error.data?.errorCode === 'AI_CREDIT_REQUIRED' && <Link className={linkClass} to="/plans/">Xem gói ôn luyện</Link>}
+      {ai.error.data?.errorCode === 'AI_CREDIT_REQUIRED' && <Link className={reviewLink} to="/plans/">Xem gói ôn luyện</Link>}
     </p>}
   </article>;
 }
@@ -573,35 +559,14 @@ function MockResult({ result, userId, returnToList }) {
             </Card>
           )}
 
-          {visibleQuestions.map((question, idx) => {
-            const answerKeyText = formatAnswerKey(question.answerKey);
-            return (
-              <Card key={question.questionId} className="space-y-2.5 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone={question.isCorrect ? 'success' : 'danger'} size="sm" icon={false}>
-                    {question.isCorrect ? tr('Đúng') : tr('Sai')}
-                  </Badge>
-                  <span className="text-xs text-rp-text-muted">#{idx + 1}</span>
-                </div>
-                <p className="whitespace-pre-wrap font-semibold text-rp-text">{question.questionText}</p>
-                {question.options
-                  ?.filter((option) => option.isCorrect)
-                  .map((option) => (
-                    <div key={option.optionId} className="text-rp-success">
-                      <span className="font-semibold">{tr('Đáp án đúng ·')}{' '}</span>
-                      {optionContent(option, tr('Hình đáp án đúng'))}
-                    </div>
-                  ))}
-                {answerKeyText && (
-                  <p className="text-rp-success">
-                    <span className="font-semibold">{tr('Đáp án đúng ·')}{' '}</span>
-                    {answerKeyText}
-                  </p>
-                )}
-                {question.explanation && <p className="whitespace-pre-wrap text-rp-text-2">{question.explanation}</p>}
-              </Card>
-            );
-          })}
+          {visibleQuestions.map((question, idx) => (
+            <MockReviewQuestion
+              key={question.questionId}
+              attemptId={result.attemptId}
+              question={question}
+              number={idx + 1}
+            />
+          ))}
         </div>
       )}
     </>

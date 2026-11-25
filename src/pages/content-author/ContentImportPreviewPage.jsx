@@ -1,5 +1,5 @@
 import AudioTranscriptPanel from '../../components/AudioTranscriptPanel.jsx';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useMatch, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/auth/authContext.js';
@@ -627,12 +627,15 @@ function MediaUploadSelectors({ audioFiles, audioUploads, imageFiles, imageUploa
         <h2 className="font-semibold text-rp-text">{tr('Tải media cho file Excel')}</h2>
         <p className="mt-1 text-sm text-slate-600">{tr('Chọn MP3 và hình ảnh trước khi import. Sau khi xem trước, hệ thống sẽ trả về URL lưu trữ để gắn vào dữ liệu.')}</p>
         <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <label className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm font-medium text-slate-700">
-                {tr('File MP3 nghe hiểu')}
-                <input type="file" accept="audio/mpeg,.mp3" disabled={disabled} onChange={onAudioChange} className="mt-2 block w-full text-sm" />
-                <span className="mt-1 block break-all text-xs font-normal text-slate-500">{audioFiles.length ? audioUploads?.[0]?.url || tr('Đang tải URL…') : tr('Mỗi lần chỉ tải một file MP3.')}</span>
-                {audioUploads?.[0]?.url && <audio controls preload="metadata" src={audioUploads[0].url} className="mt-2 w-full" />}
-            </label>
+            <div className="space-y-2">
+                <label className="block rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm font-medium text-slate-700">
+                    {tr('File MP3 nghe hiểu')}
+                    <input type="file" accept="audio/mpeg,.mp3" disabled={disabled} onChange={onAudioChange} className="mt-2 block w-full text-sm" />
+                    <span className="mt-1 block break-all text-xs font-normal text-slate-500">{audioFiles.length ? audioUploads?.[0]?.url || tr('Đang tải URL…') : tr('Mỗi lần chỉ tải một file MP3.')}</span>
+                    {audioUploads?.[0]?.url && <audio controls preload="metadata" src={audioUploads[0].url} className="mt-2 w-full" />}
+                </label>
+                {audioUploads?.[0]?.url && <AudioTranscriptPanel audioUrl={audioUploads[0].url} />}
+            </div>
             <label className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm font-medium text-slate-700">
                 {tr('Hình ảnh nội dung')}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple disabled={disabled} onChange={onImageChange} className="mt-2 block w-full text-sm" />

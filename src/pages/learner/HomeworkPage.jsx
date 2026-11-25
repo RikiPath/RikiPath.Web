@@ -773,6 +773,14 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
           <Card><ErrorState error={hwQuery.error} onRetry={() => hwQuery.refetch()} retrying={hwQuery.isFetching} /></Card>
         ) : (
           <div className="space-y-4">
+            {mentor && (
+              <HomeworkBatchGrading
+                items={filteredHomeworks}
+                onDrafts={() => {
+                  void queryClient.invalidateQueries({ queryKey: ['homework-hub', uid, role, 'items'] });
+                }}
+              />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Tabs
                 variant="pill"
