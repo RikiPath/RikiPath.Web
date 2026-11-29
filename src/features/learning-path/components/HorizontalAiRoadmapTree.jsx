@@ -491,7 +491,7 @@ export default function HorizontalAiRoadmapTree({
                     {branch.status === 'completed' ? (
                       <Check className="h-4 w-4" strokeWidth={2.6} />
                     ) : (
-                      branch.number
+                      <span className="rp-num-center leading-none">{branch.number}</span>
                     )}
                   </span>
                   <span

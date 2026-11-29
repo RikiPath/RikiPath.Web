@@ -14,6 +14,7 @@ import Pagination from './Pagination.jsx';
 import { Button } from './core.jsx';
 import { cx } from './cx.js';
 import { getColumnPriorityClass, normalizeDensity } from './layoutLogic.js';
+import { computeAdaptiveColumnPlan, isActionColumnKey } from './tableLayout.js';
 import { resolveEmptyIllustration } from './dataStateLogic.js';
 import { FEATURE_TONES, MAX_UPLOAD_BYTES, formatBytes, monthGrid, validateUploadFile } from './logic.js';
 import { EmptyState, ErrorState } from './states.jsx';
@@ -178,6 +179,7 @@ export function DataTable({
   onPageChange,
   onPageSizeChange,
   rowActions,
+  rowActionsAlign = 'center',
   actionsHeader = false,
   actionsCompact = true,
   paginationVariant = 'neutral',
@@ -281,39 +283,41 @@ export function DataTable({
   }
 
   const resolvedDensity = normalizeDensity(density);
-  const actionsHeaderLabel = actionsHeader
-    ? tr(typeof actionsHeader === 'string' ? actionsHeader : 'Thao tác')
-    : <span className="sr-only">{tr('Thao tác')}</span>;
   const resolveAlignClass = (dir) => {
     const effective = dir || align;
     if (effective === 'right') return 'text-right';
     if (effective === 'left') return 'text-left';
     return 'text-center';
   };
-  const getColumnSizeClass = (col) => cx(
-    col.compact && 'w-[1%] whitespace-nowrap',
-    col.width,
-  );
-  const isActionColumn = (col) => col?.key === '__actions' || col?.key === 'actions' || col?.key === 'action';
-  const allColumns = rowActions
-    ? [
-        ...columns,
-        {
-          key: '__actions',
-          header: actionsHeaderLabel,
-          align: 'center',
-          headerAlign: 'center',
-          compact: actionsCompact,
-          render: (row) => (
-            <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
-              {rowActions(row)}
-            </div>
-          ),
-        },
-      ]
-    : columns;
-  const resolveColumnAlign = (col, index) => resolveAlignClass(
-    col.align || (isActionColumn(col) ? 'center' : index === 0 ? 'left' : align),
+  const allColumns = useMemo(() => {
+    if (!rowActions) return columns;
+    const actionsHeaderLabel = actionsHeader
+      ? tr(typeof actionsHeader === 'string' ? actionsHeader : 'Thao tác')
+      : <span className="sr-only">{tr('Thao tác')}</span>;
+    return [
+      ...columns,
+      {
+        key: '__actions',
+        header: actionsHeaderLabel,
+        align: 'center',
+        headerAlign: 'center',
+        compact: actionsCompact,
+        render: (row) => (
+          <div className={cx(
+            'flex w-full flex-nowrap items-center gap-1.5 whitespace-nowrap',
+            (typeof rowActionsAlign === 'function' ? rowActionsAlign(row) : rowActionsAlign) === 'right'
+              ? 'justify-end'
+              : 'justify-center',
+          )}>
+            {rowActions(row)}
+          </div>
+        ),
+      },
+    ];
+  }, [columns, rowActions, rowActionsAlign, actionsHeader, actionsCompact, tr]);
+  const columnPlans = useMemo(
+    () => computeAdaptiveColumnPlan(allColumns, { align }),
+    [allColumns, align],
   );
   const edgeCellPadding = (index) => index === 0
     ? 'pl-[var(--rp-table-cell-x)] pr-[var(--rp-table-cell-x)] sm:pl-3'
@@ -347,7 +351,7 @@ export function DataTable({
       data-rp-surface="true"
       data-density={resolvedDensity}
       className={cx(
-        'flex w-full max-w-full min-w-0 flex-col overflow-hidden rounded-rp-card border border-rp-line bg-rp-surface',
+        'flex w-full max-w-full min-w-0 flex-col overflow-hidden rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-card',
         // Short lists stay compact; long lists are capped by the workspace and scroll inside.
         fillHeight && 'min-h-0 max-h-full',
         className,
@@ -366,24 +370,39 @@ export function DataTable({
       >
         <table ref={tableRef} className={cx('w-full border-collapse rp-type-body', resolveAlignClass(align), minTableWidth)}>
           {caption && <caption className="sr-only">{tr(caption)}</caption>}
+          <colgroup>
+            {columnPlans.map((plan) => (
+              <col
+                key={plan.key}
+                style={plan.colStyle}
+                className={cx(
+                  plan.widthClass,
+                  getColumnPriorityClass(plan.col?.priority),
+                )}
+              />
+            ))}
+          </colgroup>
           <thead className="bg-rp-table-head">
             <tr>
               {allColumns.map((col, index) => {
-                const sortable = col.sortable !== false && col.key !== '__actions' && !serverPaged;
+                const plan = columnPlans[index];
+                const sortable = col.sortable !== false && !isActionColumnKey(col.key) && !serverPaged;
                 const dir = sort?.key === col.key ? sort.dir : null;
                 return (
                   <th
                     key={col.key}
                     scope="col"
                     aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
+                    style={plan?.cellStyle}
                     className={cx(
                       'border-b border-rp-brand-border/80 bg-rp-table-head px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)] align-middle text-[13px] font-semibold text-rp-brand-strong',
-                      (col.compact || isActionColumn(col)) && 'whitespace-nowrap',
+                      (plan?.nowrap || isActionColumnKey(col.key)) && 'whitespace-nowrap',
                       stickyHeader && 'sticky top-0 z-10 shadow-[0_1px_0_var(--color-rp-brand-border)]',
-                      col.headerAlign ? resolveAlignClass(col.headerAlign) : resolveColumnAlign(col, index),
+                      plan?.stickyClasses?.th,
+                      plan?.headerAlignmentClass,
                       edgeCellPadding(index),
                       getColumnPriorityClass(col.priority),
-                      getColumnSizeClass(col),
+                      plan?.widthClass,
                       col.headerClassName,
                     )}
                   >
@@ -392,9 +411,9 @@ export function DataTable({
                         ? col.header({ visibleRows: visible, safePage, pageSize })
                         : col.header;
                       return sortable ? (
-                        <button type="button" onClick={() => toggleSort(col.key)} className={cx('rp-focus inline-flex items-center gap-1 rounded hover:text-rp-brand-deep', col.headerButtonClassName)}>
+                        <button type="button" onClick={() => toggleSort(col.key)} className={cx('rp-focus inline-flex items-center gap-1 whitespace-nowrap rounded hover:text-rp-brand-deep', col.headerButtonClassName)}>
                           {headerContent}
-                          {dir === 'asc' ? <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" /> : dir === 'desc' ? <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" /> : <ArrowUpDown aria-hidden="true" className="h-3.5 w-3.5 opacity-50" />}
+                          {dir === 'asc' ? <ArrowUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : dir === 'desc' ? <ArrowDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                         </button>
                       ) : (
                         headerContent
@@ -409,20 +428,25 @@ export function DataTable({
             {loading &&
               Array.from({ length: Math.min(pageSize, 6) }, (_, i) => (
                 <tr key={`sk-${i}`} className="border-b border-rp-line last:border-0">
-                  {allColumns.map((col, index) => (
-                    <td
-                      key={col.key}
-                      className={cx(
-                        'px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)]',
-                        resolveColumnAlign(col, index),
-                        edgeCellPadding(index),
-                        getColumnPriorityClass(col.priority),
-                        getColumnSizeClass(col),
-                      )}
-                    >
-                      <Skeleton className={cx('h-3.5 w-3/4', (col.align || align) === 'center' && 'mx-auto', (col.align || align) === 'right' && 'ml-auto')} />
-                    </td>
-                  ))}
+                  {allColumns.map((col, index) => {
+                    const plan = columnPlans[index];
+                    return (
+                      <td
+                        key={col.key}
+                        style={plan?.cellStyle}
+                        className={cx(
+                          'px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)] align-middle',
+                          plan?.alignmentClass,
+                          plan?.stickyClasses?.td,
+                          edgeCellPadding(index),
+                          getColumnPriorityClass(col.priority),
+                          plan?.widthClass,
+                        )}
+                      >
+                        <Skeleton className={cx('h-3.5 w-3/4', plan?.alignment === 'center' && 'mx-auto', plan?.alignment === 'right' && 'ml-auto')} />
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             {!loading && error && (
@@ -469,26 +493,38 @@ export function DataTable({
                   }
                 } : undefined}
                 className={cx(
-                  'border-b border-rp-line transition-colors duration-150 last:border-0 hover:bg-rp-row-hover',
+                  'group border-b border-rp-line transition-colors duration-150 last:border-0 hover:bg-rp-row-hover',
                   onRowClick && 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rp-brand/35',
                   typeof rowClassName === 'function' ? rowClassName(row) : rowClassName,
                 )}
               >
-                {allColumns.map((col, index) => (
-                  <td
-                    key={col.key}
-                    className={cx(
-                      'px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)] align-middle text-rp-text',
-                      resolveColumnAlign(col, index),
-                      edgeCellPadding(index),
-                      getColumnPriorityClass(col.priority),
-                      getColumnSizeClass(col),
-                      col.className,
-                    )}
-                  >
-                    {col.render ? col.render(row) : row[col.key] ?? '—'}
-                  </td>
-                ))}
+                {allColumns.map((col, index) => {
+                  const plan = columnPlans[index];
+                  const cellContent = col.render ? col.render(row) : row[col.key] ?? '—';
+                  return (
+                    <td
+                      key={col.key}
+                      style={plan?.cellStyle}
+                      className={cx(
+                        'px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)] align-middle text-rp-text',
+                        plan?.nowrap && 'whitespace-nowrap',
+                        plan?.sticky && 'group-hover:bg-rp-row-hover',
+                        plan?.stickyClasses?.td,
+                        plan?.alignmentClass,
+                        edgeCellPadding(index),
+                        getColumnPriorityClass(col.priority),
+                        plan?.widthClass,
+                        col.className,
+                      )}
+                    >
+                      {plan?.truncateClass ? (
+                        <div className={cx('min-w-0', plan.truncateClass)}>{cellContent}</div>
+                      ) : (
+                        cellContent
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

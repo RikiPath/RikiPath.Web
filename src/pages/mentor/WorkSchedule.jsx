@@ -68,10 +68,11 @@ function workStatusOrderRank(id) {
   switch (id) {
     case 'live': return 0;
     case 'upcoming': return 1;
-    case 'rescheduled': return 2;
-    case 'completed': return 3;
-    case 'cancelled': return 4;
-    default: return 5;
+    case 'notStarted': return 2;
+    case 'rescheduled': return 3;
+    case 'completed': return 4;
+    case 'cancelled': return 5;
+    default: return 6;
   }
 }
 
@@ -351,6 +352,7 @@ export default function WorkSchedule() {
   const counts = useMemo(() => {
     const out = {
       ALL: countSourceEvents.length,
+      notStarted: 0,
       upcoming: 0,
       live: 0,
       completed: 0,
@@ -405,11 +407,11 @@ export default function WorkSchedule() {
         return String(a.id).localeCompare(String(b.id));
       }
 
-      // Default 'smart': live -> upcoming (nearest first) -> rescheduled -> completed -> cancelled (most recent first)
+      // Default 'smart': live -> upcoming -> notStarted (nearest first) -> rescheduled -> completed -> cancelled (most recent first)
       const rankA = workStatusOrderRank(a.sessionLifecycleId);
       const rankB = workStatusOrderRank(b.sessionLifecycleId);
       if (rankA !== rankB) return rankA - rankB;
-      if (rankA <= 1) return ta - tb;
+      if (rankA <= 2) return ta - tb;
       return tb - ta;
     });
   }, [nonStatusFilteredEvents, sessionFilter, sortBy, sortDirection]);

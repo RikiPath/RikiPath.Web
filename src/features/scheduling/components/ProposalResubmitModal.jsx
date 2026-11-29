@@ -178,6 +178,7 @@ export default function ProposalResubmitModal({
                   weeklySessions={proposal.weeklySessions}
                   sessionDurationMinutes={proposal.sessionDurationMinutes || 90}
                   variant="standard"
+                  maxVisibleGroups={Infinity}
                   showSlotCount
                 />
               </div>

@@ -23,6 +23,7 @@ import {
   ContextualErrorState,
   CustomSelect,
   Modal,
+  OverlayCard,
   RichQuestionText,
   Pagination,
   RefreshingIndicator,
@@ -408,9 +409,9 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
           <table className="w-full min-w-[540px] text-left">
             <thead>
               <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12px] font-semibold text-rp-brand-strong">
-                <th className="py-2.5 pl-4 pr-3 align-middle whitespace-nowrap">{tr('Trường')}</th>
-                <th className="py-2.5 pr-3 align-middle">{tr('Cũ (DB)')}</th>
-                <th className="py-2.5 pr-4 align-middle">{tr('Mới (Excel)')}</th>
+                <th scope="col" className="py-2.5 pl-4 pr-3 align-middle whitespace-nowrap">{tr('Trường')}</th>
+                <th scope="col" className="py-2.5 pr-3 align-middle">{tr('Cũ (DB)')}</th>
+                <th scope="col" className="py-2.5 pr-4 align-middle">{tr('Mới (Excel)')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/70">
@@ -533,8 +534,8 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="max-h-[52vh] overflow-y-auto pr-1 space-y-3">
           {selectedItems.map((item) => (
-            <div key={item.requestId} className="rounded-xl border border-rp-line p-3 bg-rp-bg-2">
-              <div className="mb-1.5 flex items-center justify-between text-[13px] font-bold text-rp-text">
+            <OverlayCard key={item.requestId} className="p-3.5 sm:p-4">
+              <div className="mb-2 flex items-center justify-between text-[13px] font-bold text-rp-text">
                 <span>{item.rowKey} <span className="font-normal text-rp-text-2">({item.entityType})</span></span>
                 <span className="text-[11px] font-normal text-rp-text-muted">#{item.requestId}</span>
               </div>
@@ -544,9 +545,9 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
                 value={reasons[item.requestId] || ''}
                 onChange={(e) => handleReasonChange(item.requestId, e.target.value)}
                 placeholder={tr('Nhập lý do từ chối cho mục này...')}
-                className="resize-none bg-white"
+                className="resize-none bg-rp-surface"
               />
-            </div>
+            </OverlayCard>
           ))}
         </div>
 
@@ -764,7 +765,7 @@ export default function AdminContentReview() {
             onChange={setAdminTab}
             tabs={[
               { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi (V2)') },
-              { value: 'requests', label: tr('Duyệt nội dung chung'), badge: totalCount || undefined },
+              { value: 'requests', label: tr('Duyệt nội dung chung'), count: totalCount || undefined },
               { value: 'srs-templates', label: tr('Thẻ mẫu SRS') },
               { value: 'publish-control', label: tr('Quản lý Xuất bản (An toàn)') },
             ]}

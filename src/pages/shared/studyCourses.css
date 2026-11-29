@@ -17,7 +17,7 @@
   border: 1px solid var(--color-rp-line);
   border-radius: var(--radius-rp-card);
   background: var(--color-rp-surface);
-  box-shadow: var(--shadow-rp-xs);
+  box-shadow: var(--rp-elev-1);
   min-width: 0;
 }
 .course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--rp-space-grid); }

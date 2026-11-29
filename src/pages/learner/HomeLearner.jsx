@@ -20,6 +20,7 @@ import { displayCourseTitle } from '@/features/calendar/utils/calendarEventsMode
 import { resolveCourseLifecycle } from '@/features/scheduling/utils/teachingLifecycleModel.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { StatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import ClassStatusBadge from '@/features/cohorts/components/ClassStatusBadge.jsx';
 import { getSession } from '@/app/auth/session.js';
 import { useLearnerAnalyticsFeed } from '@/features/dashboard/hooks/useLearnerAnalyticsFeed.js';
 import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
@@ -348,7 +349,7 @@ function GroupLearningWidget({ className }) {
               const present = Array.isArray(c.sessions) ? c.sessions.filter((x) => x.status === 'Present').length : 0;
               return (
                 <li key={c.id}>
-                  <Link to={`/my-courses/${c.id}`} className="rp-focus rp-card-hover flex items-center gap-3 rounded-xl border border-rp-line bg-rp-bg-2/50 px-3 py-2.5">
+                  <Link to={`/my-courses/${c.id}`} className="rp-focus rp-card-hover flex items-center gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 shadow-rp-xs">
                     {total > 0 && (
                       <RingProgress
                         value={present}
@@ -365,7 +366,11 @@ function GroupLearningWidget({ className }) {
                         {c.level || 'JLPT'}{c.mentorName ? ` · ${c.mentorName}` : ''}{total > 0 ? ` · ${present}/${total}` : ''}
                       </span>
                     </span>
-                    <StatusBadge tone={s.tone} label={s.label} />
+                    {c.paymentStatus === 'Pending' ? (
+                      <StatusBadge tone={s.tone} label={s.label} />
+                    ) : (
+                      <ClassStatusBadge lifecycle={s} context="learner-enrolled" />
+                    )}
                   </Link>
                 </li>
               );

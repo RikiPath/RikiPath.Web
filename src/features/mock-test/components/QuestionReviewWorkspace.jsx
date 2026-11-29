@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpenText,
   CheckCircle2,
@@ -18,7 +18,6 @@ import {
   EmptyState,
   RichQuestionText,
   Skeleton,
-  Tabs,
   cx,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
@@ -101,7 +100,7 @@ function ReviewNavigatorGrid({ items, activeQuestionId, onSelect, tr }) {
 /**
  * Interactive Two-Column Question Review Workspace:
  * - Left Sidebar: Optional ResultScoreSummaryCard slot (`sidebarHeader`) directly above compact Question Navigator
- *   with integrated filter chips (Tất cả, Đúng, Sai, Bỏ trống) and adaptive 4–5 col scrollable grid.
+ *   with adaptive 4–5 col scrollable grid and Đúng / Sai / Bỏ trống legend.
  * - Right Column: Single focused Question Detail aligned at the exact top Y with `sidebarHeader`, preserving
  *   Kanji/Furigana, shared passages, audio/transcript, answer states, explanation, and Prev/Next navigation.
  * - Tablet/Mobile: Renders `sidebarHeader` compactly above Question Content + collapsible Navigator Drawer.
@@ -112,15 +111,24 @@ export default function QuestionReviewWorkspace({
   error = null,
   onRetry,
   retrying = false,
-  initialFilter = 'all',
+  selectedQuestionId: controlledSelectedId,
+  onSelectQuestionId,
   sidebarHeader = null,
 }) {
   const { tr, trf } = useLocale();
-  const [filter, setFilter] = useState(initialFilter);
-  const [selectedQuestionId, setSelectedQuestionId] = useState(null);
+  const [internalSelectedId, setInternalSelectedId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const annotated = useMemo(
+  const selectedQuestionId = controlledSelectedId !== undefined ? controlledSelectedId : internalSelectedId;
+  const setSelectedQuestionId = useCallback(
+    (nextId) => {
+      if (onSelectQuestionId) onSelectQuestionId(nextId);
+      if (controlledSelectedId === undefined) setInternalSelectedId(nextId);
+    },
+    [onSelectQuestionId, controlledSelectedId],
+  );
+
+  const visibleItems = useMemo(
     () =>
       (Array.isArray(questions) ? questions : []).map((q, idx) => ({
         question: q,
@@ -130,24 +138,7 @@ export default function QuestionReviewWorkspace({
     [questions],
   );
 
-  const counts = useMemo(() => {
-    let correct = 0;
-    let wrong = 0;
-    let blank = 0;
-    for (const item of annotated) {
-      if (item.status.key === 'correct') correct += 1;
-      else if (item.status.key === 'wrong') wrong += 1;
-      else blank += 1;
-    }
-    return { all: annotated.length, correct, wrong, blank };
-  }, [annotated]);
-
-  const visibleItems = useMemo(() => {
-    if (filter === 'all') return annotated;
-    return annotated.filter((item) => item.status.key === filter);
-  }, [annotated, filter]);
-
-  // Always keep active question strictly synchronized with current filter set
+  // Always keep active question synchronized with current question list
   const activeItem = useMemo(() => {
     if (visibleItems.length === 0) return null;
     const found = visibleItems.find((item) => item.question.questionId === selectedQuestionId);
@@ -183,7 +174,7 @@ export default function QuestionReviewWorkspace({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeVisibleIndex, visibleItems]);
+  }, [activeVisibleIndex, visibleItems, setSelectedQuestionId]);
 
   if (loading) {
     return (
@@ -216,7 +207,7 @@ export default function QuestionReviewWorkspace({
     );
   }
 
-  if (annotated.length === 0) {
+  if (visibleItems.length === 0) {
     return (
       <div className={cx(sidebarHeader ? 'grid gap-4 lg:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] lg:items-start' : '')}>
         {sidebarHeader && <div className="min-w-0">{sidebarHeader}</div>}
@@ -231,13 +222,6 @@ export default function QuestionReviewWorkspace({
     );
   }
 
-  const filterTabs = [
-    { value: 'all', label: `${tr('Tất cả')} (${counts.all})` },
-    { value: 'correct', label: `${tr('Đúng')} (${counts.correct})` },
-    { value: 'wrong', label: `${tr('Sai')} (${counts.wrong})` },
-    { value: 'blank', label: `${tr('Bỏ trống')} (${counts.blank})` },
-  ];
-
   const q = activeItem?.question ?? null;
   const qStatus = activeItem?.status ?? null;
   const selectedIds = q ? resolveUserSelectedIds(q) : new Set();
@@ -249,24 +233,19 @@ export default function QuestionReviewWorkspace({
       .join('\n\n---\n\n'))
     : '';
 
-  const handleFilterChange = (nextFilter) => {
-    setFilter(nextFilter);
-    setSelectedQuestionId(null);
-  };
-
   return (
-    <div className="space-y-4 pb-16 lg:pb-2" data-testid="question-review-workspace">
+    <div className="space-y-4 pb-24 lg:pb-12" data-testid="question-review-workspace">
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] lg:items-start">
         {/* Left Sidebar: Score Summary directly above Question Navigator */}
         <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
           {sidebarHeader}
 
-          {/* Desktop Question Navigator Card with integrated filter chips */}
+          {/* Desktop Question Navigator Card */}
           <aside
             data-testid="question-navigator-card"
-            className="hidden rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-xs lg:block"
+            className="hidden rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card lg:block"
           >
-            <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-rp-text-muted">
                 {tr('Danh sách câu hỏi')}
               </p>
@@ -275,37 +254,8 @@ export default function QuestionReviewWorkspace({
               </span>
             </div>
 
-            {/* Integrated Compact Filter Chips */}
-            <div
-              role="tablist"
-              aria-label={tr('Lọc câu hỏi')}
-              className="mb-3 flex flex-wrap gap-1.5"
-            >
-              {filterTabs.map((tab) => {
-                const isActive = filter === tab.value;
-                return (
-                  <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => handleFilterChange(tab.value)}
-                    data-testid={`review-filter-${tab.value}`}
-                    className={cx(
-                      'rp-focus rounded-lg border px-2 py-1 text-[11px] font-semibold leading-4 whitespace-nowrap transition-colors',
-                      isActive
-                        ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                        : 'border-rp-line bg-rp-bg-2/70 text-rp-text-2 hover:bg-rp-muted hover:text-rp-text',
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
             {visibleItems.length > 0 ? (
-              <div className="max-h-[300px] overflow-y-auto pr-0.5">
+              <div className="max-h-[320px] overflow-y-auto p-1">
                 <ReviewNavigatorGrid
                   items={visibleItems}
                   activeQuestionId={q?.questionId}
@@ -339,7 +289,7 @@ export default function QuestionReviewWorkspace({
         {/* Right Column: Question Review Content aligned cleanly from Y = 0 */}
         <div className="min-w-0 space-y-3">
           {/* Tablet / Mobile Compact Quick Navigator Bar + Drawer Button */}
-          <div className="flex items-center gap-2 rounded-rp-card border border-rp-line bg-rp-surface px-3 py-2 shadow-rp-xs lg:hidden">
+          <div className="flex items-center gap-2 rounded-rp-card border border-rp-line bg-rp-surface px-3 py-2 shadow-rp-card lg:hidden">
             {visibleItems.length > 0 ? (
               <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5" aria-label={tr('Chọn nhanh câu hỏi')}>
                 {visibleItems.map((item) => {
@@ -384,21 +334,10 @@ export default function QuestionReviewWorkspace({
           {visibleItems.length === 0 || !q ? (
             <Card>
               <EmptyState
-                illustration={filter === 'wrong' || filter === 'blank' ? 'done' : 'search'}
+                illustration="search"
                 size="sm"
-                title={
-                  filter === 'wrong'
-                    ? tr('Không có câu trả lời sai')
-                    : filter === 'blank'
-                      ? tr('Không có câu bỏ trống')
-                      : tr('Không có câu hỏi thuộc bộ lọc này')
-                }
-                description={tr('Chọn bộ lọc khác hoặc xem tất cả câu hỏi trong bài làm.')}
-                action={
-                  <Button variant="secondary" size="sm" onClick={() => handleFilterChange('all')}>
-                    {tr('Xem tất cả câu hỏi')}
-                  </Button>
-                }
+                title={tr('Chưa có dữ liệu câu hỏi để xem lại')}
+                description={tr('Đáp án hoặc dữ liệu chi tiết của lượt làm bài này hiện chưa khả dụng.')}
               />
             </Card>
           ) : (
@@ -408,7 +347,7 @@ export default function QuestionReviewWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line/70 pb-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-rp-text">
-                    {trf('Câu {0}/{1}', { 0: activeItem.number, 1: annotated.length })}
+                    {trf('Câu {0}/{1}', { 0: activeItem.number, 1: visibleItems.length })}
                   </span>
                   {(q.skillName || q.sectionTitle) && (
                     <Badge tone="brand" size="sm" icon={false}>
@@ -419,12 +358,6 @@ export default function QuestionReviewWorkspace({
                     {tr(qStatus.label)}
                   </Badge>
                 </div>
-
-                {filter !== 'all' && (
-                  <span className="text-xs text-rp-text-muted tabular-nums">
-                    {trf('Mục lọc {0}/{1}', { 0: activeVisibleIndex + 1, 1: visibleItems.length })}
-                  </span>
-                )}
               </div>
 
               {/* Shared Passage / Reading Group */}
@@ -520,7 +453,7 @@ export default function QuestionReviewWorkspace({
                         className={cx('flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-sm', boxClass)}
                       >
                         <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current/25 text-[11px] font-bold">
+                          <span className="rp-num-center mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current/25 text-[11px] font-bold leading-none">
                             {idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
@@ -611,16 +544,6 @@ export default function QuestionReviewWorkspace({
         title={tr('Danh sách câu hỏi')}
       >
         <div className="space-y-4">
-          <Tabs
-            variant="pill"
-            size="sm"
-            value={filter}
-            onChange={(nextFilter) => {
-              setFilter(nextFilter);
-              setSelectedQuestionId(null);
-            }}
-            tabs={filterTabs}
-          />
           <ReviewNavigatorGrid
             items={visibleItems}
             activeQuestionId={q?.questionId}

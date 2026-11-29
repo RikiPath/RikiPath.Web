@@ -13,12 +13,12 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   ContextualEmptyState,
   CustomSelect,
   Drawer,
   Field,
   Input,
+  OverlayCard,
   SmartDataBoundary,
   Textarea,
 } from '@/components/ui';
@@ -266,14 +266,15 @@ export default function AdminCohortScheduleRequestsPanel({
       >
         {selected && (
           <div className="space-y-4">
-            <Badge tone={STATUS_TONE[selected.status] || 'neutral'} size="sm" icon={false}>
-              {tr(SCHEDULE_REQUEST_STATUS[selected.status] || selected.status)}
-            </Badge>
-
-            <Card className="space-y-2 bg-rp-bg-2/40 p-4 text-sm">
-              <p><strong>{tr('Loại')}:</strong> {tr(SCHEDULE_REQUEST_KIND[selected.kind] || selected.kind)}</p>
-              <p><strong>{tr('Lý do')}:</strong> {selected.reason}</p>
-            </Card>
+            <OverlayCard className="space-y-2.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-rp-text">{tr(SCHEDULE_REQUEST_KIND[selected.kind] || selected.kind)}</span>
+                <Badge tone={STATUS_TONE[selected.status] || 'neutral'} size="sm" icon={false}>
+                  {tr(SCHEDULE_REQUEST_STATUS[selected.status] || selected.status)}
+                </Badge>
+              </div>
+              <p className="m-0 text-rp-text-2"><strong>{tr('Lý do')}:</strong> {selected.reason}</p>
+            </OverlayCard>
 
             {previewError && <Banner tone="danger">{previewError}</Banner>}
             <ShiftPreviewDetails preview={preview} />
@@ -281,7 +282,7 @@ export default function AdminCohortScheduleRequestsPanel({
 
             {selected.status === 'Pending' && (
               <>
-                <Card className="space-y-3 p-4">
+                <OverlayCard className="space-y-3">
                   <Field label={tr('Ghi chú duyệt (nếu có)')}>
                     <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
                   </Field>
@@ -298,9 +299,9 @@ export default function AdminCohortScheduleRequestsPanel({
                   >
                     {tr('Duyệt yêu cầu')}
                   </Button>
-                </Card>
+                </OverlayCard>
 
-                <Card className="space-y-3 p-4">
+                <OverlayCard className="space-y-3">
                   <Field label={tr('Lý do từ chối (bắt buộc)')}>
                     <Textarea rows={3} maxLength={1000} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
                   </Field>
@@ -317,7 +318,7 @@ export default function AdminCohortScheduleRequestsPanel({
                   >
                     {tr('Từ chối yêu cầu')}
                   </Button>
-                </Card>
+                </OverlayCard>
               </>
             )}
 

@@ -499,10 +499,10 @@ export default function AdminStudyCatalog() {
 
   const tabItems = useMemo(
     () => [
-      { value: 'certificates', label: tr('Chứng chỉ'), icon: Award, count: types.length },
-      { value: 'levels', label: tr('Cấp độ'), icon: Layers, count: levels.length },
+      { value: 'certificates', label: tr('Chứng chỉ'), icon: Award },
+      { value: 'levels', label: tr('Cấp độ'), icon: Layers },
     ],
-    [tr, types.length, levels.length],
+    [tr],
   );
 
   const hasInitialData = types.length > 0 || levels.length > 0;

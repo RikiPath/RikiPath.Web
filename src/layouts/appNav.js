@@ -1,5 +1,5 @@
 // Role navigation for the unified AppShell. Every `to` must be a real route in
-// App.jsx (enforced by test/app_nav_routes.test.js) — no dead links.
+// App.jsx — every sidebar destination must have a matching route.
 import {
   ArrowLeftRight,
   BadgeCheck,
@@ -350,7 +350,7 @@ export const ROLE_NAV = {
                 icon: ClipboardList,
                 tone: 'calendar',
                 counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_PROPOSALS_ACTION_REQUIRED,
-                keywords: ['đề xuất', 'mở tuyển sinh', 'cần bổ sung', 'đã duyệt', 'đã mở lớp', 'bị từ chối'],
+                keywords: ['đề xuất', 'mở tuyển sinh', 'cần bổ sung', 'đã duyệt', 'bị từ chối'],
               },
             ],
           },

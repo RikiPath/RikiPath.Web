@@ -80,8 +80,10 @@ export function mapCohortSessionsToOccurrences(
         localEnd: endParts.clock24,
         startMs: startDate.getTime(),
         endMs: endDate.getTime(),
+        statusId: statusMeta?.id || null,
         statusLabel: statusMeta?.label || null,
         statusTone: statusMeta?.tone || null,
+        sourceSession: s,
       };
     })
     .filter(Boolean)

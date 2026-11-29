@@ -17,6 +17,8 @@ import {
   Field,
   Input,
   Modal,
+  OverlayCard,
+  OverlayCardHeader,
   SearchInput,
   notify,
 } from '@/components/ui';
@@ -542,78 +544,81 @@ export default function AdminUsers() {
           }
         >
           {detailRecord && (
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Họ và tên')}</dt>
-                <dd className="mt-0.5 font-semibold text-rp-text">{detailRecord.name}</dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Email')}</dt>
-                <dd className="mt-0.5 truncate font-semibold text-rp-text" title={detailRecord.email}>
-                  {detailRecord.email || tr('Chưa cập nhật')}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Số điện thoại')}</dt>
-                <dd className="mt-0.5 font-semibold text-rp-text">
-                  {detailRecord.phoneNumber || tr('Chưa cập nhật')}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Vai trò')}</dt>
-                <dd className="mt-1">
-                  <AdminRoleBadge role={detailRecord.role} />
-                </dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Trạng thái tài khoản')}</dt>
-                <dd className="mt-1">
-                  <AdminStatusBadge
-                    tone={detailRecord.isActive ? 'success' : 'danger'}
-                    label={detailRecord.isActive ? 'Hoạt động' : 'Đã khóa'}
-                  />
-                </dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Xác thực Email')}</dt>
-                <dd className="mt-1">
-                  <AdminStatusBadge
-                    tone={detailRecord.isEmailVerified ? 'success' : 'danger'}
-                    label={detailRecord.isEmailVerified ? 'Đã xác thực' : 'Chưa xác thực'}
-                  />
-                </dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Ngày tạo')}</dt>
-                <dd className="mt-0.5 text-xs font-medium tabular-nums text-rp-text">
-                  {detailRecord.createdDate ? formatVnDateTime(detailRecord.createdDate) : tr('Chưa ghi nhận')}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-rp-line p-3">
-                <dt className="text-xs text-rp-text-muted">{tr('Ngày cập nhật')}</dt>
-                <dd className="mt-0.5 text-xs font-medium tabular-nums text-rp-text">
-                  {detailRecord.modifiedDate
-                    ? formatVnDateTime(detailRecord.modifiedDate)
-                    : detailRecord.lastActivityAt && detailRecord.lastActivityAt !== detailRecord.createdDate
-                      ? formatVnDateTime(detailRecord.lastActivityAt)
-                      : tr('Chưa cập nhật')}
-                </dd>
-              </div>
-              {(detailRecord.jlptLevel || detailRecord.declaredJlptCertificateCode) && (
-                <div className="rounded-xl border border-rp-line p-3 sm:col-span-2">
-                  <dt className="text-xs text-rp-text-muted">{tr('Trình độ JLPT')}</dt>
-                  <dd className="mt-0.5 font-semibold text-rp-text">
-                    {detailRecord.jlptLevel || detailRecord.declaredJlptCertificateCode}
+            <OverlayCard className="space-y-3">
+              <OverlayCardHeader icon={Users} title="Thông tin tài khoản" />
+              <dl className="m-0 grid gap-2.5 text-sm sm:grid-cols-2">
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Họ và tên')}</dt>
+                  <dd className="mt-0.5 font-semibold text-rp-text">{detailRecord.name}</dd>
+                </div>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Email')}</dt>
+                  <dd className="mt-0.5 truncate font-semibold text-rp-text" title={detailRecord.email}>
+                    {detailRecord.email || tr('Chưa cập nhật')}
                   </dd>
                 </div>
-              )}
-              {detailRecord.bio && (
-                <div className="rounded-xl border border-rp-line p-3 sm:col-span-2">
-                  <dt className="text-xs text-rp-text-muted">{tr('Giới thiệu')}</dt>
-                  <dd className="mt-0.5 text-xs leading-5 text-rp-text-2">{detailRecord.bio}</dd>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Số điện thoại')}</dt>
+                  <dd className="mt-0.5 font-semibold text-rp-text">
+                    {detailRecord.phoneNumber || tr('Chưa cập nhật')}
+                  </dd>
                 </div>
-              )}
-            </dl>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Vai trò')}</dt>
+                  <dd className="mt-1">
+                    <AdminRoleBadge role={detailRecord.role} />
+                  </dd>
+                </div>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Trạng thái tài khoản')}</dt>
+                  <dd className="mt-1">
+                    <AdminStatusBadge
+                      tone={detailRecord.isActive ? 'success' : 'danger'}
+                      label={detailRecord.isActive ? 'Hoạt động' : 'Đã khóa'}
+                    />
+                  </dd>
+                </div>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Xác thực Email')}</dt>
+                  <dd className="mt-1">
+                    <AdminStatusBadge
+                      tone={detailRecord.isEmailVerified ? 'success' : 'danger'}
+                      label={detailRecord.isEmailVerified ? 'Đã xác thực' : 'Chưa xác thực'}
+                    />
+                  </dd>
+                </div>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Ngày tạo')}</dt>
+                  <dd className="mt-0.5 text-xs font-medium tabular-nums text-rp-text">
+                    {detailRecord.createdDate ? formatVnDateTime(detailRecord.createdDate) : tr('Chưa ghi nhận')}
+                  </dd>
+                </div>
+                <div className="rp-overlay-inset px-3 py-2.5">
+                  <dt className="text-xs text-rp-text-muted">{tr('Ngày cập nhật')}</dt>
+                  <dd className="mt-0.5 text-xs font-medium tabular-nums text-rp-text">
+                    {detailRecord.modifiedDate
+                      ? formatVnDateTime(detailRecord.modifiedDate)
+                      : detailRecord.lastActivityAt && detailRecord.lastActivityAt !== detailRecord.createdDate
+                        ? formatVnDateTime(detailRecord.lastActivityAt)
+                        : tr('Chưa cập nhật')}
+                  </dd>
+                </div>
+                {(detailRecord.jlptLevel || detailRecord.declaredJlptCertificateCode) && (
+                  <div className="rp-overlay-inset px-3 py-2.5 sm:col-span-2">
+                    <dt className="text-xs text-rp-text-muted">{tr('Chứng chỉ JLPT')}</dt>
+                    <dd className="mt-0.5 font-semibold text-rp-text">
+                      {detailRecord.jlptLevel || detailRecord.declaredJlptCertificateCode}
+                    </dd>
+                  </div>
+                )}
+                {detailRecord.bio && (
+                  <div className="rp-overlay-inset px-3 py-2.5 sm:col-span-2">
+                    <dt className="text-xs text-rp-text-muted">{tr('Giới thiệu')}</dt>
+                    <dd className="mt-0.5 text-xs leading-5 text-rp-text-2">{detailRecord.bio}</dd>
+                  </div>
+                )}
+              </dl>
+            </OverlayCard>
           )}
         </DetailModal>
 
@@ -656,78 +661,80 @@ export default function AdminUsers() {
             </div>
           }
         >
-          <form key={createSession} autoComplete="off" onSubmit={handleCreateSubmit} className="space-y-4">
-            {formSubmitError && <Banner tone="danger">{formSubmitError}</Banner>}
-            <Field label={tr('Họ và tên')} required error={formErrors.fullName}>
-              <Input
-                name={`create-fullname-${createSession}`}
-                autoComplete="off"
-                value={form.fullName}
-                onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-                placeholder={tr('Ví dụ: Nguyễn Văn An')}
-                invalid={Boolean(formErrors.fullName)}
-              />
-            </Field>
-            <Field label={tr('Email')} required error={formErrors.email}>
-              <Input
-                type="email"
-                name={`create-email-${createSession}`}
-                autoComplete="off"
-                data-lpignore="true"
-                data-form-type="other"
-                readOnly={createAutofillLocked}
-                onFocus={() => setCreateAutofillLocked(false)}
-                onPointerDown={() => setCreateAutofillLocked(false)}
-                value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                placeholder="email@rikipath.local"
-                invalid={Boolean(formErrors.email)}
-              />
-            </Field>
-            <Field label={tr('Mật khẩu tạm thời')} required error={formErrors.password} hint={tr('Ít nhất 6 ký tự.')}>
-              <Input
-                type="password"
-                name={`create-password-${createSession}`}
-                autoComplete="new-password"
-                data-lpignore="true"
-                data-form-type="other"
-                readOnly={createAutofillLocked}
-                onFocus={() => setCreateAutofillLocked(false)}
-                onPointerDown={() => setCreateAutofillLocked(false)}
-                value={form.password}
-                onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                placeholder="••••••"
-                invalid={Boolean(formErrors.password)}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={tr('Số điện thoại')}>
+          <form key={createSession} autoComplete="off" onSubmit={handleCreateSubmit}>
+            <OverlayCard className="space-y-4">
+              {formSubmitError && <Banner tone="danger">{formSubmitError}</Banner>}
+              <Field label={tr('Họ và tên')} required error={formErrors.fullName}>
                 <Input
-                  name={`create-phone-${createSession}`}
+                  name={`create-fullname-${createSession}`}
                   autoComplete="off"
-                  value={form.phoneNumber}
-                  onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))}
-                  placeholder="09xx xxx xxx"
+                  value={form.fullName}
+                  onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                  placeholder={tr('Ví dụ: Nguyễn Văn An')}
+                  invalid={Boolean(formErrors.fullName)}
                 />
               </Field>
-              <Field label={tr('Vai trò hệ thống')} required error={formErrors.role}>
-                <CustomSelect
-                  value={form.role}
-                  invalid={Boolean(formErrors.role)}
-                  aria-label={tr('Vai trò hệ thống')}
-                  onChange={(value) => setForm((f) => ({ ...f, role: value }))}
-                  options={CREATABLE_ROLES.map((r) => {
-                    const meta = ROLE_OPTIONS.find((x) => x.value === r);
-                    return { value: r, label: tr(meta.label), dotClass: meta.dotClass };
-                  })}
+              <Field label={tr('Email')} required error={formErrors.email}>
+                <Input
+                  type="email"
+                  name={`create-email-${createSession}`}
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-form-type="other"
+                  readOnly={createAutofillLocked}
+                  onFocus={() => setCreateAutofillLocked(false)}
+                  onPointerDown={() => setCreateAutofillLocked(false)}
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="email@rikipath.local"
+                  invalid={Boolean(formErrors.email)}
                 />
               </Field>
-            </div>
-            <Checkbox
-              checked={form.isEmailVerified}
-              onChange={(e) => setForm((f) => ({ ...f, isEmailVerified: e.target.checked }))}
-              label={tr('Đánh dấu email đã xác thực khi tạo')}
-            />
+              <Field label={tr('Mật khẩu tạm thời')} required error={formErrors.password} hint={tr('Ít nhất 6 ký tự.')}>
+                <Input
+                  type="password"
+                  name={`create-password-${createSession}`}
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-form-type="other"
+                  readOnly={createAutofillLocked}
+                  onFocus={() => setCreateAutofillLocked(false)}
+                  onPointerDown={() => setCreateAutofillLocked(false)}
+                  value={form.password}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                  placeholder="••••••"
+                  invalid={Boolean(formErrors.password)}
+                />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={tr('Số điện thoại')}>
+                  <Input
+                    name={`create-phone-${createSession}`}
+                    autoComplete="off"
+                    value={form.phoneNumber}
+                    onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))}
+                    placeholder="09xx xxx xxx"
+                  />
+                </Field>
+                <Field label={tr('Vai trò hệ thống')} required error={formErrors.role}>
+                  <CustomSelect
+                    value={form.role}
+                    invalid={Boolean(formErrors.role)}
+                    aria-label={tr('Vai trò hệ thống')}
+                    onChange={(value) => setForm((f) => ({ ...f, role: value }))}
+                    options={CREATABLE_ROLES.map((r) => {
+                      const meta = ROLE_OPTIONS.find((x) => x.value === r);
+                      return { value: r, label: tr(meta.label), dotClass: meta.dotClass };
+                    })}
+                  />
+                </Field>
+              </div>
+              <Checkbox
+                checked={form.isEmailVerified}
+                onChange={(e) => setForm((f) => ({ ...f, isEmailVerified: e.target.checked }))}
+                label={tr('Đánh dấu email đã xác thực khi tạo')}
+              />
+            </OverlayCard>
           </form>
         </Modal>
 

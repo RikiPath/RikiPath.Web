@@ -1,7 +1,7 @@
 // Route → page key → allowed roles. Single source of truth for:
 //  - App.jsx (lazy page mapping + guards)
 //  - post-login redirect (never send a user to a page outside their role)
-//  - test/app_nav_routes.test.js (every sidebar link must exist here)
+//  - sidebar links (every destination must have a route here)
 //
 // roles: undefined = public; [] = any signed-in user; [...] = these roles only.
 // Roles come from the verified session/JWT (AuthContext), never from the URL.

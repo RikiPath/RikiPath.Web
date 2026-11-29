@@ -193,7 +193,7 @@ export default function AICounselor() {
             <ol className="mt-5 space-y-3">
               {focus.steps.map((step, index) => (
                 <li key={step} className="flex items-start gap-3">
-                  <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold text-rp-brand-strong">{index + 1}</span>
+                  <span aria-hidden="true" className="rp-num-center flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold leading-none text-rp-brand-strong">{index + 1}</span>
                   <span className="pt-1 text-sm leading-6 text-rp-text">{tr(step)}</span>
                 </li>
               ))}

@@ -119,7 +119,7 @@ export function AttachmentItemRow({
   return (
     <div
       className={cx(
-        'flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-rp-line bg-white text-rp-text',
+        'rp-overlay-inset flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 text-rp-text',
         compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-[13px]',
         className,
       )}
@@ -164,7 +164,7 @@ export function AttachmentItemRow({
             onClick={onView}
             aria-label={trf('Xem {0}', { 0: displayName })}
             className={cx(
-              'rp-focus inline-flex items-center gap-1 rounded-md border border-rp-line bg-rp-bg-2/70 font-medium text-rp-text transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/60 hover:text-rp-brand-strong disabled:opacity-50',
+              'rp-focus inline-flex items-center gap-1 rounded-md border border-[var(--rp-drawer-inset-border)] bg-rp-surface font-medium text-rp-text transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/60 hover:text-rp-brand-strong disabled:opacity-50',
               compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]',
             )}
           >
@@ -179,7 +179,7 @@ export function AttachmentItemRow({
             onClick={onDownload}
             aria-label={trf('Tải xuống {0}', { 0: displayName })}
             className={cx(
-              'rp-focus inline-flex items-center gap-1 rounded-md border border-rp-line bg-rp-bg-2/70 font-medium text-rp-text transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/60 hover:text-rp-brand-strong disabled:opacity-50',
+              'rp-focus inline-flex items-center gap-1 rounded-md border border-[var(--rp-drawer-inset-border)] bg-rp-surface font-medium text-rp-text transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/60 hover:text-rp-brand-strong disabled:opacity-50',
               compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]',
             )}
           >

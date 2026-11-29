@@ -294,7 +294,7 @@ function ClassroomShowcase({ plan }) {
   const days = WEEKDAYS[locale] || WEEKDAYS.vi;
   const seats = ['#F2A2B8', '#9CC4E8', '#B9DDB0', '#F6D49A'];
   return (
-    <div className="relative" role="img" aria-label={trf('Minh họa lớp học trực tuyến cường độ {name}: {perWeek} buổi mỗi tuần, 90 phút mỗi buổi, tối đa 4 học viên', { name: tr(plan.name), perWeek: plan.perWeek })}>
+    <div className="relative" role="img" aria-label={trf('Minh họa lớp học trực tuyến cường độ {name}: {perWeek} buổi mỗi tuần, 90 phút mỗi buổi', { name: tr(plan.name), perWeek: plan.perWeek })}>
       <div className="rounded-[30px] border border-white/80 bg-white/95 p-4 shadow-[0_40px_80px_-40px_rgba(140,50,60,0.4)] sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-[13.5px] font-bold text-rp-text"><Video aria-hidden="true" className="h-4 w-4 text-tone-mentor" /> {tr('Phòng học trực tuyến')}</p>
@@ -308,8 +308,8 @@ function ClassroomShowcase({ plan }) {
           <div className="col-span-3 grid grid-cols-4 gap-2 sm:col-span-2 sm:grid-cols-2">
             {seats.map((c, i) => (
               <div key={c} className="lp-seat flex aspect-[4/3] items-center justify-center rounded-2xl bg-rp-bg-2" style={{ '--d': `${i * 120}ms` }}>
-                <span className="relative flex h-9 w-9 items-center justify-center rounded-full text-[12px] font-bold text-white shadow-rp-xs" style={{ background: c }}>
-                  {i + 1}
+                <span className="relative flex h-9 w-9 items-center justify-center rounded-full text-[12px] font-bold leading-none text-white shadow-rp-xs" style={{ background: c }}>
+                  <span className="rp-num-center leading-none">{i + 1}</span>
                   <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#2FA56A]" />
                 </span>
               </div>
@@ -393,7 +393,7 @@ export function GroupLearningSection({ ctaTo, ctaLabel }) {
         <ol className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label={tr('Các bước tham gia lớp nhóm')}>
           {GROUP_STEPS.map((step, i) => (
             <li key={step.title} data-reveal style={{ '--d': `${i * 90}ms` }} className="lp-card rounded-[22px] border border-white/80 bg-white/90 p-5">
-              <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-rp-brand-pressed text-sm font-bold text-white">{i + 1}</span>
+              <span aria-hidden="true" className="rp-num-center flex h-8 w-8 items-center justify-center rounded-full bg-rp-brand-pressed text-sm font-bold leading-none text-white">{i + 1}</span>
               <h3 className="mt-3 text-[15px] font-bold text-rp-text">{tr(step.title)}</h3>
               <p className="mt-1 text-[13px] leading-5 text-rp-text-2">{tr(step.text)}</p>
             </li>
@@ -419,7 +419,7 @@ export function JourneySection() {
             <li key={step.title} data-reveal style={{ '--d': `${200 + i * 120}ms` }} className="lp-step group relative flex gap-4 lg:flex-col lg:items-center lg:text-center">
               <span className="relative z-10 flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-[24px] bg-white shadow-[0_16px_30px_-18px_rgba(194,67,98,0.6)] ring-4 ring-white">
                 <StudyIllustration name={step.art} size={54} className="lp-icon" />
-                <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-pressed text-[11px] font-bold text-white">{i + 1}</span>
+                <span className="rp-num-center absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-pressed text-[11px] font-bold leading-none text-white">{i + 1}</span>
               </span>
               <span>
                 <h3 className="text-[15.5px] font-bold text-rp-text lg:mt-3">{tr(step.title)}</h3>

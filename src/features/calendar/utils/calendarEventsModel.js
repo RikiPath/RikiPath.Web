@@ -1,5 +1,10 @@
 import { formatCleanCohortTitle, toVnDateKey, toVnTimeParts } from '@/features/scheduling/utils/calendarGeometry.js';
-import { buildMentorWorkScheduleSessions } from '@/features/scheduling/utils/teachingLifecycleModel.js';
+import {
+  buildMentorWorkScheduleSessions,
+  isPreEnrollmentCloseLifecycle,
+  resolveClassSessionsStepByStep,
+  resolveCourseLifecycle,
+} from '@/features/scheduling/utils/teachingLifecycleModel.js';
 import { formatVnDateTime, parseUtcDate, sessionStatusLabel } from '@/utils/vnDateTime.js';
 
 export const JOIN_EARLY_MINUTES = 15;
@@ -20,6 +25,8 @@ const COMPLETED_STATUSES = new Set([
   'Completed',
 ]);
 
+const RESCHEDULED_STATUSES = new Set(['Rescheduled']);
+
 const defaultTr = (text) => text;
 const defaultTrf = (tpl, vars = {}) =>
   String(tpl).replace(/\{(\w+)\}/g, (_, key) => (vars[key] != null ? String(vars[key]) : ''));
@@ -38,6 +45,14 @@ export function extractRoomHref(meetingUrl) {
   return match ? `/meeting-room/${match[1]}` : null;
 }
 
+function resolveSessionRoomHref(session) {
+  const supplied = session?.roomHref;
+  if (typeof supplied === 'string' && /^\/meeting-room\/[0-9a-f-]+$/i.test(supplied)) return supplied;
+  const roomId = session?.roomId;
+  if (typeof roomId === 'string' && /^[0-9a-f-]{16,}$/i.test(roomId)) return `/meeting-room/${roomId}`;
+  return extractRoomHref(session?.meetingUrl);
+}
+
 /**
  * Evaluates whether a scheduled session room can currently be joined based on Backend timing & status rules
  * (opens 15 min before start, stays accessible until 30 min after planned end).
@@ -46,13 +61,38 @@ export function getSessionJoinState(session, course, nowMs = Date.now(), options
   const startDate = parseUtcDate(session?.scheduledAt);
   const durationMinutes = Number(course?.sessionMinutes) || 90;
   const endDate = startDate ? new Date(startDate.getTime() + durationMinutes * 60_000) : null;
-  const roomHref = extractRoomHref(session?.meetingUrl);
+  const roomHref = resolveSessionRoomHref(session);
   const status = session?.status || 'Scheduled';
   const lifecycleId = options?.lifecycleId || course?.cohortStatus || '';
-  const cancelled = CANCELLED_STATUSES.has(status) || course?.status === 'Cancelled' || lifecycleId === 'Cancelled';
+  const cancelled = CANCELLED_STATUSES.has(status)
+    || CANCELLED_STATUSES.has(session?.lifecycleStatus)
+    || course?.status === 'Cancelled'
+    || lifecycleId === 'Cancelled';
   const classCompleted = lifecycleId === 'Completed' || course?.status === 'Completed';
-  const recruiting = lifecycleId === 'Recruiting';
-  const completed = COMPLETED_STATUSES.has(status);
+  const completed = COMPLETED_STATUSES.has(status) || COMPLETED_STATUSES.has(session?.lifecycleStatus);
+  const rescheduled = RESCHEDULED_STATUSES.has(status) || RESCHEDULED_STATUSES.has(session?.lifecycleStatus);
+  const isCohortSession = session?.cohortId != null || course?.cohortId != null || session?.lifecycleStatus != null;
+
+  // Group-session access is precomputed by the Backend after enrollment,
+  // ownership, sequence, status, and room checks. Do not re-gate it with the
+  // browser clock or a coarse class lifecycle label.
+  if (isCohortSession) {
+    const canJoin = session?.canJoinRoom === true
+      && Boolean(roomHref)
+      && !cancelled
+      && !classCompleted
+      && !completed
+      && !rescheduled;
+    return {
+      canJoin,
+      isLive: status === 'InProgress' || session?.lifecycleStatus === 'InProgress',
+      roomHref,
+      durationMinutes,
+      reason: canJoin ? '' : 'Buổi học này chưa được mở để tham gia.',
+    };
+  }
+
+  const enrollmentPending = isPreEnrollmentCloseLifecycle(lifecycleId);
   const paymentBlocked = Boolean(course?.paymentStatus && course.paymentStatus !== 'Paid' && course.paymentStatus !== 'PartiallyRefunded');
 
   if (cancelled) {
@@ -64,8 +104,8 @@ export function getSessionJoinState(session, course, nowMs = Date.now(), options
   if (paymentBlocked) {
     return { canJoin: false, isLive: false, roomHref, durationMinutes, reason: 'Hoàn tất thanh toán để mở phòng học.' };
   }
-  if (recruiting) {
-    return { canJoin: false, isLive: false, roomHref, durationMinutes, reason: 'Lớp đang tuyển sinh; phòng học sẽ mở khi lớp chính thức diễn ra.' };
+  if (enrollmentPending) {
+    return { canJoin: false, isLive: false, roomHref: null, durationMinutes, reason: 'Phòng học sẽ mở khi lớp chính thức diễn ra.' };
   }
   if (!roomHref) {
     return { canJoin: false, isLive: false, roomHref: null, durationMinutes, reason: 'Phòng học sẽ cập nhật trước giờ học.' };
@@ -75,6 +115,12 @@ export function getSessionJoinState(session, course, nowMs = Date.now(), options
   }
   if (completed) {
     return { canJoin: false, isLive: false, roomHref, durationMinutes, reason: 'Buổi học đã diễn ra.' };
+  }
+
+  if (session?.lifecycleStatus != null) {
+    const live = session.lifecycleStatus === 'InProgress';
+    if (!live) return { canJoin: false, isLive: false, roomHref, durationMinutes, reason: '' };
+    if (session.canJoinRoom === true) return { canJoin: true, isLive: true, roomHref, durationMinutes, reason: '' };
   }
 
   const startMs = startDate.getTime();
@@ -360,48 +406,86 @@ export function buildLearnerCalendarEvents({
 
   safeCourses.forEach((course) => {
     const courseTitle = displayCourseTitle(course, tr('Lớp học nhóm'));
+    const lifecycle = resolveCourseLifecycle(course, nowMs);
+    const isEnrollmentPending = isPreEnrollmentCloseLifecycle(lifecycle.id);
     const relatedHws = [
       ...(hwByCourseOrCohort.get(`course-${course.id}`) || []),
       ...(course.cohortId ? hwByCourseOrCohort.get(`cohort-${course.cohortId}`) || [] : []),
     ];
     const uniqueRelatedHws = Array.from(new Map(relatedHws.map((h) => [h.id, h])).values());
 
-    (course.sessions || []).forEach((session) => {
+    const sessionsForStep = (course.sessions || []).map((session) => (
+      session
+        ? {
+            ...session,
+            wasRescheduled: Boolean(session.wasRescheduled || (approvedMovesBySession.has(session.id) && !CANCELLED_STATUSES.has(session.status))),
+          }
+        : null
+    ));
+    const stepProgression = resolveClassSessionsStepByStep({
+      sessions: sessionsForStep,
+      cohortStatus: course.cohortStatus || (course.status === 'Completed' ? 'Completed' : 'Published'),
+      lifecycleId: lifecycle.id,
+      sessionMinutes: course.sessionMinutes || 90,
+      nowMs,
+      requireRoomStartForLive: false,
+    });
+
+    sessionsForStep.forEach((session) => {
       if (!session?.scheduledAt) return;
       const dayKey = toVnDateKey(session.scheduledAt);
       const startParts = toVnTimeParts(session.scheduledAt);
-      const joinState = getSessionJoinState(session, course, nowMs);
+      const joinState = getSessionJoinState(session, course, nowMs, { lifecycleId: lifecycle.id });
+      const sessionStartDate = parseUtcDate(session.scheduledAt);
+      const sessionEndTime = session.endTime || (
+        sessionStartDate && !Number.isNaN(sessionStartDate.getTime())
+          ? new Date(sessionStartDate.getTime() + joinState.durationMinutes * 60_000).toISOString()
+          : null
+      );
       const { startHour, startMinute, endHour, endMinute } = clampEventWindow(startParts, joinState.durationMinutes);
       const isCancelled = CANCELLED_STATUSES.has(session.status);
-      const isRescheduled = approvedMovesBySession.has(session.id) && !isCancelled;
+      const isRescheduled = Boolean(session.wasRescheduled) && !isCancelled;
       const pendingReq = pendingRequestBySession.get(session.id);
+      const stepMeta = stepProgression.getMeta(session);
 
-      let tone = 'session';
-      if (isCancelled) tone = 'cancelled';
-      else if (joinState.isLive) tone = 'live';
-      else if (session.status === 'Present') tone = 'present';
-      else if (isRescheduled) tone = 'rescheduled';
-      else if (pendingReq) tone = 'pending';
+      let tone = stepMeta.calendarTone || 'notStarted';
+      let statusLabel = tr(stepMeta.label);
+      let hideStatusPill = Boolean(stepMeta.isTentative);
 
-      const statusLabel = joinState.isLive
-        ? tr('Phòng đang mở')
-        : isRescheduled
-          ? tr('Đã dời lịch')
-          : pendingReq
-            ? tr('Chờ duyệt đổi lịch')
-            : sessionStatusLabel(session);
+      if (isEnrollmentPending && !isCancelled) {
+        tone = 'tentative';
+        statusLabel = tr('Lịch dự kiến');
+        hideStatusPill = true;
+      } else if (!isEnrollmentPending && (joinState.isLive || stepMeta.id === 'live')) {
+        tone = 'workLive';
+        statusLabel = tr('Đang mở');
+      } else if (pendingReq && !isCancelled && !stepMeta.isCompleted) {
+        tone = 'pending';
+        statusLabel = tr('Chờ duyệt đổi lịch');
+      } else if (stepMeta.id === 'cancelled' && session.status !== 'Scheduled') {
+        statusLabel = sessionStatusLabel(session);
+      } else if (stepMeta.id === 'completed' && session.status !== 'Scheduled' && session.status !== 'Completed') {
+        statusLabel = sessionStatusLabel(session);
+      }
 
+      const cohortId = course.cohortId ?? session.cohortId ?? null;
       const courseHref = course.id ? `/my-courses/${course.id}` : '/my-courses';
-      const isCompleted = COMPLETED_STATUSES.has(session.status);
+      const detailHref = cohortId != null
+        ? `/my-courses/?detail=${cohortId}&courseId=${course.id}`
+        : '/my-courses/';
+      const isCompleted = stepMeta.isCompleted || COMPLETED_STATUSES.has(session.status);
       events.push({
         id: `session-${course.id}-${session.id}`,
         eventType: 'session',
         category: 'session',
         courseId: course.id,
-        cohortId: course.cohortId,
+        cohortId,
         sessionId: session.id,
+        sourceSession: session,
         sessionNumber: session.number,
         scheduledAt: session.scheduledAt,
+        endTime: sessionEndTime,
+        sessionMinutes: joinState.durationMinutes,
         dayKey,
         startHour,
         startMinute,
@@ -410,21 +494,32 @@ export function buildLearnerCalendarEvents({
         title: trf('{0} · Buổi {1}', { 0: courseTitle, 1: session.number }),
         courseTitle,
         mentorName: course.mentorName || tr('Chưa phân công'),
-        detail: `${course.mentorName || tr('Giáo viên')} · ${formatHm(startHour, startMinute)}–${formatHm(endHour, endMinute)}`,
+        detail: isEnrollmentPending
+          ? `${course.mentorName || tr('Giáo viên')} · ${formatHm(startHour, startMinute)}–${formatHm(endHour, endMinute)}`
+          : `${course.mentorName || tr('Giáo viên')} · ${formatHm(startHour, startMinute)}–${formatHm(endHour, endMinute)}`,
         statusLabel,
+        hideStatusPill,
         tone,
+        isTentative: isEnrollmentPending,
         isCompleted,
         isCancelled,
         isRescheduled,
-        isLive: joinState.isLive,
-        canJoin: joinState.canJoin,
+        isLive: cohortId != null
+          ? (joinState.isLive || stepMeta.id === 'live')
+          : (isEnrollmentPending ? false : (joinState.isLive || stepMeta.id === 'live')),
+        canJoin: cohortId != null ? joinState.canJoin : (isEnrollmentPending ? false : joinState.canJoin),
+        canJoinRoom: Boolean(cohortId != null && joinState.canJoin),
         joinReason: joinState.reason,
-        roomHref: joinState.roomHref,
-        href: joinState.canJoin ? joinState.roomHref : `${courseHref}?section=schedule`,
-        hrefLabel: joinState.canJoin ? 'Vào phòng học' : 'Xem lịch lớp',
-        secondaryHref: courseHref,
-        secondaryLabel: 'Không gian lớp học',
-        relatedHomeworks: uniqueRelatedHws.slice(0, 3),
+        roomHref: cohortId != null
+          ? (joinState.canJoin ? joinState.roomHref : null)
+          : (isEnrollmentPending ? null : joinState.roomHref),
+        href: cohortId != null
+          ? detailHref
+          : (!isEnrollmentPending && joinState.canJoin ? joinState.roomHref : `${courseHref}?section=schedule`),
+        hrefLabel: cohortId != null ? 'Xem chi tiết lớp' : joinState.canJoin ? 'Vào phòng học' : 'Xem lịch lớp',
+        secondaryHref: isEnrollmentPending ? detailHref : courseHref,
+        secondaryLabel: isEnrollmentPending ? 'Xem chi tiết lớp' : 'Không gian lớp học',
+        relatedHomeworks: isEnrollmentPending ? [] : uniqueRelatedHws.slice(0, 3),
         metaRows: [
           { label: 'Lớp học', value: courseTitle },
           { label: tr('Giáo viên'), value: course.mentorName || tr('Chưa phân công') },
@@ -433,7 +528,7 @@ export function buildLearnerCalendarEvents({
           { label: 'Phòng học', value: tr(joinState.reason) },
           session.note ? { label: 'Ghi chú', value: session.note } : null,
         ].filter(Boolean),
-        z: joinState.isLive ? 4 : 3,
+        z: !isEnrollmentPending && (joinState.isLive || stepMeta.id === 'live') ? 4 : stepMeta.id === 'upcoming' ? 3 : 2,
       });
     });
   });
@@ -766,21 +861,19 @@ export function buildMentorCalendarEvents({
     const cohortHref = ws.cohortId ? `/mentor-study-courses/${ws.cohortId}/` : '/mentor-study-courses/';
     const statusLabel = tr(ws.workStatus.label);
 
-    let primaryHref = cohortHref;
-    let primaryLabel = 'Xem chi tiết lớp';
-    if (ws.workStatus.id === 'live' && ws.roomHref) {
-      primaryHref = ws.roomHref;
-      primaryLabel = 'Vào phòng học';
-    } else if (ws.workStatus.id === 'upcoming' && ws.canJoin && ws.roomHref) {
-      primaryHref = ws.roomHref;
-      primaryLabel = 'Tham gia phòng học';
-    }
+    const primaryHref = cohortHref;
+    const primaryLabel = 'Xem chi tiết lớp';
 
     return {
       id: `mentor-${ws.id}`,
       eventType: 'session',
       cohortId: ws.cohortId,
+      sessionId: ws.sessionId,
+      sessionNumber: ws.sessionNumber,
+      lifecycleStatus: ws.lifecycleStatus,
       scheduledAt: ws.scheduledAt,
+      endTime: ws.endTime || null,
+      sessionMinutes: ws.sessionMinutes,
       dayKey,
       startHour,
       startMinute,
@@ -795,6 +888,8 @@ export function buildMentorCalendarEvents({
       isCompleted: ws.workStatus.isCompleted,
       isLive: ws.workStatus.isLive,
       canJoin: ws.canJoin,
+      canJoinRoom: ws.canJoinRoom === true,
+      roomId: ws.roomId,
       roomHref: ws.roomHref,
       href: primaryHref,
       hrefLabel: primaryLabel,
@@ -937,7 +1032,7 @@ export function buildUpcomingHeaderSummary({
 
   events.forEach((ev) => {
     if (!ev.dayKey) return;
-    if (ev.tone === 'cancelled' || ev.isCancelled) return;
+    if (ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.isCancelled) return;
     if (ev.eventType === 'homework' && (ev.isCompleted || ev.homeworkStatusKind === 'graded' || ev.homeworkStatusKind === 'submitted')) {
       return;
     }
@@ -955,7 +1050,7 @@ export function buildUpcomingHeaderSummary({
       addDayTone(ev.dayKey, 'reminder');
       return;
     }
-    addDayTone(ev.dayKey, ev.tone || 'session');
+    addDayTone(ev.dayKey, ev.tone || 'notStarted');
   });
 
   const scheduleNotifications = reconcileCalendarScheduleNotifications(notifications, { fallbackDayKey: todayKey });
@@ -969,11 +1064,14 @@ export function buildUpcomingHeaderSummary({
 
   const sessions = events.filter((ev) => ev.eventType === 'session');
   const liveSessions = sessions
-    .filter((ev) => ev.tone === 'workLive' || (ev.canJoin && ev.tone !== 'workCompleted' && ev.tone !== 'present' && ev.tone !== 'cancelled' && !ev.isCompleted))
+    .filter((ev) => !ev.isTentative && (
+      ev.tone === 'workLive'
+      || (ev.canJoin && ev.tone !== 'workCompleted' && ev.tone !== 'present' && ev.tone !== 'cancelled' && ev.tone !== 'workCancelled' && !ev.isCompleted)
+    ))
     .sort((a, b) => (a.tone === 'workLive' ? -1 : 0) - (b.tone === 'workLive' ? -1 : 0));
   const upcomingSessions = sessions
     .filter((ev) => {
-      if (ev.tone === 'cancelled' || ev.tone === 'workCompleted' || ev.tone === 'present' || ev.isCompleted) {
+      if (ev.isTentative || ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.tone === 'workCompleted' || ev.tone === 'present' || ev.isCompleted) {
         return false;
       }
       const start = parseUtcDate(ev.scheduledAt)?.getTime() || 0;
@@ -996,7 +1094,7 @@ export function buildUpcomingHeaderSummary({
 
   const todayEvents = events.filter((ev) => ev.dayKey === todayKey);
   const todayActionCount = todayEvents.filter((ev) => {
-    if (ev.tone === 'cancelled' || ev.tone === 'workCompleted' || ev.isCompleted) return false;
+    if (ev.isTentative || ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.tone === 'workCompleted' || ev.isCompleted) return false;
     if (ev.eventType === 'srs') return ev.canReviewNow || ev.srsState === 'due_later_today';
     if (ev.eventType === 'homework') return ev.homeworkStatusKind !== 'submitted' && ev.homeworkStatusKind !== 'graded';
     return true;

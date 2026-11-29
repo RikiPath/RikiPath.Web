@@ -47,7 +47,7 @@ export default function OccupancyProgressBar({
               className={cx(
                 'flex-1 rounded-full transition-colors duration-300 ease-out',
                 heightCls,
-                !filled && 'bg-[#E5E7EB] ring-1 ring-inset ring-black/[0.06]',
+                !filled && 'bg-[#E5E7EB] ring-1 ring-inset ring-black/[0.06] dark:bg-white/15 dark:ring-white/[0.08]',
               )}
               style={filled && fillColor ? { backgroundColor: fillColor } : undefined}
             />
@@ -68,7 +68,7 @@ export default function OccupancyProgressBar({
       aria-valuemin={0}
       aria-valuemax={safeCapacity}
       aria-valuenow={clampedEnrolled}
-      className={cx('w-full overflow-hidden rounded-full bg-[#E5E7EB]', heightCls, className)}
+      className={cx('w-full overflow-hidden rounded-full bg-[#E5E7EB] dark:bg-white/15', heightCls, className)}
     >
       <div
         className="h-full rounded-full transition-[width,background-color] duration-500 ease-out"
@@ -77,6 +77,26 @@ export default function OccupancyProgressBar({
           backgroundColor: fillColor || 'transparent',
         }}
       />
+    </div>
+  );
+}
+
+export function EnrollmentCapacityCell({ confirmedCount = 0, capacity = 0, holdCount = 0, holdLabel, progressLabel, className }) {
+  const confirmed = Math.max(0, Number(confirmedCount) || 0);
+  const max = Math.max(0, Number(capacity) || 0);
+  const holds = Math.max(0, Number(holdCount) || 0);
+
+  return (
+    <div className={cx('mx-auto min-w-[104px] max-w-[136px] space-y-1', className)}>
+      <div className={cx('flex items-center gap-2 text-[13px]', holds > 0 ? 'justify-between' : 'justify-center')}>
+        <span className="tabular-nums font-semibold text-rp-text">{confirmed}/{max || '—'}</span>
+        {holds > 0 && (
+          <span className="rounded-full border border-rp-warning-line bg-rp-warning-bg px-1.5 py-0.5 text-[11.5px] font-semibold text-rp-warning">
+            {holdLabel}
+          </span>
+        )}
+      </div>
+      <OccupancyProgressBar enrolledCount={confirmed} capacity={max} size="sm" label={progressLabel} />
     </div>
   );
 }

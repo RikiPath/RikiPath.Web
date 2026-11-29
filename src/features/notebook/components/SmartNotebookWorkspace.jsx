@@ -410,7 +410,7 @@ function ActivePageEditorPane({
                   return (
                     <div
                       key={item.noteEntryId}
-                      className="flex flex-col justify-between gap-2 rounded-xl border border-rp-line bg-white p-3.5 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+                      className="rp-card-hover flex flex-col justify-between gap-2 rounded-xl border border-rp-line bg-rp-surface p-3.5 shadow-rp-xs"
                     >
                       <button
                         type="button"

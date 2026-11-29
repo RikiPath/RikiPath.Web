@@ -13,6 +13,7 @@ import {
 import {
   Badge,
   Button,
+  CountBadge,
   EmptyState,
   ErrorState,
   IconButton,
@@ -127,7 +128,7 @@ function AccountStatusWalletBar({ access, summary, groups, mineQuery, onOpenActi
         <button
           type="button"
           onClick={() => mineQuery.refetch()}
-          className="rp-focus font-semibold text-rp-brand-strong hover:underline"
+          className="rp-focus rp-underline font-semibold text-rp-brand-strong"
         >
           {tr('Thử lại')}
         </button>
@@ -486,9 +487,12 @@ export default function StudyPlans() {
                   >
                     <span>{tr('Gói đang sử dụng')}</span>
                     {activeOwnedCount > 0 && (
-                      <Badge tone="brand" size="sm" icon={false} className="ml-0.5">
-                        {activeOwnedCount}
-                      </Badge>
+                      <CountBadge
+                        count={activeOwnedCount}
+                        size="sm"
+                        tone="danger"
+                        className="ml-0.5"
+                      />
                     )}
                   </Button>
 
@@ -591,7 +595,7 @@ export default function StudyPlans() {
                     <button
                       type="button"
                       onClick={resetCatalogFilters}
-                      className="rp-focus font-semibold text-rp-brand-strong hover:underline"
+                      className="rp-focus rp-underline font-semibold text-rp-brand-strong"
                     >
                       {tr('Đặt lại bộ lọc')}
                     </button>
@@ -691,10 +695,10 @@ export default function StudyPlans() {
           <table className="w-full min-w-[540px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
-                <th className="px-3.5 py-2.5 text-left align-middle">{tr('Tính năng')}</th>
-                <th className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Miễn phí')}</th>
-                <th className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói tự học')}</th>
-                <th className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói AI')}</th>
+                <th scope="col" className="px-3.5 py-2.5 text-left align-middle">{tr('Tính năng')}</th>
+                <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Miễn phí')}</th>
+                <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói tự học')}</th>
+                <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói AI')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/70">

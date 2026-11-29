@@ -240,7 +240,7 @@ export default function PublicShell({ children }) {
         </div>
       </header>
 
-      <Drawer open={open} onClose={() => setOpen(false)} title="RikiPath">
+      <Drawer open={open} onClose={() => setOpen(false)} surface="white" title="RikiPath">
         <nav aria-label={tr('Điều hướng chính')} className="space-y-1 p-3">
           <NavItems vertical activeId={activeId} onNavigate={handleNavClick} />
         </nav>

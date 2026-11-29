@@ -178,7 +178,7 @@ export function HeaderIconBadge({ children, pulse = false, className }) {
     <span
       aria-hidden="true"
       className={cx(
-        'rp-header-badge pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9.5px] font-semibold leading-none tracking-[-0.01em]',
+        'rp-header-badge pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-center text-[9.5px] font-semibold leading-none tracking-normal',
         className,
       )}
     >
@@ -189,17 +189,36 @@ export function HeaderIconBadge({ children, pulse = false, className }) {
 
 /* ------------------------------------------------------------------ Card */
 
-export function Card({ as: Tag = 'section', density, interactive = false, className, padded = true, padding, tone, children, ...rest }) {
+export function Card({
+  as: Tag = 'section',
+  density,
+  interactive = false,
+  selectable = false,
+  selected = false,
+  disabled = false,
+  className,
+  padded = true,
+  padding,
+  tone,
+  children,
+  ...rest
+}) {
   void tone;
   const isPadded = padding !== undefined ? Boolean(padding) : padded;
   return (
     <Tag
       data-rp-surface="true"
       data-density={density || undefined}
+      data-selected={selectable ? (selected ? 'true' : 'false') : undefined}
+      aria-disabled={disabled || undefined}
       className={cx(
-        'min-w-0 rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-xs',
+        'min-w-0 rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-card',
         isPadded && 'p-[var(--rp-space-card-pad)]',
-        interactive && 'rp-card-hover',
+        disabled
+          ? 'rp-card-disabled'
+          : selectable
+            ? 'rp-card-selectable rp-focus cursor-pointer'
+            : interactive && 'rp-card-hover rp-focus cursor-pointer',
         className,
       )}
       {...rest}
@@ -216,7 +235,7 @@ export function CardHeader({ title, description, actions, icon, className }) {
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {icon}
         <div className="min-w-0 flex-1">
-          <h2 className="rp-type-card text-rp-text">{tr(title)}</h2>
+          <h2 className="rp-type-card text-[color:var(--rp-heading,var(--color-rp-text))]">{tr(title)}</h2>
           {description && <p className="rp-type-secondary mt-0.5 text-rp-text-muted">{tr(description)}</p>}
         </div>
       </div>
@@ -234,7 +253,7 @@ export function PageHeader({ title, description, subtitle, actions, eyebrow, cla
     <header data-page-header="true" data-translate-scope="deny" className={cx('mb-[var(--rp-space-section)] flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>
       <div className="min-w-0 flex-1">
         {eyebrow && <p className="rp-type-caption mb-1 font-semibold uppercase tracking-[0.12em] text-rp-brand">{tr(eyebrow)}</p>}
-        <h1 className="rp-type-page-title text-rp-text">{tr(title)}</h1>
+        <h1 className="rp-type-page-title text-[color:var(--rp-heading,var(--color-rp-text))]">{tr(title)}</h1>
         {resolvedDescription && <p className="rp-type-body mt-1 max-w-2xl text-rp-text-2">{tr(resolvedDescription)}</p>}
       </div>
       {actions && <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>}
@@ -247,14 +266,32 @@ export function PageHeader({ title, description, subtitle, actions, eyebrow, cla
 const STATUS_TONES = {
   success: { cls: 'bg-rp-success-bg text-rp-success border-rp-success-line', Icon: CircleCheck },
   warning: { cls: 'bg-rp-warning-bg text-rp-warning border-rp-warning-line', Icon: TriangleAlert },
+  orange: { cls: 'bg-[var(--rp-metric-orange-bg)] text-[var(--rp-metric-orange-text)] border-[var(--rp-metric-orange-border)]', Icon: null },
   danger: { cls: 'bg-rp-danger-bg text-rp-danger border-rp-danger-line', Icon: CircleAlert },
   info: { cls: 'bg-rp-info-bg text-rp-info border-rp-info-line', Icon: Info },
   brand: { cls: 'bg-rp-brand-tint text-rp-brand-strong border-rp-brand-soft', Icon: null },
   neutral: { cls: 'bg-rp-muted text-rp-text-2 border-rp-line', Icon: null },
 };
 
+const PROGRESS_TONE_CLASSES = Object.freeze({
+  brand: 'bg-rp-brand',
+  success: 'bg-rp-success',
+  warning: 'bg-rp-warning',
+  orange: 'bg-[var(--rp-metric-orange-fill)]',
+  danger: 'bg-rp-danger',
+  info: 'bg-rp-info',
+  neutral: 'bg-rp-text-muted',
+});
+
+function reportUnknownTone(component, tone, allowedTones) {
+  if (import.meta.env?.DEV && !Object.hasOwn(allowedTones, tone)) {
+    console.error(`[RikiPath] Unsupported ${component} tone: ${String(tone)}`);
+  }
+}
+
 /** Badge always carries a text label; status tones also get an icon so colour is never the only signal. */
 export function Badge({ tone = 'neutral', icon, children, className, size = 'md' }) {
+  reportUnknownTone('Badge', tone, STATUS_TONES);
   const t = STATUS_TONES[tone] || STATUS_TONES.neutral;
   const Icon = icon === false ? null : icon || t.Icon;
   return (
@@ -275,6 +312,7 @@ export function Badge({ tone = 'neutral', icon, children, className, size = 'md'
 /** Persistent, section-level message. Use for page state, not for action results (that is a toast). */
 export function Banner({ tone = 'info', title, children, actions, onDismiss, className, role }) {
   const { tr } = useLocale();
+  reportUnknownTone('Banner', tone, STATUS_TONES);
   const t = STATUS_TONES[tone] || STATUS_TONES.info;
   const Icon = t.Icon || Info;
   return (
@@ -1126,6 +1164,9 @@ export const CustomSelect = forwardRef(function CustomSelect(
     size = 'md',
     align = 'start',
     fitContent = false,
+    matchTriggerWidth = false,
+    renderOption,
+    renderValue,
     disabled = false,
     readOnly = false,
     loading = false,
@@ -1190,6 +1231,9 @@ export const CustomSelect = forwardRef(function CustomSelect(
           dotClass: opt.dotClass,
           count: opt.count,
           description: opt.description,
+          metaLeft: opt.metaLeft,
+          metaRight: opt.metaRight,
+          tooltip: opt.tooltip,
           disabled: Boolean(opt.disabled),
         };
       });
@@ -1239,7 +1283,9 @@ export const CustomSelect = forwardRef(function CustomSelect(
       (opt) =>
         opt.label.toLowerCase().includes(q) ||
         tr(opt.label).toLowerCase().includes(q) ||
-        (opt.description && opt.description.toLowerCase().includes(q)),
+        (opt.description && opt.description.toLowerCase().includes(q)) ||
+        (opt.metaLeft && String(opt.metaLeft).toLowerCase().includes(q)) ||
+        (opt.metaRight && String(opt.metaRight).toLowerCase().includes(q)),
     );
   }, [normalizedOptions, searchable, searchQuery, tr]);
 
@@ -1249,19 +1295,22 @@ export const CustomSelect = forwardRef(function CustomSelect(
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
     const flip = spaceBelow < 230 && spaceAbove > spaceBelow;
-    const width = Math.max(rect.width, fitContent ? 108 : 180);
+    const maxViewportWidth = Math.max(160, window.innerWidth - 24);
+    const width = matchTriggerWidth
+      ? Math.min(rect.width, maxViewportWidth)
+      : Math.min(Math.max(rect.width, fitContent ? 108 : 180), maxViewportWidth);
     const left = align === 'end'
       ? Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
       : Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
     setMenuStyle({
       position: 'fixed',
       left,
-      minWidth: width,
+      ...(matchTriggerWidth ? { width } : { minWidth: width }),
       maxWidth: 'calc(100vw - 24px)',
       ...(flip ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
       zIndex: 200,
     });
-  }, [align, fitContent]);
+  }, [align, fitContent, matchTriggerWidth]);
 
   useIsomorphicLayoutEffect(() => {
     if (!open) {
@@ -1417,8 +1466,8 @@ export const CustomSelect = forwardRef(function CustomSelect(
       onKeyDown={handleKeyDown}
       style={menuStyle || undefined}
       className={cx(
-        'rp-anim-pop rounded-rp-card border border-[var(--rp-popup-border)] bg-[var(--rp-popup-bg)] py-1 text-rp-text shadow-[var(--rp-popup-shadow)] focus:outline-none',
-        fitContent && 'w-max',
+        'rp-anim-pop overflow-x-hidden rounded-rp-card border border-[var(--rp-popup-border)] bg-[var(--rp-popup-bg)] py-1 text-rp-text shadow-rp-pop focus:outline-none',
+        fitContent && !matchTriggerWidth && 'w-max',
         !menuStyle && 'absolute top-[calc(100%+6px)] left-0 z-[120] min-w-[200px] w-full',
         menuClassName,
       )}
@@ -1440,7 +1489,7 @@ export const CustomSelect = forwardRef(function CustomSelect(
         </div>
       )}
 
-      <div className="hide-scrollbar max-h-60 overflow-y-auto">
+      <div className="hide-scrollbar max-h-72 overflow-y-auto overflow-x-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 px-3 py-3 text-xs text-rp-text-muted">
             <SakuraSpinner size={14} tone="brand" />
@@ -1453,6 +1502,7 @@ export const CustomSelect = forwardRef(function CustomSelect(
         ) : (
           filteredOptions.map((opt, idx) => {
             const isSelected = selectedOption && String(selectedOption.value) === String(opt.value);
+            const hasRichMeta = Boolean(opt.metaLeft || opt.metaRight);
             return (
               <button
                 key={`${opt.value}-${idx}`}
@@ -1464,53 +1514,83 @@ export const CustomSelect = forwardRef(function CustomSelect(
                 aria-selected={isSelected}
                 aria-disabled={opt.disabled || undefined}
                 disabled={opt.disabled}
+                title={opt.tooltip || undefined}
                 data-testid={`${testIdPrefix}-${opt.value}`}
                 onClick={() => handleSelect(opt)}
                 className={cx(
-                  'flex w-full items-center justify-between gap-2.5 px-3 py-2 text-left text-[12.5px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40',
+                  'flex w-full min-w-0 items-center justify-between gap-2.5 px-3 text-left text-[12.5px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-40',
+                  hasRichMeta ? 'py-2.5' : 'py-2',
                   isSelected
                     ? 'bg-rp-brand-tint font-semibold text-rp-brand-strong'
                     : 'font-medium text-rp-text hover:bg-[var(--rp-popup-hover)] focus:bg-[var(--rp-popup-hover)]',
                 )}
               >
-                <span className="flex min-w-0 flex-1 items-center gap-2 truncate">
-                  {opt.dotClass && (
-                    <span
-                      aria-hidden="true"
-                      className={cx('h-2 w-2 shrink-0 rounded-full', opt.dotClass)}
-                    />
-                  )}
-                  {opt.icon && <opt.icon className="h-4 w-4 shrink-0 text-rp-text-muted" />}
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="block truncate">{tr(opt.label)}</span>
-                    {opt.description && (
-                      <span className="block truncate text-[11px] font-normal text-rp-text-muted">
-                        {tr(opt.description)}
+                {typeof renderOption === 'function' ? (
+                  renderOption(opt, { isSelected, isActive: idx === activeIndex })
+                ) : hasRichMeta ? (
+                  <span className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
+                    <span className="flex min-w-0 items-center justify-between gap-2">
+                      <span
+                        className={cx(
+                          'min-w-0 flex-1 truncate text-[13px] leading-snug',
+                          isSelected ? 'font-semibold text-rp-brand-strong' : 'font-medium text-rp-text',
+                        )}
+                      >
+                        {tr(opt.label)}
                       </span>
-                    )}
-                  </span>
-                </span>
-
-                <span className="flex shrink-0 items-center justify-end gap-2">
-                  {opt.count != null && (
-                    <span
-                      data-select-count="true"
-                      className={cx(
-                        'min-w-[2ch] text-right text-[12px] font-semibold leading-none tabular-nums',
-                        Number(opt.count) > 0 ? 'text-rp-brand-strong' : 'text-rp-text-disabled',
+                      {isSelected && <Check className="h-4 w-4 shrink-0 text-rp-brand-strong" />}
+                    </span>
+                    <span className="flex min-w-0 items-center justify-between gap-3 text-[11.5px] font-normal leading-4 text-rp-text-muted">
+                      <span className="min-w-0 truncate tabular-nums">{opt.metaLeft || ''}</span>
+                      {opt.metaRight && (
+                        <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-rp-text-2">
+                          {opt.metaRight}
+                        </span>
                       )}
-                    >
-                      {Number(opt.count) > 999 ? '999+' : opt.count}
                     </span>
-                  )}
-                  {hasOptionCounts ? (
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                      {isSelected && <Check className="h-4 w-4 text-rp-brand-strong" />}
+                  </span>
+                ) : (
+                  <>
+                    <span className="flex min-w-0 flex-1 items-center gap-2 truncate">
+                      {opt.dotClass && (
+                        <span
+                          aria-hidden="true"
+                          className={cx('h-2 w-2 shrink-0 rounded-full', opt.dotClass)}
+                        />
+                      )}
+                      {opt.icon && <opt.icon className="h-4 w-4 shrink-0 text-rp-text-muted" />}
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="block truncate">{tr(opt.label)}</span>
+                        {opt.description && (
+                          <span className="block truncate text-[11px] font-normal text-rp-text-muted">
+                            {tr(opt.description)}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  ) : (
-                    isSelected && <Check className="h-4 w-4 shrink-0 text-rp-brand-strong" />
-                  )}
-                </span>
+
+                    <span className="flex shrink-0 items-center justify-end gap-2">
+                      {opt.count != null && (
+                        <span
+                          data-select-count="true"
+                          className={cx(
+                            'min-w-[2ch] text-right text-[12px] font-semibold leading-none tabular-nums',
+                            Number(opt.count) > 0 ? 'text-rp-brand-strong' : 'text-rp-text-disabled',
+                          )}
+                        >
+                          {Number(opt.count) > 999 ? '999+' : opt.count}
+                        </span>
+                      )}
+                      {hasOptionCounts ? (
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                          {isSelected && <Check className="h-4 w-4 text-rp-brand-strong" />}
+                        </span>
+                      ) : (
+                        isSelected && <Check className="h-4 w-4 shrink-0 text-rp-brand-strong" />
+                      )}
+                    </span>
+                  </>
+                )}
               </button>
             );
           })
@@ -1531,13 +1611,17 @@ export const CustomSelect = forwardRef(function CustomSelect(
       {selectedOption?.icon && (
         <selectedOption.icon className="h-4 w-4 shrink-0 text-rp-text-muted" />
       )}
-      <span className={cx('truncate', !selectedOption && 'text-rp-text-disabled font-normal')}>
-        {selectedOption
-          ? tr(selectedOption.label)
-          : hasFloating
-            ? '\u00A0'
-            : resolvedPlaceholder}
-      </span>
+      {typeof renderValue === 'function' && selectedOption ? (
+        renderValue(selectedOption)
+      ) : (
+        <span className={cx('block min-w-0 flex-1 truncate', !selectedOption && 'text-rp-text-disabled font-normal')}>
+          {selectedOption
+            ? tr(selectedOption.label)
+            : hasFloating
+              ? '\u00A0'
+              : resolvedPlaceholder}
+        </span>
+      )}
       {selectedOption?.count != null && (
         <span
           data-select-count="true"
@@ -2567,27 +2651,22 @@ export function SkeletonLoader({ variant = 'cards', count = 3, lines = 3, classN
 /* ------------------------------------------------------------------ Progress */
 
 export function ProgressBar({ value = 0, max = 100, label, tone = 'brand', size = 'md', className }) {
-  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  const safeMax = typeof max === 'number' && Number.isFinite(max) && max > 0 ? max : 100;
+  const safeValue = typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(safeMax, value)) : 0;
+  const pct = (safeValue / safeMax) * 100;
   const heightCls = size === 'sm' ? 'h-1.5' : size === 'lg' ? 'h-3' : 'h-2';
-  const fillCls =
-    tone === 'success'
-      ? 'bg-emerald-500'
-      : tone === 'danger'
-        ? 'bg-rose-500'
-        : tone === 'warning'
-          ? 'bg-amber-500'
-          : tone === 'info'
-            ? 'bg-sky-500'
-            : 'bg-rp-brand';
-  const trackCls = 'bg-[#E5E7EB]';
+  reportUnknownTone('ProgressBar', tone, PROGRESS_TONE_CLASSES);
+  const fillCls = PROGRESS_TONE_CLASSES[tone] || PROGRESS_TONE_CLASSES.neutral;
+  const trackCls = 'bg-[var(--rp-progress-track)]';
   return (
     <div className={className}>
       <div
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
-        aria-valuemax={max}
-        aria-valuenow={Math.round(value)}
+        aria-valuemax={safeMax}
+        aria-valuenow={Math.round(safeValue)}
         className={cx('overflow-hidden rounded-full', trackCls, heightCls)}
       >
         <div

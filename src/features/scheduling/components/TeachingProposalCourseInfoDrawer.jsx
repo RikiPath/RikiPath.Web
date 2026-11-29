@@ -19,6 +19,7 @@ import {
   Field,
   Input,
   NumberInput,
+  OverlayCard,
   Textarea,
   formatTimeRange,
   notify,
@@ -42,7 +43,7 @@ import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import { useLocale } from '@/locales/locale.js';
 
-const ELEVATED_FIELD_CLS = 'bg-white border-rp-line shadow-[0_1px_2px_rgba(20,24,35,0.06),0_1px_3px_rgba(20,24,35,0.04)] hover:border-[#E5B8C5] transition-shadow';
+const ELEVATED_FIELD_CLS = 'bg-rp-surface border-rp-line shadow-rp-xs hover:border-rp-brand-border transition-shadow';
 
 /**
  * Step 2: Course Info Drawer ("Thông tin lớp dự kiến").
@@ -292,8 +293,8 @@ export default function TeachingProposalCourseInfoDrawer({
     <Drawer
       open={open}
       onClose={onClose}
+      surface="clean"
       width="w-[min(520px,100vw)]"
-      padded={false}
       title={isRevision ? tr('Chỉnh sửa đề xuất mở lớp') : tr('Thông tin lớp dự kiến')}
       description={
         isRevision
@@ -319,9 +320,9 @@ export default function TeachingProposalCourseInfoDrawer({
         </div>
       }
     >
-      <div className="min-h-full bg-rp-bg px-5 py-4 space-y-4">
+      <div className="space-y-4">
         {isRevision && draft?.reviewReason && (
-          <div className="rounded-xl border border-orange-200 bg-orange-50/95 px-3.5 py-3 text-orange-950 shadow-[0_1px_2px_rgba(20,24,35,0.04)]">
+          <div className="rounded-2xl border border-orange-200 bg-orange-50/95 px-4 py-3 text-orange-950 shadow-rp-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#C2410C]">
                 <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[#EA580C]" aria-hidden="true" />
@@ -337,13 +338,9 @@ export default function TeachingProposalCourseInfoDrawer({
         )}
 
         {isRevision && (
-          <div
+          <OverlayCard
             data-testid="revision-schedule-summary"
-            className={`rounded-xl border bg-white p-3.5 shadow-[0_1px_2px_rgba(20,24,35,0.04)] space-y-2.5 ${
-              hasInvalidRevisionSchedule
-                ? 'border-red-300 bg-red-50/30'
-                : 'border-rp-line'
-            }`}
+            className={`space-y-2.5 ${hasInvalidRevisionSchedule ? 'border-red-300' : ''}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -404,7 +401,7 @@ export default function TeachingProposalCourseInfoDrawer({
                 )}
               </div>
             )}
-          </div>
+          </OverlayCard>
         )}
 
         {!mentorVerified && (
@@ -418,108 +415,109 @@ export default function TeachingProposalCourseInfoDrawer({
             tone="warning"
             title={
               allBlockedByQualification
-                ? tr('Chưa có trình độ JLPT đủ điều kiện giảng dạy')
-                : tr('Chưa thể chọn trình độ JLPT')
+                ? tr('Chưa có cấp độ giảng dạy đủ điều kiện')
+                : tr('Chưa thể chọn cấp độ giảng dạy')
             }
           >
             {allBlockedByQualification
               ? tr('Vui lòng cập nhật và chờ quản trị viên xác minh chứng chỉ JLPT trong mục Hồ sơ chuyên môn.')
-              : tr('Vui lòng kiểm tra lại trình độ chuyên môn được cấp quyền.')}
+              : tr('Vui lòng kiểm tra lại cấp độ giảng dạy được cấp quyền.')}
           </Banner>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label={tr('Trình độ JLPT giảng dạy')}
-            required
-            error={levelError}
-            hint={isRevision ? <span className="text-rp-text-2">{tr('Cấp độ JLPT được giữ cố định cho đề xuất đang bổ sung.')}</span> : undefined}
-          >
-            {({ id, describedBy, invalid }) => (
-              <CustomSelect
-                id={id}
-                aria-describedby={describedBy}
-                invalid={invalid}
-                triggerClassName={ELEVATED_FIELD_CLS}
-                value={draft.certificateLevelId ? String(draft.certificateLevelId) : ''}
-                disabled={readOnly || isRevision || levelAvailability.length === 0}
-                aria-label={tr('Trình độ JLPT giảng dạy')}
-                onChange={handleSelectLevel}
-                options={levelAvailability.map((lvl) => ({
-                  value: String(lvl.certificateLevelId),
-                  label: formatJlptLevel(lvl.code || lvl.name),
-                  disabled: !lvl.isAvailable,
-                  description: lvl.isAvailable
-                    ? undefined
-                    : (lvl.unavailableReason || tr('Không đủ trình độ chuyên môn.')),
-                }))}
-              />
-            )}
-          </Field>
+        <OverlayCard className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label={tr('Cấp độ giảng dạy')}
+              required
+              error={levelError}
+              hint={isRevision ? <span className="text-rp-text-2">{tr('Cấp độ giảng dạy được giữ cố định cho đề xuất đang bổ sung.')}</span> : undefined}
+            >
+              {({ id, describedBy, invalid }) => (
+                <CustomSelect
+                  id={id}
+                  aria-describedby={describedBy}
+                  invalid={invalid}
+                  triggerClassName={ELEVATED_FIELD_CLS}
+                  value={draft.certificateLevelId ? String(draft.certificateLevelId) : ''}
+                  disabled={readOnly || isRevision || levelAvailability.length === 0}
+                  aria-label={tr('Cấp độ giảng dạy')}
+                  onChange={handleSelectLevel}
+                  options={levelAvailability.map((lvl) => ({
+                    value: String(lvl.certificateLevelId),
+                    label: formatJlptLevel(lvl.code || lvl.name),
+                    disabled: !lvl.isAvailable,
+                    description: lvl.isAvailable
+                      ? undefined
+                      : (lvl.unavailableReason || tr('Chưa được cấp quyền giảng dạy cấp độ này.')),
+                  }))}
+                />
+              )}
+            </Field>
 
-          <Field
-            label={tr('Số tuần giảng dạy')}
-            required
-            error={weeksError}
-            hint={isRevision ? <span className="text-rp-text-2">{tr('Thời lượng khóa học được giữ cố định cho đề xuất đã gửi.')}</span> : undefined}
-          >
-            {({ id, describedBy, invalid }) => (
-              <NumberInput
-                id={id}
-                aria-describedby={describedBy}
-                min={1}
-                max={maxWeeksLimit}
-                disabled={readOnly || isRevision}
-                className={ELEVATED_FIELD_CLS}
-                value={draft.courseDurationWeeks ?? ''}
-                invalid={invalid}
-                onBlur={() => markTouched('courseDurationWeeks')}
-                onChange={(val) => {
-                  markTouched('courseDurationWeeks');
-                  onChange({ courseDurationWeeks: val === '' || val === null ? '' : Number(val) });
-                }}
-              />
-            )}
-          </Field>
-        </div>
+            <Field
+              label={tr('Số tuần giảng dạy')}
+              required
+              error={weeksError}
+              hint={isRevision ? <span className="text-rp-text-2">{tr('Thời lượng khóa học được giữ cố định cho đề xuất đã gửi.')}</span> : undefined}
+            >
+              {({ id, describedBy, invalid }) => (
+                <NumberInput
+                  id={id}
+                  aria-describedby={describedBy}
+                  min={1}
+                  max={maxWeeksLimit}
+                  disabled={readOnly || isRevision}
+                  className={ELEVATED_FIELD_CLS}
+                  value={draft.courseDurationWeeks ?? ''}
+                  invalid={invalid}
+                  onBlur={() => markTouched('courseDurationWeeks')}
+                  onChange={(val) => {
+                    markTouched('courseDurationWeeks');
+                    onChange({ courseDurationWeeks: val === '' || val === null ? '' : Number(val) });
+                  }}
+                />
+              )}
+            </Field>
+          </div>
 
-        <div className="rounded-xl border border-rp-line bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(20,24,35,0.04)] space-y-2.5">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-lg border border-rp-line bg-rp-bg-2/40 px-2 py-2">
+            <div className="rp-overlay-inset px-2 py-2">
               <div className="text-sm font-bold tabular-nums text-rp-text">{weeklySessions.length}</div>
               <div className="text-[11px] text-rp-text-muted">{tr('Số buổi mỗi tuần')}</div>
             </div>
-            <div className="rounded-lg border border-rp-line bg-rp-bg-2/40 px-2 py-2">
+            <div className="rp-overlay-inset px-2 py-2">
               <div className="text-sm font-bold tabular-nums text-rp-text">
                 {effectiveWeeksForPreview > 0 ? plannedTotalSessions : '—'}
               </div>
               <div className="text-[11px] text-rp-text-muted">{tr('Tổng số buổi dự kiến')}</div>
             </div>
-            <div className="rounded-lg border border-rp-line bg-rp-bg-2/40 px-2 py-2">
+            <div className="rp-overlay-inset px-2 py-2">
               <div className="text-sm font-bold tabular-nums text-rp-text">
                 {effectiveWeeksForPreview > 0 ? `${totalTeachingHours} ${tr('giờ')}` : '—'}
               </div>
               <div className="text-[11px] text-rp-text-muted">{tr('Tổng giờ dạy dự kiến')}</div>
             </div>
           </div>
-          <p className="m-0 text-xs text-rp-text-2">
+
+          {tuitionPreview.totalCourseTuition > 0 && (
+            <div className="rp-overlay-inset px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-rp-text-2">
+                  {tr('Học phí trọn khóa áp dụng cho học viên')}
+                </span>
+                <span className="text-sm font-bold tabular-nums text-rp-brand-strong">
+                  {tuitionPreview.formattedTotal}
+                  <span className="ml-1 text-xs font-medium text-rp-text-muted">/{tr('học viên')}</span>
+                </span>
+              </div>
+            </div>
+          )}
+
+          <p className="m-0 text-xs text-rp-text-muted">
             {tr('Lịch học chính thức sẽ được xác định sau khi đề xuất được duyệt.')}
           </p>
-        </div>
-
-        {tuitionPreview.totalCourseTuition > 0 && (
-          <div className="rounded-xl border border-rp-line bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(20,24,35,0.04)]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-rp-text-2">
-                {tr('Học phí trọn khóa áp dụng cho học viên')}
-              </span>
-              <span className="text-sm font-bold tabular-nums text-rp-brand-strong">
-                {tuitionPreview.formattedTotal}
-                <span className="ml-1 text-xs font-medium text-rp-text-muted">/{tr('học viên')}</span>
-              </span>
-            </div>
-          </div>
-        )}
+        </OverlayCard>
 
         {!isRevision && scheduleErrors.length > 0 && (
           <Banner
@@ -540,64 +538,66 @@ export default function TeachingProposalCourseInfoDrawer({
           </Banner>
         )}
 
-        <Field
-          label={tr('Tên lớp')}
-          required
-          error={titleError}
-        >
-          <Input
-            maxLength={200}
-            disabled={readOnly}
-            className={ELEVATED_FIELD_CLS}
-            value={draft.courseTitle || ''}
-            onBlur={() => markTouched('courseTitle')}
-            onChange={(e) => {
-              markTouched('courseTitle');
-              onChange({ courseTitle: e.target.value });
-            }}
-            placeholder={tr('Ví dụ: JLPT N3 Tối Thứ 2–4–6 (Tháng 12)')}
-            invalid={Boolean(titleError)}
-          />
-        </Field>
+        <OverlayCard className="space-y-4">
+          <Field
+            label={tr('Tên lớp')}
+            required
+            error={titleError}
+          >
+            <Input
+              maxLength={200}
+              disabled={readOnly}
+              className={ELEVATED_FIELD_CLS}
+              value={draft.courseTitle || ''}
+              onBlur={() => markTouched('courseTitle')}
+              onChange={(e) => {
+                markTouched('courseTitle');
+                onChange({ courseTitle: e.target.value });
+              }}
+              placeholder={tr('Ví dụ: JLPT N3 Tối Thứ 2–4–6 (Tháng 12)')}
+              invalid={Boolean(titleError)}
+            />
+          </Field>
 
-        <Field
-          label={tr('Mục tiêu khóa học (không bắt buộc)')}
-          error={objectiveError}
-        >
-          <Textarea
-            rows={5}
-            maxLength={1500}
-            disabled={readOnly}
-            className={ELEVATED_FIELD_CLS}
-            value={draft.courseObjective || ''}
-            onBlur={() => markTouched('courseObjective')}
-            onChange={(e) => {
-              markTouched('courseObjective');
-              onChange({ courseObjective: e.target.value });
-            }}
-            placeholder={tr('Ví dụ: Hoàn thiện ngữ pháp và đọc hiểu N3, luyện đề sát cấu trúc JLPT, mục tiêu đạt từ 110/180 điểm.')}
-            invalid={Boolean(objectiveError)}
-          />
-        </Field>
+          <Field
+            label={tr('Mục tiêu khóa học (không bắt buộc)')}
+            error={objectiveError}
+          >
+            <Textarea
+              rows={5}
+              maxLength={1500}
+              disabled={readOnly}
+              className={ELEVATED_FIELD_CLS}
+              value={draft.courseObjective || ''}
+              onBlur={() => markTouched('courseObjective')}
+              onChange={(e) => {
+                markTouched('courseObjective');
+                onChange({ courseObjective: e.target.value });
+              }}
+              placeholder={tr('Ví dụ: Hoàn thiện ngữ pháp và đọc hiểu N3, luyện đề sát cấu trúc JLPT, mục tiêu đạt từ 110/180 điểm.')}
+              invalid={Boolean(objectiveError)}
+            />
+          </Field>
 
-        <Field label={tr('Ghi chú cho quản trị viên (nếu có)')}>
-          <Textarea
-            rows={4}
-            maxLength={2000}
-            disabled={readOnly}
-            className={ELEVATED_FIELD_CLS}
-            value={draft.optionalNotes || ''}
-            onChange={(e) => onChange({ optionalNotes: e.target.value })}
-            placeholder={tr('Ví dụ: Ưu tiên học viên đã hoàn thành N4 hoặc ghi chú cần lưu ý thêm.')}
-          />
-        </Field>
+          <Field label={tr('Ghi chú cho quản trị viên (nếu có)')}>
+            <Textarea
+              rows={4}
+              maxLength={2000}
+              disabled={readOnly}
+              className={ELEVATED_FIELD_CLS}
+              value={draft.optionalNotes || ''}
+              onChange={(e) => onChange({ optionalNotes: e.target.value })}
+              placeholder={tr('Ví dụ: Ưu tiên học viên đã hoàn thành N4 hoặc ghi chú cần lưu ý thêm.')}
+            />
+          </Field>
+        </OverlayCard>
 
         {/* Strictly OPTIONAL attachments */}
-        <div
-          className={`rounded-xl border border-dashed p-3.5 shadow-[0_1px_2px_rgba(20,24,35,0.05)] space-y-3 ${
+        <OverlayCard
+          className={`space-y-3 border-dashed ${
             feedbackMentionsAttachment
               ? 'border-orange-300 bg-orange-50/40'
-              : 'border-rp-line bg-white'
+              : ''
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -646,7 +646,7 @@ export default function TeachingProposalCourseInfoDrawer({
                 return (
                   <li
                     key={`${att.storedFileName || att.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-rp-line bg-white px-3 py-2 text-xs"
+                    className="rp-overlay-inset flex items-center justify-between gap-2 px-3 py-2 text-xs"
                   >
                     <span
                       title={att.name}
@@ -748,7 +748,7 @@ export default function TeachingProposalCourseInfoDrawer({
                 : tr('Có tệp tải lên thất bại. Vui lòng thử lại hoặc xóa tệp lỗi trước khi tiếp tục.')}
             </p>
           )}
-        </div>
+        </OverlayCard>
       </div>
     </Drawer>
   );

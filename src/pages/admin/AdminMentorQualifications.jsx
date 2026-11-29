@@ -10,6 +10,7 @@ import {
   CustomSelect,
   Field,
   Modal,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
@@ -341,30 +342,32 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
         }
       >
         {grantTarget && (
-          <form onSubmit={submitGrant} className="space-y-4">
-            {grantError && <Banner tone="danger">{grantError}</Banner>}
-            <p className="text-xs text-rp-text-muted">
-              {tr('Chứng chỉ JLPT đã khai báo')}: <strong>{grantTarget.declaredJlptLevel || tr('Chưa khai báo')}</strong>
-            </p>
-            <Field label={tr('Cấp độ được phép giảng dạy')} required>
-              <CustomSelect
-                value={grantLevelId}
-                aria-label={tr('Chọn cấp độ JLPT')}
-                onChange={setGrantLevelId}
-                options={availableGrantLevels.map((l) => ({
-                  value: String(l.id),
-                  label: formatJlptLevel(l.code || l.name),
-                }))}
-              />
-            </Field>
-            <Field label={tr('Ghi chú kiểm duyệt (tùy chọn)')}>
-              <Textarea
-                rows={3}
-                value={grantReason}
-                onChange={(e) => setGrantReason(e.target.value)}
-                placeholder={tr('Ví dụ: Đã đối chiếu chứng chỉ N1 bản gốc…')}
-              />
-            </Field>
+          <form onSubmit={submitGrant}>
+            <OverlayCard className="space-y-4">
+              {grantError && <Banner tone="danger">{grantError}</Banner>}
+              <p className="rp-overlay-inset px-3 py-2 text-xs text-rp-text-muted">
+                {tr('Chứng chỉ JLPT đã khai báo')}: <strong className="text-rp-text">{grantTarget.declaredJlptLevel || tr('Chưa khai báo')}</strong>
+              </p>
+              <Field label={tr('Cấp độ được phép giảng dạy')} required>
+                <CustomSelect
+                  value={grantLevelId}
+                  aria-label={tr('Chọn cấp độ JLPT')}
+                  onChange={setGrantLevelId}
+                  options={availableGrantLevels.map((l) => ({
+                    value: String(l.id),
+                    label: formatJlptLevel(l.code || l.name),
+                  }))}
+                />
+              </Field>
+              <Field label={tr('Ghi chú kiểm duyệt (tùy chọn)')}>
+                <Textarea
+                  rows={3}
+                  value={grantReason}
+                  onChange={(e) => setGrantReason(e.target.value)}
+                  placeholder={tr('Ví dụ: Đã đối chiếu chứng chỉ N1 bản gốc…')}
+                />
+              </Field>
+            </OverlayCard>
           </form>
         )}
       </Modal>
@@ -395,15 +398,17 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
           <Banner tone="warning">
             {tr('Thu hồi quyền chỉ ngăn mở lớp mới ở cấp độ này. Các lớp và buổi học lịch sử của Giáo viên vẫn được bảo toàn nguyên vẹn.')}
           </Banner>
-          <Field label={tr('Lý do thu hồi')} required error={revokeError}>
-            <Textarea
-              rows={3}
-              value={revokeReason}
-              onChange={(e) => setRevokeReason(e.target.value)}
-              placeholder={tr('Nhập lý do thu hồi quyền giảng dạy…')}
-              invalid={Boolean(revokeError)}
-            />
-          </Field>
+          <OverlayCard>
+            <Field label={tr('Lý do thu hồi')} required error={revokeError}>
+              <Textarea
+                rows={3}
+                value={revokeReason}
+                onChange={(e) => setRevokeReason(e.target.value)}
+                placeholder={tr('Nhập lý do thu hồi quyền giảng dạy…')}
+                invalid={Boolean(revokeError)}
+              />
+            </Field>
+          </OverlayCard>
         </form>
       </Modal>
     </div>

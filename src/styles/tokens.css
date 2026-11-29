@@ -1,4 +1,4 @@
-﻿/*
+/*
  * RikiPath design tokens â€” single source of truth for the Web app.
  * Mirrors RikiPath.Mobile `lib/app/theme/*` (AppColors, AppFeatureTones,
  * AppSpacing, AppRadius, AppMotion). Sakura is an ACCENT on white / neutral
@@ -30,8 +30,8 @@
   --color-rp-surface: #FFFFFF;
   --color-rp-muted: #F5F2F3;
   --color-rp-muted-strong: #EDE8EA;
-  --color-rp-line: #EAE3E4;
-  --color-rp-line-strong: #DEC9CE;
+  --color-rp-line: #E8E8ED;
+  --color-rp-line-strong: #D9D5DC;
 
   /* Text â€” muted is darkened from Mobile #9E9397 to reach WCAG AA (4.5:1) on white */
   --color-rp-text: #2D282A;
@@ -49,9 +49,9 @@
   --color-rp-danger: #C22A2A;
   --color-rp-danger-bg: #FEF1F1;
   --color-rp-danger-line: #F3C4C4;
-  --color-rp-info: #1D62AB;
-  --color-rp-info-bg: #EEF5FD;
-  --color-rp-info-line: #CFE2F8;
+  --color-rp-info: #2563A6;
+  --color-rp-info-bg: #EAF5FF;
+  --color-rp-info-line: #BFDEFA;
   --color-rp-streak: #E05324;
   --color-rp-streak-bg: #FFF2ED;
 
@@ -132,11 +132,11 @@
   --radius-rp-card: 16px;
   --radius-rp-card-lg: 20px;
 
-  /* Elevation */
-  --shadow-rp-xs: 0 1px 2px rgba(45, 40, 42, 0.04);
-  --shadow-rp-card: 0 1px 2px rgba(45, 40, 42, 0.03), 0 10px 26px -14px rgba(95, 45, 65, 0.11);
-  --shadow-rp-pop: 0 18px 42px -14px rgba(75, 35, 52, 0.2);
-  --shadow-rp-brand: 0 8px 20px -6px rgba(204, 75, 107, 0.28);
+  /* Elevation Hierarchy (neutral multi-layer soft shadows, zero pink cast) */
+  --shadow-rp-xs: 0 1px 2px rgba(25, 35, 55, 0.03);
+  --shadow-rp-card: var(--rp-elev-1);
+  --shadow-rp-pop: var(--rp-elev-2);
+  --shadow-rp-brand: 0 6px 16px -6px rgba(204, 75, 107, 0.24);
 
   /* Layout (adaptive across viewports and zoom) */
   --spacing-rp-sidebar: clamp(228px, 16.5vw, 272px);
@@ -684,6 +684,8 @@ input[type='search']::-webkit-search-results-decoration {
   overflow-x: auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rp-scrollbar-thumb) var(--rp-scrollbar-track);
   background: linear-gradient(
     to bottom,
     var(--rp-table-head-bg, var(--color-rp-table-head)) 0,
@@ -694,19 +696,14 @@ input[type='search']::-webkit-search-results-decoration {
   );
 }
 
-@supports not selector(::-webkit-scrollbar) {
-  .rp-table-scroll {
-    scrollbar-width: thin;
-  }
-}
-
 .rp-table-scroll::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: var(--rp-scrollbar-size);
+  height: var(--rp-scrollbar-size);
 }
 
 .rp-table-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: var(--rp-scrollbar-track);
+  border-radius: 9999px;
 }
 
 .rp-table-scroll::-webkit-scrollbar-track:vertical {
@@ -715,14 +712,12 @@ input[type='search']::-webkit-search-results-decoration {
 }
 
 .rp-table-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(120, 108, 118, 0.28);
+  background: var(--rp-scrollbar-thumb);
   border-radius: 9999px;
-  border: 1.5px solid transparent;
-  background-clip: content-box;
 }
 
 .rp-table-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(196, 61, 100, 0.48);
+  background: var(--rp-scrollbar-thumb-hover);
 }
 
 .rp-table-scroll::-webkit-scrollbar-corner {
@@ -738,7 +733,7 @@ input[type='search']::-webkit-search-results-decoration {
     border: 1px solid var(--color-rp-line);
     border-radius: var(--radius-rp-card);
     background-color: var(--color-rp-surface);
-    box-shadow: var(--shadow-rp-xs);
+    box-shadow: var(--rp-elev-1);
   }
 
   /* When already nested inside Card, DataTable, Modal, Drawer, Popover, or custom white bordered box, suppress outer duplicate frame */
@@ -777,14 +772,74 @@ input[type='search']::-webkit-search-results-decoration {
   transform: scale(0.96);
 }
 
-/* Interactive feature/summary card hover feedback. */
+/* Interactive feature/summary card hover feedback.
+ * White cards always keep pure white surface on hover; feedback comes from Elevation 1 -> Elevation 2 soft shadow + subtle Sakura border (no scale/jitter). */
 .rp-card-hover {
-  transition: transform 200ms var(--rp-ease), border-color 180ms ease, box-shadow 200ms ease, background-color 180ms ease;
+  background-color: var(--color-rp-surface);
+  transition:
+    transform var(--rp-dur-standard, 200ms) var(--rp-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow var(--rp-dur-standard, 200ms) var(--rp-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.rp-session-card-hover {
+  transition:
+    transform var(--rp-dur-standard, 200ms) var(--rp-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow var(--rp-dur-standard, 200ms) var(--rp-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rp-card-hover:hover,
+  .rp-session-card-hover:hover {
+    transform: var(--rp-hover-lift, translateY(-1px));
+    box-shadow: var(--rp-elev-2);
+  }
 }
 .rp-card-hover:hover {
-  transform: translateY(-2px);
+  background-color: var(--color-rp-surface);
   border-color: var(--color-rp-brand-border);
-  box-shadow: var(--shadow-rp-card);
+  box-shadow: var(--rp-elev-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-card-hover,
+  .rp-card-hover:hover,
+  .rp-session-card-hover,
+  .rp-session-card-hover:hover {
+    transition: none;
+    transform: none !important;
+  }
+}
+
+/* Prevent double-stacked shadows on nested cards inside a parent card/surface container. */
+[data-rp-surface='true'] [data-rp-surface='true']:not([data-rp-floating-portal='true']),
+.course-box [data-rp-surface='true'] {
+  box-shadow: var(--rp-elev-0);
+}
+
+/* Selectable card state (level, certification, plan, registration options): distinct from hover. */
+.rp-card-selectable {
+  background-color: var(--color-rp-surface);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+.rp-card-selectable:hover:not([data-selected='true']):not([aria-disabled='true']) {
+  background-color: var(--color-rp-surface);
+  border-color: var(--color-rp-brand-border);
+  box-shadow: var(--rp-elev-2);
+}
+.rp-card-selectable[data-selected='true'] {
+  border-color: var(--color-rp-brand);
+  background-color: var(--color-rp-brand-tint);
+  box-shadow: var(--rp-elev-1), 0 0 0 1px var(--color-rp-brand-border);
+}
+
+/* Disabled card state: readable content, zero lift, no aggressive fade. */
+.rp-card-disabled {
+  cursor: not-allowed;
+  border-color: var(--color-rp-line);
+  background-color: var(--rp-inner-surface);
+  box-shadow: none;
+}
+.rp-card-disabled:hover {
+  transform: none;
+  border-color: var(--color-rp-line);
+  box-shadow: none;
 }
 
 /* Header Sakura dawn ambient backdrop & subtle bell wiggle on hover. */
@@ -812,18 +867,49 @@ input[type='search']::-webkit-search-results-decoration {
   animation: rp-bell-ping 2.8s ease-in-out infinite;
 }
 
+/* Metric presentation: orange is a performance band, separate from warning status. */
+:root {
+  --rp-metric-orange-bg: #FFF2E8;
+  --rp-metric-orange-text: #9A3F0F;
+  --rp-metric-orange-border: #FBC9A3;
+  --rp-metric-orange-fill: #F97316;
+  --rp-progress-track: #E5E7EB;
+}
+[data-theme='dark'] {
+  --rp-metric-orange-bg: #3C261D;
+  --rp-metric-orange-text: #FDBA74;
+  --rp-metric-orange-border: #8A4B28;
+  --rp-metric-orange-fill: #FB923C;
+  --rp-progress-track: #3D3438;
+}
+
+/* Global Scrollbar Standard (derived from .rp-sidebar-scroll):
+   Unified width (4px / thin), transparent track, rounded neutral pill thumb across all surfaces & themes. */
+:root {
+  --rp-scrollbar-size: 4px;
+  --rp-scrollbar-track: transparent;
+  --rp-scrollbar-thumb: rgba(180, 165, 170, 0.35);
+  --rp-scrollbar-thumb-hover: rgba(180, 165, 170, 0.65);
+}
+
+[data-theme='dark'] {
+  --rp-scrollbar-thumb: rgba(180, 165, 170, 0.35);
+  --rp-scrollbar-thumb-hover: rgba(180, 165, 170, 0.65);
+}
+
 /* Clean vertical scrollbar in sidebar with zero horizontal creep. */
 .rp-sidebar-scroll {
   overflow-y: auto;
   overflow-x: clip;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(180, 165, 170, 0.35) transparent;
+  scrollbar-color: var(--rp-scrollbar-thumb) var(--rp-scrollbar-track);
 }
-.rp-sidebar-scroll::-webkit-scrollbar { width: 4px; }
-.rp-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
-.rp-sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(180, 165, 170, 0.35); border-radius: 9999px; }
-.rp-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(180, 165, 170, 0.65); }
+.rp-sidebar-scroll::-webkit-scrollbar { width: var(--rp-scrollbar-size); height: var(--rp-scrollbar-size); }
+.rp-sidebar-scroll::-webkit-scrollbar-track { background: var(--rp-scrollbar-track); border-radius: 9999px; }
+.rp-sidebar-scroll::-webkit-scrollbar-thumb { background: var(--rp-scrollbar-thumb); border-radius: 9999px; }
+.rp-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: var(--rp-scrollbar-thumb-hover); }
+.rp-sidebar-scroll::-webkit-scrollbar-corner { background: transparent; }
 aside[data-collapsed='true'] .rp-sidebar-scroll { scrollbar-gutter: auto; scrollbar-width: none; }
 aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: none; }
 
@@ -887,7 +973,7 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 
 /* Global react-hot-toast viewport & motion (compact default look; offsets + z-index set on <Toaster>). */
 .rp-toaster-root { pointer-events: none; }
-.rp-toast { box-shadow: 0 14px 32px -12px rgba(95, 45, 65, 0.22), 0 3px 8px rgba(45, 40, 42, 0.06); }
+.rp-toast { box-shadow: var(--rp-elev-2); }
 @keyframes rp-toast-in {
   from { opacity: 0; transform: translate3d(0, -12px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -1042,28 +1128,208 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 /* ------------------------------------------------------------------ Overlay backdrop (shared by Modal / Drawer / dialogs) */
 /* Neutral ink scrim: Sakura pink stays an accent inside the dialog, never a tint over the whole app. */
 :root {
+  --rp-heading: #172B4D;
+  --rp-inner-surface: #FAFAFB;
+  --rp-elev-0: none;
+  --rp-elev-1: 0 2px 6px rgba(25, 35, 55, 0.035), 0 6px 20px rgba(25, 35, 55, 0.045);
+  --rp-elev-2: 0 4px 10px rgba(25, 35, 55, 0.045), 0 10px 24px rgba(25, 35, 55, 0.065);
+  --rp-elev-3: 0 12px 28px rgba(25, 35, 55, 0.09), 0 24px 56px -12px rgba(25, 35, 55, 0.14);
+  --rp-card-shadow-hover: var(--rp-elev-2);
   --rp-backdrop: rgba(20, 24, 35, 0.5);
   --rp-popup-bg: #FFFFFF;
-  --rp-popup-header-bg: #FFF7FA;
-  --rp-popup-footer-bg: #FCFBFA;
-  --rp-popup-border: #F5CBD7;
-  --rp-popup-divider: #EFE5E8;
-  --rp-popup-hover: #FCE5ED;
-  --rp-popup-shadow: 0 24px 56px -22px rgba(95, 45, 65, 0.24), 0 4px 14px -4px rgba(45, 40, 42, 0.08);
+  --rp-overlay-body-bg: #F2F3F5;
+  --rp-popup-header-bg: #FFFFFF;
+  --rp-popup-footer-bg: #FFFFFF;
+  --rp-popup-border: #E8E8ED;
+  --rp-popup-divider: #E8E8ED;
+  --rp-popup-hover: #FFF4F7;
+  --rp-popup-shadow: var(--rp-elev-3);
   --rp-tooltip-bg: #2D282A;
   --rp-tooltip-fg: #FFFFFF;
+  --rp-notif-title: #1E293B;
+  --rp-notif-control-border: #E2E8F0;
+  --rp-notif-control-bg: #FFFFFF;
+  --rp-notif-control-hover: #FFF5F8;
+  --rp-notif-action-bg: #FFF5F7;
+  --rp-notif-action-border: #F4C7D5;
+  --rp-notif-action-fg: #B53D5C;
+  --rp-notif-action-hover: #FCE8EF;
+  --rp-notif-unread-bg: #FFF8FA;
+  --rp-notif-row-hover: #FDF1F5;
+  --rp-notif-dot: #D94E72;
+
+  /* 7-Color Semantic Notification System (Light Mode) */
+  --rp-notif-success-bg: #F3FBF6;
+  --rp-notif-success-hover: #E8F6EE;
+  --rp-notif-success-icon-bg: #ECF8F0;
+  --rp-notif-success-icon-border: #BBE5C8;
+  --rp-notif-success-icon-fg: #0D7A42;
+  --rp-notif-success-dot: #16A34A;
+  --rp-notif-success-badge-bg: #ECF8F0;
+  --rp-notif-success-badge-border: #BBE5C8;
+  --rp-notif-success-badge-fg: #0D7A42;
+
+  --rp-notif-warning-bg: #FFFDF3;
+  --rp-notif-warning-hover: #FFF6DC;
+  --rp-notif-warning-icon-bg: #FFF7E6;
+  --rp-notif-warning-icon-border: #F4D58D;
+  --rp-notif-warning-icon-fg: #9A5B06;
+  --rp-notif-warning-dot: #D97706;
+  --rp-notif-warning-badge-bg: #FFF7E6;
+  --rp-notif-warning-badge-border: #F4D58D;
+  --rp-notif-warning-badge-fg: #8C4D0C;
+
+  --rp-notif-changes-bg: #FFF7F2;
+  --rp-notif-changes-hover: #FFECE0;
+  --rp-notif-changes-icon-bg: #FFF1E8;
+  --rp-notif-changes-icon-border: #F5C2A3;
+  --rp-notif-changes-icon-fg: #B54708;
+  --rp-notif-changes-dot: #EA580C;
+  --rp-notif-changes-badge-bg: #FFF1E8;
+  --rp-notif-changes-badge-border: #F5C2A3;
+  --rp-notif-changes-badge-fg: #9A3412;
+
+  --rp-notif-sakura-bg: #FFF7FA;
+  --rp-notif-sakura-hover: #FCEBF1;
+  --rp-notif-sakura-icon-bg: #FFF0F4;
+  --rp-notif-sakura-icon-border: #F3C4D3;
+  --rp-notif-sakura-icon-fg: #B53D5C;
+  --rp-notif-sakura-dot: #D94E72;
+  --rp-notif-sakura-badge-bg: #FFF0F4;
+  --rp-notif-sakura-badge-border: #F3C4D3;
+  --rp-notif-sakura-badge-fg: #B53D5C;
+
+  --rp-notif-info-bg: #F3F9FF;
+  --rp-notif-info-hover: #E6F1FE;
+  --rp-notif-info-icon-bg: #EAF4FF;
+  --rp-notif-info-icon-border: #BEDBFA;
+  --rp-notif-info-icon-fg: #1D62AB;
+  --rp-notif-info-dot: #2563EB;
+  --rp-notif-info-badge-bg: #EAF4FF;
+  --rp-notif-info-badge-border: #BEDBFA;
+  --rp-notif-info-badge-fg: #1D62AB;
+
+  --rp-notif-danger-bg: #FFF5F5;
+  --rp-notif-danger-hover: #FDE8E8;
+  --rp-notif-danger-icon-bg: #FEEEEE;
+  --rp-notif-danger-icon-border: #F4C2C2;
+  --rp-notif-danger-icon-fg: #C22A2A;
+  --rp-notif-danger-dot: #DC2626;
+  --rp-notif-danger-badge-bg: #FEEEEE;
+  --rp-notif-danger-badge-border: #F4C2C2;
+  --rp-notif-danger-badge-fg: #C22A2A;
+
+  --rp-notif-neutral-bg: #F8F7F8;
+  --rp-notif-neutral-hover: #EFECEF;
+  --rp-notif-neutral-icon-bg: #F4F2F4;
+  --rp-notif-neutral-icon-border: #DED8DB;
+  --rp-notif-neutral-icon-fg: #5F5559;
+  --rp-notif-neutral-dot: #64748B;
+  --rp-notif-neutral-badge-bg: #F4F2F4;
+  --rp-notif-neutral-badge-border: #DED8DB;
+  --rp-notif-neutral-badge-fg: #5F5559;
 }
 [data-theme='dark'] {
+  --rp-heading: #F5EEF0;
+  --rp-inner-surface: rgba(255, 255, 255, 0.025);
+  --rp-elev-0: none;
+  --rp-elev-1: 0 2px 8px rgba(0, 0, 0, 0.20);
+  --rp-elev-2: 0 6px 18px rgba(0, 0, 0, 0.28);
+  --rp-elev-3: 0 14px 36px -8px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --rp-card-shadow-hover: var(--rp-elev-2);
   --rp-backdrop: rgba(10, 8, 12, 0.72);
   --rp-popup-bg: #201A1E;
-  --rp-popup-header-bg: #281F25;
-  --rp-popup-footer-bg: #1B161A;
-  --rp-popup-border: rgba(245, 203, 215, 0.22);
+  --rp-overlay-body-bg: #151114;
+  --rp-popup-header-bg: #201A1E;
+  --rp-popup-footer-bg: #201A1E;
+  --rp-popup-border: rgba(255, 255, 255, 0.11);
   --rp-popup-divider: rgba(255, 255, 255, 0.09);
-  --rp-popup-hover: rgba(207, 74, 112, 0.18);
-  --rp-popup-shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(245, 203, 215, 0.14);
+  --rp-popup-hover: rgba(224, 90, 122, 0.16);
+  --rp-popup-shadow: var(--rp-elev-3);
   --rp-tooltip-bg: #32282E;
   --rp-tooltip-fg: #F5EEF0;
+  --rp-notif-title: #F5EEF0;
+  --rp-notif-control-border: rgba(255, 255, 255, 0.14);
+  --rp-notif-control-bg: #261F24;
+  --rp-notif-control-hover: rgba(242, 140, 163, 0.10);
+  --rp-notif-action-bg: rgba(242, 140, 163, 0.14);
+  --rp-notif-action-border: rgba(242, 140, 163, 0.34);
+  --rp-notif-action-fg: #F7AFC0;
+  --rp-notif-action-hover: rgba(242, 140, 163, 0.22);
+  --rp-notif-unread-bg: rgba(242, 140, 163, 0.08);
+  --rp-notif-row-hover: rgba(242, 140, 163, 0.14);
+  --rp-notif-dot: #F28CA3;
+
+  /* 7-Color Semantic Notification System (Dark Mode) */
+  --rp-notif-success-bg: rgba(16, 185, 129, 0.09);
+  --rp-notif-success-hover: rgba(16, 185, 129, 0.16);
+  --rp-notif-success-icon-bg: rgba(16, 185, 129, 0.16);
+  --rp-notif-success-icon-border: rgba(110, 231, 183, 0.34);
+  --rp-notif-success-icon-fg: #6EE7B7;
+  --rp-notif-success-dot: #34D399;
+  --rp-notif-success-badge-bg: rgba(16, 185, 129, 0.16);
+  --rp-notif-success-badge-border: rgba(110, 231, 183, 0.34);
+  --rp-notif-success-badge-fg: #6EE7B7;
+
+  --rp-notif-warning-bg: rgba(245, 158, 11, 0.09);
+  --rp-notif-warning-hover: rgba(245, 158, 11, 0.16);
+  --rp-notif-warning-icon-bg: rgba(245, 158, 11, 0.16);
+  --rp-notif-warning-icon-border: rgba(252, 211, 77, 0.34);
+  --rp-notif-warning-icon-fg: #FCD34D;
+  --rp-notif-warning-dot: #FBBF24;
+  --rp-notif-warning-badge-bg: rgba(245, 158, 11, 0.16);
+  --rp-notif-warning-badge-border: rgba(252, 211, 77, 0.34);
+  --rp-notif-warning-badge-fg: #FCD34D;
+
+  --rp-notif-changes-bg: rgba(249, 115, 22, 0.10);
+  --rp-notif-changes-hover: rgba(249, 115, 22, 0.17);
+  --rp-notif-changes-icon-bg: rgba(249, 115, 22, 0.16);
+  --rp-notif-changes-icon-border: rgba(253, 186, 116, 0.34);
+  --rp-notif-changes-icon-fg: #FDBA74;
+  --rp-notif-changes-dot: #FB923C;
+  --rp-notif-changes-badge-bg: rgba(249, 115, 22, 0.16);
+  --rp-notif-changes-badge-border: rgba(253, 186, 116, 0.34);
+  --rp-notif-changes-badge-fg: #FDBA74;
+
+  --rp-notif-sakura-bg: rgba(224, 90, 122, 0.10);
+  --rp-notif-sakura-hover: rgba(224, 90, 122, 0.17);
+  --rp-notif-sakura-icon-bg: rgba(224, 90, 122, 0.18);
+  --rp-notif-sakura-icon-border: rgba(247, 175, 192, 0.34);
+  --rp-notif-sakura-icon-fg: #F7AFC0;
+  --rp-notif-sakura-dot: #F47296;
+  --rp-notif-sakura-badge-bg: rgba(224, 90, 122, 0.18);
+  --rp-notif-sakura-badge-border: rgba(247, 175, 192, 0.34);
+  --rp-notif-sakura-badge-fg: #F7AFC0;
+
+  --rp-notif-info-bg: rgba(56, 189, 248, 0.09);
+  --rp-notif-info-hover: rgba(56, 189, 248, 0.16);
+  --rp-notif-info-icon-bg: rgba(56, 189, 248, 0.16);
+  --rp-notif-info-icon-border: rgba(125, 211, 252, 0.34);
+  --rp-notif-info-icon-fg: #7DD3FC;
+  --rp-notif-info-dot: #38BDF8;
+  --rp-notif-info-badge-bg: rgba(56, 189, 248, 0.16);
+  --rp-notif-info-badge-border: rgba(125, 211, 252, 0.34);
+  --rp-notif-info-badge-fg: #7DD3FC;
+
+  --rp-notif-danger-bg: rgba(239, 68, 68, 0.09);
+  --rp-notif-danger-hover: rgba(239, 68, 68, 0.16);
+  --rp-notif-danger-icon-bg: rgba(239, 68, 68, 0.16);
+  --rp-notif-danger-icon-border: rgba(252, 165, 165, 0.34);
+  --rp-notif-danger-icon-fg: #FCA5A5;
+  --rp-notif-danger-dot: #F87171;
+  --rp-notif-danger-badge-bg: rgba(239, 68, 68, 0.16);
+  --rp-notif-danger-badge-border: rgba(252, 165, 165, 0.34);
+  --rp-notif-danger-badge-fg: #FCA5A5;
+
+  --rp-notif-neutral-bg: rgba(148, 163, 184, 0.07);
+  --rp-notif-neutral-hover: rgba(148, 163, 184, 0.13);
+  --rp-notif-neutral-icon-bg: rgba(148, 163, 184, 0.14);
+  --rp-notif-neutral-icon-border: rgba(148, 163, 184, 0.28);
+  --rp-notif-neutral-icon-fg: #CBD5E1;
+  --rp-notif-neutral-dot: #94A3B8;
+  --rp-notif-neutral-badge-bg: rgba(148, 163, 184, 0.14);
+  --rp-notif-neutral-badge-border: rgba(148, 163, 184, 0.28);
+  --rp-notif-neutral-badge-fg: #CBD5E1;
   --color-rp-surface: #201A1E;
   --color-rp-bg: #161215;
   --color-rp-bg-2: #1B1619;
@@ -1077,6 +1343,9 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
   --color-rp-brand-tint: rgba(207, 74, 112, 0.16);
   --color-rp-brand-soft: rgba(207, 74, 112, 0.24);
   --color-rp-brand-border: rgba(245, 203, 215, 0.30);
+  --color-rp-info: #7DD3FC;
+  --color-rp-info-bg: rgba(37, 99, 166, 0.22);
+  --color-rp-info-line: rgba(125, 211, 252, 0.36);
 }
 .rp-backdrop { background-color: var(--rp-backdrop); }
 @supports ((-webkit-backdrop-filter: blur(4px)) or (backdrop-filter: blur(4px))) {
@@ -1719,7 +1988,18 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 }
 
 .rp-count-badge {
-  font-variant-numeric: tabular-nums;
+  text-align: center;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums proportional-nums;
+}
+.rp-count-badge > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums proportional-nums;
 }
 .rp-count-badge--danger {
   background-color: var(--rp-count-badge-bg);
@@ -1733,55 +2013,172 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 .rp-header-badge {
   background-color: var(--rp-header-badge-bg);
   color: var(--rp-header-badge-fg);
-  font-variant-numeric: tabular-nums;
+  text-align: center;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums proportional-nums;
+}
+
+.rp-num-center {
+  text-align: center;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums proportional-nums;
+}
+
+@supports (text-box-trim: trim-both) {
+  .rp-count-badge,
+  .rp-count-badge > span,
+  .rp-header-badge,
+  .rp-num-center {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
+}
+
+@supports not (text-box-trim: trim-both) {
+  .rp-count-badge,
+  .rp-header-badge,
+  .rp-num-center {
+    padding-top: 0.08em;
+  }
 }
 
 .rp-brand-path {
   color: var(--rp-brand-path-accent);
 }
 
-/* Subtle thin Sakura scrollbar for bounded list regions (modals, schedules). */
+/* Legacy alias normalized to the global sidebar scrollbar standard. */
 .rp-sakura-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(196, 61, 100, 0.32) transparent;
+  scrollbar-color: var(--rp-scrollbar-thumb) var(--rp-scrollbar-track);
 }
 .rp-sakura-scroll::-webkit-scrollbar {
-  width: 6px;
+  width: var(--rp-scrollbar-size);
+  height: var(--rp-scrollbar-size);
 }
 .rp-sakura-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: var(--rp-scrollbar-track);
+  border-radius: 9999px;
 }
 .rp-sakura-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(196, 61, 100, 0.28);
+  background: var(--rp-scrollbar-thumb);
   border-radius: 9999px;
 }
 .rp-sakura-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(196, 61, 100, 0.52);
+  background: var(--rp-scrollbar-thumb-hover);
+}
+.rp-sakura-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
-/* Neutral thin modern scrollbar for modal columns & schedule lists (no pink tint). */
+/* Scrollbar for modal columns & schedule lists aligned to the global sidebar standard. */
 .rp-neutral-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.62) rgba(241, 245, 249, 0.9);
+  scrollbar-color: var(--rp-scrollbar-thumb) var(--rp-scrollbar-track);
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
 }
 .rp-neutral-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: var(--rp-scrollbar-size);
+  height: var(--rp-scrollbar-size);
 }
 .rp-neutral-scroll::-webkit-scrollbar-track {
-  background: rgba(241, 245, 249, 0.9);
+  background: var(--rp-scrollbar-track);
   border-radius: 9999px;
 }
 .rp-neutral-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.6);
+  background: var(--rp-scrollbar-thumb);
   border-radius: 9999px;
-  border: 1px solid rgba(241, 245, 249, 0.9);
 }
 .rp-neutral-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(100, 116, 139, 0.82);
+  background: var(--rp-scrollbar-thumb-hover);
+}
+.rp-neutral-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ------------------------------------------------------------------ Clean Elevated Drawer Surface (Admin & Mentor Class Detail Drawer) */
+:root {
+  --rp-drawer-title: #172B4D;
+  --rp-drawer-card-bg: #FFFFFF;
+  --rp-drawer-card-border: #E8E8ED;
+  --rp-drawer-card-shadow: var(--rp-elev-1);
+  --rp-drawer-card-shadow-hover: var(--rp-elev-2);
+  --rp-drawer-inset-bg: #FAFAFB;
+  --rp-drawer-inset-border: #EEEEF0;
+  --rp-drawer-session-bg: #FAFAFB;
+  --rp-drawer-session-border: #EEEEF0;
+  --rp-drawer-week-header-bg: #FFF5F8;
+  --rp-drawer-week-header-border: #F4D2DD;
+  --rp-drawer-week-header-fg: #9E3350;
+}
+
+[data-theme='dark'] {
+  --rp-drawer-title: #F5EEF0;
+  --rp-drawer-card-bg: #221C20;
+  --rp-drawer-card-border: rgba(255, 255, 255, 0.1);
+  --rp-drawer-card-shadow: var(--rp-elev-1);
+  --rp-drawer-card-shadow-hover: var(--rp-elev-2);
+  --rp-drawer-inset-bg: rgba(255, 255, 255, 0.025);
+  --rp-drawer-inset-border: rgba(255, 255, 255, 0.07);
+  --rp-drawer-session-bg: rgba(255, 255, 255, 0.025);
+  --rp-drawer-session-border: rgba(255, 255, 255, 0.07);
+  --rp-drawer-week-header-bg: rgba(224, 90, 122, 0.12);
+  --rp-drawer-week-header-border: rgba(242, 140, 163, 0.24);
+  --rp-drawer-week-header-fg: #F7B7C7;
+}
+
+[data-drawer-surface='clean'] {
+  --rp-popup-bg: #F2F3F5;
+  --rp-popup-header-bg: #FFFFFF;
+  --rp-popup-footer-bg: #FFFFFF;
+  --rp-popup-border: #E8E8ED;
+  --rp-popup-divider: #E8E8ED;
+  --rp-popup-hover: #FFF4F7;
+  --rp-popup-shadow: -8px 0 32px -12px rgba(25, 35, 55, 0.14), 0 4px 14px -4px rgba(25, 35, 55, 0.06);
+}
+
+[data-theme='dark'] [data-drawer-surface='clean'] {
+  --rp-popup-bg: #151114;
+  --rp-popup-header-bg: #201A1E;
+  --rp-popup-footer-bg: #201A1E;
+  --rp-popup-border: rgba(255, 255, 255, 0.1);
+  --rp-popup-divider: rgba(255, 255, 255, 0.09);
+  --rp-popup-hover: rgba(224, 90, 122, 0.16);
+  --rp-popup-shadow: -12px 0 40px -10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.rp-overlay-card,
+.rp-drawer-elevated-card {
+  background-color: var(--rp-drawer-card-bg);
+  border: 1px solid var(--rp-drawer-card-border);
+  border-radius: 16px;
+  box-shadow: var(--rp-drawer-card-shadow);
+}
+
+.rp-overlay-inset {
+  background-color: var(--rp-drawer-inset-bg);
+  border: 1px solid var(--rp-drawer-inset-border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.rp-drawer-interactive-card {
+  background-color: var(--rp-drawer-card-bg);
+  transition: border-color var(--rp-dur-fast, 140ms) var(--rp-ease-standard, ease),
+    box-shadow var(--rp-dur-fast, 140ms) var(--rp-ease-standard, ease);
+}
+
+.rp-drawer-interactive-card:hover {
+  background-color: var(--rp-drawer-card-bg);
+  border-color: var(--color-rp-brand-border);
+  box-shadow: var(--rp-drawer-card-shadow-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-drawer-interactive-card {
+    transition: none;
+  }
 }
 
 /* Adaptive CountBadge on solid filled buttons/surfaces: switch red badge to crisp white with matching high-contrast text. */
@@ -1817,7 +2214,7 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
   position: relative;
   background-color: var(--rp-sidebar-badge-bg);
   color: var(--rp-sidebar-badge-fg);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums proportional-nums;
 }
 .rp-sidebar-badge[data-collapsed="true"] {
   position: absolute;
@@ -1831,7 +2228,9 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
     animation: rp-sidebar-badge-in 180ms var(--rp-ease, ease) both;
   }
   .rp-sidebar-badge-num-bump {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     animation: rp-sidebar-badge-bump 200ms var(--rp-ease, ease) both;
   }
 

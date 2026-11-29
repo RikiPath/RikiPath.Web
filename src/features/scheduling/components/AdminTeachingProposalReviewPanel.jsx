@@ -22,21 +22,21 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   Checkbox,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
   DrawerBody,
   DrawerHeader,
+  EmptyState,
   Field,
   Modal,
+  OverlayCard,
   SakuraLoader,
   SearchInput,
   SideDrawer,
   Textarea,
   Tooltip,
-  formatIsoDateDisplay,
   notify,
   useAttachmentPreview,
 } from '@/components/ui';
@@ -80,15 +80,6 @@ import { useAuth } from '@/app/auth/authContext.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
-
-const STATUS_FILTER_OPTIONS = [
-  { value: 'ALL', label: 'Tất cả', dotClass: 'bg-[#CE476D]' },
-  { value: 'PendingReview', label: 'Chờ duyệt', dotClass: 'bg-amber-500' },
-  { value: 'ChangesRequested', label: 'Cần bổ sung', dotClass: 'bg-[#EA580C]' },
-  { value: 'Approved', label: 'Đã duyệt', dotClass: 'bg-emerald-600' },
-  { value: 'OpenedClass', label: 'Đã mở lớp', dotClass: 'bg-sky-600' },
-  { value: 'Rejected', label: 'Bị từ chối', dotClass: 'bg-red-500' },
-];
 
 const JLPT_FILTER_OPTIONS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -142,7 +133,6 @@ export default function AdminTeachingProposalReviewPanel({
   const authOwnerKey = user?.id ?? 'anon';
   const lastHandledUrlProposalIdRef = useRef(null);
 
-  const [statusFilter, setStatusFilter] = useState(() => (initialProposalId ? 'ALL' : 'PendingReview'));
   const [jlptFilter, setJlptFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [mentorFilter, setMentorFilter] = useState('ALL');
@@ -243,7 +233,6 @@ export default function AdminTeachingProposalReviewPanel({
     Promise.resolve().then(() => {
       if (!alive) return;
       setSelectedId(Number(initialProposalId));
-      setStatusFilter('ALL');
     });
     return () => {
       alive = false;
@@ -251,8 +240,8 @@ export default function AdminTeachingProposalReviewPanel({
   }, [initialProposalId]);
 
   const proposalsQuery = useQuery({
-    queryKey: [...ADMIN_KEYS.teachingProposals, 'ALL'],
-    queryFn: () => getAdminTeachingProposals({ status: 'ALL' }),
+    queryKey: [...ADMIN_KEYS.teachingProposals, 'PendingReview'],
+    queryFn: () => getAdminTeachingProposals({ status: 'PendingReview' }),
     refetchInterval: 20000,
   });
 
@@ -276,27 +265,10 @@ export default function AdminTeachingProposalReviewPanel({
 
   const allProposals = useMemo(
     () => (Array.isArray(proposalsQuery.data)
-      ? proposalsQuery.data.filter((r) => r && r.status !== 'Withdrawn' && r.status !== 'Cancelled')
+      ? proposalsQuery.data.filter((r) => r && r.status === 'PendingReview')
       : []),
     [proposalsQuery.data]
   );
-
-  const statusCounts = useMemo(() => {
-    const counts = {
-      ALL: allProposals.length,
-      PendingReview: 0,
-      ChangesRequested: 0,
-      Approved: 0,
-      OpenedClass: 0,
-      Rejected: 0,
-    };
-    for (const row of allProposals) {
-      if (row?.status && counts[row.status] != null) {
-        counts[row.status] += 1;
-      }
-    }
-    return counts;
-  }, [allProposals]);
 
   const hasAnyProposals = proposalsQuery.isSuccess && allProposals.length > 0;
 
@@ -313,7 +285,6 @@ export default function AdminTeachingProposalReviewPanel({
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allProposals.filter((r) => {
-      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
       if (jlptFilter !== 'ALL' && String(r.jlptLevelCode || '').trim().toUpperCase() !== jlptFilter) return false;
       if (mentorFilter !== 'ALL' && String(r.mentorId) !== String(mentorFilter)) return false;
       if (!q) return true;
@@ -324,7 +295,15 @@ export default function AdminTeachingProposalReviewPanel({
         || String(r.courseObjective || '').toLowerCase().includes(q)
       );
     });
-  }, [allProposals, jlptFilter, mentorFilter, search, statusFilter]);
+  }, [allProposals, jlptFilter, mentorFilter, search]);
+
+  const removePendingProposalsFromCache = (proposalIds) => {
+    const removeSet = new Set((Array.isArray(proposalIds) ? proposalIds : [proposalIds]).map((id) => Number(id)));
+    if (removeSet.size === 0) return;
+    queryClient.setQueryData([...ADMIN_KEYS.teachingProposals, 'PendingReview'], (old) =>
+      Array.isArray(old) ? old.filter((r) => !removeSet.has(Number(r?.id))) : old,
+    );
+  };
 
   const syncAfterReviewMutation = async (proposalId) => {
     const tasks = [
@@ -486,6 +465,7 @@ export default function AdminTeachingProposalReviewPanel({
         setReturnToBulkConfirm(false);
         clearProposalUrlParam();
       }
+      removePendingProposalsFromCache(approvedIds);
       notify.success(
         trf('Đã phê duyệt {0} đề xuất mở lớp.', { 0: approvedCount }),
         '',
@@ -544,10 +524,6 @@ export default function AdminTeachingProposalReviewPanel({
     setSearch(e.target.value);
     if (selectedIds.length > 0) clearSelection();
   };
-  const handleStatusFilterChange = (val) => {
-    setStatusFilter(val);
-    if (selectedIds.length > 0) clearSelection();
-  };
   const handleJlptFilterChange = (val) => {
     setJlptFilter(val);
     if (selectedIds.length > 0) clearSelection();
@@ -560,7 +536,6 @@ export default function AdminTeachingProposalReviewPanel({
     setSearch('');
     setJlptFilter('ALL');
     setMentorFilter('ALL');
-    setStatusFilter('PendingReview');
     if (selectedIds.length > 0) clearSelection();
   };
 
@@ -576,6 +551,16 @@ export default function AdminTeachingProposalReviewPanel({
       setDecisionModal(null);
       setReason('');
       setReasonError('');
+      removePendingProposalsFromCache([vars.id]);
+      setSelectionState((prev) => {
+        if (prev.ownerKey !== authOwnerKey || !prev.ids.some((id) => Number(id) === Number(vars.id))) return prev;
+        const remaining = prev.ids.filter((id) => Number(id) !== Number(vars.id));
+        return {
+          ownerKey: authOwnerKey,
+          enabled: remaining.length > 0 ? prev.enabled : false,
+          ids: remaining,
+        };
+      });
       const toastTitle = vars.decision === 'Approve'
         ? tr('Đã phê duyệt đề xuất mở lớp.')
         : vars.decision === 'RequestChanges'
@@ -687,10 +672,9 @@ export default function AdminTeachingProposalReviewPanel({
 
   const hasFilters = search.trim() !== ''
     || mentorFilter !== 'ALL'
-    || jlptFilter !== 'ALL'
-    || statusFilter !== 'PendingReview';
+    || jlptFilter !== 'ALL';
 
-  const resetPageKey = `${statusFilter}|${jlptFilter}|${mentorFilter}|${search.trim()}`;
+  const resetPageKey = `${jlptFilter}|${mentorFilter}|${search.trim()}`;
 
   const selectionColumn = {
     key: '__select',
@@ -744,10 +728,14 @@ export default function AdminTeachingProposalReviewPanel({
     {
       key: 'mentor',
       header: tr('Giáo viên'),
-      align: 'left',
+      alignment: 'left',
+      preferredWidth: '22%',
+      minWidth: '150px',
+      maxWidth: '240px',
+      truncate: true,
       sortValue: (row) => row.mentorName || '',
       render: (row) => (
-        <span className="font-semibold text-rp-text">
+        <span className="font-semibold text-rp-text" title={row.mentorName || tr('Giáo viên')}>
           {row.mentorName || tr('Giáo viên')}
         </span>
       ),
@@ -755,29 +743,23 @@ export default function AdminTeachingProposalReviewPanel({
     {
       key: 'course',
       header: tr('Đề xuất mở lớp'),
-      align: 'left',
+      alignment: 'left',
+      flexWeight: 1.8,
+      minWidth: '220px',
+      maxWidth: '440px',
+      truncate: 2,
       sortValue: (row) => resolveProposalTableTitle(row, trf).courseTitle || '',
       render: (row) => {
         const { courseTitle, showLevelBadge, levelCode } = resolveProposalTableTitle(row, trf);
-        const approvedStart = (row.status === 'OpenedClass' || row.status === 'Approved') && row.expectedStartDate
-          ? formatIsoDateDisplay(row.expectedStartDate)
-          : null;
         return (
-          <div className="max-w-[360px] space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              {showLevelBadge && (
-                <span className="shrink-0 text-[13px] font-semibold text-rp-text">{levelCode}</span>
-              )}
-              {showLevelBadge && <span aria-hidden="true" className="text-rp-text-muted">·</span>}
-              <span title={courseTitle} className="truncate font-semibold text-rp-text">
-                {courseTitle}
-              </span>
-            </div>
-            {approvedStart && (
-              <div className="text-[12.5px] tabular-nums text-rp-text-muted">
-                {tr('Lịch học')}: {approvedStart}
-              </div>
+          <div className="flex items-center gap-1.5">
+            {showLevelBadge && (
+              <span className="shrink-0 text-[13px] font-semibold text-rp-text">{levelCode}</span>
             )}
+            {showLevelBadge && <span aria-hidden="true" className="text-rp-text-muted">·</span>}
+            <span title={courseTitle} className="truncate font-semibold text-rp-text">
+              {courseTitle}
+            </span>
           </div>
         );
       },
@@ -785,40 +767,23 @@ export default function AdminTeachingProposalReviewPanel({
     {
       key: 'schedule',
       header: tr('Lịch giảng dạy'),
-      align: 'left',
+      alignment: 'left',
+      flexWeight: 1.25,
+      minWidth: '185px',
+      maxWidth: '280px',
       sortValue: (row) => Number(row.weeklySessionCount || 0),
       render: (row) => {
         const patterns = sortWeeklySessions(row.weeklySessions || [], row.sessionDurationMinutes);
         const weeks = Math.max(1, Number(row.courseDurationWeeks || 1));
         const total = row.totalSessions || (patterns.length * weeks);
         return (
-          <div className="text-[13px] font-semibold tabular-nums text-rp-text">
+          <div className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-rp-text">
             {trf('{0} buổi/tuần · {1} tuần ({2} buổi)', {
               0: row.weeklySessionCount || patterns.length,
               1: weeks,
               2: total,
             })}
           </div>
-        );
-      },
-    },
-    {
-      key: 'status',
-      header: tr('Trạng thái'),
-      align: 'center',
-      compact: true,
-      sortValue: (row) => row.status || '',
-      render: (row) => {
-        const meta = PROPOSAL_STATUS_META[row.status] || PROPOSAL_STATUS_META.PendingReview;
-        return (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-bold whitespace-nowrap ${
-              meta.pillClass || 'border-rp-line bg-rp-bg-2 text-rp-text-2'
-            }`}
-          >
-            <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: meta.dot }} />
-            {tr(meta.label)}
-          </span>
         );
       },
     },
@@ -872,7 +837,7 @@ export default function AdminTeachingProposalReviewPanel({
       {(toolbarTabs || hasAnyProposals) && (
         <AdminToolbar
           tabs={toolbarTabs}
-          rightClassName={toolbarTabs ? 'lg:flex-1 lg:justify-end' : 'w-full justify-between'}
+          rightClassName={toolbarTabs ? 'lg:flex-1 lg:justify-end' : 'w-full'}
           refresh={{
             when: hasAnyProposals,
             onRefresh: () => proposalsQuery.refetch({ cancelRefetch: true }),
@@ -903,22 +868,9 @@ export default function AdminTeachingProposalReviewPanel({
                   setSearch('');
                   if (selectedIds.length > 0) clearSelection();
                 }}
-                placeholder="Tìm giáo viên, tên lớp, JLPT…"
-                aria-label={tr('Tìm đề xuất mở lớp')}
-                className="w-full min-w-[200px] flex-1 sm:max-w-[360px]"
-              />
-
-              <CustomSelect
-                fitContent
-                value={statusFilter}
-                aria-label={tr('Trạng thái')}
-                onChange={handleStatusFilterChange}
-                options={STATUS_FILTER_OPTIONS.map((o) => ({
-                  value: o.value,
-                  label: tr(o.label),
-                  dotClass: o.dotClass,
-                  count: statusCounts[o.value] ?? 0,
-                }))}
+                placeholder="Tìm kiếm đăng ký"
+                aria-label={tr('Tìm kiếm đăng ký')}
+                className="w-full min-w-[200px] flex-1 sm:max-w-[320px]"
               />
 
               <CustomSelect
@@ -965,35 +917,22 @@ export default function AdminTeachingProposalReviewPanel({
         <ContextualEmptyState
           variant="compact"
           illustration="appointment"
-          title={tr('Chưa có đề xuất mở lớp nào cần duyệt')}
-          description={tr('Các đề xuất mở lớp nhóm JLPT do giáo viên gửi lên sẽ hiển thị tại đây.')}
+          title={tr('Không có đăng ký nào cần duyệt')}
+          description={tr('Các đăng ký mở lớp nhóm JLPT đang chờ duyệt từ Giáo viên sẽ hiển thị tại đây.')}
         />
       ) : filteredRows.length === 0 ? (
         <ContextualEmptyState
           variant="search"
           illustration="search"
-          title={tr('Không có đề xuất nào khớp bộ lọc')}
-          description={
-            statusFilter === 'PendingReview' && !search.trim() && mentorFilter === 'ALL' && jlptFilter === 'ALL'
-              ? tr('Hiện không có đề xuất đang chờ duyệt. Chọn Tất cả để xem lịch sử đã xử lý.')
-              : tr('Thử thay đổi trạng thái, cấp độ JLPT, giáo viên hoặc xóa từ khóa tìm kiếm.')
-          }
+          title={tr('Không có đăng ký nào khớp bộ lọc')}
+          description={tr('Thử thay đổi cấp độ JLPT, giáo viên hoặc xóa từ khóa tìm kiếm.')}
           action={
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                setSearch('');
-                setJlptFilter('ALL');
-                setMentorFilter('ALL');
-                setStatusFilter('ALL');
-              }}
+              onClick={handleResetFilters}
             >
-              {tr(
-                statusFilter !== 'ALL' && !search.trim() && mentorFilter === 'ALL' && jlptFilter === 'ALL'
-                  ? 'Xem tất cả trạng thái'
-                  : 'Xóa bộ lọc'
-              )}
+              {tr('Xóa bộ lọc')}
             </Button>
           }
         />
@@ -1112,6 +1051,7 @@ export default function AdminTeachingProposalReviewPanel({
       <SideDrawer
         open={Boolean(selectedId)}
         onClose={closeDetailDrawer}
+        surface="clean"
         title={tr('Chi tiết đề xuất mở lớp')}
         description={drawerDescription}
         width="w-[min(580px,100vw)]"
@@ -1152,7 +1092,7 @@ export default function AdminTeachingProposalReviewPanel({
             {detail && (detail.status === 'PendingReview' || detail.status === 'Approved') && (
               <div
                 data-testid="proposal-drawer-sticky-actions"
-                className="flex shrink-0 flex-wrap items-center gap-2 border-b border-rp-line bg-[#FAF8F9] px-5 py-2.5"
+                className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-2.5"
               >
                 {detail.status === 'PendingReview' && (
                   <>
@@ -1205,15 +1145,37 @@ export default function AdminTeachingProposalReviewPanel({
             )}
 
             {/* Single Scrollable Drawer Content Area */}
-            <DrawerBody className="bg-[#FAF9FB]/60 px-4 py-3.5">
+            <DrawerBody className="px-4 py-4 sm:px-5 sm:py-5">
               {detailQuery.isLoading && !detail ? (
                 <SakuraLoader variant="section" delay={100} />
               ) : detailQuery.error ? (
-                <ContextualErrorState
-                  error={detailQuery.error}
-                  title={tr('Chưa tải được chi tiết đề xuất')}
-                  onRetry={() => detailQuery.refetch()}
-                />
+                detailQuery.error?.status === 404 || detailQuery.error?.response?.status === 404 ? (
+                  <EmptyState
+                    variant="compact"
+                    illustration="calendar"
+                    title={tr('Đề xuất không còn tồn tại')}
+                    description={tr('Đề xuất mở lớp này đã bị gỡ hoặc không còn khả dụng.')}
+                    action={
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          queryClient.invalidateQueries({ queryKey: ['notifications'] });
+                          closeDetailDrawer();
+                        }}
+                      >
+                        {tr('Đóng')}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <ContextualErrorState
+                    error={detailQuery.error}
+                    title={tr('Chưa tải được chi tiết đề xuất')}
+                    onRetry={() => detailQuery.refetch()}
+                  />
+                )
               ) : detail ? (
                 <div className="space-y-3 text-sm">
                   {/* Blocking Validation Issues ONLY */}
@@ -1260,7 +1222,7 @@ export default function AdminTeachingProposalReviewPanel({
                   )}
 
                   {/* Mentor Professional Profile — Compact Form Layout (all info preserved) */}
-                  <Card className="space-y-3 p-4">
+                  <OverlayCard className="space-y-3 p-4 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-0.5">
                       <h3 className="m-0 flex items-center gap-1.5 text-[14px] font-semibold leading-5 text-rp-text">
                         <Award className="h-4 w-4 shrink-0 text-rp-brand" aria-hidden="true" />
@@ -1283,7 +1245,7 @@ export default function AdminTeachingProposalReviewPanel({
                         <span className="break-all text-rp-text-2">{detail.mentorEmail || tr('Không có')}</span>
                       </div>
                       <div>
-                        <span className="font-semibold text-rp-text">{tr('Trình độ JLPT')}:</span>{' '}
+                        <span className="font-semibold text-rp-text">{tr('Chứng chỉ JLPT')}:</span>{' '}
                         <span className="font-medium text-rp-text">{detail.mentorJlptLevel || tr('Không có')}</span>
                       </div>
                       <div>
@@ -1341,7 +1303,7 @@ export default function AdminTeachingProposalReviewPanel({
                     </div>
 
                     {docPreview?.mentorId === detail.mentorId && docPreview.url && (
-                      <div className="overflow-hidden rounded-xl border border-rp-line bg-white">
+                      <div className="overflow-hidden rounded-xl border border-rp-line bg-rp-surface">
                         {docPreview.isPdf ? (
                           <iframe
                             title={tr('Chứng chỉ giáo viên')}
@@ -1357,17 +1319,17 @@ export default function AdminTeachingProposalReviewPanel({
                         )}
                       </div>
                     )}
-                  </Card>
+                  </OverlayCard>
 
                   {/* Proposed Course Information — Compact Inline Form Layout (all info preserved) */}
-                  <Card className="space-y-3 p-4">
+                  <OverlayCard className="space-y-3 p-4 sm:p-5">
                     <h3 className="m-0 flex items-center gap-1.5 pb-0.5 text-[14px] font-semibold leading-5 text-rp-text">
                       <BookOpen className="h-4 w-4 shrink-0 text-rp-brand" aria-hidden="true" />
                       <span>{tr('Thông tin khóa học đề xuất')}</span>
                     </h3>
                     <div className="space-y-2 text-[14px] leading-[22px]">
                       <div>
-                        <span className="font-semibold text-rp-text">{tr('Trình độ JLPT')}:</span>{' '}
+                        <span className="font-semibold text-rp-text">{tr('Cấp độ')}:</span>{' '}
                         <span className="font-medium text-rp-text">{detail.jlptLevelCode || '—'}</span>
                       </div>
                       <div>
@@ -1422,7 +1384,7 @@ export default function AdminTeachingProposalReviewPanel({
                         )}
                       </div>
                     </div>
-                  </Card>
+                  </OverlayCard>
 
                   {detail.status === 'Approved' && !detail.linkedCohortId && (
                     <Banner tone="info">
@@ -1432,8 +1394,11 @@ export default function AdminTeachingProposalReviewPanel({
 
                   {/* Unified Weekly + Detailed Schedule */}
                   <ProposalDetailedScheduleCard
+                    elevated
+                    scrollable={false}
                     weeklySessions={detail.weeklySessions || []}
                     showWeeklyPatterns
+                    sessionDurationMinutes={Number(detail.sessionDurationMinutes || 90)}
                     occurrences={detailOccurrences}
                     projected={detail.status !== 'OpenedClass'}
                     durationWeeks={Math.max(1, Number(detail.courseDurationWeeks || 1))}
@@ -1489,7 +1454,7 @@ export default function AdminTeachingProposalReviewPanel({
                 <Button
                   type="button"
                   size="sm"
-                  variant="confirm"
+                  variant="primary"
                   icon={Check}
                   className="h-9 rounded-xl px-3.5 text-[13px]"
                   data-testid="confirm-approve-proposal-btn"
@@ -1572,7 +1537,7 @@ export default function AdminTeachingProposalReviewPanel({
                 const tuitionAmount = schedulePreview?.totalCourseTuition ?? previewProposal?.totalCourseTuition ?? null;
 
                 return (
-                  <div className="flex flex-col gap-3.5">
+                  <OverlayCard className="flex flex-col gap-3.5">
                     {/* Header: Class Icon + Class Name + Mentor Name */}
                     <div className="flex items-start gap-3">
                       <span
@@ -1603,19 +1568,19 @@ export default function AdminTeachingProposalReviewPanel({
 
                     {/* Three Metric Boxes on One Row */}
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div className="rounded-xl border border-rp-line bg-rp-bg-2/50 px-3 py-2">
+                      <div className="rp-overlay-inset px-3 py-2">
                         <p className="m-0 text-[13px] leading-[18px] text-rp-text-muted">{tr('Số tuần')}</p>
                         <p className="m-0 mt-0.5 text-[14px] font-semibold leading-5 tabular-nums text-rp-text">
                           {weeksCount > 0 ? trf('{0} tuần', { 0: weeksCount }) : '—'}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-rp-line bg-rp-bg-2/50 px-3 py-2">
+                      <div className="rp-overlay-inset px-3 py-2">
                         <p className="m-0 text-[13px] leading-[18px] text-rp-text-muted">{tr('Tổng số buổi')}</p>
                         <p className="m-0 mt-0.5 text-[14px] font-semibold leading-5 tabular-nums text-rp-text">
                           {sessionsCount > 0 ? trf('{0} buổi', { 0: sessionsCount }) : '—'}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-rp-line bg-rp-bg-2/50 px-3 py-2">
+                      <div className="rp-overlay-inset px-3 py-2">
                         <p className="m-0 text-[13px] leading-[18px] text-rp-text-muted">{tr('Sĩ số tối đa')}</p>
                         <p className="m-0 mt-0.5 text-[14px] font-semibold leading-5 tabular-nums text-rp-text">
                           {maxLearnersCount > 0 ? trf('{0} học viên', { 0: maxLearnersCount }) : '—'}
@@ -1643,32 +1608,34 @@ export default function AdminTeachingProposalReviewPanel({
                       <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
                       <span>{tr('Phê duyệt chỉ xác nhận năng lực & mẫu lịch tuần. Giáo viên sẽ chủ động chọn hạn tuyển sinh để mở lớp sau khi được duyệt.')}</span>
                     </p>
-                  </div>
+                  </OverlayCard>
                 );
               })()}
             </>
           ) : (
-            <Field
-              label={
-                decisionModal?.decision === 'RequestChanges'
-                  ? tr('Nội dung yêu cầu bổ sung')
-                  : tr('Lý do từ chối')
-              }
-              required
-              error={reasonError}
-            >
-              <Textarea
-                rows={4}
-                maxLength={1500}
-                value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  if (reasonError) setReasonError('');
-                }}
-                placeholder={tr('Nêu rõ nhận xét về hồ sơ chuyên môn, nội dung khóa học hoặc khung lịch để giáo viên điều chỉnh…')}
-                invalid={Boolean(reasonError)}
-              />
-            </Field>
+            <OverlayCard>
+              <Field
+                label={
+                  decisionModal?.decision === 'RequestChanges'
+                    ? tr('Nội dung yêu cầu bổ sung')
+                    : tr('Lý do từ chối')
+                }
+                required
+                error={reasonError}
+              >
+                <Textarea
+                  rows={4}
+                  maxLength={1500}
+                  value={reason}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    if (reasonError) setReasonError('');
+                  }}
+                  placeholder={tr('Nêu rõ nhận xét về hồ sơ chuyên môn, nội dung khóa học hoặc khung lịch để giáo viên điều chỉnh…')}
+                  invalid={Boolean(reasonError)}
+                />
+              </Field>
+            </OverlayCard>
           )}
         </form>
       </Modal>

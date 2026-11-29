@@ -357,7 +357,6 @@ export const jaWorkspace = {
   'Học phí & tuyển sinh': '授業料・募集ポリシー',
   'Bảng học phí lớp học nhóm': 'グループクラス授業料表',
   'Chính sách tuyển sinh & giữ chỗ': '募集・座席確保ポリシー',
-  'Đã hoàn tiền': '返金済み',
   'Hết hạn giữ chỗ': '保持期限切れ',
   'Xác nhận hoàn học phí': '授業料返金を確定',
   'Xác nhận đã hoàn tiền': '返金済みを確定',
@@ -377,4 +376,9 @@ export const jaWorkspace = {
   'Cần rà soát / Hoàn tiền': '要確認 / 返金',
   'Gói dịch vụ: {0}': 'サブスクプラン：{0}',
   'Gói: {0} · Lớp: {1}': 'プラン：{0} · クラス：{1}',
+  'Tham gia phòng học': '教室に参加',
+  'Chưa có lịch giảng dạy.': '授業予定はまだありません。',
+  'Danh sách lớp giảng dạy': '担当クラス一覧',
+  'Chất lượng & hỗ trợ': '品質・サポート',
+  'Cấu hình hệ thống': 'システム設定',
 };

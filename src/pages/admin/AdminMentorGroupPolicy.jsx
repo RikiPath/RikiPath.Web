@@ -34,6 +34,7 @@ import {
   Input,
   Modal,
   NumberInput,
+  OverlayCard,
   SakuraLoader,
   SideDrawer,
   Switch,
@@ -114,8 +115,6 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
 
   const restMinutesInvalid = !isStrictIntInRange(draft.restMinutes, 0, 120);
 
-  const publishEnrollInvalid = !isStrictIntInRange(draft.minimumPublishedEnrollmentDays, 1, 180);
-  const preparationDaysInvalid = !isStrictIntInRange(draft.minimumPreparationDays, 1, 30);
   const holdMinutesInvalid = !isStrictIntInRange(draft.checkoutHoldMinutes, 1, 60);
 
   const cancelLeadInvalid = !isStrictIntInRange(draft.cancellationLeadHours, 0, 720);
@@ -144,7 +143,7 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
   const bySection = {
     structure: maxLearnersInvalid || sessionMinutesInvalid || Object.keys(tuitionErrors).length > 0,
     schedule: restMinutesInvalid,
-    admission: publishEnrollInvalid || preparationDaysInvalid || holdMinutesInvalid,
+    admission: holdMinutesInvalid,
     coordination: cancelLeadInvalid || rescheduleLeadInvalid || replacementLeadInvalid,
     training: homeworkDaysInvalid || placementLimitInvalid || remediationPctInvalid || kpiDaysInvalid,
   };
@@ -153,8 +152,6 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
     maxLearnersInvalid,
     sessionMinutesInvalid,
     restMinutesInvalid,
-    publishEnrollInvalid,
-    preparationDaysInvalid,
     holdMinutesInvalid,
     cancelLeadInvalid,
     rescheduleLeadInvalid,
@@ -293,34 +290,6 @@ function SectionFields({
   if (sectionKey === 'admission') {
     return (
       <div className={gridCls}>
-        <Field
-          label={tr('Thời gian tuyển sinh tối thiểu')}
-          error={validation.publishEnrollInvalid ? tr('Từ 1 đến 180 ngày.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={180}
-            unit="ngày"
-            className="w-[132px]"
-            invalid={validation.publishEnrollInvalid}
-            value={draft.minimumPublishedEnrollmentDays}
-            onChange={(val) => onFieldChange('minimumPublishedEnrollmentDays', val)}
-          />
-        </Field>
-        <Field
-          label={tr('Thời gian chuẩn bị tối thiểu')}
-          error={validation.preparationDaysInvalid ? tr('Từ 1 đến 30 ngày.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={30}
-            unit="ngày"
-            className="w-[132px]"
-            invalid={validation.preparationDaysInvalid}
-            value={draft.minimumPreparationDays}
-            onChange={(val) => onFieldChange('minimumPreparationDays', val)}
-          />
-        </Field>
         <Field
           label={tr('Thời gian giữ chỗ thanh toán')}
           error={validation.holdMinutesInvalid ? tr('Từ 1 đến 60 phút.') : undefined}
@@ -1028,12 +997,12 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
               <table className="w-full border-collapse text-left text-[13px]">
                 <thead className="bg-rp-table-head text-[13px] font-semibold text-rp-brand-strong">
                   <tr>
-                    <th className="border-b border-rp-brand-border/80 px-4 py-2.5 text-center align-middle font-semibold whitespace-nowrap">{tr('Cấp độ')}</th>
-                    <th className="border-b border-rp-brand-border/80 px-4 py-2.5 text-left align-middle font-semibold">
+                    <th scope="col" className="border-b border-rp-brand-border/80 px-4 py-2.5 text-center align-middle font-semibold whitespace-nowrap">{tr('Cấp độ')}</th>
+                    <th scope="col" className="border-b border-rp-brand-border/80 px-4 py-2.5 text-left align-middle font-semibold">
                       {trf('Đơn giá mỗi buổi ({0} phút)', { 0: current.sessionMinutes })}
                     </th>
                     {TUITION_EXAMPLE_SESSION_COUNTS.map((sessions) => (
-                      <th key={sessions} className="border-b border-rp-brand-border/80 px-4 py-2.5 text-right align-middle font-semibold whitespace-nowrap">
+                      <th scope="col" key={sessions} className="border-b border-rp-brand-border/80 px-4 py-2.5 text-right align-middle font-semibold whitespace-nowrap">
                         {trf('Ví dụ {0} buổi', { 0: sessions })}
                       </th>
                     ))}
@@ -1150,14 +1119,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       code: 'C',
       title: tr('Tuyển sinh & ghi danh'),
       rows: [
-        {
-          label: tr('Thời gian tuyển sinh tối thiểu'),
-          value: trf('{0} ngày', { 0: viewedPolicy.minimumPublishedEnrollmentDays }),
-        },
-        {
-          label: tr('Thời gian chuẩn bị tối thiểu'),
-          value: trf('{0} ngày', { 0: viewedPolicy.minimumPreparationDays ?? 1 }),
-        },
         {
           label: tr('Thời gian giữ chỗ thanh toán'),
           value: trf('{0} phút', { 0: viewedPolicy.checkoutHoldMinutes }),
@@ -1430,6 +1391,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       <SideDrawer
         open={Boolean(drawerState)}
         onClose={closeDrawer}
+        surface="clean"
         side="right"
         size="xl"
         title={
@@ -1467,13 +1429,13 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
               onClose={closeDrawer}
             />
 
-            <DrawerBody className="space-y-6 px-6 py-5">
-              {activeDraft && POLICY_SECTION_ORDER.map((key, idx) => {
+            <DrawerBody className="space-y-4 px-5 py-5 sm:px-6">
+              {activeDraft && POLICY_SECTION_ORDER.map((key) => {
                 const meta = POLICY_SECTION_META[key];
                 return (
-                  <section
+                  <OverlayCard
                     key={key}
-                    className={idx > 0 ? 'space-y-4 border-t border-rp-line pt-5' : 'space-y-4'}
+                    className="space-y-4"
                   >
                     <SectionHeading code={meta.code} title={tr(meta.title)} />
                     <SectionFields
@@ -1485,7 +1447,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
                       tr={tr}
                       trf={trf}
                     />
-                  </section>
+                  </OverlayCard>
                 );
               })}
             </DrawerBody>

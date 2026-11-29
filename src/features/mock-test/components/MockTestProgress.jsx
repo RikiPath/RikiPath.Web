@@ -7,7 +7,9 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Compass,
   FileCheck2,
+  Info,
   Layers,
   Minus,
   TrendingDown,
@@ -16,89 +18,126 @@ import {
 import { getMockTestAttempt } from '@/features/mock-test/api/mockTestApi.js';
 import { getPlacementResult } from '@/features/placement/api/placementApi.js';
 import {
+  COMPARE_SERIES_COLORS,
+  buildComparisonInsights,
+  classifyCompareGroupKey as classifyGroupKey,
   jlptLevels,
   splitPlacementScores,
   summarizeSkills,
 } from '@/features/mock-test/utils/examSkillScores.js';
 import {
   formatDurationSeconds,
+  formatExamCardTitle,
   formatPercentage,
   formatScaleScore,
-  isPracticeKind,
   resolveMockResultDisplay,
   resolvePracticeResultDisplay,
 } from '@/features/mock-test/utils/practiceStatusHelpers.js';
-import { Badge, Button, Card, CustomSelect, EmptyState, SakuraLoader, cx } from '@/components/ui';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
+import { Badge, Button, Card, CustomSelect, EmptyState, SakuraLoader, Tooltip, cx } from '@/components/ui';
+import { useLocale } from '@/locales/locale.js';
 import { parseUtcDate } from '@/utils/vnDateTime.js';
 import ExamSkillRadar from './ExamSkillRadar.jsx';
 
-function formatAttemptDate(value) {
+function formatAttemptDateTimePrecise(value) {
   const parsed = parseUtcDate(value);
   if (!parsed || Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat(currentIntlTag(), {
-    dateStyle: 'short',
-    timeStyle: 'short',
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(parsed);
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour12: false,
+  }).formatToParts(parsed);
+  const map = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  return `${map.hour}:${map.minute}:${map.second} · ${map.day}/${map.month}/${map.year}`;
 }
 
-function classifyGroupKey(examKind) {
-  const k = String(examKind || '').toLowerCase();
-  if (k === 'placement') return 'PLACEMENT';
-  if (isPracticeKind(k)) return 'PRACTICE';
-  return 'MOCK';
+function attemptTimestampMs(attempt) {
+  return parseUtcDate(attempt?.submittedAt || attempt?.startedAt)?.getTime() || 0;
 }
 
 function attemptKindLabel(groupKey, tr) {
   if (groupKey === 'PRACTICE') return tr('Luyện tập');
-  if (groupKey === 'PLACEMENT') return tr('Đánh giá');
-  return tr('Thi thử');
+  if (groupKey === 'PLACEMENT') return tr('Đánh giá năng lực');
+  return tr('Thi thử JLPT');
+}
+
+function formatAttemptDisplayTitle(attempt, tr) {
+  const fullTitle = tr(attempt?.title || '');
+  const gKey = classifyGroupKey(attempt?.examKind);
+  if (gKey === 'PRACTICE') return formatExamCardTitle(fullTitle, 'practice');
+  if (gKey === 'MOCK') return formatExamCardTitle(fullTitle, 'mock');
+  return fullTitle;
 }
 
 function formatAttemptOptionScore(attempt, tr) {
-  const groupKey = classifyGroupKey(attempt.examKind);
+  const groupKey = classifyGroupKey(attempt?.examKind);
   if (groupKey === 'PRACTICE') {
     const p = resolvePracticeResultDisplay(attempt, tr);
-    return p.isValid ? `${formatScaleScore(p.score10)}/10` : formatPercentage(p.accuracyPct);
+    return p.isValid ? `${formatScaleScore(p.score10)}/10 ${tr('điểm')}` : formatPercentage(p.accuracyPct);
   }
   if (groupKey === 'MOCK') {
     const m = resolveMockResultDisplay(attempt, tr);
-    return m.isValid ? `${formatScaleScore(m.score180, 0)}/${m.max180}` : formatPercentage(m.accuracyPct);
+    return m.isValid ? `${formatScaleScore(m.score180, 0)}/${m.max180} ${tr('điểm')}` : formatPercentage(m.accuracyPct);
   }
-  return `${Math.round(Number(attempt.totalScore || 0))}%`;
+  return `${Math.round(Number(attempt?.totalScore || 0))}%`;
 }
 
-export function ExamLevelSelect({ levels, value, onChange }) {
+function buildAttemptSelectOption(attempt, { tr, includeKind = false }) {
+  const gKey = classifyGroupKey(attempt.examKind);
+  const fullTitle = tr(attempt.title);
+  const shortTitle = formatAttemptDisplayTitle(attempt, tr);
+  const timeText = formatAttemptDateTimePrecise(attempt.submittedAt || attempt.startedAt);
+  const scoreText = formatAttemptOptionScore(attempt, tr);
+  return {
+    value: String(attempt.attemptId),
+    label: shortTitle,
+    tooltip: fullTitle,
+    metaLeft: includeKind ? `${attemptKindLabel(gKey, tr)} · ${timeText}` : timeText,
+    metaRight: scoreText,
+  };
+}
+
+/** Shared JLPT Level Select with built-in floating label (zero duplicate outer label). */
+export function ExamLevelSelect({ levels, value, onChange, className }) {
   const { tr } = useLocale();
   const options = levels.map((code) => ({ value: code, label: code }));
   return (
-    <div className="min-w-[116px] space-y-1">
-      <span className="block text-[11px] font-semibold text-rp-text-muted">{tr('Cấp JLPT')}</span>
-      <CustomSelect size="md" value={value} onChange={onChange} options={options} aria-label={tr('Cấp JLPT')} />
+    <div className={cx('min-w-[118px]', className)}>
+      <CustomSelect
+        size="md"
+        label={tr('Cấp JLPT')}
+        value={value}
+        onChange={onChange}
+        options={options}
+      />
     </div>
   );
 }
 
-export function MockAttemptSelect({ label, attempts, value, onChange }) {
+/** Shared Attempt Select with built-in floating label and clean 2-line options. */
+export function MockAttemptSelect({ label, attempts, value, onChange, includeKind = false, className }) {
   const { tr } = useLocale();
-  const options = attempts.map((attempt) => {
-    const gKey = classifyGroupKey(attempt.examKind);
-    return {
-      value: String(attempt.attemptId),
-      label: `[${attemptKindLabel(gKey, tr)}] ${tr(attempt.title)} · ${formatAttemptDate(attempt.submittedAt)} · ${formatAttemptOptionScore(attempt, tr)}`,
-    };
-  });
+  const options = attempts.map((attempt) => buildAttemptSelectOption(attempt, { tr, includeKind }));
+  const selectedOpt = options.find((o) => String(o.value) === String(value));
   return (
-    <div className="min-w-0 flex-1 space-y-1">
-      <span className="block text-[11px] font-semibold text-rp-text-muted">{tr(label)}</span>
-      <CustomSelect
-        size="md"
-        value={String(value)}
-        onChange={(next) => onChange(Number(next))}
-        options={options}
-        aria-label={tr(label)}
-      />
+    <div className={cx('min-w-0 flex-1', className)}>
+      <Tooltip block content={selectedOpt?.tooltip || selectedOpt?.label}>
+        <CustomSelect
+          size="md"
+          matchTriggerWidth
+          label={tr(label)}
+          value={String(value)}
+          onChange={(next) => onChange(Number(next))}
+          options={options}
+        />
+      </Tooltip>
     </div>
   );
 }
@@ -109,68 +148,165 @@ function resolveScoresFromPayload(payload, examKind, levelCode) {
     const split = splitPlacementScores(payload);
     if (levelCode && split[levelCode]) return split[levelCode];
     const firstKey = Object.keys(split)[0];
-    return firstKey ? split[firstKey] : summarizeSkills(payload.sections);
+    return firstKey ? split[firstKey] : summarizeSkills(payload.sections, payload.skillAssessments);
   }
-  return summarizeSkills(payload.sections);
+  return summarizeSkills(payload.sections, payload.skillAssessments);
 }
 
-function SummaryAttemptCard({ roleLabel, attempt, accentClass, tr, trf }) {
-  const groupKey = classifyGroupKey(attempt.examKind);
-  const practice = groupKey === 'PRACTICE' ? resolvePracticeResultDisplay(attempt, tr) : null;
-  const mock = groupKey === 'MOCK' ? resolveMockResultDisplay(attempt, tr) : null;
-  const durationStr = formatDurationSeconds(attempt.durationSeconds, trf);
+function computeScoreHeadline(attempt, tr) {
+  const groupKey = classifyGroupKey(attempt?.examKind);
+  if (groupKey === 'PRACTICE') {
+    const p = resolvePracticeResultDisplay(attempt, tr);
+    return {
+      groupKey,
+      isValid: p.isValid,
+      valueText: p.isValid ? `${formatScaleScore(p.score10)}/10` : formatPercentage(p.accuracyPct),
+      unitText: p.isValid ? tr('điểm') : null,
+      badge: p.bandLabel ? { tone: p.classes.badgeTone, label: p.bandLabel } : null,
+      numeric: p.isValid ? p.score10 : null,
+      max: 10,
+    };
+  }
+  if (groupKey === 'MOCK') {
+    const m = resolveMockResultDisplay(attempt, tr);
+    return {
+      groupKey,
+      isValid: m.isValid,
+      valueText: m.isValid ? `${formatScaleScore(m.score180, 0)}/${m.max180}` : tr('Chưa đủ dữ liệu'),
+      unitText: m.isValid ? tr('điểm') : null,
+      badge: m.passStatusLabel ? { tone: m.classes.badgeTone, label: m.passStatusLabel } : null,
+      numeric: m.isValid ? m.score180 : null,
+      max: m.max180,
+    };
+  }
+  const pct = Math.round(Number(attempt?.totalScore || 0));
+  return {
+    groupKey: 'PLACEMENT',
+    isValid: Number.isFinite(pct),
+    valueText: `${pct}%`,
+    unitText: null,
+    badge: attempt?.assessedJlptLevelName ? { tone: 'brand', label: attempt.assessedJlptLevelName } : null,
+    numeric: pct,
+    max: 100,
+  };
+}
+
+function ComparisonAttemptCard({
+  roleLabel,
+  seriesTone = 'before', // 'before' (green) | 'after' (sakura)
+  attempt,
+  selectorOptions = null,
+  selectorLabel = null,
+  onSelectAttempt = null,
+  tr,
+  trf,
+}) {
+  const isBefore = seriesTone === 'before';
+  const accentColor = isBefore ? COMPARE_SERIES_COLORS.before : COMPARE_SERIES_COLORS.after;
+  const headline = computeScoreHeadline(attempt, tr);
+  const durationStr = formatDurationSeconds(attempt?.durationSeconds, trf);
+  const fullTitle = tr(attempt.title);
+  const displayTitle = formatAttemptDisplayTitle(attempt, tr);
+  const hasSelector = Array.isArray(selectorOptions) && selectorOptions.length > 0 && Boolean(onSelectAttempt);
 
   return (
-    <Card className={cx('space-y-2.5 border p-4', accentClass)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Badge tone="neutral" size="sm" icon={false}>{tr(roleLabel)}</Badge>
-          <Badge tone={groupKey === 'PRACTICE' ? 'info' : groupKey === 'PLACEMENT' ? 'brand' : 'neutral'} size="sm" icon={false}>
-            {attemptKindLabel(groupKey, tr)}
-          </Badge>
+    <Card
+      data-testid={isBefore ? 'compare-card-before' : 'compare-card-after'}
+      className={cx(
+        'flex h-full min-w-0 flex-col justify-between gap-3 border bg-rp-surface p-4 shadow-rp-card',
+        isBefore ? 'border-emerald-200/90' : 'border-rp-brand-border/90',
+      )}
+    >
+      {/* Top Role Header + Badges */}
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={cx(
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold',
+                isBefore
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: accentColor }}
+              />
+              {tr(roleLabel)}
+            </span>
+            {attempt.jlptLevelName && (
+              <Badge tone="brand" size="sm" icon={false}>{attempt.jlptLevelName}</Badge>
+            )}
+            <Badge
+              tone={headline.groupKey === 'PRACTICE' ? 'info' : headline.groupKey === 'PLACEMENT' ? 'brand' : 'neutral'}
+              size="sm"
+              icon={false}
+            >
+              {attemptKindLabel(headline.groupKey, tr)}
+            </Badge>
+          </div>
+          <span className="whitespace-nowrap text-xs tabular-nums text-rp-text-muted">
+            {formatAttemptDateTimePrecise(attempt.submittedAt || attempt.startedAt)}
+          </span>
         </div>
-        <span className="text-xs text-rp-text-muted">{formatAttemptDate(attempt.submittedAt)}</span>
-      </div>
 
-      <div>
-        <h3 className="line-clamp-1 text-sm font-bold text-rp-text">{tr(attempt.title)}</h3>
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
-          {practice ? (
-            <>
-              <span className={cx('text-2xl font-extrabold tabular-nums', practice.classes.scoreText)}>
-                {practice.isValid ? `${formatScaleScore(practice.score10)}/10` : formatPercentage(practice.accuracyPct)}
+        {/* Integrated Attempt Selector serves as the primary title display when comparing */}
+        {hasSelector ? (
+          <Tooltip block content={fullTitle}>
+            <CustomSelect
+              size="md"
+              matchTriggerWidth
+              label={tr(selectorLabel || roleLabel)}
+              value={String(attempt.attemptId)}
+              onChange={(next) => onSelectAttempt(Number(next))}
+              options={selectorOptions}
+            />
+          </Tooltip>
+        ) : (
+          <Tooltip block content={fullTitle}>
+            <h3 className="block w-full truncate text-sm font-bold text-rp-text">
+              {displayTitle}
+            </h3>
+          </Tooltip>
+        )}
+
+        {/* Score + Semantic Evaluation Badge */}
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span
+            className="text-2xl font-extrabold leading-none tabular-nums"
+            style={{ color: accentColor }}
+          >
+            {headline.valueText}
+            {headline.unitText && (
+              <span className="ml-1 text-sm font-semibold text-rp-text-muted">
+                {headline.unitText}
               </span>
-              <Badge tone={practice.classes.badgeTone} size="sm" icon={false}>{practice.bandLabel}</Badge>
-            </>
-          ) : mock ? (
-            <>
-              <span className={cx('text-2xl font-extrabold tabular-nums', mock.classes.scoreText)}>
-                {mock.isValid ? `${formatScaleScore(mock.score180, 0)}/${mock.max180}` : formatPercentage(mock.accuracyPct)}
-              </span>
-              {mock.passStatusLabel && (
-                <Badge tone={mock.classes.badgeTone} size="sm" icon={false}>{mock.passStatusLabel}</Badge>
-              )}
-            </>
-          ) : (
-            <>
-              <span className="text-2xl font-extrabold tabular-nums text-rp-brand-strong">
-                {Math.round(Number(attempt.totalScore || 0))}%
-              </span>
-              {attempt.assessedJlptLevelName && (
-                <Badge tone="brand" size="sm" icon={false}>{attempt.assessedJlptLevelName}</Badge>
-              )}
-            </>
+            )}
+          </span>
+          {headline.badge && (
+            <Badge tone={headline.badge.tone} size="sm" icon={false}>
+              {headline.badge.label}
+            </Badge>
           )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rp-line/60 pt-2 text-xs text-rp-text-2 tabular-nums">
-        <span className="text-emerald-700 font-semibold">{tr('Đúng')}: {attempt.correctCount ?? 0}</span>
-        <span className="text-rose-700 font-semibold">{tr('Sai')}: {attempt.wrongCount ?? 0}</span>
-        <span className="text-rp-text-muted">{tr('Bỏ trống')}: {attempt.blankCount ?? 0}</span>
-        {durationStr && (
-          <span className="inline-flex items-center gap-1 text-rp-text-muted">
-            <Clock aria-hidden="true" className="h-3 w-3" />
+      {/* Footer Breakdown */}
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-rp-line/65 pt-2.5 text-xs tabular-nums text-rp-text-2">
+        <span className="font-semibold text-emerald-700">
+          {tr('Đúng')}: {attempt.correctCount ?? 0}
+        </span>
+        <span className="font-semibold text-rose-700">
+          {tr('Sai')}: {attempt.wrongCount ?? 0}
+        </span>
+        <span className="text-rp-text-muted">
+          {tr('Bỏ trống')}: {attempt.blankCount ?? 0}
+        </span>
+        {durationStr && durationStr !== '—' && (
+          <span className="ml-auto inline-flex items-center gap-1 text-rp-text-muted">
+            <Clock aria-hidden="true" className="h-3.5 w-3.5" />
             {durationStr}
           </span>
         )}
@@ -179,78 +315,129 @@ function SummaryAttemptCard({ roleLabel, attempt, accentClass, tr, trf }) {
   );
 }
 
-function buildQuickInsights({ baselineAttempt, comparedAttempt, baseScores, compScores, compatibleScale, tr, trf }) {
-  if (!baseScores || !compScores) return [];
-  const skills = [
-    { code: 'Vocabulary', label: 'Từ vựng' },
-    { code: 'Kanji', label: 'Kanji' },
-    { code: 'Grammar', label: 'Ngữ pháp' },
-    { code: 'Reading', label: 'Đọc hiểu' },
-    { code: 'Listening', label: 'Nghe hiểu' },
-  ];
+function buildScoreDeltaSummary(baselineAttempt, comparedAttempt, tr, trf) {
+  if (!baselineAttempt || !comparedAttempt) return null;
+  const h1 = computeScoreHeadline(baselineAttempt, tr);
+  const h2 = computeScoreHeadline(comparedAttempt, tr);
+  const sameGroup = h1.groupKey === h2.groupKey;
+  const sameExam = Boolean(
+    baselineAttempt.mockTestId
+      && comparedAttempt.mockTestId
+      && baselineAttempt.mockTestId === comparedAttempt.mockTestId,
+  );
 
-  const insights = [];
-  let bestGain = null;
-  let prioritySkill = null;
-  const missingSkills = [];
-
-  for (const sk of skills) {
-    const a = baseScores[sk.code];
-    const b = compScores[sk.code];
-    const aValid = a && Number(a.count) > 0;
-    const bValid = b && Number(b.count) > 0;
-    if (!aValid || !bValid) {
-      if (aValid || bValid) missingSkills.push(tr(sk.label));
-      continue;
-    }
-    const aPct = Math.round((Number(a.correct) * 100) / Number(a.count));
-    const bPct = Math.round((Number(b.correct) * 100) / Number(b.count));
-    const diff = bPct - aPct;
-    if (!bestGain || diff > bestGain.diff) bestGain = { label: tr(sk.label), diff, aPct, bPct };
-    if (!prioritySkill || bPct < prioritySkill.bPct) prioritySkill = { label: tr(sk.label), bPct, diff };
+  if (!sameGroup) {
+    return {
+      compatibleScale: false,
+      sameExam: false,
+      note: tr('Hai bài thuộc thang điểm khác nhau — chỉ đối chiếu tỷ lệ chính xác ở các kỹ năng chung.'),
+      progression: null,
+      deltaBadge: null,
+    };
   }
 
-  const sameExam = baselineAttempt.mockTestId && comparedAttempt.mockTestId && baselineAttempt.mockTestId === comparedAttempt.mockTestId;
-
-  if (bestGain && bestGain.diff > 0) {
-    insights.push({
-      tone: 'success',
-      Icon: TrendingUp,
-      text: trf('{0} cải thiện rõ nhất (+{1} điểm % so với lượt trước).', { 0: bestGain.label, 1: bestGain.diff }),
-    });
-  } else if (bestGain && bestGain.diff === 0) {
-    insights.push({
-      tone: 'neutral',
-      Icon: Minus,
-      text: trf('{0} giữ mức ổn định ({1}%).', { 0: bestGain.label, 1: bestGain.bPct }),
-    });
+  if (h1.groupKey === 'PLACEMENT') {
+    const diff = Math.round((h2.numeric ?? 0) - (h1.numeric ?? 0));
+    return {
+      compatibleScale: true,
+      sameExam,
+      note: tr('So sánh theo thang tỷ lệ phần trăm đánh giá năng lực (không quy đổi sang thang 10 hoặc 180).'),
+      progression: `${h1.valueText} → ${h2.valueText}`,
+      deltaBadge: {
+        tone: diff > 0 ? 'success' : diff < 0 ? 'danger' : 'neutral',
+        text: diff === 0
+          ? tr('Không đổi (0 điểm phần trăm)')
+          : diff > 0
+            ? trf('Tăng {0} điểm phần trăm', { 0: diff })
+            : trf('Giảm {0} điểm phần trăm', { 0: Math.abs(diff) }),
+      },
+    };
   }
 
-  if (prioritySkill && prioritySkill.bPct < 70) {
-    insights.push({
-      tone: 'warning',
-      Icon: prioritySkill.diff < 0 ? TrendingDown : AlertTriangle,
-      text: compatibleScale && sameExam
-        ? trf('{0} đang ở mức {1}% — nên ưu tiên ôn luyện thêm.', { 0: prioritySkill.label, 1: prioritySkill.bPct })
-        : trf('Tỷ lệ ở phần {0} là {1}%. Do hai bài khác đề/cấu trúc, kết quả chỉ mang tính tham khảo.', {
-          0: prioritySkill.label,
-          1: prioritySkill.bPct,
-        }),
-    });
+  if (!h1.isValid || !h2.isValid || h1.numeric == null || h2.numeric == null) {
+    return {
+      compatibleScale: false,
+      sameExam,
+      note: tr('Một trong hai lượt chưa đủ cấu trúc tính điểm chuẩn — chỉ đối chiếu tỷ lệ kỹ năng chung.'),
+      progression: null,
+      deltaBadge: null,
+    };
   }
 
-  if (missingSkills.length > 0) {
-    insights.push({
-      tone: 'neutral',
-      Icon: CheckCircle2,
-      text: trf('Chưa đủ dữ liệu chung ở: {0}.', { 0: missingSkills.join(', ') }),
-    });
-  }
+  const diff = h1.groupKey === 'PRACTICE'
+    ? Math.round((h2.numeric - h1.numeric) * 100) / 100
+    : Math.round(h2.numeric - h1.numeric);
 
-  return insights;
+  const absFormatted = h1.groupKey === 'PRACTICE'
+    ? formatScaleScore(Math.abs(diff))
+    : formatScaleScore(Math.abs(diff), 0);
+
+  return {
+    compatibleScale: true,
+    sameExam,
+    note: sameExam
+      ? tr('Cùng bộ đề và thang điểm — đối chiếu trực tiếp kết quả và kỹ năng chung.')
+      : tr('Cùng thang điểm nhưng khác đề thi — chênh lệch điểm chỉ mang tính tham khảo do độ khó có thể khác nhau.'),
+    progression: `${h1.valueText} ${tr('điểm')} → ${h2.valueText} ${tr('điểm')}`,
+    deltaBadge: {
+      tone: diff > 0 ? 'success' : diff < 0 ? 'danger' : 'neutral',
+      text: diff === 0
+        ? tr('Không đổi (0 điểm)')
+        : diff > 0
+          ? trf('Tăng {0} điểm', { 0: absFormatted })
+          : trf('Giảm {0} điểm', { 0: absFormatted }),
+    },
+  };
 }
 
-export function MockResultComparison({ userId, baseline, compared, baselineAttempt, comparedAttempt, levelCode }) {
+function resolveEmptyStateAction(kindMode, level, tr, trf) {
+  if (kindMode === 'PRACTICE') {
+    return {
+      to: '/practice-sets/',
+      label: level ? trf('Luyện bộ đề {0}', { 0: level }) : tr('Khám phá bộ đề luyện tập'),
+      Icon: Layers,
+      kindText: tr('bộ đề luyện tập'),
+    };
+  }
+  if (kindMode === 'PLACEMENT') {
+    return {
+      to: '/placement/',
+      label: tr('Làm bài đánh giá năng lực'),
+      Icon: Compass,
+      kindText: tr('đánh giá năng lực'),
+    };
+  }
+  if (kindMode === 'MOCK') {
+    return {
+      to: '/mock-tests/',
+      label: level ? trf('Thi thử JLPT {0}', { 0: level }) : tr('Thi thử JLPT'),
+      Icon: FileCheck2,
+      kindText: tr('thi thử JLPT'),
+    };
+  }
+  return {
+    to: '/mock-tests/',
+    label: level ? trf('Làm bài cấp {0}', { 0: level }) : tr('Chọn đề thi thử'),
+    Icon: FileCheck2,
+    kindText: tr('bài kiểm tra'),
+  };
+}
+
+/**
+ * Shared Comparison Analytics View used by both MockTestProgress (ExamResult ?tab=compare)
+ * and SkillAssessmentChart (PlacementResult).
+ */
+export function MockResultComparison({
+  userId,
+  baseline,
+  compared,
+  baselineAttempt = null,
+  comparedAttempt = null,
+  levelCode = null,
+  beforeSelector = null,
+  afterSelector = null,
+  isSwappedOrder = false,
+}) {
   const { tr, trf } = useLocale();
   const sources = [baseline, compared];
   const results = useQueries({
@@ -268,89 +455,88 @@ export function MockResultComparison({ userId, baseline, compared, baselineAttem
     }),
   });
 
-  const failed = results.filter((result) => result.isError);
-  if (failed.length > 0) {
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-rp-danger-line bg-rp-danger-bg px-3.5 py-2.5 text-sm text-rp-danger">
-        <span>{tr('Không tải được điểm để so sánh.')}</span>
-        <Button size="sm" variant="ghost" onClick={() => failed.forEach((result) => result.refetch())}>
-          {tr('Thử lại')}
-        </Button>
-      </div>
-    );
-  }
-  if (sources.some((source, index) => source.attemptId != null && results[index].isPending)) {
-    return <SakuraLoader variant="section" context="mocktest" delay={160} />;
-  }
+  const failedIndices = results
+    .map((r, idx) => (r.isError ? idx : -1))
+    .filter((idx) => idx >= 0);
+  // 404/409/422 = the attempt has no recoverable per-skill data (business state, retry cannot fix it).
+  // Anything else (network, 5xx, timeout) is a genuine transient failure that deserves a Retry.
+  const isTransientFailure = failedIndices.some((idx) => {
+    const status = Number(results[idx].error?.status ?? results[idx].error?.response?.status);
+    return !Number.isFinite(status) || ![404, 409, 422].includes(status);
+  });
+  const isLoading = sources.some((source, index) => source.attemptId != null && results[index].isPending);
 
-  const baseScores = baseline.scores ?? resolveScoresFromPayload(results[0].data, baseline.examKind, levelCode);
-  const compScores = compared.scores ?? resolveScoresFromPayload(results[1].data, compared.examKind, levelCode);
+  const baseScores = !isLoading && !results[0].isError
+    ? (baseline.scores ?? resolveScoresFromPayload(results[0].data, baseline.examKind, levelCode))
+    : null;
+  const compScores = !isLoading && !results[1].isError
+    ? (compared.scores ?? resolveScoresFromPayload(results[1].data, compared.examKind, levelCode))
+    : null;
 
-  const baseGroup = baselineAttempt ? classifyGroupKey(baselineAttempt.examKind) : 'MOCK';
-  const compGroup = comparedAttempt ? classifyGroupKey(comparedAttempt.examKind) : 'MOCK';
-  const compatibleScale = baseGroup === compGroup && baseGroup !== 'PLACEMENT';
+  const deltaSummary = buildScoreDeltaSummary(baselineAttempt, comparedAttempt, tr, trf);
 
-  // Compute comparable score diff ONLY when both attempts use the exact same scoring model!
-  let scoreDiffBadge = null;
-  if (compatibleScale && baselineAttempt && comparedAttempt) {
-    if (baseGroup === 'PRACTICE') {
-      const p1 = resolvePracticeResultDisplay(baselineAttempt, tr);
-      const p2 = resolvePracticeResultDisplay(comparedAttempt, tr);
-      if (p1.isValid && p2.isValid) {
-        const d = Math.round((p2.score10 - p1.score10) * 100) / 100;
-        const sign = d > 0 ? '+' : '';
-        scoreDiffBadge = {
-          text: d === 0 ? tr('Không đổi (0 điểm)') : `${sign}${formatScaleScore(d)} ${tr('điểm')}`,
-          tone: d > 0 ? 'success' : d < 0 ? 'danger' : 'neutral',
-        };
-      }
-    } else if (baseGroup === 'MOCK') {
-      const m1 = resolveMockResultDisplay(baselineAttempt, tr);
-      const m2 = resolveMockResultDisplay(comparedAttempt, tr);
-      if (m1.isValid && m2.isValid) {
-        const d = Math.round(m2.score180 - m1.score180);
-        const sign = d > 0 ? '+' : '';
-        scoreDiffBadge = {
-          text: d === 0 ? tr('Không đổi (0 điểm)') : `${sign}${d} ${tr('điểm')}`,
-          tone: d > 0 ? 'success' : d < 0 ? 'danger' : 'neutral',
-        };
-      }
-    }
-  }
-
-  const insights = baselineAttempt && comparedAttempt
-    ? buildQuickInsights({ baselineAttempt, comparedAttempt, baseScores, compScores, compatibleScale, tr, trf })
+  const insights = baselineAttempt && comparedAttempt && baseScores && compScores
+    ? buildComparisonInsights({
+      baselineAttempt,
+      comparedAttempt,
+      baseScores,
+      compScores,
+      compatibleScale: Boolean(deltaSummary?.compatibleScale),
+      isSwappedOrder,
+      tr,
+      trf,
+    })
     : [];
 
   return (
     <div className="space-y-4">
+      {/* 1. Side-by-side Comparison Cards with integrated selectors */}
       {baselineAttempt && comparedAttempt && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-bg-2/70 px-3.5 py-2 text-xs">
-            <span className="font-medium text-rp-text-2">
-              {compatibleScale
-                ? tr('Cùng thang điểm — đối chiếu trực tiếp kết quả và kỹ năng chung.')
-                : tr('Hai bài thuộc loại đề hoặc thang điểm khác nhau — chỉ đối chiếu tỷ lệ ở kỹ năng chung để tham khảo.')}
-            </span>
-            {scoreDiffBadge && (
-              <Badge tone={scoreDiffBadge.tone} size="sm" icon={false}>
-                {tr('Thay đổi:')}{' '}{scoreDiffBadge.text}
-              </Badge>
-            )}
-          </div>
+          {deltaSummary && (
+            <div
+              data-testid="compare-delta-banner"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-rp-card border border-rp-line bg-rp-surface px-4 py-2.5 text-xs shadow-rp-card"
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium text-rp-text-2">
+                <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
+                <span>{deltaSummary.note}</span>
+              </span>
+              {(deltaSummary.progression || deltaSummary.deltaBadge) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {deltaSummary.progression && (
+                    <span className="font-bold tabular-nums text-rp-text">
+                      {deltaSummary.progression}
+                    </span>
+                  )}
+                  {deltaSummary.deltaBadge && (
+                    <Badge tone={deltaSummary.deltaBadge.tone} size="sm" icon={false}>
+                      {deltaSummary.deltaBadge.text}
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <SummaryAttemptCard
-              roleLabel="Lượt làm trước"
+          <div className="grid gap-4 md:grid-cols-2">
+            <ComparisonAttemptCard
+              roleLabel={baseline.label}
+              seriesTone="before"
               attempt={baselineAttempt}
-              accentClass="border-amber-200/90 bg-amber-50/35"
+              selectorOptions={beforeSelector?.options}
+              selectorLabel={beforeSelector?.label}
+              onSelectAttempt={beforeSelector?.onChange}
               tr={tr}
               trf={trf}
             />
-            <SummaryAttemptCard
-              roleLabel="Lượt làm sau"
+            <ComparisonAttemptCard
+              roleLabel={compared.label}
+              seriesTone="after"
               attempt={comparedAttempt}
-              accentClass="border-rp-brand-border/90 bg-rp-brand-tint/25"
+              selectorOptions={afterSelector?.options}
+              selectorLabel={afterSelector?.label}
+              onSelectAttempt={afterSelector?.onChange}
               tr={tr}
               trf={trf}
             />
@@ -358,43 +544,91 @@ export function MockResultComparison({ userId, baseline, compared, baselineAttem
         </>
       )}
 
-      <ExamSkillRadar
-        series={[
-          { label: baseline.label, scores: baseScores },
-          { label: compared.label, scores: compScores },
-        ]}
-        compare
-      />
+      {/* 2. Adaptive Chart + Synced Skill Breakdown Table */}
+      {failedIndices.length > 0 ? (
+        isTransientFailure ? (
+          <Card
+            data-testid="compare-load-error"
+            className="flex flex-wrap items-center justify-between gap-3 border border-rp-line bg-rp-bg-2/60 p-4 shadow-none"
+          >
+            <p className="text-sm font-medium text-rp-text-2">
+              {tr('Chưa thể tải kết quả. Vui lòng thử lại.')}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => failedIndices.forEach((idx) => results[idx].refetch())}
+            >
+              {tr('Thử lại')}
+            </Button>
+          </Card>
+        ) : (
+          <Card
+            data-testid="compare-missing-skill-data"
+            className="border border-rp-line bg-rp-bg-2/60 p-4 shadow-none"
+          >
+            <EmptyState
+              variant="inline"
+              size="sm"
+              illustration="chart"
+              title={tr('Chưa đủ dữ liệu theo kỹ năng')}
+              description={tr('Bạn vẫn có thể xem điểm số của hai lượt làm. Hãy chọn bài khác để so sánh chi tiết hơn.')}
+            />
+          </Card>
+        )
+      ) : isLoading ? (
+        <SakuraLoader variant="section" context="mocktest" delay={160} />
+      ) : (
+        <ExamSkillRadar
+          series={[
+            { label: baseline.label, scores: baseScores },
+            { label: compared.label, scores: compScores },
+          ]}
+          compare
+          hideSummary={Boolean(baselineAttempt && comparedAttempt)}
+        />
+      )}
 
+      {/* 3. Concise Rule-Based Result Commentary (Zero AI Calls) */}
       {insights.length > 0 && (
-        <Card className="space-y-2.5 bg-rp-bg-2/50 p-4">
+        <Card
+          data-testid="compare-insights-card"
+          className="space-y-2 border border-rp-line bg-rp-bg-2/40 p-4 shadow-none"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-rp-text">{tr('Nhận xét nhanh & Gợi ý ôn tập')}</h3>
-            <div className="flex flex-wrap gap-2">
-              <Button as={Link} to="/practice-sets/" variant="outline" size="xs" icon={Layers}>
-                {tr('Luyện bộ đề khác')}
-              </Button>
-              <Button as={Link} to="/mock-tests/" variant="outline" size="xs" icon={FileCheck2}>
-                {tr('Thi thử JLPT')}
-              </Button>
-              <Button as={Link} to="/lessons/" variant="ghost" size="xs" iconRight={ArrowRight}>
-                {tr('Khám phá bài học')}
-              </Button>
-            </div>
+            <h3 className="text-sm font-bold text-rp-text">{tr('Nhận xét kết quả')}</h3>
+            <Button as={Link} to="/lessons/" variant="ghost" size="xs" iconRight={ArrowRight}>
+              {tr('Ôn tập bài học')}
+            </Button>
           </div>
-          <ul className="space-y-1.5 text-xs text-rp-text-2">
-            {insights.map((item, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <item.Icon
-                  aria-hidden="true"
-                  className={cx(
-                    'mt-0.5 h-3.5 w-3.5 shrink-0',
-                    item.tone === 'success' ? 'text-emerald-600' : item.tone === 'warning' ? 'text-amber-600' : 'text-rp-text-muted',
-                  )}
-                />
-                <span>{item.text}</span>
-              </li>
-            ))}
+          <ul className="space-y-1.5 text-xs leading-5 text-rp-text-2">
+            {insights.map((item, idx) => {
+              const Icon = item.kind === 'up' || item.kind === 'mixed'
+                ? TrendingUp
+                : item.kind === 'down'
+                  ? TrendingDown
+                  : item.kind === 'equal'
+                    ? Minus
+                    : item.kind === 'no-common'
+                      ? AlertTriangle
+                      : CheckCircle2;
+              return (
+                <li key={idx} className="flex items-start gap-2">
+                  <Icon
+                    aria-hidden="true"
+                    className={cx(
+                      'mt-0.5 h-3.5 w-3.5 shrink-0',
+                      item.tone === 'success'
+                        ? 'text-emerald-600'
+                        : item.tone === 'warning'
+                          ? 'text-amber-600'
+                          : 'text-rp-text-muted',
+                    )}
+                  />
+                  <span>{item.text}</span>
+                </li>
+              );
+            })}
           </ul>
         </Card>
       )}
@@ -402,14 +636,19 @@ export function MockResultComparison({ userId, baseline, compared, baselineAttem
   );
 }
 
-function CompareAttempts({ attempts, userId, initialAttemptId, levelCode }) {
+function CompareAttempts({
+  attempts,
+  userId,
+  initialAttemptId,
+  levelCode,
+  includeKindInOption = false,
+  renderToolbarExtra,
+}) {
   const { tr } = useLocale();
   const sortedChronological = useMemo(
     () =>
       [...attempts].sort(
-        (a, b) =>
-          (parseUtcDate(a.submittedAt)?.getTime() || 0) - (parseUtcDate(b.submittedAt)?.getTime() || 0)
-          || a.attemptId - b.attemptId,
+        (a, b) => attemptTimestampMs(a) - attemptTimestampMs(b) || a.attemptId - b.attemptId,
       ),
     [attempts],
   );
@@ -418,15 +657,35 @@ function CompareAttempts({ attempts, userId, initialAttemptId, levelCode }) {
     ? sortedChronological.findIndex((a) => a.attemptId === Number(initialAttemptId))
     : -1;
 
-  const defaultAfterId = initialMatchIdx >= 1
-    ? sortedChronological[initialMatchIdx].attemptId
-    : sortedChronological[sortedChronological.length - 1].attemptId;
+  const lastIdx = sortedChronological.length - 1;
+  const hasDetail = (a) => a.hasSkillBreakdown !== false;
+  const validIdxs = sortedChronological.map((a, i) => (hasDetail(a) ? i : -1)).filter((i) => i >= 0);
 
-  const defaultBeforeId = initialMatchIdx >= 1
-    ? sortedChronological[initialMatchIdx - 1].attemptId
-    : sortedChronological[0].attemptId === defaultAfterId
-      ? sortedChronological[1]?.attemptId
-      : sortedChronological[0].attemptId;
+  // Default pair: prefer the most recent attempts that actually have per-skill data, so the first view is a
+  // meaningful comparison. A user-focused attempt (?attemptId=) is always honoured, even if it lacks detail.
+  let defaultAfterIdx;
+  let defaultBeforeIdx;
+  if (initialMatchIdx >= 0) {
+    const others = sortedChronological.map((_, i) => i).filter((i) => i !== initialMatchIdx);
+    const earlierValid = others.filter((i) => i < initialMatchIdx && hasDetail(sortedChronological[i])).pop();
+    const laterValid = others.find((i) => i > initialMatchIdx && hasDetail(sortedChronological[i]));
+    const earlierAny = others.filter((i) => i < initialMatchIdx).pop();
+    if (earlierValid != null || earlierAny != null) {
+      defaultAfterIdx = initialMatchIdx;
+      defaultBeforeIdx = earlierValid ?? earlierAny;
+    } else {
+      defaultBeforeIdx = initialMatchIdx;
+      defaultAfterIdx = laterValid ?? others[0] ?? initialMatchIdx;
+    }
+  } else if (validIdxs.length >= 2) {
+    defaultAfterIdx = validIdxs[validIdxs.length - 1];
+    defaultBeforeIdx = validIdxs[validIdxs.length - 2];
+  } else {
+    defaultAfterIdx = lastIdx;
+    defaultBeforeIdx = Math.max(0, lastIdx - 1);
+  }
+  const defaultAfterId = sortedChronological[defaultAfterIdx].attemptId;
+  const defaultBeforeId = sortedChronological[defaultBeforeIdx].attemptId;
 
   const [beforeId, setBeforeId] = useState(defaultBeforeId);
   const [afterId, setAfterId] = useState(defaultAfterId);
@@ -436,6 +695,27 @@ function CompareAttempts({ attempts, userId, initialAttemptId, levelCode }) {
     ?? sortedChronological.find((a) => a.attemptId !== before.attemptId)
     ?? sortedChronological[sortedChronological.length - 1];
 
+  const isSwappedOrder = attemptTimestampMs(before) > attemptTimestampMs(after);
+  const beforeRoleLabel = isSwappedOrder ? 'Mốc đối chiếu (mới hơn)' : 'Lượt làm trước';
+  const afterRoleLabel = isSwappedOrder ? 'Lượt so sánh (cũ hơn)' : 'Lượt làm sau';
+
+  const beforeOptions = useMemo(
+    () =>
+      sortedChronological
+        .filter((a) => a.attemptId !== after.attemptId)
+        .map((a) => buildAttemptSelectOption(a, { tr, includeKind: includeKindInOption })),
+    [sortedChronological, after.attemptId, tr, includeKindInOption],
+  );
+
+  const afterOptions = useMemo(
+    () =>
+      [...sortedChronological]
+        .reverse()
+        .filter((a) => a.attemptId !== before.attemptId)
+        .map((a) => buildAttemptSelectOption(a, { tr, includeKind: includeKindInOption })),
+    [sortedChronological, before.attemptId, tr, includeKindInOption],
+  );
+
   function handleSwap() {
     setBeforeId(after.attemptId);
     setAfterId(before.attemptId);
@@ -443,13 +723,7 @@ function CompareAttempts({ attempts, userId, initialAttemptId, levelCode }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <MockAttemptSelect
-          label="Lượt làm trước"
-          attempts={sortedChronological.filter((a) => a.attemptId !== after.attemptId)}
-          value={before.attemptId}
-          onChange={setBeforeId}
-        />
+      {renderToolbarExtra?.(
         <Button
           type="button"
           variant="outline"
@@ -457,34 +731,42 @@ function CompareAttempts({ attempts, userId, initialAttemptId, levelCode }) {
           icon={ArrowLeftRight}
           onClick={handleSwap}
           aria-label={tr('Đổi vị trí hai lượt làm')}
-          className="shrink-0 self-start sm:self-end"
+          data-testid="btn-swap-attempts"
+          className="shrink-0"
         >
-          {tr('Đổi')}
-        </Button>
-        <MockAttemptSelect
-          label="Lượt làm sau"
-          attempts={[...sortedChronological].reverse().filter((a) => a.attemptId !== before.attemptId)}
-          value={after.attemptId}
-          onChange={setAfterId}
-        />
-      </div>
+          {tr('Đổi lượt')}
+        </Button>,
+      )}
 
       <MockResultComparison
         userId={userId}
         levelCode={levelCode}
         baselineAttempt={before}
         comparedAttempt={after}
-        baseline={{ label: 'Lượt làm trước', attemptId: before.attemptId, examKind: before.examKind }}
-        compared={{ label: 'Lượt làm sau', attemptId: after.attemptId, examKind: after.examKind }}
+        isSwappedOrder={isSwappedOrder}
+        baseline={{ label: beforeRoleLabel, attemptId: before.attemptId, examKind: before.examKind }}
+        compared={{ label: afterRoleLabel, attemptId: after.attemptId, examKind: after.examKind }}
+        beforeSelector={{
+          label: isSwappedOrder ? 'Chọn mốc đối chiếu' : 'Chọn lượt làm trước',
+          options: beforeOptions,
+          onChange: setBeforeId,
+        }}
+        afterSelector={{
+          label: isSwappedOrder ? 'Chọn lượt so sánh' : 'Chọn lượt làm sau',
+          options: afterOptions,
+          onChange: setAfterId,
+        }}
       />
     </div>
   );
 }
 
 /**
- * Progress Comparison Dashboard ("So sánh tiến độ" tab inside ExamResult.jsx):
- * - Separates MockTest vs PracticeSet comparisons strictly by default so incompatible scales are never mixed blindly.
- * - Supports pre-selecting a specific `initialAttemptId` from Result Detail ("So sánh kết quả").
+ * Compact Learning Analytics Dashboard ("So sánh tiến độ" tab inside ExamResult.jsx):
+ * - Separates MockTest, PracticeSet, and Placement comparisons by default; supports cross-kind common-skill view.
+ * - Pre-selects exact scope, JLPT level, and attempt when opened from Result Detail / History (`?tab=compare&attemptId=...`).
+ * - Renders integrated side-by-side comparison cards, adaptive charts (Radar / 2-skill bars / 1-skill bar / No common skills),
+ *   synced skill breakdown table, and concise rule-based insights without consuming AI quota.
  */
 export default function MockTestProgress({ attempts = [], userId, initialAttemptId = null }) {
   const { tr, trf } = useLocale();
@@ -497,19 +779,28 @@ export default function MockTestProgress({ attempts = [], userId, initialAttempt
     [attempts],
   );
 
-  const focusedAttempt = initialAttemptId
-    ? completedAttempts.find((a) => a.attemptId === Number(initialAttemptId)) ?? null
-    : null;
+  const focusedAttempt = useMemo(
+    () => (initialAttemptId
+      ? completedAttempts.find((a) => a.attemptId === Number(initialAttemptId)) ?? null
+      : null),
+    [completedAttempts, initialAttemptId],
+  );
 
-  const [kindMode, setKindMode] = useState(() => {
+  const resolveDefaultKindMode = () => {
     if (focusedAttempt) return classifyGroupKey(focusedAttempt.examKind);
     const mockCount = completedAttempts.filter((a) => classifyGroupKey(a.examKind) === 'MOCK').length;
     if (mockCount >= 2) return 'MOCK';
     const practiceCount = completedAttempts.filter((a) => classifyGroupKey(a.examKind) === 'PRACTICE').length;
     if (practiceCount >= 2) return 'PRACTICE';
+    const placementCount = completedAttempts.filter((a) => classifyGroupKey(a.examKind) === 'PLACEMENT').length;
+    if (placementCount >= 2) return 'PLACEMENT';
+    if (mockCount > 0) return 'MOCK';
+    if (practiceCount > 0) return 'PRACTICE';
+    if (placementCount > 0) return 'PLACEMENT';
     return 'MOCK';
-  });
+  };
 
+  const [kindMode, setKindMode] = useState(resolveDefaultKindMode);
   const [selectedLevel, setSelectedLevel] = useState(() => focusedAttempt?.jlptLevelName || null);
 
   const scopedByKind = useMemo(() => {
@@ -536,77 +827,115 @@ export default function MockTestProgress({ attempts = [], userId, initialAttempt
     [scopedByKind, effectiveLevel],
   );
 
-  const kindOptions = [
+  const kindOptions = useMemo(() => [
     { value: 'MOCK', label: tr('Thi thử JLPT (thang 180)') },
     { value: 'PRACTICE', label: tr('Bộ đề luyện tập (thang 10)') },
+    { value: 'PLACEMENT', label: tr('Đánh giá năng lực') },
     { value: 'ALL', label: tr('Đối chiếu kỹ năng khác loại đề') },
-  ];
+  ], [tr]);
 
-  return (
-    <Card aria-labelledby="mock-test-progress-title" className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 id="mock-test-progress-title" className="text-lg font-bold text-rp-text">
-            {tr('So sánh tiến độ')}
-          </h2>
-          <p className="mt-0.5 text-sm text-rp-text-2">
-            {tr('Đối chiếu kết quả và từng kỹ năng giữa hai lượt làm cùng cấp JLPT.')}
-          </p>
-        </div>
+  const emptyCta = resolveEmptyStateAction(kindMode, effectiveLevel, tr, trf);
 
-        <div className="flex flex-wrap items-end gap-2.5">
-          <div className="min-w-[210px] space-y-1">
-            <span className="block text-[11px] font-semibold text-rp-text-muted">{tr('Phạm vi so sánh')}</span>
-            <CustomSelect
-              size="md"
-              value={kindMode}
-              onChange={(val) => {
-                setKindMode(val);
-                setSelectedLevel(null);
-              }}
-              options={kindOptions}
-              aria-label={tr('Phạm vi so sánh')}
-            />
-          </div>
-          {availableLevels.length > 0 && (
-            <ExamLevelSelect levels={availableLevels} value={effectiveLevel} onChange={setSelectedLevel} />
-          )}
-        </div>
+  const renderScopeHeader = (swapAction = null) => (
+    <div className="flex flex-col gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 id="mock-test-progress-title" className="text-base font-bold text-rp-text sm:text-[17px]">
+          {tr('So sánh tiến độ')}
+        </h2>
+        <p className="mt-0.5 text-xs text-rp-text-muted">
+          {tr('Đối chiếu kết quả và từng kỹ năng giữa hai lượt làm cùng cấp JLPT.')}
+        </p>
       </div>
 
-      {comparable.length >= 2 ? (
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="min-w-[225px] flex-1 sm:flex-none">
+          <CustomSelect
+            size="md"
+            label={tr('Phạm vi so sánh')}
+            value={kindMode}
+            onChange={(val) => {
+              setKindMode(val);
+              setSelectedLevel(null);
+            }}
+            options={kindOptions}
+          />
+        </div>
+        {availableLevels.length > 0 && (
+          <ExamLevelSelect
+            levels={availableLevels}
+            value={effectiveLevel}
+            onChange={setSelectedLevel}
+          />
+        )}
+        {swapAction}
+      </div>
+    </div>
+  );
+
+  if (comparable.length >= 2) {
+    return (
+      <section aria-labelledby="mock-test-progress-title" data-testid="progress-comparison-workspace">
         <CompareAttempts
-          key={`${kindMode}-${effectiveLevel}-${initialAttemptId || ''}`}
+          key={`${kindMode}-${effectiveLevel || 'none'}-${focusedAttempt?.attemptId || ''}`}
           attempts={comparable}
           userId={userId}
           levelCode={effectiveLevel}
-          initialAttemptId={initialAttemptId}
+          initialAttemptId={focusedAttempt?.attemptId ?? null}
+          includeKindInOption={kindMode === 'ALL'}
+          renderToolbarExtra={renderScopeHeader}
         />
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby="mock-test-progress-title"
+      data-testid="progress-comparison-workspace"
+      className="space-y-4"
+    >
+      {renderScopeHeader(null)}
+
+      {comparable.length === 1 ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <ComparisonAttemptCard
+            roleLabel="Lượt làm hiện có"
+            seriesTone="after"
+            attempt={comparable[0]}
+            tr={tr}
+            trf={trf}
+          />
+          <Card className="flex items-center justify-center p-4 shadow-rp-card">
+            <EmptyState
+              variant="inline"
+              size="sm"
+              illustration="chart"
+              title={tr('Chưa đủ lượt để so sánh')}
+              description={tr('Hoàn thành thêm một bài để so sánh kết quả của bạn.')}
+              action={
+                <Button as={Link} to={emptyCta.to} variant="primary" size="sm" icon={emptyCta.Icon}>
+                  {emptyCta.label}
+                </Button>
+              }
+            />
+          </Card>
+        </div>
       ) : (
-        <EmptyState
-          illustration="chart"
-          size="sm"
-          title={tr('Chưa đủ dữ liệu để so sánh')}
-          description={
-            effectiveLevel
-              ? trf('Hoàn thành ít nhất hai lượt {0} cấp {1} để theo dõi sự tiến bộ của bạn.', {
-                0: kindMode === 'PRACTICE' ? tr('luyện tập') : tr('thi thử JLPT'),
-                1: effectiveLevel,
-              })
-              : tr('Hoàn thành thêm bài luyện tập hoặc thi thử để theo dõi sự tiến bộ của bạn.')
-          }
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button as={Link} to="/practice-sets/" variant="outline" size="sm" icon={Layers}>
-                {tr('Khám phá bộ đề')}
+        <Card className="p-4 shadow-rp-card">
+          <EmptyState
+            variant="inline"
+            size="sm"
+            illustration="chart"
+            title={tr('Chưa có kết quả')}
+            description={tr('Hãy hoàn thành bài làm đầu tiên để bắt đầu theo dõi kết quả học tập.')}
+            action={
+              <Button as={Link} to={emptyCta.to} variant="primary" size="sm" icon={emptyCta.Icon}>
+                {emptyCta.label}
               </Button>
-              <Button as={Link} to="/mock-tests/" variant="primary" size="sm" icon={FileCheck2}>
-                {tr('Thi thử JLPT')}
-              </Button>
-            </div>
-          }
-        />
+            }
+          />
+        </Card>
       )}
-    </Card>
+    </section>
   );
 }

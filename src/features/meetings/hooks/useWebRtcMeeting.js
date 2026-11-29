@@ -102,6 +102,11 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
   const [isHandRaised, setIsHandRaised] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [error, setError] = useState(null);
+  // Class context from JoinRoom (class name, session number, progress, role-correct return path).
+  const [roomInfo, setRoomInfo] = useState(null);
+  // Set once the Backend officially ended the session (SessionEnded broadcast or the mentor's own end call).
+  const [sessionEnded, setSessionEnded] = useState(null);
+  const endedRef = useRef(false);
 
   const roomIdRef = useRef(roomId);
   const userRef = useRef(currentUser);
@@ -119,6 +124,36 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
   const mediaRef = useRef({ isMicOn: true, isCamOn: true, isScreenSharing: false, screenStreamId: null });
 
   const peersMapRef = useRef(new Map());
+
+  // Official end of the session (distinct from a personal leave or a temporary disconnect): stop every media
+  // track, close peer connections and leave the hub WITHOUT auto-reconnecting. Access is already revoked server-side.
+  const closeForSessionEnd = useCallback((payload) => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    peersMapRef.current.forEach((entry) => {
+      try { entry.pc?.close(); } catch {
+        // Already closed.
+      }
+    });
+    peersMapRef.current.clear();
+    setPeers([]);
+    screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+    screenStreamRef.current = null;
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    localStreamRef.current = null;
+    setScreenStream(null);
+    setLocalStream(null);
+    setIsScreenSharing(false);
+    setIsHandRaised(false);
+    setError(null);
+    const hub = hubRef.current;
+    if (hub) {
+      hub.invoke('LeaveRoom', roomIdRef.current).catch(() => { });
+      hub.stop().catch(() => { });
+    }
+    setSessionEnded(payload || {});
+    setConnectionStatus('ended');
+  }, []);
 
   const invokeHub = useCallback(async (method, ...args) => {
     const hub = hubRef.current;
@@ -456,6 +491,10 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
         }
       });
 
+      hub.on('SessionEnded', (payload) => {
+        if (!cancelled) closeForSessionEnd(payload);
+      });
+
       hub.on('PresentationForceStopped', () => {
         if (screenStreamRef.current) {
           screenStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -473,6 +512,15 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
         if (cancelled) return;
 
         if (resp) {
+          setRoomInfo({
+            cohortId: resp.cohortId ?? null,
+            sessionId: resp.sessionId ?? null,
+            className: resp.className || null,
+            sessionNumber: resp.sessionNumber ?? null,
+            completedSessions: Number(resp.completedSessions) || 0,
+            totalSessions: Number(resp.totalSessions) || 0,
+            returnPath: resp.returnPath || null,
+          });
           const selfInfo = resp.self || resp.Self;
           if (selfInfo) setLocalUser(selfInfo);
           selfUserIdRef.current = selfInfo?.id ?? selfInfo?.Id ?? null;
@@ -523,11 +571,12 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
       };
 
       hub.onreconnecting(() => {
-        if (!cancelled) setConnectionStatus('reconnecting');
+        if (!cancelled && !endedRef.current) setConnectionStatus('reconnecting');
       });
 
       hub.onreconnected(async () => {
-        if (cancelled) return;
+        // Never re-enter a session that has officially ended.
+        if (cancelled || endedRef.current) return;
         resetAfterConnectionLoss();
         try {
           await joinRoom();
@@ -545,7 +594,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
 
       // Hết số lần tự nối lại: người dùng cần tải lại trang.
       hub.onclose(() => {
-        if (!cancelled) setConnectionStatus((s) => (s === 'error' ? s : 'disconnected'));
+        if (!cancelled && !endedRef.current) setConnectionStatus((s) => (s === 'error' ? s : 'disconnected'));
       });
 
       try {
@@ -587,7 +636,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
         hub.stop().catch(() => { });
       }
     };
-  }, [roomId, invalidRoom, createPeerConnection, syncPeersState, invokeHub, broadcastMedia, trf]);
+  }, [roomId, invalidRoom, createPeerConnection, syncPeersState, invokeHub, broadcastMedia, trf, closeForSessionEnd]);
 
   const toggleMic = useCallback(() => {
     const stream = localStreamRef.current;
@@ -741,6 +790,9 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
 
   return {
     connectionStatus: invalidRoom ? 'error' : connectionStatus,
+    roomInfo,
+    sessionEnded,
+    closeForSessionEnd,
     localUser,
     localStream,
     screenStream,

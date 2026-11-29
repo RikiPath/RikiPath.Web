@@ -2,7 +2,7 @@ const OCCUPANCY_STOPS = Object.freeze([
   { at: 0.25, rgb: [34, 197, 94] }, // Green (#22C55E)
   { at: 0.5, rgb: [234, 179, 8] }, // Yellow (#EAB308)
   { at: 0.75, rgb: [249, 115, 22] }, // Orange (#F97316)
-  { at: 1, rgb: [239, 68, 68] }, // Red (#EF4444)
+  { at: 1, rgb: [220, 38, 38] }, // Full capacity (#DC2626); this is occupancy, not class status.
 ]);
 
 function lerpRgb(from, to, t) {
@@ -23,6 +23,7 @@ export function interpolateOccupancyColor(enrolledCount, capacity) {
   if (cap <= 0 || enrolled <= 0) return null;
 
   const rate = Math.max(0, Math.min(1, enrolled / cap));
+  if (rate === 1) return 'var(--color-rp-danger)';
   if (rate <= OCCUPANCY_STOPS[0].at) {
     const [r, g, b] = OCCUPANCY_STOPS[0].rgb;
     return `rgb(${r}, ${g}, ${b})`;

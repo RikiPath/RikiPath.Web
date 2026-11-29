@@ -13,8 +13,7 @@ export function reviewableMentors(summary) {
   return (summary.mentors || []).filter((m) => {
     const numbers = m.sessionNumbers || [];
     if (!numbers.length) return false;
-    if (!attendance.length) return (summary.sessions?.delivered ?? 0) > 0;
-    return numbers.some((n) => attendance.some((a) => Number(a.number) === Number(n) && DELIVERED.has(a.status)));
+    return numbers.some((n) => attendance.some((a) => Number(a.number) === Number(n) && a.status === 'Present'));
   });
 }
 

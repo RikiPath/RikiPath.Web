@@ -107,17 +107,21 @@ export function BackButton({
   );
 }
 
+export { BackButton as BackLink };
+
 /* ------------------------------------------------------------------ DetailPageHeader */
 
 /**
  * Unified compact Detail Page Header for Result, Review, Lesson, Profile & Admin Detail workspaces.
- * Combines top-left Context-Aware `<BackButton>`, representative icon, single-row metadata strip, and actions.
+ * Combines Context-Aware `<BackButton>` (inside or outside above the card), representative icon,
+ * metadata strip, primary actions, and optional bottom-right navigation (e.g. SegmentedControl).
  */
 export function DetailPageHeader({
   backTo,
   backFallbackTo = '/',
   backLabel,
   backOriginLabel,
+  backPlacement = 'inside',
   restoreListKey,
   onBeforeBack,
   icon: Icon,
@@ -129,60 +133,111 @@ export function DetailPageHeader({
   badges,
   meta,
   actions,
+  navigation,
   compact = false,
   className,
 }) {
   const { tr } = useLocale();
 
   if (compact) {
-    return (
+    const outsideBack = backPlacement === 'outside';
+    const hasBottomRow = Boolean(subtitle || description || meta || navigation);
+    const headerCard = (
       <header
         data-page-header="true"
         data-translate-scope="deny"
         className={cx(
-          'rounded-rp-card border border-rp-line bg-rp-surface px-4 py-3 shadow-rp-xs sm:px-5 sm:py-3',
-          className,
+          'rounded-rp-card border border-rp-line bg-rp-surface px-4 py-3.5 shadow-rp-card sm:px-5 sm:py-3.5',
+          !outsideBack && className,
         )}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-2.5">
-            <BackButton
-              to={backTo}
-              fallbackTo={backFallbackTo}
-              label={backLabel}
-              defaultOriginLabel={backOriginLabel}
-              restoreListKey={restoreListKey}
-              onBeforeNavigate={onBeforeBack}
-            />
-            <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-rp-line sm:inline-block" />
+        <div
+          className={cx(
+            'flex justify-between gap-3',
+            outsideBack
+              ? 'flex-col sm:flex-row sm:flex-wrap sm:items-center'
+              : 'flex-wrap items-center gap-2.5',
+          )}
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+            {!outsideBack && (
+              <>
+                <BackButton
+                  to={backTo}
+                  fallbackTo={backFallbackTo}
+                  label={backLabel}
+                  defaultOriginLabel={backOriginLabel}
+                  restoreListKey={restoreListKey}
+                  onBeforeNavigate={onBeforeBack}
+                />
+                <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-rp-line sm:inline-block" />
+              </>
+            )}
             {Icon && (
               <span
                 aria-hidden="true"
-                className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border', iconTileClass)}
+                className={cx(
+                  'flex shrink-0 items-center justify-center rounded-xl border',
+                  outsideBack ? 'h-9 w-9' : 'h-8 w-8',
+                  iconTileClass,
+                )}
               >
                 <Icon className="h-4 w-4" />
               </span>
             )}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5">
               <h1 className="min-w-0 break-words text-base font-bold leading-snug text-rp-text sm:text-[17px]">
                 {title}
               </h1>
-              {badges}
+              {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
             </div>
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
 
-        {(subtitle || description || meta) && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-rp-line/60 pt-2 text-xs text-rp-text-muted">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              {subtitle && <span className="font-medium text-rp-text-2">{subtitle}</span>}
-              {description && <span>{description}</span>}
-            </div>
-            {meta && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{meta}</div>}
+        {hasBottomRow && (
+          <div className="mt-2.5 flex flex-col gap-3 border-t border-rp-line/60 pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            {outsideBack || navigation ? (
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-rp-text-muted">
+                {subtitle && <span className="font-medium text-rp-text-2">{subtitle}</span>}
+                {subtitle && (description || meta) && (
+                  <span aria-hidden="true" className="hidden text-rp-line lg:inline">•</span>
+                )}
+                {description && <span>{description}</span>}
+                {meta && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{meta}</div>}
+              </div>
+            ) : (
+              <>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-rp-text-muted">
+                  {subtitle && <span className="font-medium text-rp-text-2">{subtitle}</span>}
+                  {description && <span>{description}</span>}
+                </div>
+                {meta && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-rp-text-muted">{meta}</div>}
+              </>
+            )}
+            {navigation && <div className="w-full shrink-0 sm:w-auto">{navigation}</div>}
           </div>
         )}
       </header>
+    );
+
+    if (!outsideBack) return headerCard;
+
+    return (
+      <div className={cx('space-y-2', className)}>
+        <div className="flex items-center">
+          <BackButton
+            variant="link"
+            to={backTo}
+            fallbackTo={backFallbackTo}
+            label={backLabel}
+            defaultOriginLabel={backOriginLabel}
+            restoreListKey={restoreListKey}
+            onBeforeNavigate={onBeforeBack}
+          />
+        </div>
+        {headerCard}
+      </div>
     );
   }
 

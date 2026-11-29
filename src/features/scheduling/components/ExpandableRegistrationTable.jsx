@@ -17,7 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Popover } from '@/components/ui/overlay.jsx';
-import { formatIsoDateDisplay, formatTimeRange } from '@/components/ui';
+import { computeAdaptiveColumnPlan, formatIsoDateDisplay, formatTimeRange } from '@/components/ui';
 import { ContextualEmptyState } from '@/components/ui/SmartDataBoundary.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
 import { useLocale } from '@/locales/locale.js';
@@ -868,64 +868,79 @@ export default function ExpandableRegistrationTable({
       </div>
 
       {/* Desktop 6-Column Expandable Table (zero excess height when few rows) */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
-          <thead className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
-            <tr>
-              <th className="px-4 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => onToggleSort?.('jlpt')}
-                  className={`inline-flex items-center gap-1 font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
-                    sortBy === 'jlpt' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
-                  }`}
-                >
-                  <span>{tr('Lớp đăng ký')}</span>
-                  <ArrowDownUp className="h-3 w-3 opacity-70" />
-                </button>
-              </th>
-              <th className="px-4 py-2.5 text-center whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => onToggleSort?.('frequency')}
-                  className={`inline-flex items-center justify-center gap-1 font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
-                    sortBy === 'frequency' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
-                  }`}
-                >
-                  <span>{tr('Tần suất')}</span>
-                  <ArrowDownUp className="h-3 w-3 opacity-70" />
-                </button>
-              </th>
-              <th className="px-4 py-2.5 text-center whitespace-nowrap">
-                {tr('Tổng số buổi')}
-              </th>
-              <th className="px-4 py-2.5 text-center whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => onToggleSort?.('startDate')}
-                  className={`inline-flex items-center justify-center gap-1 font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
-                    sortBy === 'startDate' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
-                  }`}
-                >
-                  <span>{tr('Ngày bắt đầu')}</span>
-                  <ArrowDownUp className="h-3 w-3 opacity-70" />
-                </button>
-              </th>
-              <th className="px-4 py-2.5 text-center whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => onToggleSort?.('status')}
-                  className={`inline-flex items-center justify-center gap-1 font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
-                    sortBy === 'status' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
-                  }`}
-                >
-                  <span>{tr('Trạng thái')}</span>
-                  <ArrowDownUp className="h-3 w-3 opacity-70" />
-                </button>
-              </th>
-              <th className="px-4 py-2.5 text-center whitespace-nowrap">{tr('Thao tác')}</th>
-            </tr>
-          </thead>
+      <div className="rp-scroll-x hidden md:block">
+        {(() => {
+          const registrationPlan = computeAdaptiveColumnPlan([
+            { key: 'cohort', preferredWidth: '28%', minWidth: '190px', maxWidth: '320px', alignment: 'left' },
+            { key: 'frequency', flexWeight: 1.0, minWidth: '110px', maxWidth: '160px', alignment: 'center' },
+            { key: 'totalSessions', flexWeight: 0.9, minWidth: '105px', maxWidth: '150px', alignment: 'center' },
+            { key: 'startDate', flexWeight: 1.15, minWidth: '125px', maxWidth: '180px', alignment: 'center' },
+            { key: 'status', flexWeight: 1.2, minWidth: '135px', maxWidth: '200px', alignment: 'center' },
+            { key: 'actions', minWidth: '96px', maxWidth: '180px', alignment: 'center' },
+          ]);
+          return (
+            <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
+              <colgroup>
+                {registrationPlan.map((colPlan) => (
+                  <col key={colPlan.key} style={colPlan.colStyle} />
+                ))}
+              </colgroup>
+              <thead className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
+                <tr>
+                  <th scope="col" className="px-4 py-2.5 text-left align-middle">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSort?.('jlpt')}
+                      className={`inline-flex items-center gap-1 whitespace-nowrap font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
+                        sortBy === 'jlpt' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
+                      }`}
+                    >
+                      <span>{tr('Lớp đăng ký')}</span>
+                      <ArrowDownUp className="h-3 w-3 shrink-0 opacity-70" />
+                    </button>
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSort?.('frequency')}
+                      className={`inline-flex items-center justify-center gap-1 whitespace-nowrap font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
+                        sortBy === 'frequency' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
+                      }`}
+                    >
+                      <span>{tr('Tần suất')}</span>
+                      <ArrowDownUp className="h-3 w-3 shrink-0 opacity-70" />
+                    </button>
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
+                    {tr('Tổng số buổi')}
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSort?.('startDate')}
+                      className={`inline-flex items-center justify-center gap-1 whitespace-nowrap font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
+                        sortBy === 'startDate' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
+                      }`}
+                    >
+                      <span>{tr('Ngày bắt đầu')}</span>
+                      <ArrowDownUp className="h-3 w-3 shrink-0 opacity-70" />
+                    </button>
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSort?.('status')}
+                      className={`inline-flex items-center justify-center gap-1 whitespace-nowrap font-semibold uppercase transition-colors hover:text-rp-brand-strong ${
+                        sortBy === 'status' ? 'text-rp-brand-strong' : 'text-rp-text-muted'
+                      }`}
+                    >
+                      <span>{tr('Trạng thái')}</span>
+                      <ArrowDownUp className="h-3 w-3 shrink-0 opacity-70" />
+                    </button>
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
+                </tr>
+              </thead>
 
           <tbody className="divide-y divide-rp-line/70">
             {pagedRows.map((row) => {
@@ -1076,8 +1091,10 @@ export default function ExpandableRegistrationTable({
                 ),
               ];
             })}
-          </tbody>
-        </table>
+              </tbody>
+            </table>
+          );
+        })()}
       </div>
 
       {/* Pagination strictly by parent registration — hidden when all rows fit on 1 page */}

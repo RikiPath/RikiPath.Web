@@ -18,7 +18,6 @@ import { SpotArt } from '@/assets/illustrations/SpotArt.jsx';
 import {
   CALENDAR_CATEGORIES,
   CALENDAR_CATEGORY_ORDER,
-  CALENDAR_TONES,
   buildMonthMatrix,
   getCalendarCategoryMeta,
   getToneMeta,
@@ -31,6 +30,7 @@ import { currentIntlTag, useLocale } from '@/locales/locale.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useWorkspaceCalendar } from '../hooks/useWorkspaceCalendar.js';
 import { homeworkStatusMeta } from '../utils/calendarEventsModel.js';
+import { useSessionDetailModal } from '@/features/cohorts/components/sessionDetailModalContext.js';
 
 const MINI_WEEKDAYS = {
   vi: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
@@ -201,24 +201,40 @@ const AUTHOR_BATCH_META = {
 
 const SNIPPET_TONE_STYLES = {
   warning: {
-    ...CALENDAR_TONES.workLive,
-    titleClass: 'text-[#92400E]',
-    bodyClass: 'text-[#92400E]/85',
+    card: 'border border-[var(--rp-notif-warning-icon-border)] bg-[var(--rp-notif-warning-bg)]',
+    hoverCard: 'hover:bg-[var(--rp-notif-warning-hover)] transition-colors',
+    iconText: 'text-[var(--rp-notif-warning-icon-fg)]',
+    arrowChip: 'text-[var(--rp-notif-warning-icon-fg)]',
   },
   success: {
-    ...CALENDAR_TONES.workCompleted,
-    titleClass: 'text-[#14532D]',
-    bodyClass: 'text-[#14532D]/85',
+    card: 'border border-[var(--rp-notif-success-icon-border)] bg-[var(--rp-notif-success-bg)]',
+    hoverCard: 'hover:bg-[var(--rp-notif-success-hover)] transition-colors',
+    iconText: 'text-[var(--rp-notif-success-icon-fg)]',
+    arrowChip: 'text-[var(--rp-notif-success-icon-fg)]',
+  },
+  sakura: {
+    card: 'border border-[var(--rp-notif-sakura-icon-border)] bg-[var(--rp-notif-sakura-bg)]',
+    hoverCard: 'hover:bg-[var(--rp-notif-sakura-hover)] transition-colors',
+    iconText: 'text-[var(--rp-notif-sakura-icon-fg)]',
+    arrowChip: 'text-[var(--rp-notif-sakura-icon-fg)]',
   },
   danger: {
-    ...CALENDAR_TONES.workCancelled,
-    titleClass: 'text-[#7F1D1D]',
-    bodyClass: 'text-[#7F1D1D]/85',
+    card: 'border border-[var(--rp-notif-danger-icon-border)] bg-[var(--rp-notif-danger-bg)]',
+    hoverCard: 'hover:bg-[var(--rp-notif-danger-hover)] transition-colors',
+    iconText: 'text-[var(--rp-notif-danger-icon-fg)]',
+    arrowChip: 'text-[var(--rp-notif-danger-icon-fg)]',
+  },
+  neutral: {
+    card: 'border border-[var(--rp-notif-neutral-icon-border)] bg-[var(--rp-notif-neutral-bg)]',
+    hoverCard: 'hover:bg-[var(--rp-notif-neutral-hover)] transition-colors',
+    iconText: 'text-[var(--rp-notif-neutral-icon-fg)]',
+    arrowChip: 'text-[var(--rp-notif-neutral-icon-fg)]',
   },
   info: {
-    ...CALENDAR_CATEGORIES.reminder,
-    titleClass: 'text-rp-cal-reminder-text',
-    bodyClass: 'text-rp-cal-reminder-text/80',
+    card: 'border border-[var(--rp-notif-info-icon-border)] bg-[var(--rp-notif-info-bg)]',
+    hoverCard: 'hover:bg-[var(--rp-notif-info-hover)] transition-colors',
+    iconText: 'text-[var(--rp-notif-info-icon-fg)]',
+    arrowChip: 'text-[var(--rp-notif-info-icon-fg)]',
   },
 };
 
@@ -238,8 +254,8 @@ function NotificationSnippetList({ title, items, onClose, fallbackHref, tr }) {
             <>
               <BellRing className={cx('mt-0.5 h-3.5 w-3.5 shrink-0', tone.iconText)} />
               <div className="min-w-0 flex-1">
-                <p className={cx('truncate font-semibold', tone.titleClass)}>{tr(n.title)}</p>
-                {n.message && <p className={cx('line-clamp-2', tone.bodyClass)}>{tr(n.message)}</p>}
+                <p className="truncate font-semibold text-rp-text">{tr(n.title)}</p>
+                {n.message && <p className="line-clamp-2 text-rp-text-2">{tr(n.message)}</p>}
               </div>
             </>
           );
@@ -280,6 +296,7 @@ function CalendarPopoverBody({
   onClose,
 }) {
   const { locale, tr, trf } = useLocale();
+  const { openSessionDetail } = useSessionDetailModal();
   const {
     roleKey,
     nowMs,
@@ -331,6 +348,14 @@ function CalendarPopoverBody({
       : roleKey === 'Admin'
         ? '/admin/mentor-schedules'
         : '/author-dashboard';
+
+  const isCohortSessionEvent = (event) => event?.eventType === 'session'
+    && event?.cohortId != null
+    && event?.sessionId != null;
+  const openCalendarSession = (event) => {
+    onClose();
+    openSessionDetail(event, 'calendar');
+  };
 
   const hasActiveSrsSession = Boolean(srsState?.hasActiveSession && (srsState?.activeSessionPendingCount || 0) > 0);
   const hasSrsDigest = roleKey === 'Learner' && Boolean(
@@ -420,9 +445,14 @@ function CalendarPopoverBody({
             {/* Live Room Highlight */}
             {liveSessions.length > 0 && (() => {
               const firstLive = liveSessions[0];
+              const isActuallyLive = firstLive.tone === 'workLive';
+              const isCohortSession = isCohortSessionEvent(firstLive);
+              const RoomAction = isCohortSession ? 'button' : Link;
+              const roomActionProps = isCohortSession
+                ? { type: 'button', onClick: () => openCalendarSession(firstLive) }
+                : { to: firstLive.roomHref, onClick: onClose };
+              const toneMeta = getToneMeta(firstLive.tone || 'workLive');
               if (roleKey === 'Mentor') {
-                const isActuallyLive = firstLive.tone === 'workLive';
-                const toneMeta = getToneMeta(firstLive.tone || 'workLive');
                 return (
                   <div className={cx('rounded-xl p-3', toneMeta.card)}>
                     <div className="flex items-start justify-between gap-2">
@@ -434,40 +464,43 @@ function CalendarPopoverBody({
                         <p className="mt-0.5 truncate font-bold">{firstLive.title}</p>
                         <p className="text-[11.5px] opacity-85">{firstLive.detail}</p>
                       </div>
-                      <Link
-                        to={firstLive.roomHref}
-                        onClick={onClose}
+                      <RoomAction
+                        {...roomActionProps}
                         className={cx(
                           'rp-focus inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95',
-                          isActuallyLive ? 'bg-[#D97706]' : 'bg-[#4B5563]',
+                          isActuallyLive ? 'bg-[#D97706]' : 'bg-rp-brand-pressed',
                         )}
                       >
                         <Video className="h-3.5 w-3.5" />
-                        {isActuallyLive ? tr('Vào phòng học') : tr('Tham gia phòng học')}
-                      </Link>
+                        {isCohortSession
+                          ? tr('Chi tiết buổi học')
+                          : isActuallyLive ? tr('Vào phòng học') : tr('Tham gia phòng học')}
+                      </RoomAction>
                     </div>
                   </div>
                 );
               }
               return (
-                <div className="rounded-xl border border-l-[3.5px] border-rp-cal-class-border border-l-rp-cal-class bg-rp-cal-class-bg p-3">
+                <div className={cx('rounded-xl p-3', toneMeta.card)}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide text-rp-cal-class-text">
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-rp-cal-class" />
-                        {tr('Phòng học đang mở')}
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide">
+                        <span className={cx('h-2 w-2 rounded-full', toneMeta.dot, isActuallyLive && 'animate-pulse')} />
+                        {isActuallyLive ? tr('Đang diễn ra') : tr('Phòng học đang mở')}
                       </span>
-                      <p className="mt-0.5 truncate font-bold text-rp-cal-class-text">{firstLive.title}</p>
-                      <p className="text-[11.5px] text-rp-cal-class-text/85">{firstLive.detail}</p>
+                      <p className="mt-0.5 truncate font-bold">{firstLive.title}</p>
+                      <p className="text-[11.5px] opacity-85">{firstLive.detail}</p>
                     </div>
-                    <Link
-                      to={firstLive.roomHref}
-                      onClick={onClose}
-                      className="rp-focus inline-flex shrink-0 items-center gap-1 rounded-xl bg-rp-cal-class px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                    <RoomAction
+                      {...roomActionProps}
+                      className={cx(
+                        'rp-focus inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95',
+                        isActuallyLive ? 'bg-[#D97706]' : 'bg-rp-brand-pressed',
+                      )}
                     >
                       <Video className="h-3.5 w-3.5" />
-                      {tr('Tham gia')}
-                    </Link>
+                      {isCohortSession ? tr('Chi tiết buổi học') : tr('Tham gia')}
+                    </RoomAction>
                   </div>
                 </div>
               );
@@ -517,11 +550,15 @@ function CalendarPopoverBody({
                           : ev.eventType === 'reminder'
                             ? BellRing
                             : CalendarDays;
+                      const isCohortSession = isCohortSessionEvent(ev);
+                      const EventAction = isCohortSession ? 'button' : Link;
+                      const eventActionProps = isCohortSession
+                        ? { type: 'button', onClick: () => openCalendarSession(ev) }
+                        : { to: ev.href || fullCalendarRoute, onClick: onClose };
                       return (
                         <li key={ev.id}>
-                          <Link
-                            to={ev.href || fullCalendarRoute}
-                            onClick={onClose}
+                          <EventAction
+                            {...eventActionProps}
                             className={cx(
                               'group rp-focus flex items-center justify-between gap-2.5 rounded-xl px-3 py-2',
                               catMeta.card,
@@ -552,7 +589,7 @@ function CalendarPopoverBody({
                                 <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                               </span>
                             )}
-                          </Link>
+                          </EventAction>
                         </li>
                       );
                     })}
@@ -614,7 +651,7 @@ function CalendarPopoverBody({
                   <Link
                     to="/author-dashboard"
                     onClick={onClose}
-                    className="rp-focus rounded-xl border border-rp-line bg-rp-surface p-2.5 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
+                    className="rp-focus rp-card-hover rounded-xl border border-rp-line bg-rp-surface p-2.5"
                   >
                     <p className="text-base font-bold tabular-nums text-rp-danger">{authorSummary.rejectedCount}</p>
                     <p className="text-[11px] text-rp-text-muted">{tr('Bị từ chối')}</p>
@@ -622,7 +659,7 @@ function CalendarPopoverBody({
                   <Link
                     to="/author-dashboard"
                     onClick={onClose}
-                    className="rp-focus rounded-xl border border-rp-line bg-rp-surface p-2.5 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
+                    className="rp-focus rp-card-hover rounded-xl border border-rp-line bg-rp-surface p-2.5"
                   >
                     <p className="text-base font-bold tabular-nums text-rp-warning">{authorSummary.pendingReviewCount}</p>
                     <p className="text-[11px] text-rp-text-muted">{tr('Chờ duyệt')}</p>
@@ -630,7 +667,7 @@ function CalendarPopoverBody({
                   <Link
                     to="/author-dashboard"
                     onClick={onClose}
-                    className="rp-focus rounded-xl border border-rp-line bg-rp-surface p-2.5 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
+                    className="rp-focus rp-card-hover rounded-xl border border-rp-line bg-rp-surface p-2.5"
                   >
                     <p className="text-base font-bold tabular-nums text-rp-text">{authorSummary.draftCount}</p>
                     <p className="text-[11px] text-rp-text-muted">{tr('Bản nháp')}</p>
@@ -655,7 +692,7 @@ function CalendarPopoverBody({
                             <Link
                               to="/author-dashboard"
                               onClick={onClose}
-                              className="rp-focus flex items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-xs transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
+                              className="rp-focus rp-card-hover flex items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-xs"
                             >
                               <span className="min-w-0 truncate font-semibold text-rp-text">{batch.title}</span>
                               <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold', meta.badge)}>
@@ -722,13 +759,19 @@ function CalendarPopoverBody({
                     </h3>
                     <ul className="space-y-1.5">
                       {upcomingSessions.slice(0, 1).map((ev) => {
-                        const evMeta = roleKey === 'Mentor' ? getToneMeta(ev.tone) : CALENDAR_CATEGORIES.class;
-                        const targetHref = ev.canJoin && ev.roomHref ? ev.roomHref : (ev.href || ev.secondaryHref || fullCalendarRoute);
+                        const evMeta = getCalendarCategoryMeta(ev);
+                        const isCohortSession = isCohortSessionEvent(ev);
+                        const targetHref = !isCohortSession && ev.canJoin && ev.roomHref
+                          ? ev.roomHref
+                          : (ev.href || ev.secondaryHref || fullCalendarRoute);
+                        const EventAction = isCohortSession ? 'button' : Link;
+                        const eventActionProps = isCohortSession
+                          ? { type: 'button', onClick: () => openCalendarSession(ev) }
+                          : { to: targetHref, onClick: onClose };
                         return (
                           <li key={ev.id}>
-                            <Link
-                              to={targetHref}
-                              onClick={onClose}
+                            <EventAction
+                              {...eventActionProps}
                               className={cx(
                                 'group rp-focus flex items-center justify-between gap-2 rounded-xl px-3 py-2',
                                 evMeta.card,
@@ -743,19 +786,21 @@ function CalendarPopoverBody({
                                   {formatVnDateTime(ev.scheduledAt)} · {ev.statusLabel}
                                 </p>
                               </div>
-                              {ev.canJoin && ev.roomHref ? (
+                              {isCohortSession ? (
+                                <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold', evMeta.arrowChip)}>
+                                  {tr('Chi tiết buổi học')}
+                                  <ArrowRight className="h-3 w-3" />
+                                </span>
+                              ) : ev.canJoin && ev.roomHref ? (
                                 <span
                                   className={cx(
                                     'inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold text-white transition-transform duration-150 group-hover:scale-[1.03]',
-                                    roleKey === 'Mentor'
-                                      ? (ev.tone === 'workLive' ? 'bg-[#D97706]' : 'bg-[#4B5563]')
-                                      : 'bg-rp-cal-class',
+                                    'bg-rp-brand-pressed',
                                   )}
                                 >
-                                  {roleKey === 'Mentor'
-                                    ? (ev.tone === 'workLive' ? tr('Vào phòng học') : tr('Tham gia phòng học'))
-                                    : tr('Vào phòng')}
-                                  <ArrowRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                                  {/* Same Sakura CTA for every role; access is still verified by the Backend on entry. */}
+                                  <Video aria-hidden="true" className="h-3 w-3" />
+                                  {tr('Tham gia buổi học')}
                                 </span>
                               ) : (
                                 <span
@@ -766,7 +811,7 @@ function CalendarPopoverBody({
                                   <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                                 </span>
                               )}
-                            </Link>
+                            </EventAction>
                           </li>
                         );
                       })}

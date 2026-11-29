@@ -32,10 +32,11 @@ import { ROLE_NAV, buildBreadcrumbs, flattenNavItems, isNavItemActive } from './
 import { useSidebarCounters } from '@/features/sidebar-counters/hooks/useSidebarCounters.js';
 import { resolveNavItemBadge } from '@/features/sidebar-counters/sidebarCounterModel.js';
 import { StudyUnlockProvider } from '@/features/entitlements/components/StudyUnlock.jsx';
+import SessionDetailModalProvider from '@/features/cohorts/components/SessionDetailModalProvider.jsx';
 import { LOCK_REASON, useStudyUnlock } from '@/features/entitlements/studyUnlock.js';
 import { useJustUnlocked } from '@/features/entitlements/useJustUnlocked.js';
 import '@/features/learning-moments/learningMoments.css';
-import { setupFeatureForRoute, setupIndicatorForRoute } from '@/features/learning-path/learningPathFlow.js';
+import { resolveFeatureLock, setupFeatureForRoute, setupIndicatorForRoute } from '@/features/learning-path/learningPathFlow.js';
 import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import { RoadmapSetupModal } from '@/features/learning-path/components/RoadmapSetupState.jsx';
 import { useAtmosphere } from '@/features/atmosphere/useAtmosphere.js';
@@ -1747,11 +1748,31 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
-  // One setup guide for every entry point (Sidebar, mobile drawer, quick search); the clicked feature picks the story.
+  // One setup state decides every Learner lock: keep URL clean and open the outer setup modal when redirected from a locked route.
+  const navigate = useNavigate();
   const [setupGuideFeature, setSetupGuideFeature] = useState(null);
   const setupAccess = useLearningPathAccess({ enabled: roleKey === 'Learner' });
+  const requestedSetupGate = new URLSearchParams(search).get('setupGate');
+  const lockedSetupGate = roleKey === 'Learner' && !setupAccess.isPending && !setupAccess.isError
+    && (requestedSetupGate === 'placement' || requestedSetupGate === 'roadmap')
+    && resolveFeatureLock(setupAccess, requestedSetupGate)
+    ? requestedSetupGate : null;
+  if (lockedSetupGate && setupGuideFeature !== lockedSetupGate) {
+    setSetupGuideFeature(lockedSetupGate);
+  }
   const mainScrollRef = useRef(null);
   const prevPathRef = useRef(pathname);
+
+  useEffect(() => {
+    if (roleKey !== 'Learner' || setupAccess.isPending || setupAccess.isError) return;
+    const params = new URLSearchParams(search);
+    const requestedGate = params.get('setupGate');
+    if (requestedGate !== 'placement' && requestedGate !== 'roadmap') return;
+
+    params.delete('setupGate');
+    const nextSearch = params.toString();
+    navigate(`${pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+  }, [roleKey, setupAccess, search, pathname, navigate]);
   const locationKey = `${pathname}${search}`;
   const [lastLocationKey, setLastLocationKey] = useState(locationKey);
   if (locationKey !== lastLocationKey) {
@@ -1805,6 +1826,7 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
   return (
     <AtmosphereContext.Provider value={atmosphere}>
     <StudyUnlockProvider>
+    <SessionDetailModalProvider>
     <div
       data-shell={roleKey.toLowerCase()}
       data-paper={roleKey === 'Learner' ? 'learner' : 'quiet'}
@@ -1879,7 +1901,7 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
       </aside>
 
       {/* Mobile / tablet drawer */}
-      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} side="left" width="w-[min(300px,88vw)]" title={nav.area} padded={false}>
+      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} side="left" surface="white" width="w-[min(300px,88vw)]" title={nav.area} padded={false}>
         <div className="flex min-h-full flex-col">
           <SidebarNav
             roleKey={roleKey}
@@ -2043,6 +2065,7 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
         />
       )}
     </div>
+    </SessionDetailModalProvider>
     </StudyUnlockProvider>
     </AtmosphereContext.Provider>
   );

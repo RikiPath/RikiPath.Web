@@ -10,10 +10,11 @@ import { isConfirmedCourseAccess } from '@/features/cohorts/utils/completionHelp
 import {
   computeClassProgress,
   computeLearnerAttendance,
+  isPreEnrollmentCloseLifecycle,
   resolveCourseLifecycle,
 } from '@/features/scheduling/utils/teachingLifecycleModel.js';
 import { classifyHomeworkItem, displayCourseTitle } from '@/features/calendar/utils/calendarEventsModel.js';
-import { StatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import ClassStatusBadge from '@/features/cohorts/components/ClassStatusBadge.jsx';
 import { useNow } from '@/hooks/useNow.js';
 import { formatVnDateTime, parseUtcDate } from '@/utils/vnDateTime.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
@@ -100,7 +101,7 @@ export default function GroupLearningProgressPage() {
   const preStartCourses = useMemo(
     () =>
       courseEntries.filter(
-        (entry) => entry.lifecycle.id === 'Recruiting' || entry.lifecycle.id === 'Upcoming',
+        (entry) => isPreEnrollmentCloseLifecycle(entry.lifecycle.id) || entry.lifecycle.id === 'Upcoming',
       ),
     [courseEntries],
   );
@@ -349,7 +350,7 @@ export default function GroupLearningProgressPage() {
                         >
                           {displayCourseTitle(course, tr('Lớp học nhóm'))}
                         </Link>
-                        <StatusBadge tone={lifecycle.tone} label={tr(lifecycle.label)} />
+                        <ClassStatusBadge lifecycle={lifecycle} context="learner-enrolled" />
                         {course.level && (
                           <Badge tone="brand" icon={false} size="sm">
                             {formatJlptLevel(course.level)}

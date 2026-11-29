@@ -33,7 +33,6 @@ import {
   Banner,
   Button,
   Card,
-  CardHeader,
   Checkbox,
   ContextualEmptyState,
   CustomSelect,
@@ -43,6 +42,8 @@ import {
   FileUpload,
   Input,
   Modal,
+  OverlayCard,
+  OverlayCardHeader,
   Radio,
   Textarea,
   TimeInput,
@@ -79,6 +80,7 @@ export default function CohortHomeworkPanel({
   role = 'Learner',
   canAssign = true,
   hideDisabledAssign = false,
+  assignBlockedTitle = '',
   assignBlockedReason = '',
   busy = false,
   onRun,
@@ -265,11 +267,9 @@ export default function CohortHomeworkPanel({
 
   return (
     <Card className="space-y-4">
-      <CardHeader
-        title="Bài tập lớp học (chung & cá nhân)"
-        description="Phân tách rõ bài giao chung cả lớp và bài giao riêng cho từng học viên. Học viên có thể nộp văn bản hoặc ảnh/PDF bài làm."
-        actions={isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign) && (
-          canAssign ? (
+      {isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign) && (
+        <div className="flex justify-end">
+          {canAssign ? (
             <Button
               variant="primary"
               size="sm"
@@ -283,20 +283,20 @@ export default function CohortHomeworkPanel({
               {tr('Giao bài tập')}
             </Button>
           ) : (
-            <Tooltip content={tr(assignBlockedReason || 'Chỉ có thể giao bài tập khi lớp đã bắt đầu và có học viên chính thức.')}>
+            <Tooltip content={tr(assignBlockedReason || 'Bạn có thể giao bài tập khi lớp bắt đầu.')}>
               <span className="inline-flex">
                 <Button variant="primary" size="sm" icon={Plus} disabled>
                   {tr('Giao bài tập')}
                 </Button>
               </span>
             </Tooltip>
-          )
-        )}
-      />
+          )}
+        </div>
+      )}
 
-      {isMentor && !canAssign && !hideDisabledAssign && Boolean(cohortId) && (
-        <Banner tone="info" title={tr('Chưa thể phát hành bài tập')}>
-          {tr(assignBlockedReason || 'Chỉ có thể giao bài tập khi lớp đang giảng dạy và đã có học viên ghi danh chính thức.')}
+      {isMentor && !canAssign && !hideDisabledAssign && Boolean(cohortId) && items.length > 0 && (
+        <Banner tone="info" title={tr(assignBlockedTitle || 'Chưa thể giao bài tập')}>
+          {tr(assignBlockedReason || 'Bạn có thể giao bài tập khi lớp bắt đầu.')}
         </Banner>
       )}
 
@@ -305,12 +305,22 @@ export default function CohortHomeworkPanel({
           variant={isFiltered ? 'search' : 'compact'}
           context="homework"
           illustration={isFiltered ? 'search' : 'homework'}
-          title={isFiltered ? 'Không tìm thấy kết quả phù hợp' : 'Chưa có bài tập nào được giao'}
+          title={
+            isFiltered
+              ? 'Không tìm thấy kết quả phù hợp'
+              : isMentor && !canAssign && !hideDisabledAssign
+                ? (assignBlockedTitle || 'Khóa học chưa bắt đầu')
+                : 'Chưa có bài tập nào được giao'
+          }
           description={
             isFiltered
               ? 'Thử chọn trạng thái khác hoặc xóa bộ lọc để xem toàn bộ bài tập.'
               : isMentor
-                ? (canAssign ? 'Nhấn "Giao bài tập" để tạo bài mới cho lớp.' : '')
+                ? (canAssign
+                    ? 'Nhấn "Giao bài tập" để tạo bài mới cho lớp.'
+                    : (!hideDisabledAssign
+                        ? (assignBlockedReason || 'Bạn có thể giao bài tập khi lớp bắt đầu.')
+                        : ''))
                 : 'Khi Giáo viên giao bài, danh sách sẽ hiển thị tại đây.'
           }
           action={
@@ -545,89 +555,94 @@ export default function CohortHomeworkPanel({
           </>
         )}
       >
-        <form id="mentor-create-homework-form" onSubmit={handleCreate} className="space-y-4">
-          {createError && <Banner tone="danger">{tr(createError)}</Banner>}
+        <form id="mentor-create-homework-form" onSubmit={handleCreate}>
+          <OverlayCard className="space-y-4">
+            <p className="m-0 text-xs leading-5 text-rp-text-muted">
+              {tr('Phân tách rõ bài giao chung cả lớp và bài giao riêng cho từng học viên. Học viên có thể nộp văn bản hoặc ảnh/PDF bài làm.')}
+            </p>
+            {createError && <Banner tone="danger">{tr(createError)}</Banner>}
 
-          <div className="flex flex-wrap gap-4">
-            <Radio
-              name="homework-scope"
-              checked={scopeMode === 'common'}
-              onChange={() => setScopeMode('common')}
-              label="Giao chung cả lớp"
-            />
-            <Radio
-              name="homework-scope"
-              checked={scopeMode === 'individual'}
-              disabled={activeLearners.length === 0}
-              onChange={() => setScopeMode('individual')}
-              label="Giao riêng học viên"
-            />
-          </div>
-
-          {scopeMode === 'individual' && (
-            <div className="space-y-2 rounded-xl border border-rp-line bg-rp-bg-2 p-3">
-              <p className="text-xs font-semibold text-rp-text-2">{tr('Chọn học viên nhận bài:')}</p>
-              {activeLearners.length === 0 ? (
-                <p className="text-xs text-rp-text-muted">{tr('Lớp chưa có học viên đang theo học.')}</p>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {activeLearners.map((c) => (
-                    <Checkbox
-                      key={c.learnerId}
-                      checked={selectedLearners.includes(c.learnerId)}
-                      onChange={() => toggleLearner(c.learnerId)}
-                      label={c.learnerName || tr('Học viên')}
-                    />
-                  ))}
-                </div>
-              )}
+            <div className="flex flex-wrap gap-4">
+              <Radio
+                name="homework-scope"
+                checked={scopeMode === 'common'}
+                onChange={() => setScopeMode('common')}
+                label="Giao chung cả lớp"
+              />
+              <Radio
+                name="homework-scope"
+                checked={scopeMode === 'individual'}
+                disabled={activeLearners.length === 0}
+                onChange={() => setScopeMode('individual')}
+                label="Giao riêng học viên"
+              />
             </div>
-          )}
 
-          <Field label="Tiêu đề bài tập" required>
-            <Input
-              required
-              disabled={busy}
-              maxLength={300}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={tr('Ví dụ: Luyện viết Kanji bài 5')}
-            />
-          </Field>
+            {scopeMode === 'individual' && (
+              <div className="rp-overlay-inset space-y-2 p-3">
+                <p className="text-xs font-semibold text-rp-text-2">{tr('Chọn học viên nhận bài:')}</p>
+                {activeLearners.length === 0 ? (
+                  <p className="text-xs text-rp-text-muted">{tr('Lớp chưa có học viên đang theo học.')}</p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {activeLearners.map((c) => (
+                      <Checkbox
+                        key={c.learnerId}
+                        checked={selectedLearners.includes(c.learnerId)}
+                        onChange={() => toggleLearner(c.learnerId)}
+                        label={c.learnerName || tr('Học viên')}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Ngày hết hạn (tùy chọn)">
-              <DatePicker
-                value={dueDate}
-                onChange={setDueDate}
+            <Field label="Tiêu đề bài tập" required>
+              <Input
+                required
                 disabled={busy}
-                placeholder={tr('Chọn ngày hạn nộp')}
-                aria-label={tr('Ngày hết hạn bài tập')}
-                fullWidth
+                maxLength={300}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={tr('Ví dụ: Luyện viết Kanji bài 5')}
               />
             </Field>
-            <Field label="Giờ hết hạn (24h)">
-              <TimeInput
-                value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
-                disabled={busy || !dueDate}
-                step={900}
-                aria-label={tr('Giờ hết hạn bài tập')}
-              />
-            </Field>
-          </div>
 
-          <Field label="Hướng dẫn chi tiết" required counter={`${instructions.trim().length} / 10000`}>
-            <Textarea
-              required
-              rows={5}
-              disabled={busy}
-              maxLength={10000}
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              placeholder={tr('Nêu rõ yêu cầu, cấu trúc cần luyện và hình thức nộp bài…')}
-            />
-          </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Ngày hết hạn (tùy chọn)">
+                <DatePicker
+                  value={dueDate}
+                  onChange={setDueDate}
+                  disabled={busy}
+                  placeholder={tr('Chọn ngày hạn nộp')}
+                  aria-label={tr('Ngày hết hạn bài tập')}
+                  fullWidth
+                />
+              </Field>
+              <Field label="Giờ hết hạn (24h)">
+                <TimeInput
+                  value={dueTime}
+                  onChange={(e) => setDueTime(e.target.value)}
+                  disabled={busy || !dueDate}
+                  step={900}
+                  aria-label={tr('Giờ hết hạn bài tập')}
+                />
+              </Field>
+            </div>
+
+            <Field label="Hướng dẫn chi tiết" required counter={`${instructions.trim().length} / 10000`}>
+              <Textarea
+                required
+                rows={5}
+                disabled={busy}
+                maxLength={10000}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                placeholder={tr('Nêu rõ yêu cầu, cấu trúc cần luyện và hình thức nộp bài…')}
+              />
+            </Field>
+          </OverlayCard>
         </form>
       </Modal>
 
@@ -656,50 +671,52 @@ export default function CohortHomeworkPanel({
         )}
       >
         {submitModalItem && (
-          <form id="learner-submit-homework-form" onSubmit={handleLearnerSubmit} className="space-y-4">
-            {modalBlockedByExercises && (
-              <Banner tone="warning">
-                {trf('Cần hoàn thành {0}/{1} bài luyện tập đính kèm trước khi nộp bài.', {
-                  0: modalUnfinishedExercises.length,
-                  1: attachedModalExercises.length,
-                })}
-              </Banner>
-            )}
+          <form id="learner-submit-homework-form" onSubmit={handleLearnerSubmit}>
+            <OverlayCard className="space-y-4">
+              {modalBlockedByExercises && (
+                <Banner tone="warning">
+                  {trf('Cần hoàn thành {0}/{1} bài luyện tập đính kèm trước khi nộp bài.', {
+                    0: modalUnfinishedExercises.length,
+                    1: attachedModalExercises.length,
+                  })}
+                </Banner>
+              )}
 
-            <Field
-              label={submitModalItem.submission ? 'Chỉnh sửa câu trả lời (trước khi Giáo viên chấm)' : 'Nội dung bài làm'}
-              counter={`${submitItemDraft.text.length} / 20000`}
-            >
-              <Textarea
-                rows={5}
-                disabled={busy}
-                maxLength={20000}
-                value={submitItemDraft.text}
-                onChange={(e) =>
-                  setDrafts((cur) => ({
-                    ...cur,
-                    [submitModalItem.id]: { ...cur[submitModalItem.id], text: e.target.value },
-                  }))
-                }
-                placeholder={tr('Nhập đáp án tiếng Nhật, giải thích hoặc ghi chú bài viết…')}
-              />
-            </Field>
+              <Field
+                label={submitModalItem.submission ? 'Chỉnh sửa câu trả lời (trước khi Giáo viên chấm)' : 'Nội dung bài làm'}
+                counter={`${submitItemDraft.text.length} / 20000`}
+              >
+                <Textarea
+                  rows={5}
+                  disabled={busy}
+                  maxLength={20000}
+                  value={submitItemDraft.text}
+                  onChange={(e) =>
+                    setDrafts((cur) => ({
+                      ...cur,
+                      [submitModalItem.id]: { ...cur[submitModalItem.id], text: e.target.value },
+                    }))
+                  }
+                  placeholder={tr('Nhập đáp án tiếng Nhật, giải thích hoặc ghi chú bài viết…')}
+                />
+              </Field>
 
-            <Field label="Ảnh / PDF bài viết tay (không bắt buộc)" hint="PNG, JPG hoặc PDF · tối đa 10 MB.">
-              <FileUpload
-                label="Chọn ảnh hoặc PDF bài làm"
-                accept={HOMEWORK_SCAN_TYPES}
-                maxBytes={HOMEWORK_SCAN_MAX_BYTES}
-                files={submitItemDraft.files}
-                disabled={busy}
-                onChange={(nextFiles) =>
-                  setDrafts((cur) => ({
-                    ...cur,
-                    [submitModalItem.id]: { ...cur[submitModalItem.id], files: nextFiles },
-                  }))
-                }
-              />
-            </Field>
+              <Field label="Ảnh / PDF bài viết tay (không bắt buộc)" hint="PNG, JPG hoặc PDF · tối đa 10 MB.">
+                <FileUpload
+                  label="Chọn ảnh hoặc PDF bài làm"
+                  accept={HOMEWORK_SCAN_TYPES}
+                  maxBytes={HOMEWORK_SCAN_MAX_BYTES}
+                  files={submitItemDraft.files}
+                  disabled={busy}
+                  onChange={(nextFiles) =>
+                    setDrafts((cur) => ({
+                      ...cur,
+                      [submitModalItem.id]: { ...cur[submitModalItem.id], files: nextFiles },
+                    }))
+                  }
+                />
+              </Field>
+            </OverlayCard>
           </form>
         )}
       </Modal>
@@ -713,7 +730,7 @@ export default function CohortHomeworkPanel({
       >
         {gradingItem && activeGradeDraft && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3.5 space-y-2 text-xs">
+            <OverlayCard className="space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="text-sm text-rp-text">{gradingItem.title}</strong>
                 {gradingItem.learnerName && <Badge tone="brand" icon={false} size="sm">{gradingItem.learnerName}</Badge>}
@@ -722,7 +739,7 @@ export default function CohortHomeworkPanel({
                 <p className="whitespace-pre-wrap text-rp-text-2 leading-relaxed">{gradingItem.instructions}</p>
               )}
               {gradingItem.submission && (
-                <div className="border-t border-rp-line pt-2 space-y-2">
+                <div className="border-t border-[var(--rp-drawer-inset-border)] pt-2.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-rp-text-muted">
                     <span>
                       {tr('Nộp lần')} {gradingItem.submission.revisionCount} {tr('lúc')} {fmtDate(gradingItem.submission.submittedAt)}
@@ -752,16 +769,16 @@ export default function CohortHomeworkPanel({
                     )}
                   </div>
                   {gradingItem.submission.textContent && (
-                    <p className="whitespace-pre-wrap rounded-lg bg-rp-surface p-2.5 text-[13px] text-rp-text">
+                    <p className="rp-overlay-inset whitespace-pre-wrap p-2.5 text-[13px] text-rp-text">
                       {gradingItem.submission.textContent}
                     </p>
                   )}
                 </div>
               )}
-            </div>
+            </OverlayCard>
 
             {/* Trợ lý chấm bài AI */}
-            <div className="space-y-2 rounded-xl border border-rp-line bg-rp-surface p-3.5">
+            <OverlayCard className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-rp-text">{tr('Gợi ý chấm bài AI (chỉ Giáo viên xem)')}</span>
                 <Button
@@ -778,7 +795,7 @@ export default function CohortHomeworkPanel({
                 <Banner tone="warning">{gradingItem.aiDraft.unavailableReason}</Banner>
               )}
               {gradingItem.aiDraft?.feedback && (
-                <div className="rounded-lg bg-rp-bg-2 p-2.5 text-xs text-rp-text-2 space-y-1">
+                <div className="rp-overlay-inset p-2.5 text-xs text-rp-text-2 space-y-1">
                   {gradingItem.aiDraft.suggestedScore != null && (
                     <p className="font-semibold text-rp-brand-strong">
                       {tr('Điểm gợi ý:')} {gradingItem.aiDraft.suggestedScore}/100
@@ -787,72 +804,75 @@ export default function CohortHomeworkPanel({
                   <p className="whitespace-pre-wrap leading-relaxed">{gradingItem.aiDraft.feedback}</p>
                 </div>
               )}
-            </div>
+            </OverlayCard>
 
             {gradeError && <Banner tone="danger">{gradeError}</Banner>}
 
-            <form onSubmit={handleGradeSubmit} className="space-y-4 border-t border-rp-line pt-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Kết quả" required>
-                  <CustomSelect
-                    disabled={busy}
-                    value={String(Boolean(activeGradeDraft.passed))}
-                    onChange={(val) => setGradeInputs((cur) => ({
-                      ...cur,
-                      [gradingItem.id]: { ...activeGradeDraft, passed: val === 'true' },
-                    }))}
-                    options={[
-                      { value: 'true', label: tr('Đạt') },
-                      { value: 'false', label: tr('Chưa đạt') },
-                    ]}
-                  />
-                </Field>
+            <OverlayCard>
+              <form onSubmit={handleGradeSubmit} className="space-y-4">
+                <OverlayCardHeader icon={ClipboardCheck} title="Kết quả & nhận xét" />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Kết quả" required>
+                    <CustomSelect
+                      disabled={busy}
+                      value={String(Boolean(activeGradeDraft.passed))}
+                      onChange={(val) => setGradeInputs((cur) => ({
+                        ...cur,
+                        [gradingItem.id]: { ...activeGradeDraft, passed: val === 'true' },
+                      }))}
+                      options={[
+                        { value: 'true', label: tr('Đạt') },
+                        { value: 'false', label: tr('Chưa đạt') },
+                      ]}
+                    />
+                  </Field>
 
-                <Field label="Điểm (0–100)" required>
-                  <Input
+                  <Field label="Điểm (0–100)" required>
+                    <Input
+                      required
+                      type="number"
+                      disabled={busy}
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={activeGradeDraft.score}
+                      onChange={(e) => setGradeInputs((cur) => ({
+                        ...cur,
+                        [gradingItem.id]: { ...activeGradeDraft, score: e.target.value },
+                      }))}
+                    />
+                  </Field>
+                </div>
+
+                <Field
+                  label="Nhận xét chính thức gửi học viên"
+                  required
+                  counter={`${(activeGradeDraft.feedback || '').trim().length} / ${HOMEWORK_FEEDBACK_MAX}`}
+                >
+                  <Textarea
                     required
-                    type="number"
+                    rows={5}
                     disabled={busy}
-                    min={0}
-                    max={100}
-                    step="0.5"
-                    value={activeGradeDraft.score}
+                    maxLength={HOMEWORK_FEEDBACK_MAX}
+                    value={activeGradeDraft.feedback}
                     onChange={(e) => setGradeInputs((cur) => ({
                       ...cur,
-                      [gradingItem.id]: { ...activeGradeDraft, score: e.target.value },
+                      [gradingItem.id]: { ...activeGradeDraft, feedback: e.target.value },
                     }))}
+                    placeholder={tr('Nhận xét chi tiết điểm mạnh, lỗi cần sửa và hướng ôn luyện tiếp theo…')}
                   />
                 </Field>
-              </div>
 
-              <Field
-                label="Nhận xét chính thức gửi học viên"
-                required
-                counter={`${(activeGradeDraft.feedback || '').trim().length} / ${HOMEWORK_FEEDBACK_MAX}`}
-              >
-                <Textarea
-                  required
-                  rows={5}
-                  disabled={busy}
-                  maxLength={HOMEWORK_FEEDBACK_MAX}
-                  value={activeGradeDraft.feedback}
-                  onChange={(e) => setGradeInputs((cur) => ({
-                    ...cur,
-                    [gradingItem.id]: { ...activeGradeDraft, feedback: e.target.value },
-                  }))}
-                  placeholder={tr('Nhận xét chi tiết điểm mạnh, lỗi cần sửa và hướng ôn luyện tiếp theo…')}
-                />
-              </Field>
-
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="secondary" onClick={() => setGradingItemId(null)} disabled={busy}>
-                  {tr('Đóng')}
-                </Button>
-                <Button type="submit" variant="primary" loading={busy}>
-                  {tr('Lưu & công bố kết quả')}
-                </Button>
-              </div>
-            </form>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" onClick={() => setGradingItemId(null)} disabled={busy}>
+                    {tr('Đóng')}
+                  </Button>
+                  <Button type="submit" variant="primary" loading={busy}>
+                    {tr('Lưu & công bố kết quả')}
+                  </Button>
+                </div>
+              </form>
+            </OverlayCard>
           </div>
         )}
       </Drawer>

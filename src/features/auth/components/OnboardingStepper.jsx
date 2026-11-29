@@ -95,7 +95,7 @@ export default function OnboardingStepper({
                     {showDone ? (
                       <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} />
                     ) : (
-                      step.stepNumber
+                      <span className="rp-num-center leading-none">{step.stepNumber}</span>
                     )}
                   </span>
 

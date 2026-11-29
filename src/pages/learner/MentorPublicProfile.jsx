@@ -280,10 +280,6 @@ export default function MentorPublicProfile() {
                       {
                         value: 'cohorts',
                         label: tr('Lớp học'),
-                        count: !cohortQuery.isPending && recruitingCohorts.length > 0
-                          ? recruitingCohorts.length
-                          : undefined,
-                        badgeTone: 'danger',
                       },
                       { value: 'reviews', label: tr('Đánh giá') },
                     ]}
@@ -360,7 +356,7 @@ export default function MentorPublicProfile() {
                         </dd>
                       </div>
                       <div className="flex items-start justify-between gap-3 border-b border-rp-line/60 pb-2">
-                        <dt className="text-xs font-medium text-rp-text-muted">{tr('Trình độ giảng dạy')}</dt>
+                        <dt className="text-xs font-medium text-rp-text-muted">{tr('Cấp độ giảng dạy')}</dt>
                         <dd className="m-0 text-right font-semibold text-rp-text">
                           {(profile.teachingJlptLevels || []).length > 0
                             ? profile.teachingJlptLevels.join(', ')
@@ -388,10 +384,12 @@ export default function MentorPublicProfile() {
             )}
 
             {activeTab === 'cohorts' && (
-              <section aria-labelledby="mentor-recruiting-cohorts" className="space-y-4">
-                <h2 id="mentor-recruiting-cohorts" className="m-0 text-base font-bold text-rp-text">
-                  {tr('Danh sách lớp đang tuyển sinh')}
-                </h2>
+              <section aria-labelledby="mentor-recruiting-cohorts" className="!mt-2 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                  <h2 id="mentor-recruiting-cohorts" className="m-0 text-sm font-semibold text-rp-text">
+                    {tr('Danh sách lớp đang tuyển sinh')}
+                  </h2>
+                </div>
 
                 {cohortQuery.isPending ? (
                   <SakuraLoader variant="section" context="cohort" delay={160} />

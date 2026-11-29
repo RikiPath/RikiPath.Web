@@ -9,7 +9,6 @@ import {
   Banner,
   Button,
   Card,
-  CardHeader,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
@@ -24,14 +23,14 @@ import { useLocale } from '@/locales/locale.js';
 
 function ReviewForm({ courseId, mentor, existing, busy, onRun, onSaved }) {
   const { tr } = useLocale();
-  const [rating, setRating] = useState(existing?.rating ?? 5);
+  const [rating, setRating] = useState(existing?.rating ?? 0);
   const [comment, setComment] = useState(existing?.comment ?? '');
   const [error, setError] = useState('');
 
-  const ratingOptions = [5, 4, 3, 2, 1].map((n) => ({
+  const ratingOptions = [{ value: '0', label: tr('Chọn số sao') }, ...[5, 4, 3, 2, 1].map((n) => ({
     value: String(n),
     label: `${'★'.repeat(n)} (${n})`,
-  }));
+  }))];
 
   return (
     <form
@@ -84,7 +83,7 @@ function ReviewForm({ courseId, mentor, existing, busy, onRun, onSaved }) {
       </Field>
       {error && <Banner tone="danger">{error}</Banner>}
       <div className="flex justify-end">
-        <Button type="submit" variant="primary" size="sm" disabled={busy} loading={busy}>
+        <Button type="submit" variant="primary" size="sm" disabled={busy || rating < 1 || rating > 5} loading={busy}>
           {existing?.id ? tr('Cập nhật đánh giá') : tr('Gửi đánh giá')}
         </Button>
       </div>
@@ -103,21 +102,26 @@ export default function CohortMentorReviewSection({
   onRun,
 }) {
   const { tr } = useLocale();
+  const reviewReady = summary?.isClassCompleted && summary?.status === 'Completed';
   const reviewsQuery = useAsyncResource(
     () => getCohortMentorReviews(courseId),
     [courseId],
-    { enabled: Boolean(courseId) },
+    { enabled: Boolean(courseId && reviewReady) },
   );
+  const [mentorId, setMentorId] = useState('');
   const reviews = Array.isArray(reviewsQuery.data) ? reviewsQuery.data : [];
   const reviewable = reviewableMentors(summary);
+  const existing = reviews[0] || null;
+  const selected = existing
+    ? reviewable.find((m) => Number(m.mentorId) === Number(existing.mentorId)) || { mentorId: existing.mentorId, mentorName: existing.mentorName }
+    : reviewable.find((m) => String(m.mentorId) === mentorId) || reviewable[0];
+  if (!reviewReady) {
+    return null;
+  }
+
 
   return (
-    <Card className="space-y-4 p-5">
-      <CardHeader
-        title={tr('Đánh giá Giáo viên')}
-        description={tr('Phản hồi chất lượng giảng dạy dành cho Giáo viên đã trực tiếp hướng dẫn bạn trong lớp học này.')}
-      />
-
+    <Card className="p-5">
       {reviewsQuery.isPending ? (
         <SakuraLoader variant="section" size={28} context="cohort" className="min-h-[80px] py-2" delay={160} />
       ) : reviewsQuery.isError ? (
@@ -128,29 +132,18 @@ export default function CohortMentorReviewSection({
           onRetry={reviewsQuery.refetch}
           retrying={reviewsQuery.isFetching}
         />
-      ) : reviewable.length === 0 ? (
+      ) : !selected ? (
         <ContextualEmptyState
           variant="inline"
           size="sm"
           illustration="review"
-          title={tr('Bạn có thể đánh giá Giáo viên sau khi đã học ít nhất một buổi do Giáo viên đó trực tiếp dạy.')}
+          title={tr('Bạn chưa đủ điều kiện đánh giá Giáo viên trong khóa học này.')}
         />
       ) : (
         <div className="space-y-3">
-          {reviewable.map((m) => {
-            const existing = reviews.find((r) => Number(r.mentorId) === Number(m.mentorId)) || null;
-            return (
-              <ReviewForm
-                key={`${m.mentorId}-${existing?.id ?? 'new'}`}
-                courseId={courseId}
-                mentor={m}
-                existing={existing}
-                busy={busy}
-                onRun={onRun}
-                onSaved={() => reviewsQuery.refetch()}
-              />
-            );
-          })}
+          {!existing && reviewable.length > 1 && <Field label={tr('Giáo viên')}><CustomSelect value={String(selected.mentorId)} onChange={setMentorId} options={reviewable.map((m) => ({ value: String(m.mentorId), label: m.mentorName }))} /></Field>}
+          <ReviewForm key={`${selected.mentorId}-${existing?.id ?? 'new'}`} courseId={courseId} mentor={selected}
+            existing={existing} busy={busy} onRun={onRun} onSaved={reviewsQuery.refetch} />
         </div>
       )}
     </Card>

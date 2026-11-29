@@ -173,8 +173,8 @@ export default function LessonSrsSuggestionsModal({
                     item.alreadyEnrolled
                       ? 'border-emerald-200 bg-emerald-50/40 opacity-80'
                       : checked
-                        ? 'cursor-pointer border-rp-brand-border bg-[#FFF9FA]'
-                        : 'cursor-pointer border-[#EAE3E4] bg-white hover:bg-[#FFFCF8]',
+                        ? 'cursor-pointer border-rp-brand bg-rp-brand-tint'
+                        : 'cursor-pointer border-rp-line bg-rp-surface hover:border-rp-brand-border hover:shadow-rp-xs',
                   )}
                 >
                   <input

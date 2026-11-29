@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useLocale } from '@/locales/locale.js';
-import { Collapsible, CountBadge, IconButton, Popover, SearchInput, cx } from '@/components/ui';
+import { Collapsible, IconButton, Popover, SearchInput, cx } from '@/components/ui';
 
 /**
  * Row actions stay visible on touch / coarse pointers; on fine-pointer desktops they reveal on
@@ -349,7 +349,7 @@ function SmartViewButton({ active, icon, label, count, tone, onClick }) {
         {icon}
         <span className="truncate">{label}</span>
       </span>
-      <CountBadge count={count} size="sm" showZero max={999} />
+      <span className="text-xs font-medium tabular-nums text-rp-text-muted">{count}</span>
     </button>
   );
 }

@@ -16,10 +16,10 @@ import {
   Card,
   DetailPageHeader,
   ProgressBar,
-  Tabs,
+  SegmentedControl,
 } from '@/components/ui';
-import { useLocale, currentIntlTag } from '@/locales/locale.js';
-import { parseUtcDate } from '@/utils/vnDateTime.js';
+import { useLocale } from '@/locales/locale.js';
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { getMockTestReview } from '../api/mockTestApi.js';
 import QuestionReviewWorkspace from './QuestionReviewWorkspace.jsx';
@@ -35,13 +35,7 @@ import {
 } from '../utils/practiceStatusHelpers.js';
 
 function formatResultDate(value) {
-  const parsed = parseUtcDate(value);
-  if (!parsed || Number.isNaN(parsed.getTime())) return null;
-  return new Intl.DateTimeFormat(currentIntlTag(), {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(parsed);
+  return formatDateTime(value, null);
 }
 
 /**
@@ -56,6 +50,7 @@ export default function AttemptResultDashboard({
 }) {
   const { tr, trf } = useLocale();
   const [activeTab, setActiveTab] = useState('review');
+  const [selectedQuestionId, setSelectedQuestionId] = useState(null);
 
   const reviewQuery = useQuery({
     queryKey: ['mock-test-review', userId, result?.attemptId],
@@ -245,7 +240,7 @@ export default function AttemptResultDashboard({
           </div>
           <Link
             to={isPractice ? '/practice-sets/' : '/lessons/'}
-            className="rp-focus inline-flex items-center gap-1 font-semibold text-rp-brand-strong hover:underline"
+            className="rp-focus rp-underline inline-flex items-center gap-1 font-semibold text-rp-brand-strong"
           >
             <span>{isPractice ? tr('Luyện bộ đề khác') : tr('Khám phá bài học')}</span>
             <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
@@ -257,9 +252,10 @@ export default function AttemptResultDashboard({
 
   return (
     <div className="space-y-4" data-testid="attempt-result-dashboard">
-      {/* 1. Compact Detail Header + Context-Aware BackButton */}
+      {/* 1. External BackLink + Compact Two-Row Result Header with Integrated Segmented Control */}
       <DetailPageHeader
         compact
+        backPlacement="outside"
         backFallbackTo={isPractice ? '/practice-sets/' : '/mock-tests/'}
         backLabel={isPractice ? 'Quay lại bộ đề' : 'Quay lại thi thử'}
         backOriginLabel="Quay lại lịch sử"
@@ -269,6 +265,19 @@ export default function AttemptResultDashboard({
         subtitle={result.title ? tr(result.title) : undefined}
         badges={headerBadges}
         meta={headerMeta}
+        navigation={
+          <SegmentedControl
+            size="md"
+            fullWidthOnMobile
+            label={tr('Chế độ xem kết quả')}
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: 'review', label: 'Xem lại bài làm', testId: 'tab-result-review' },
+              { value: 'summary', label: 'Tổng kết & gợi ý', testId: 'tab-result-summary' },
+            ]}
+          />
+        }
         actions={
           <>
             <Button
@@ -298,29 +307,20 @@ export default function AttemptResultDashboard({
         }
       />
 
-      {/* 2. Result Tabs directly below Header */}
-      <Tabs
-        variant="line"
-        value={activeTab}
-        onChange={setActiveTab}
-        tabs={[
-          { value: 'review', label: tr('Xem lại bài làm') },
-          { value: 'summary', label: tr('Tổng kết & gợi ý') },
-        ]}
-      />
-
-      {/* 3. Two-Column Result Workspace (Score Summary at top of Left Column) */}
+      {/* 2. Two-Column Result Workspace (Score Summary at top of Left Column) */}
       {activeTab === 'review' ? (
         <QuestionReviewWorkspace
           sidebarHeader={scoreSummaryCard}
           questions={reviewQuery.data?.questions ?? []}
+          selectedQuestionId={selectedQuestionId}
+          onSelectQuestionId={setSelectedQuestionId}
           loading={reviewQuery.isPending}
           error={reviewQuery.isError ? reviewQuery.error : null}
           onRetry={() => reviewQuery.refetch()}
           retrying={reviewQuery.isFetching}
         />
       ) : (
-        <div className="grid gap-4 pb-16 lg:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] lg:items-start lg:pb-2">
+        <div className="grid gap-4 pb-24 lg:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] lg:items-start lg:pb-12">
           <div className="min-w-0 lg:sticky lg:top-4">
             {scoreSummaryCard}
           </div>

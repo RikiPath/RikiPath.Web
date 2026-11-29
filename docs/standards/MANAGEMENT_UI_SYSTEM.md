@@ -1,5 +1,7 @@
 # Management UI System (Admin · Mentor · Content Author)
 
+> Master Governance: [`RIKIPATH_UI_GOVERNANCE.md`](./RIKIPATH_UI_GOVERNANCE.md) · [`COMPONENT_REGISTRY.md`](./COMPONENT_REGISTRY.md) · [`STATUS_COLOR_MATRIX.md`](./STATUS_COLOR_MATRIX.md)
+
 Rules for every management screen. They extend `UI_DESIGN_SYSTEM.md` and `WORKSPACE_LAYOUT_AND_INTERACTION_STANDARDS.md`;
 when in doubt, reuse the shared component named here instead of writing page-local CSS.
 

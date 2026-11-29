@@ -8,6 +8,21 @@ import {
 } from '@/utils/dateTimeFormat.js';
 import { translateTemplate, translateText, currentIntlTag } from '@/locales/locale.js';
 import { groupWeeklyScheduleByTimeRange } from '@/features/scheduling/utils/weeklyScheduleGrouping.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { resolveClassStatusPresentation } from '@/features/scheduling/utils/teachingLifecycleModel.js';
+
+export function formatCohortCertificateLevel(cohort) {
+  if (!cohort) return '';
+  const certName = String(cohort.certificateName || cohort.certificateTypeName || '').trim();
+  const levelCode = formatJlptLevel(cohort.level || cohort.jlptLevelCode || '');
+  if (!levelCode) return certName;
+  if (certName) {
+    return levelCode.toLowerCase().startsWith(certName.toLowerCase())
+      ? levelCode
+      : `${certName} ${levelCode}`;
+  }
+  return /^N[1-5]$/i.test(levelCode) ? `JLPT ${levelCode}` : levelCode;
+}
 
 const WEEKDAY_LABELS = {
   0: 'Chủ nhật',
@@ -171,18 +186,15 @@ export function groupCohortSessionsByYearMonth(sessions = []) {
   return [...groups.values()];
 }
 
-/** Trạng thái ghi danh cho CardSummary dùng chung (MentorPublicProfile, v.v.). */
+/** Shared class badge; enrollment/payment actions keep their own status model below. */
 export function enrollmentStatusOf(cohort) {
-  const capacity = cohortCapacityOf(cohort);
-  const confirmedCount = confirmedEnrolledCountOf(cohort);
-  const pendingHoldCount = Math.max(0, Number(cohort?.pendingHoldCount || 0));
-  if (cohort?.myEnrollmentCourseId) return { key: 'Enrolled', label: 'Đã đăng ký', tone: 'success' };
-  if (cohort?.status === 'Cancelled') return { key: 'Cancelled', label: 'Đã hủy', tone: 'danger' };
-  if (capacity > 0 && confirmedCount >= capacity) return { key: 'Full', label: 'Đã đủ sĩ số', tone: 'warning' };
-  if (cohort?.enrollmentOpen === true || (cohort?.isEnrollmentWindowOpen !== false && pendingHoldCount > 0)) {
-    return { key: 'Available', label: 'Lớp đang tuyển sinh', tone: 'info' };
-  }
-  return { key: 'Closed', label: 'Đã đóng tuyển sinh', tone: 'neutral' };
+  const status = resolveClassStatusPresentation({
+    ...cohort,
+    cohortStatus: cohort?.status,
+    capacity: cohortCapacityOf(cohort),
+    confirmedEnrolledCount: confirmedEnrolledCountOf(cohort),
+  });
+  return status ? { ...status, key: status.id } : null;
 }
 
 /**
@@ -247,7 +259,7 @@ export function cohortDiscoveryStatusOf(cohort, { conflictCourseName = '', nowMs
       label: 'Đã đăng ký',
       tone: 'success',
       actionKind: 'view_course',
-      actionLabel: 'Xem lớp học',
+      actionLabel: 'Mở lớp học',
       canEnroll: false,
       disabledReason: '',
       isFull: isOfficiallyFull,
@@ -324,8 +336,8 @@ export function cohortDiscoveryStatusOf(cohort, { conflictCourseName = '', nowMs
   if (isAllHeld) {
     return {
       key: 'Held',
-      label: 'Lớp đang tuyển sinh',
-      tone: 'success',
+      label: 'Đang giữ chỗ',
+      tone: 'warning',
       actionKind: 'held',
       actionLabel: 'Đang giữ chỗ',
       canEnroll: false,
@@ -344,8 +356,8 @@ export function cohortDiscoveryStatusOf(cohort, { conflictCourseName = '', nowMs
   if (conflictCourseName) {
     return {
       key: 'Conflict',
-      label: 'Lớp đang tuyển sinh',
-      tone: 'success',
+      label: 'Trùng lịch',
+      tone: 'danger',
       actionKind: 'conflict',
       actionLabel: 'Đăng ký lớp',
       canEnroll: false,
@@ -365,7 +377,7 @@ export function cohortDiscoveryStatusOf(cohort, { conflictCourseName = '', nowMs
     return {
       key: 'Open',
       label: 'Lớp đang tuyển sinh',
-      tone: 'success',
+      tone: 'info',
       actionKind: 'enroll',
       actionLabel: cohort?.hasApprovedEntitlement ? 'Ghi danh bằng quyền học' : 'Đăng ký lớp',
       canEnroll: true,
@@ -412,7 +424,7 @@ export function cohortCardFacts(cohort) {
   const confirmed = confirmedEnrolledCountOf(cohort);
   const capacity = cohortCapacityOf(cohort);
   return [
-    ['Cấp độ JLPT', cohort.level || '—'],
+    ['Cấp độ', formatJlptLevel(cohort.level) || '—'],
     ['Giáo viên', cohort.mentorName || '—'],
     ['Lịch hằng tuần', schedulePatternText(cohort.schedulePattern, cohort.sessions)],
     ['Tần suất học', frequencyLabelOf(cohort)],

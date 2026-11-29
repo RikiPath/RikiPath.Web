@@ -31,10 +31,10 @@ export const ERROR_MESSAGES = Object.freeze({
   TOTAL_SESSIONS_EXCEEDS_LIMIT: 'Tổng số buổi của một lớp không vượt quá 1.000 buổi. Vui lòng điều chỉnh số buổi mỗi tuần hoặc số tuần giảng dạy.',
   SCHEDULE_SLOT_NOT_FOUND_IN_WINDOW: 'Không tìm thấy khung thời gian phù hợp để mở lớp trong phạm vi công bố lịch hiện tại.',
   SCHEDULE_PREVIEW_STALE: 'Lịch dự kiến đã thay đổi do có lịch mới hoặc chính sách vừa cập nhật. Vui lòng kiểm tra lại lịch mới nhất trước khi phê duyệt.',
-  INSUFFICIENT_TEACHING_QUALIFICATION: 'Không đủ trình độ chuyên môn.',
+  INSUFFICIENT_TEACHING_QUALIFICATION: 'Chưa được cấp quyền giảng dạy cấp độ này.',
   MENTOR_QUALIFICATION_NOT_VERIFIED: 'Hồ sơ chuyên môn của bạn chưa được xác minh để đăng ký mở lớp.',
-  DUPLICATE_ACTIVE_LEVEL_PROPOSAL: 'Bạn đã có đề xuất hoặc lớp đang hoạt động ở trình độ này.',
-  STALE_MENTOR_QUALIFICATION: 'Thông tin trình độ chuyên môn vừa thay đổi. Vui lòng tải lại trang và kiểm tra lại.',
+  DUPLICATE_ACTIVE_LEVEL_PROPOSAL: 'Bạn đã có đề xuất hoặc lớp đang hoạt động ở cấp độ này.',
+  STALE_MENTOR_QUALIFICATION: 'Thông tin cấp độ giảng dạy vừa thay đổi. Vui lòng tải lại trang và kiểm tra lại.',
   // Gói học
   COURSE_PLAN_INVALID_CAPACITY: 'Sĩ số lớp không hợp lệ theo chính sách lớp nhóm hiện hành.',
   COURSE_PLAN_INVALID_INTENSITY: 'Số buổi học mỗi tuần không hợp lệ. Vui lòng chọn ít nhất 1 buổi mỗi tuần.',

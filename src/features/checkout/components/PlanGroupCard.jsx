@@ -93,9 +93,10 @@ export default function PlanGroupCard({
     <>
       <article
         data-plan-group={group.key}
+        data-rp-surface="true"
         className={cx(
-          'rp-card-hover flex h-full flex-col rounded-rp-card border bg-rp-surface p-4 transition-colors sm:p-4.5',
-          selected.isPopular ? 'border-rp-brand-border/90 shadow-rp-soft' : cx('border-rp-line', accent.hoverBorder),
+          'rp-card-hover flex h-full flex-col rounded-rp-card border bg-rp-surface p-4 shadow-rp-card sm:p-4.5',
+          selected.isPopular ? 'border-rp-brand-border/90' : cx('border-rp-line', accent.hoverBorder),
         )}
       >
         {/* Header */}

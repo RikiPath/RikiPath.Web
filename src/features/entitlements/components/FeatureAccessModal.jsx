@@ -154,7 +154,7 @@ export function SetupGuideSteps({ steps = [] }) {
                 !done && !current && 'bg-rp-muted text-rp-text-muted',
               )}
             >
-              {done ? <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} /> : !current ? <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5" /> : index + 1}
+              {done ? <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} /> : !current ? <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5" /> : <span className="rp-num-center leading-none">{index + 1}</span>}
             </span>
             <span className="min-w-0 flex-1">
               <span className={cx('block text-[14px] font-bold leading-5', done ? 'text-[#1F8453]' : current ? 'text-rp-text' : 'text-rp-text-muted')}>

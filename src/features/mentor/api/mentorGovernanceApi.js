@@ -15,7 +15,7 @@ export function isSupportedJlptLevel(level) {
 export function assertSupportedJlptLevel(level) {
   const normalized = normalizeJlptLevel(level);
   if (!isSupportedJlptLevel(normalized)) {
-    throw new Error('Hệ thống hỗ trợ trình độ JLPT N5, N4, N3, N2 và N1.');
+    throw new Error('Hệ thống hỗ trợ cấp độ JLPT N5, N4, N3, N2 và N1.');
   }
   return normalized;
 }

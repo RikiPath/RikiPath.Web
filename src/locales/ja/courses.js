@@ -242,7 +242,8 @@ export const jaCourses = {
   'Suất học của bạn đã được kích hoạt chính thức. Bạn có thể xem lịch học chi tiết và chuẩn bị cho buổi học đầu tiên.': '受講枠が正式に確定しました。詳細なスケジュールを確認して初回授業に備えましょう。',
   'Học phí đã thanh toán': 'お支払い済み受講料',
   'Đã ghi danh': '申込済み',
-  'Chờ thanh toán': 'お支払い待ち',
   'Chưa có học viên nào trong lớp': 'このクラスにはまだ受講生がいません',
   'Học viên đã ghi danh hoặc đang giữ chỗ thanh toán hợp lệ sẽ hiển thị tại đây.': '申込済みの受講生や有効なお支払い手続き中の受講生がここに表示されます。',
+  'Lớp học nhóm cố định theo chính sách hiện hành': '現行ポリシーに基づく固定グループクラス',
+  'Kế hoạch ôn luyện (chỉ mở sau khi Quản trị viên đã duyệt)': '学習計画（管理者の承認後に利用可能）',
 };

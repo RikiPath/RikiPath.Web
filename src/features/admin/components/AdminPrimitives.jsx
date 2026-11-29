@@ -74,9 +74,13 @@ const STATUS_DOT_TONES = {
     cls: 'border-rp-warning-line bg-rp-warning-bg text-rp-warning',
     dot: 'bg-[#D97706]',
   },
+  orange: {
+    cls: 'border-[var(--rp-metric-orange-border)] bg-[var(--rp-metric-orange-bg)] text-[var(--rp-metric-orange-text)]',
+    dot: 'bg-[var(--rp-metric-orange-fill)]',
+  },
   info: {
     cls: 'border-rp-info-line bg-rp-info-bg text-rp-info',
-    dot: 'bg-[#2563EB]',
+    dot: 'bg-[#2563A6] dark:bg-[#7DD3FC]',
   },
   brand: {
     cls: 'border-rp-brand-soft bg-rp-brand-tint text-rp-brand-strong',
@@ -90,6 +94,9 @@ const STATUS_DOT_TONES = {
 
 export function AdminStatusBadge({ tone = 'neutral', label, className, withDot = true }) {
   const { tr } = useLocale();
+  if (import.meta.env?.DEV && !Object.hasOwn(STATUS_DOT_TONES, tone)) {
+    console.error(`[RikiPath] Unsupported AdminStatusBadge tone: ${String(tone)}`);
+  }
   const meta = STATUS_DOT_TONES[tone] || STATUS_DOT_TONES.neutral;
   return (
     <span
@@ -250,7 +257,7 @@ export function AdminDataTable({
 
 export function AdminAccountIdentityHeader({ name, email, avatarUrl, role, isActive, extraBadge, className }) {
   return (
-    <div className={cx('flex items-center gap-3 rounded-xl border border-rp-line bg-rp-bg-2/55 px-3.5 py-3', className)}>
+    <div className={cx('rp-overlay-card flex items-center gap-3 px-4 py-3.5', className)}>
       <Avatar src={avatarUrl} name={name || email} size={44} className="ring-2 ring-rp-surface shadow-rp-xs" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-bold leading-5 text-rp-text">{name}</p>
@@ -469,19 +476,25 @@ export function AdminStatCard({
   badge,
   icon: Icon,
   tone = 'brand',
+  interactive = false,
   className,
   onClick,
 }) {
   const { tr } = useLocale();
+  if (import.meta.env?.DEV && !Object.hasOwn(STAT_TONES, tone)) {
+    console.error(`[RikiPath] Unsupported AdminStatCard tone: ${String(tone)}`);
+  }
   const iconCls = STAT_TONES[tone] || STAT_TONES.brand;
   const Comp = onClick ? 'button' : 'div';
+  const isInteractive = Boolean(onClick || interactive);
   return (
     <Comp
       type={onClick ? 'button' : undefined}
       onClick={onClick}
+      data-rp-surface="true"
       className={cx(
-        'rp-focus flex w-full min-w-0 flex-col justify-between rounded-rp-card border border-rp-line bg-rp-surface p-3.5 text-left shadow-rp-xs transition-all duration-150',
-        onClick && 'cursor-pointer hover:-translate-y-0.5 hover:border-rp-brand-border hover:shadow-rp-card',
+        'rp-focus flex w-full min-w-0 flex-col justify-between rounded-rp-card border border-rp-line bg-rp-surface p-3.5 text-left shadow-rp-card',
+        isInteractive && 'rp-card-hover cursor-pointer',
         className,
       )}
     >

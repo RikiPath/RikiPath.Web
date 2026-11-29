@@ -1,5 +1,5 @@
 import { Calendar, CheckCircle2, Info, Ticket } from 'lucide-react';
-import { Badge, Button, Modal, cx } from '@/components/ui';
+import { Badge, Button, Modal, OverlayCard, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import {
   featureDisplayName,
@@ -62,7 +62,7 @@ export default function PlanBenefitsModal({
     >
       <div className="space-y-4">
         {/* Selected Variant Snapshot */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-bg-2/70 p-3.5">
+        <OverlayCard className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border', accent.iconTile)}>
               <Icon aria-hidden="true" className="h-5 w-5" />
@@ -91,11 +91,11 @@ export default function PlanBenefitsModal({
           <p className="text-xl font-extrabold tabular-nums text-rp-brand-strong">
             {formatVnd(plan.price)}
           </p>
-        </div>
+        </OverlayCard>
 
         {/* Real Benefits */}
-        <div>
-          <h4 className="mb-2 text-xs font-bold uppercase tracking-[0.05em] text-rp-text-muted">
+        <OverlayCard className="space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-[0.05em] text-rp-text-2">
             {tr('Quyền lợi chi tiết')}
           </h4>
           {features.length > 0 ? (
@@ -103,7 +103,7 @@ export default function PlanBenefitsModal({
               {features.map((feature, index) => (
                 <li
                   key={typeof feature === 'object' ? (feature.id ?? feature.code ?? index) : feature}
-                  className="flex items-start gap-2.5 rounded-xl border border-rp-line/70 bg-rp-surface px-3 py-2"
+                  className="rp-overlay-inset flex items-start gap-2.5 px-3 py-2"
                 >
                   <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-success" />
                   <div className="min-w-0">
@@ -116,26 +116,26 @@ export default function PlanBenefitsModal({
               ))}
             </ul>
           ) : (
-            <div className="rounded-xl border border-rp-line/70 bg-rp-surface px-3.5 py-2.5 text-sm text-rp-text-2">
+            <div className="rp-overlay-inset px-3.5 py-2.5 text-sm text-rp-text-2">
               {usageBased
                 ? trf('Cộng trực tiếp {0} lượt sử dụng vào Ví lượt AI của bạn ngay sau khi thanh toán.', { 0: Math.max(1, Number(plan.aiUses) || 1) })
                 : trf('Kích hoạt quyền sử dụng gói trong {0} ngày kể từ thời điểm thanh toán thành công.', { 0: plan.durationDays })}
             </div>
           )}
-        </div>
 
-        {/* Conditions / Usage Limits */}
-        <div className="rounded-xl border border-rp-line/80 bg-rp-bg-2/50 px-3.5 py-2.5 text-xs leading-5 text-rp-text-2">
-          <p className="inline-flex items-center gap-1.5 font-semibold text-rp-text">
-            <Info aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
-            {tr('Điều kiện áp dụng')}
-          </p>
-          <p className="mt-1">
-            {usageBased
-              ? tr('Lượt AI được cộng dồn theo số dư hiệu lực và không bị giới hạn thời gian theo ngày sử dụng gói.')
-              : tr('Khi gia hạn cùng nhóm gói đang hiệu lực, thời hạn mới được cộng nối tiếp sau ngày hết hạn hiện tại.')}
-          </p>
-        </div>
+          {/* Conditions / Usage Limits */}
+          <div className="rp-overlay-inset px-3.5 py-2.5 text-xs leading-5 text-rp-text-2">
+            <p className="inline-flex items-center gap-1.5 font-semibold text-rp-text">
+              <Info aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
+              {tr('Điều kiện áp dụng')}
+            </p>
+            <p className="mt-1">
+              {usageBased
+                ? tr('Lượt AI được cộng dồn theo số dư hiệu lực và không bị giới hạn thời gian theo ngày sử dụng gói.')
+                : tr('Khi gia hạn cùng nhóm gói đang hiệu lực, thời hạn mới được cộng nối tiếp sau ngày hết hạn hiện tại.')}
+            </p>
+          </div>
+        </OverlayCard>
       </div>
     </Modal>
   );

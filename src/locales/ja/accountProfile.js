@@ -254,4 +254,5 @@ export const jaAccountProfile = {
   'Thông tin hồ sơ không có thay đổi mới.': 'プロフィール情報に変更はありません。',
   'Đã hủy các chỉnh sửa chưa lưu.': '保存していない変更を破棄しました。',
   'Hãy lưu hoặc hủy thay đổi trước khi làm mới': '更新する前に変更を保存または破棄してください',
+  'Hồ sơ chuyên môn & chứng chỉ': '専門プロフィール・資格',
 };

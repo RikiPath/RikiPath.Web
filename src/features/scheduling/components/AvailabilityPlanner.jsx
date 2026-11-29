@@ -341,7 +341,7 @@ function AdminAvailabilityWorkspace({ embedded = false }) {
         { label: 'Thời lượng', value: fmt.duration(minutes) },
         s.isInCohort
           ? { label: 'Lớp nhóm', value: tr('Đã xếp buổi học') }
-          : (s.bookedCount ?? 0) > 0 && { label: 'Học viên', value: trf('{0}/{1} học viên', { 0: s.bookedCount, 1: s.maxLearners ?? 4 }) },
+          : (s.bookedCount ?? 0) > 0 && { label: 'Học viên', value: trf('{0}/{1} học viên', { 0: s.bookedCount, 1: s.maxLearners ?? '—' }) },
         s.rejectionReason && { label: 'Lý do từ chối', value: s.rejectionReason },
       ].filter(Boolean),
     };

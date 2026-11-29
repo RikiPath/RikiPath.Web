@@ -25,7 +25,6 @@ import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
   Avatar,
   Button,
-  CountBadge,
   CustomSelect,
   EmptyState,
   ErrorState,
@@ -249,6 +248,7 @@ export default function MentorDirectory() {
                   <CustomSelect
                     fitContent
                     size="md"
+                    label={tr('Cấp độ')}
                     value={level}
                     onChange={(nextLevel) => {
                       setLevel(nextLevel);
@@ -274,7 +274,11 @@ export default function MentorDirectory() {
                       >
                         <CalendarClock aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-text-muted" />
                         <span>{tr('Lịch học')}</span>
-                        <CountBadge count={scheduleFilterCount} size="sm" />
+                        {scheduleFilterCount > 0 && (
+                          <span className="text-xs font-semibold tabular-nums text-rp-brand-strong">
+                            ({scheduleFilterCount})
+                          </span>
+                        )}
                         <ChevronDown
                           aria-hidden="true"
                           className={`h-3.5 w-3.5 text-rp-text-muted transition-transform ${open ? 'rotate-180' : ''}`}
@@ -517,7 +521,8 @@ export default function MentorDirectory() {
                         }),
                       }}
                       onClick={() => persistDirectoryState()}
-                      className="rp-focus group flex h-full flex-col rounded-rp-card border border-rp-line bg-rp-surface p-5 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-rp-brand-border hover:shadow-rp-card"
+                      data-rp-surface="true"
+                      className="rp-focus rp-card-hover group flex h-full flex-col rounded-rp-card border border-rp-line bg-rp-surface p-5 shadow-rp-card"
                     >
                       <div className="flex items-start gap-3">
                         <Avatar src={m.avatarUrl} name={m.name} size={48} className="shrink-0" />
@@ -580,7 +585,7 @@ export default function MentorDirectory() {
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
                             hasRecruiting
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              ? 'border-rp-info-line bg-rp-info-bg text-rp-info'
                               : 'border-rp-line bg-rp-surface-2 text-rp-text-muted'
                           }`}
                         >

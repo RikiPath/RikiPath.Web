@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSession } from '@/app/auth/session.js';
 import { LearnerShell } from '@/layouts';
 import { useLocale } from '@/locales/locale.js';
 import { getActivePlacement, savePlacementAnswer, submitPlacement } from '@/features/placement/api/placementApi.js';
-import { invalidateLearnerSetupQueries } from '@/features/learning-path/useLearningPathAccess.js';
+import { invalidateLearnerSetupQueries, useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import ExamWorkspace from '@/features/mock-test/components/ExamWorkspace.jsx';
 import { describeApiError } from '@/api/apiErrors.js';
 import { recordDiagnostic } from '@/api/diagnostics.js';
@@ -52,6 +52,7 @@ export default function PlacementExam() {
   const queryClient = useQueryClient();
 
   const uid = getSession()?.userId ?? 'anon';
+  const roadmapAccess = useLearningPathAccess();
   const activeQuery = useQuery({
     queryKey: ['placement-active', uid],
     queryFn: getActivePlacement,
@@ -131,6 +132,10 @@ export default function PlacementExam() {
 
   const answered = Object.keys(answers).length;
   const totalQuestions = questions.length || attempt?.totalQuestions || 0;
+
+  if (!activeQuery.isPending && !activeQuery.isError && !attempt && !roadmapAccess.isPending && !roadmapAccess.isError && !roadmapAccess.hasConfirmedGoal) {
+    return <Navigate to="/app/?setupGate=placement" replace />;
+  }
 
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Đánh giá năng lực')}>

@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigationType, useSearchParams } from 'react-rou
 import { getCohorts, reconcileCoursePayment } from '@/features/cohorts/api/cohortApi';
 import { describeApiError } from '@/api/apiErrors';
 import {
-  Banner,
   Button,
   ContextualEmptyState,
   ContextualErrorState,
@@ -12,7 +11,6 @@ import {
   RefreshButton,
   SakuraLoader,
   SearchInput,
-  TimeInput,
 } from '@/components/ui';
 import CohortDetailModal from './CohortDetailModal';
 import CohortConfirmEnrollModal from './CohortConfirmEnrollModal';
@@ -46,6 +44,12 @@ const WEEKDAYS = [
   { value: '0', label: 'Chủ nhật' },
 ];
 
+const DISCOVERY_STATUS_OPTIONS = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'RECRUITING', label: 'Lớp đang tuyển sinh', dotClass: 'bg-rp-info' },
+  { value: 'FULL', label: 'Đã đủ sĩ số', dotClass: 'bg-[#D97706]' },
+];
+
 const SORT_OPTIONS = [
   { value: 'starts_asc', label: 'Ngày bắt đầu gần nhất' },
   { value: 'price_asc', label: 'Học phí thấp đến cao' },
@@ -60,8 +64,6 @@ const EMPTY_FILTERS = {
   level: '',
   sessionsPerWeek: '',
   weekday: '',
-  fromTime: '',
-  toTime: '',
 };
 
 export default function LearnerCohortDiscoveryPanel({
@@ -93,9 +95,15 @@ export default function LearnerCohortDiscoveryPanel({
 
   const [filters, setFilters] = useState(() => ({
     ...EMPTY_FILTERS,
-    ...(initialRestoreSnapshot?.filters || {}),
     mentorId: urlMentorId || String(initialRestoreSnapshot?.filters?.mentorId || ''),
+    level: String(initialRestoreSnapshot?.filters?.level || ''),
+    sessionsPerWeek: String(initialRestoreSnapshot?.filters?.sessionsPerWeek || ''),
+    weekday: String(initialRestoreSnapshot?.filters?.weekday || ''),
   }));
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const saved = String(initialRestoreSnapshot?.statusFilter || 'ALL');
+    return saved === 'RECRUITING' || saved === 'FULL' ? saved : 'ALL';
+  });
   const [searchTerm, setSearchTerm] = useState(() => String(initialRestoreSnapshot?.searchTerm || ''));
   const [sortBy, setSortBy] = useState(() => String(initialRestoreSnapshot?.sortBy || 'starts_asc'));
   const [currentPage, setCurrentPage] = useState(() => {
@@ -106,6 +114,11 @@ export default function LearnerCohortDiscoveryPanel({
   const [filtered, setFiltered] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const enrolledCourseById = useMemo(
+    () => new Map((enrolledCourses || []).map((course) => [Number(course.id), course])),
+    [enrolledCourses],
+  );
 
   const pendingScrollRef = useRef(initialRestoreSnapshot?.scrollTop ?? null);
   const autoOpenedCohortRef = useRef(0);
@@ -175,10 +188,9 @@ export default function LearnerCohortDiscoveryPanel({
 
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
   const hasServerFilter = Object.values(filters).some((v) => v !== '');
-  const timeRangeInvalid = Boolean(filters.fromTime && filters.toTime && filters.fromTime >= filters.toTime);
 
   useEffect(() => {
-    if (!hasServerFilter || timeRangeInvalid) return undefined;
+    if (!hasServerFilter) return undefined;
     let alive = true;
     const key = `${filterKey}#${refreshTick}`;
     const timer = setTimeout(() => {
@@ -190,14 +202,14 @@ export default function LearnerCohortDiscoveryPanel({
       alive = false;
       clearTimeout(timer);
     };
-  }, [filterKey, hasServerFilter, timeRangeInvalid, refreshTick]);
+  }, [filterKey, hasServerFilter, refreshTick]);
 
   const activeFiltered = hasServerFilter && filtered?.key === `${filterKey}#${refreshTick}` ? filtered : null;
-  const loadingFiltered = hasServerFilter && !timeRangeInvalid && !activeFiltered;
+  const loadingFiltered = hasServerFilter && !activeFiltered;
 
   const baseRows = useMemo(
-    () => (hasServerFilter ? (timeRangeInvalid ? [] : activeFiltered?.rows || []) : cohorts),
-    [hasServerFilter, timeRangeInvalid, activeFiltered, cohorts],
+    () => (hasServerFilter ? activeFiltered?.rows || [] : cohorts),
+    [hasServerFilter, activeFiltered, cohorts],
   );
 
   const handleRefreshAll = () => {
@@ -233,6 +245,11 @@ export default function LearnerCohortDiscoveryPanel({
     const matched = baseRows.filter((c) => {
       const st = statusByCohortId.get(Number(c.id));
       if (st?.isExpiredOrHidden) return false;
+      if (statusFilter === 'RECRUITING') {
+        if (st?.isFull || st?.isAllHeld || st?.key === 'Enrolled' || st?.key === 'PendingPayment') return false;
+      } else if (statusFilter === 'FULL') {
+        if (!st?.isFull) return false;
+      }
       if (!q) return true;
       return (
         (c.name || '').toLowerCase().includes(q)
@@ -241,9 +258,11 @@ export default function LearnerCohortDiscoveryPanel({
     });
 
     matched.sort((a, b) => {
-      const aFull = statusByCohortId.get(Number(a.id))?.isFull ? 1 : 0;
-      const bFull = statusByCohortId.get(Number(b.id))?.isFull ? 1 : 0;
-      if (aFull !== bFull) return aFull - bFull;
+      const aSt = statusByCohortId.get(Number(a.id));
+      const bSt = statusByCohortId.get(Number(b.id));
+      const aGroup = aSt?.isFull ? 2 : (aSt?.isAllHeld ? 1 : 0);
+      const bGroup = bSt?.isFull ? 2 : (bSt?.isAllHeld ? 1 : 0);
+      if (aGroup !== bGroup) return aGroup - bGroup;
 
       if (sortBy === 'price_asc') {
         const diff = Number(a.price || 0) - Number(b.price || 0);
@@ -264,14 +283,14 @@ export default function LearnerCohortDiscoveryPanel({
     });
 
     return matched;
-  }, [baseRows, searchTerm, sortBy, statusByCohortId]);
+  }, [baseRows, searchTerm, sortBy, statusByCohortId, statusFilter]);
 
   useEffect(() => {
     onVisibleCountChange?.(visibleCohorts.length);
   }, [visibleCohorts.length, onVisibleCountChange]);
 
   // Reset trang về 1 khi thay đổi điều kiện tìm kiếm, lọc hoặc sắp xếp
-  const filterSignature = `${filterKey}|${searchTerm}|${sortBy}`;
+  const filterSignature = `${filterKey}|${statusFilter}|${searchTerm}|${sortBy}`;
   const [prevSig, setPrevSig] = useState(filterSignature);
   if (filterSignature !== prevSig) {
     setPrevSig(filterSignature);
@@ -316,6 +335,7 @@ export default function LearnerCohortDiscoveryPanel({
   const saveDiscoveryContextBeforeMentorNav = (modalCohortId = null) => {
     saveListViewState('/cohorts', {
       filters,
+      statusFilter,
       searchTerm,
       sortBy,
       currentPage: safePage,
@@ -340,21 +360,32 @@ export default function LearnerCohortDiscoveryPanel({
     { value: '', label: 'Tất cả' },
     ...WEEKDAYS,
   ];
+  const statusSelectOptions = DISCOVERY_STATUS_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: tr(opt.label),
+    dotClass: opt.dotClass,
+  }));
   const hasDiscoverableSource = useMemo(
     () => cohorts.some((c) => !statusByCohortId.get(Number(c.id))?.isExpiredOrHidden),
     [cohorts, statusByCohortId],
   );
-  const isSourceEmpty = !hasDiscoverableSource && !hasServerFilter && !searchTerm.trim();
+  const hasAnyFilter = hasServerFilter || statusFilter !== 'ALL' || Boolean(searchTerm.trim());
+  const isSourceEmpty = !hasDiscoverableSource && !hasAnyFilter;
+
+  const resetAllFilters = () => {
+    setFilters(EMPTY_FILTERS);
+    setStatusFilter('ALL');
+    setSearchTerm('');
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       {/* Toolbar tìm kiếm, lọc và sắp xếp (ẩn hoàn toàn khi không có lớp học nào mở đăng ký) */}
       {!isSourceEmpty && (
       <div className="rounded-rp-card border border-rp-line bg-rp-surface p-3.5 shadow-rp-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <SearchInput
             size="md"
-            floatingLabel={false}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             onClear={() => setSearchTerm('')}
@@ -393,24 +424,16 @@ export default function LearnerCohortDiscoveryPanel({
             aria-label={tr('Thứ trong tuần')}
           />
 
-          <div className="flex items-center gap-1.5">
-            <TimeInput
-              size="md"
-              fitContent
-              label={tr('Từ giờ')}
-              value={filters.fromTime}
-              onChange={(e) => setFilter('fromTime', e.target.value)}
-              aria-label={tr('Từ giờ')}
-            />
-            <TimeInput
-              size="md"
-              fitContent
-              label={tr('Đến giờ')}
-              value={filters.toTime}
-              onChange={(e) => setFilter('toTime', e.target.value)}
-              aria-label={tr('Đến giờ')}
-            />
-          </div>
+          <CustomSelect
+            fitContent
+            floatingLabel
+            size="md"
+            label={tr('Trạng thái lớp')}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={statusSelectOptions}
+            aria-label={tr('Trạng thái lớp')}
+          />
 
           <CustomSelect
             fitContent
@@ -434,28 +457,23 @@ export default function LearnerCohortDiscoveryPanel({
       )}
 
       {/* Số lượng kết quả & nút xóa bộ lọc */}
-      {!loadingFiltered && !activeFiltered?.errorObj && !timeRangeInvalid && (visibleCohorts.length > 0 || hasServerFilter || searchTerm) && (
+      {!loadingFiltered && !activeFiltered?.errorObj && (visibleCohorts.length > 0 || hasAnyFilter) && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <p className="m-0 text-sm font-semibold text-rp-text">
             {trf('Có {0} lớp học phù hợp', { 0: visibleCohorts.length })}
           </p>
-          {(hasServerFilter || searchTerm) && (
+          {hasAnyFilter && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => {
-                setFilters(EMPTY_FILTERS);
-                setSearchTerm('');
-              }}
+              onClick={resetAllFilters}
             >
               {tr('Xóa bộ lọc')}
             </Button>
           )}
         </div>
       )}
-
-      {timeRangeInvalid && <Banner tone="warning">{tr('Giờ bắt đầu phải sớm hơn giờ kết thúc.')}</Banner>}
 
       {loadingFiltered ? (
         <SakuraLoader
@@ -487,17 +505,14 @@ export default function LearnerCohortDiscoveryPanel({
             description={
               isSourceEmpty
                 ? tr('Các lớp học mới sẽ hiển thị tại đây ngay khi được công bố.')
-                : tr('Thử thay đổi bộ lọc, khung giờ hoặc từ khóa tìm kiếm.')
+                : tr('Thử thay đổi bộ lọc, trạng thái hoặc từ khóa tìm kiếm.')
             }
-            action={(hasServerFilter || searchTerm) ? (
+            action={hasAnyFilter ? (
               <Button
                 type="button"
                 variant="soft"
                 size="sm"
-                onClick={() => {
-                  setFilters(EMPTY_FILTERS);
-                  setSearchTerm('');
-                }}
+                onClick={resetAllFilters}
               >
                 {tr('Xóa bộ lọc')}
               </Button>
@@ -521,6 +536,7 @@ export default function LearnerCohortDiscoveryPanel({
                   <CohortDiscoveryCard
                     key={cohort.id}
                     cohort={cohort}
+                    paymentCourse={enrolledCourseById.get(Number(cohort.myEnrollmentCourseId)) || null}
                     statusInfo={statusInfo}
                     busy={busy}
                     checking={isCheckingThis}
@@ -556,6 +572,7 @@ export default function LearnerCohortDiscoveryPanel({
       <CohortDetailModal
         cohort={detailCohort}
         statusInfo={detailStatusInfo}
+        paymentCourse={enrolledCourseById.get(Number(detailCohort?.myEnrollmentCourseId)) || null}
         busy={busy}
         checkingEligibility={Boolean(detailCohort && Number(checkingCohortId) === Number(detailCohort.id))}
         mentorLinkState={{

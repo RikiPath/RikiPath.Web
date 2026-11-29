@@ -53,4 +53,11 @@ export const jaPaymentFlow = {
   // Purchase history
   'Mã đơn #{0}': '注文番号 #{0}',
   '{0} lượt AI còn lại': 'AI残り{0}回',
+  'Xác nhận: {0}': '確認：{0}',
+  'Xem lại các giao dịch mua gói và bổ sung lượt AI.': 'プラン購入とAIクレジット追加の取引を確認できます。',
+  '{0} giao dịch': '取引 {0}件',
+  'Không thể tải lịch sử mua gói.': '購入履歴を読み込めませんでした。',
+  'Bạn chưa có giao dịch nào': '取引はまだありません',
+  'Các gói học và lượt AI bạn mua sẽ xuất hiện tại đây.': '購入した学習プランとAIクレジットがここに表示されます。',
+  'Theo lượt AI': 'AIクレジット制',
 };

@@ -3,7 +3,7 @@ import ExamWorkspace from '@/features/mock-test/components/ExamWorkspace.jsx';
 import OrderingAnswer from '@/features/mock-test/components/OrderingAnswer.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, PlayCircle, Target } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import { getSession } from '@/app/auth/session.js';
@@ -32,8 +32,6 @@ import { useLocale } from '@/locales/locale.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { IllustratedPageHeader } from '@/features/learner-ui';
 import { invalidateLearnerSetupQueries } from '@/features/learning-path/useLearningPathAccess.js';
-import { resolveFeatureLock } from '@/features/learning-path/learningPathFlow.js';
-import { SetupGuideArt, SetupGuideSteps } from '@/features/entitlements/components/FeatureAccessModal.jsx';
 
 const assessmentUrl = '/app/placement-test';
 const chartLevelsByTarget = {
@@ -269,8 +267,6 @@ export default function ExamN3() {
   const allowance = status?.attemptAllowance ?? null;
   const plannedLevels = Array.isArray(status?.plannedAssessmentLevelCodes) ? status.plannedAssessmentLevelCodes : [];
   const plannedSkills = Array.isArray(status?.plannedSkillCodes) ? status.plannedSkillCodes : [];
-  // Direct URL without a goal shows the same guide as the locked Sidebar item.
-  const goalGate = resolveFeatureLock({ hasConfirmedGoal: false }, 'placement');
   const quotaInitialized = Boolean(status?.quotaInitialized ?? allowance);
   const pendingSubmissionId = allowance?.pendingSubmissionAttemptId ?? null;
   // "Out of attempts" only from a loaded status with a confirmed goal — never for a missing goal or while loading.
@@ -365,6 +361,32 @@ export default function ExamN3() {
       errorTitle: 'Chưa nộp được bài đánh giá',
       toastKey: `placement-n3-submit-${id}`,
     });
+  }
+
+  const requiresGoalGateRedirect = Boolean(
+    session?.accessToken
+    && !query.isLoading
+    && status
+    && !attempt
+    && !result
+    && !hasGoal
+    && !status.hasActiveAttempt
+    && !pendingSubmissionId,
+  );
+  if (requiresGoalGateRedirect) {
+    return <Navigate to="/app/?setupGate=placement" replace />;
+  }
+
+  if (session?.accessToken && query.isLoading && !status && !attempt && !result) {
+    return (
+      <LearnerShell pathname={pathname} breadcrumb={tr('Đánh giá năng lực')}>
+        <PageContainer data-page="PlacementAssessment" width="default" density="comfortable" className="space-y-4 text-rp-text">
+          <Card>
+            <SakuraLoader variant="section" context="assessment" label={tr('Đang kiểm tra trạng thái đánh giá năng lực')} delay={160} />
+          </Card>
+        </PageContainer>
+      </LearnerShell>
+    );
   }
 
   return <LearnerShell pathname={pathname} breadcrumb={tr('Đánh giá năng lực')}>
@@ -533,25 +555,6 @@ export default function ExamN3() {
             }
           />
         </div>
-      )}
-
-      {status && !attempt && !result && !hasGoal && !status.hasActiveAttempt && !pendingSubmissionId && (
-        <Card className="mx-auto max-w-[480px] text-center" data-gate="placement-goal-required">
-          {/* Same guide as the Sidebar/search lock for this feature and state (one resolver). */}
-          <SetupGuideArt art={goalGate.art} />
-          <p className="mt-3 text-[11.5px] font-extrabold uppercase tracking-[0.16em] text-rp-brand-strong">{tr(goalGate.category)}</p>
-          <h2 className="mt-1.5 text-[20px] font-extrabold leading-7 text-rp-text">{tr(goalGate.title)}</h2>
-          <p className="mt-1.5 text-sm leading-6 text-rp-text-2">{tr(goalGate.description)}</p>
-          <div className="mt-4"><SetupGuideSteps steps={goalGate.steps} /></div>
-          <div className="mt-5 space-y-1.5">
-            <Button as={Link} to={goalGate.primary.to} variant="primary" size="lg" className="rp-guide-cta w-full" iconRight={ArrowRight}>
-              {tr(goalGate.primary.label)}
-            </Button>
-            <Button as={Link} to="/app/" variant="ghost" size="md" className="w-full">
-              {tr('Để sau')}
-            </Button>
-          </div>
-        </Card>
       )}
 
       {status && !attempt && !result && (hasGoal || status.hasActiveAttempt || pendingSubmissionId) && (

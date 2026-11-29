@@ -182,7 +182,7 @@ export function LearningPathUnlockGuide({
                             : 'border-rp-line bg-white text-rp-text-muted',
                       )}
                     >
-                      {step.done ? <CheckCircle2 className="h-4 w-4" /> : index + 1}
+                      {step.done ? <CheckCircle2 className="h-4 w-4" /> : <span className="rp-num-center leading-none">{index + 1}</span>}
                     </span>
                     <span
                       aria-hidden="true"

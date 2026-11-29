@@ -1,10 +1,11 @@
 import { Badge, Card, ProgressBar } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import { resolveMetricPresentation } from '@/utils/metricPresentation.js';
 
 export default function GradingFeedback({ grading, skill }) {
   const { tr, trf } = useLocale();
   if (!grading) return null;
-  const score = Math.max(0, Math.min(100, Number(grading.overallScore) || 0));
+  const metric = resolveMetricPresentation({ type: 'performance', value: grading.overallScore });
 
   return (
     <Card className="space-y-4">
@@ -17,12 +18,12 @@ export default function GradingFeedback({ grading, skill }) {
             {tr('Đây là nhận xét tham khảo tự động theo tiêu chí luyện tập.')}
           </p>
         </div>
-        <Badge tone={score >= 70 ? 'success' : 'brand'} icon={false}>
-          {score}/100
+        <Badge tone={metric.tone} icon={false}>
+          {metric.available ? `${metric.value}/100` : tr('Chưa đánh giá')}
         </Badge>
       </div>
 
-      <ProgressBar value={score} tone={score >= 70 ? 'success' : 'brand'} label={tr('Điểm đánh giá')} />
+      {metric.available && <ProgressBar value={metric.percentage} tone={metric.tone} label={tr('Điểm đánh giá')} />}
 
       {Array.isArray(grading.criteria) && grading.criteria.length > 0 && (
         <ul className="grid gap-2.5 sm:grid-cols-2">
@@ -30,7 +31,10 @@ export default function GradingFeedback({ grading, skill }) {
             <li key={criterion.name || idx} className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <strong className="text-rp-text">{criterion.name}</strong>
-                <Badge size="sm" tone="neutral" icon={false}>{criterion.score}/10</Badge>
+                <Badge size="sm" tone="neutral" icon={false}>
+                  {resolveMetricPresentation({ type: 'performance', value: criterion.score, max: 10 }).available
+                    ? `${criterion.score}/10` : tr('Chưa đánh giá')}
+                </Badge>
               </div>
               {criterion.comment && <p className="mt-1.5 text-xs leading-5 text-rp-text-2">{criterion.comment}</p>}
             </li>

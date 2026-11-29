@@ -83,7 +83,7 @@ export default function ExamCatalogCard({
       <div className="mt-3 flex min-w-0 flex-1 flex-col">
         <h3
           title={fullTitle}
-          className="line-clamp-2 min-h-[2.625rem] text-[15px] font-bold leading-snug text-rp-text"
+          className="line-clamp-2 min-h-[2.625rem] text-[15px] font-bold leading-snug text-[color:var(--rp-heading,var(--color-rp-text))]"
         >
           {displayTitle}
         </h3>

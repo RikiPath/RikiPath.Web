@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import SakuraCalendar from '@/features/scheduling/components/SakuraCalendar.jsx';
-import { CALENDAR_CATEGORIES, toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
+import { CALENDAR_CATEGORIES, getToneMeta, toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
 import { notificationDestination } from '@/features/notifications/utils/notificationDedupe.js';
 import { useWorkspaceCalendar } from '@/features/calendar/hooks/useWorkspaceCalendar.js';
 import { displayCourseTitle } from '@/features/calendar/utils/calendarEventsModel.js';
@@ -238,28 +238,36 @@ export default function LearnerCalendarPage() {
 
             {/* Right Rail: Selected Day Details + SRS + Upcoming Action Queue */}
             <aside className="space-y-4">
-              {liveSessions.length > 0 && (
-                <Card className="border-l-[3.5px] border-rp-cal-class-border border-l-rp-cal-class bg-rp-cal-class-bg p-4 text-rp-cal-class-text">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-rp-cal-class-text">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-rp-cal-class" />
-                    {tr('Phòng học đang mở')}
-                  </div>
-                  <p className="mt-1.5 font-bold text-rp-cal-class-text">{liveSessions[0].title}</p>
-                  <p className="mt-0.5 text-xs text-rp-cal-class-text/85">{liveSessions[0].detail}</p>
-                  <Link
-                    to={liveSessions[0].roomHref}
-                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-rp-cal-class px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
-                  >
-                    <Video className="h-4 w-4" />
-                    {tr('Vào phòng học ngay')}
-                  </Link>
-                </Card>
-              )}
+              {liveSessions.length > 0 && (() => {
+                const liveEv = liveSessions[0];
+                const isActuallyLive = liveEv.tone === 'workLive';
+                const liveMeta = getToneMeta(liveEv.tone || 'workLive');
+                return (
+                  <Card className={cx('p-4', liveMeta.card)}>
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide">
+                      <span className={cx('h-2 w-2 rounded-full', liveMeta.dot, isActuallyLive && 'animate-pulse')} />
+                      {isActuallyLive ? tr('Đang diễn ra') : tr('Phòng học đang mở')}
+                    </div>
+                    <p className="mt-1.5 font-bold">{liveEv.title}</p>
+                    <p className="mt-0.5 text-xs opacity-85">{liveEv.detail}</p>
+                    <Link
+                      to={liveEv.roomHref}
+                      className={cx(
+                        'mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95',
+                        isActuallyLive ? 'bg-[#D97706]' : 'bg-rp-brand-pressed',
+                      )}
+                    >
+                      <Video className="h-4 w-4" />
+                      {tr('Vào phòng học ngay')}
+                    </Link>
+                  </Card>
+                );
+              })()}
 
               <Card className="p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-rp-cal-class" />
+                    <span className="h-2 w-2 rounded-full bg-rp-brand" />
                     <h2 className="text-sm font-bold text-rp-text">{tr('Buổi học sắp diễn ra')}</h2>
                   </div>
                 </div>
@@ -272,31 +280,34 @@ export default function LearnerCalendarPage() {
                   />
                 ) : (
                   <ul className="space-y-2.5">
-                    {upcomingSessions.slice(0, 5).map((ev) => (
-                      <li key={ev.id}>
-                        <Link
-                          to={ev.secondaryHref || '/my-courses'}
-                          className={cx(
-                            'group rp-focus flex items-center justify-between gap-2 rounded-xl p-2.5',
-                            CALENDAR_CATEGORIES.class.card,
-                            CALENDAR_CATEGORIES.class.hoverCard,
-                          )}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-semibold text-rp-cal-class-text">
-                              {ev.title}
+                    {upcomingSessions.slice(0, 5).map((ev) => {
+                      const toneMeta = getToneMeta(ev.tone);
+                      return (
+                        <li key={ev.id}>
+                          <Link
+                            to={ev.secondaryHref || '/my-courses'}
+                            className={cx(
+                              'group rp-focus flex items-center justify-between gap-2 rounded-xl p-2.5',
+                              toneMeta.card,
+                              toneMeta.hoverCard,
+                            )}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className="block truncate text-[13px] font-semibold">
+                                {ev.title}
+                              </span>
+                              <p className="mt-0.5 flex items-center gap-1 text-[11.5px] opacity-85">
+                                <Clock className={cx('h-3 w-3 shrink-0', toneMeta.iconText)} />
+                                {formatVnDateTime(ev.scheduledAt)} · {ev.statusLabel}
+                              </p>
+                            </div>
+                            <span aria-hidden="true" className={toneMeta.arrowChip}>
+                              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                             </span>
-                            <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-rp-cal-class-text/80">
-                              <Clock className="h-3 w-3 shrink-0 text-rp-cal-class" />
-                              {formatVnDateTime(ev.scheduledAt)} · {ev.statusLabel}
-                            </p>
-                          </div>
-                          <span aria-hidden="true" className={CALENDAR_CATEGORIES.class.arrowChip}>
-                            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Card>

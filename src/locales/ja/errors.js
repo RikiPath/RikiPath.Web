@@ -42,6 +42,9 @@ export const jaErrors = {
   'Tổng số buổi của một lớp không vượt quá 1.000 buổi. Vui lòng điều chỉnh số buổi mỗi tuần hoặc số tuần giảng dạy.': '1クラスの総授業数は1,000回を超えることはできません。週回数または指導週数を調整してください。',
   'Không tìm thấy khung thời gian phù hợp để mở lớp trong phạm vi công bố lịch hiện tại.': '現在のスケジュール公開期間内に開講可能な時間帯が見つかりませんでした。',
   'Lịch dự kiến đã thay đổi do có lịch mới hoặc chính sách vừa cập nhật. Vui lòng kiểm tra lại lịch mới nhất trước khi phê duyệt.': '新しい予定や規定の更新により見込みスケジュールが変更されました。承認前に最新スケジュールを確認してください。',
+  'Chưa được cấp quyền giảng dạy cấp độ này.': 'このレベルの指導権限がまだ付与されていません。',
+  'Bạn đã có đề xuất hoặc lớp đang hoạt động ở cấp độ này.': 'このレベルにはすでに申請中の提案または稼働中クラスがあります。',
+  'Thông tin cấp độ giảng dạy vừa thay đổi. Vui lòng tải lại trang và kiểm tra lại.': '指導レベル情報が更新されました。ページを再読み込みしてご確認ください。',
 
   // Course plans
   'Sĩ số lớp không hợp lệ theo chính sách lớp nhóm hiện hành.': '現在のグループレッスン規定では、この定員は設定できません。',

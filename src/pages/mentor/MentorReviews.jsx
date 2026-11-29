@@ -13,6 +13,7 @@ import {
   ContextualErrorState,
   CustomSelect,
   Modal,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   StaleDataBar,
@@ -49,7 +50,7 @@ function CohortReviewCard({ review, onOpenDetail }) {
   const { trf, tr } = useLocale();
   const hasComment = Boolean(String(review.comment || '').trim());
   return (
-    <Card interactive className="flex flex-col justify-between gap-3">
+    <Card className="flex flex-col justify-between gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -226,7 +227,7 @@ export default function MentorReviews() {
                   value: ratingFilter,
                   onChange: setRatingFilter,
                   tabs: [
-                    { value: 'all', label: 'Tất cả', count: rows.length },
+                    { value: 'all', label: 'Tất cả' },
                     { value: 'commented', label: 'Có nhận xét' },
                     { value: '5', label: '5 sao' },
                     { value: '4', label: '4 sao' },
@@ -310,8 +311,8 @@ export default function MentorReviews() {
           size="md"
         >
           {selectedReview && (
-            <div className="space-y-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
+            <OverlayCard className="space-y-3.5 text-sm">
+              <div className="rp-overlay-inset flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {selectedReview.level && <Badge size="sm" tone="brand" icon={false}>{formatJlptLevel(selectedReview.level)}</Badge>}
                   <span className="text-xs text-rp-text-muted">{when(selectedReview.updatedAtUtc || selectedReview.createdAtUtc)}</span>
@@ -324,7 +325,7 @@ export default function MentorReviews() {
               <p className="text-xs text-rp-text-muted">
                 {tr('Nhận xét được ẩn danh thông tin học viên để đảm bảo đánh giá khách quan.')}
               </p>
-            </div>
+            </OverlayCard>
           )}
         </Modal>
       </div>

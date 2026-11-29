@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, TrendingUp } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, LockKeyhole, TrendingUp } from 'lucide-react';
 import { Badge, Button, Card, ContextualErrorState, EmptyState, Popover, cx } from '@/components/ui';
+import { RoadmapSetupModal } from '@/features/learning-path/components/RoadmapSetupState.jsx';
+import { resolveFeatureLock } from '@/features/learning-path/learningPathFlow.js';
+import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import { currentIntlTag, useLocale } from '@/locales/locale.js';
 import WebClayIcon from './WebClayIcon.jsx';
 import {
@@ -168,6 +171,9 @@ export default function LearningAnalytics({
   className,
 }) {
   const { tr, trf, locale } = useLocale();
+  const roadmapAccess = useLearningPathAccess();
+  const placementLock = resolveFeatureLock(roadmapAccess, 'placement');
+  const [placementGateOpen, setPlacementGateOpen] = useState(false);
   const todayKey = useMemo(() => toVnDateKey(new Date()), []);
   const initialYear = Number(todayKey.slice(0, 4)) || 2026;
   const initialMonth = (Number(todayKey.slice(5, 7)) || 1) - 1;
@@ -431,9 +437,21 @@ export default function LearningAnalytics({
               title={tr('Chưa có điểm phân tích kỹ năng')}
               description={tr('Hoàn thành bài đánh giá năng lực hoặc một đề thi thử để xem biểu đồ 4 kỹ năng.')}
               action={
-                <Button as={Link} to="/app/placement-test/" variant="primary" size="sm" iconRight={ArrowRight}>
-                  {tr('Làm đánh giá năng lực')}
-                </Button>
+                placementLock ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    icon={LockKeyhole}
+                    onClick={() => setPlacementGateOpen(true)}
+                  >
+                    {tr('Làm đánh giá năng lực')}
+                  </Button>
+                ) : (
+                  <Button as={Link} to="/app/placement-test/" variant="primary" size="sm" iconRight={ArrowRight}>
+                    {tr('Làm đánh giá năng lực')}
+                  </Button>
+                )
               }
             />
           </div>
@@ -528,7 +546,7 @@ export default function LearningAnalytics({
                 >
                   <WebClayIcon name={ev.icon} size="xs" hover />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-bold text-rp-navy group-hover:text-rp-brand-strong">
+                    <p className="truncate text-[13px] font-bold text-rp-navy">
                       {ev.title}
                     </p>
                     <p className="flex items-center gap-1.5 text-[11px] text-rp-text-muted">
@@ -545,6 +563,13 @@ export default function LearningAnalytics({
           </ul>
         )}
       </Card>
+
+      <RoadmapSetupModal
+        open={placementGateOpen}
+        feature="placement"
+        onClose={() => setPlacementGateOpen(false)}
+        roadmapAccess={roadmapAccess}
+      />
     </section>
   );
 }

@@ -9,7 +9,7 @@ import {
   SpellCheck,
 } from 'lucide-react';
 import { currentIntlTag, translateTemplate } from '@/locales/locale.js';
-import { parseUtcDate } from '@/utils/vnDateTime.js';
+import { formatDate, formatDateTime } from '@/utils/dateTimeFormat.js';
 
 export const SKILL_FILTER_OPTIONS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -165,13 +165,7 @@ export function resolveStatusMeta(status, tr) {
 }
 
 export function formatMockDateTime(value, withTime = true) {
-  const parsed = parseUtcDate(value);
-  if (!parsed || Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat(currentIntlTag(), {
-    dateStyle: 'medium',
-    ...(withTime ? { timeStyle: 'short' } : {}),
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(parsed);
+  return withTime ? formatDateTime(value, '—') : formatDate(value, '—');
 }
 
 export function formatRemainingShort(seconds, trf = translateTemplate) {

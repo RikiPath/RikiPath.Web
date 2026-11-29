@@ -19,6 +19,7 @@ import {
   DataTable,
   DateRangePicker,
   Drawer,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
@@ -345,17 +346,17 @@ export default function AdminMentorQuality() {
           width="w-[min(860px,100vw)]"
         >
           {drawerMentor && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap gap-2">
+            <div className="space-y-4">
+              <OverlayCard className="flex flex-wrap gap-2 py-3">
                 <Badge tone="brand" size="sm" icon={false}>
                   {tr('Phản hồi bài tập TB')}: {formatTurnaroundVi(drawerMentor.averageFeedbackTurnaroundMinutes)}
                 </Badge>
                 <Badge tone="neutral" size="sm" icon={false}>
                   {tr('Điểm đánh giá')}: {drawerMentor.averageRating != null ? `${drawerMentor.averageRating} ★` : tr('Chưa có')}
                 </Badge>
-              </div>
+              </OverlayCard>
 
-              <Card className="space-y-2 p-4">
+              <OverlayCard className="space-y-2.5">
                 <h3 className="text-sm font-bold text-rp-text">{tr('Thống kê theo tháng')}</h3>
                 <DataTable
                   emptyIllustration="chart"
@@ -369,9 +370,9 @@ export default function AdminMentorQuality() {
                     { key: 'rating', header: tr('Sao / KN'), align: 'center', render: (p) => `${p.averageRating != null ? `${p.averageRating}★` : '—'} · ${p.disputesCount}` },
                   ]}
                 />
-              </Card>
+              </OverlayCard>
 
-              <Card className="space-y-2 p-4">
+              <OverlayCard className="space-y-2.5">
                 <h3 className="text-sm font-bold text-rp-text">{tr('Thống kê theo tuần')}</h3>
                 <DataTable
                   emptyIllustration="chart"
@@ -385,7 +386,7 @@ export default function AdminMentorQuality() {
                     { key: 'cancel', header: tr('Hủy / Vắng'), align: 'center', render: (p) => `${p.cancelledSessionsCount} / ${p.missedOrNoShowSessionsCount}` },
                   ]}
                 />
-              </Card>
+              </OverlayCard>
             </div>
           )}
         </Drawer>

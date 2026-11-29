@@ -43,8 +43,8 @@ export const DEFAULT_PROPOSAL_POLICY = Object.freeze({
   gridStepMinutes: 15,
   operatingStartMinute: 7 * 60,
   operatingEndMinute: 22 * 60,
-  minimumPreparationDays: 1,
-  minimumPublishedEnrollmentDays: 7,
+  minimumPreparationDays: 0,
+  minimumPublishedEnrollmentDays: 0,
   checkoutHoldMinutes: 10,
   tuitionPerSessionByLevel: Object.freeze({
     N5: 60000,
@@ -129,8 +129,8 @@ export function normalizeProposalPolicy(apiPolicy = null) {
     gridStepMinutes: Math.max(5, Number(apiPolicy?.gridStepMinutes ?? 15)),
     operatingStartMinute: Number(apiPolicy?.operatingStartMinute ?? 7 * 60),
     operatingEndMinute: Number(apiPolicy?.operatingEndMinute ?? 22 * 60),
-    minimumPreparationDays: Math.max(1, Number(apiPolicy?.minimumPreparationDays ?? DEFAULT_PROPOSAL_POLICY.minimumPreparationDays)),
-    minimumPublishedEnrollmentDays: Math.max(1, Number(apiPolicy?.minimumPublishedEnrollmentDays ?? DEFAULT_PROPOSAL_POLICY.minimumPublishedEnrollmentDays)),
+    minimumPreparationDays: 0,
+    minimumPublishedEnrollmentDays: 0,
     checkoutHoldMinutes: Math.max(1, Number(apiPolicy?.checkoutHoldMinutes ?? DEFAULT_PROPOSAL_POLICY.checkoutHoldMinutes)),
     tuitionPerSessionByLevel,
   };
@@ -609,10 +609,10 @@ export function resolveJlptLevelAvailability({
     let qualificationReason = lvl.qualificationReason || null;
     if (mentorVerified === false) {
       isQualified = false;
-      qualificationReason = qualificationReason || 'Chưa có chứng chỉ chuyên môn được xác minh.';
+      qualificationReason = qualificationReason || 'Chưa có chứng chỉ JLPT được xác minh.';
     } else if (mentorVerifiedJlptLevel && !canMentorTeachJlptLevel(mentorVerifiedJlptLevel, code)) {
       isQualified = false;
-      qualificationReason = qualificationReason || 'Không đủ trình độ chuyên môn.';
+      qualificationReason = qualificationReason || 'Chưa được cấp quyền giảng dạy cấp độ này.';
     }
 
     return {
@@ -622,7 +622,7 @@ export function resolveJlptLevelAvailability({
       isQualified,
       qualificationReason,
       isAvailable: isQualified,
-      unavailableReason: isQualified ? null : (qualificationReason || 'Không đủ trình độ chuyên môn.'),
+      unavailableReason: isQualified ? null : (qualificationReason || 'Chưa được cấp quyền giảng dạy cấp độ này.'),
       blockingStatus: isQualified ? null : (mentorVerified === false ? 'UnverifiedQualification' : 'InsufficientQualification'),
       blockingProposalId: null,
       blockingCohortId: null,
@@ -1104,7 +1104,7 @@ export function validateProposalState({
       step: 2,
       field: 'certificateLevelId',
       code: 'PROPOSAL_LEVEL_REQUIRED',
-      message: 'Vui lòng chọn trình độ JLPT giảng dạy.',
+      message: 'Vui lòng chọn cấp độ giảng dạy.',
     });
   } else {
     const rawLevel = rawLevels.find((l) => Number(l.certificateLevelId ?? l.id) === Number(proposal.certificateLevelId));
@@ -1114,7 +1114,7 @@ export function validateProposalState({
         step: 2,
         field: 'certificateLevelId',
         code: 'PROPOSAL_LEVEL_INVALID',
-        message: 'Trình độ JLPT đã chọn không tồn tại hoặc không còn hoạt động.',
+        message: 'Cấp độ JLPT đã chọn không tồn tại hoặc không còn hoạt động.',
       });
     } else if (rawLevel && !SUPPORTED_PROPOSAL_JLPT_CODES.includes(String(rawLevel.code || '').trim().toUpperCase())) {
       errors.push({
@@ -1131,7 +1131,7 @@ export function validateProposalState({
         step: 2,
         field: 'certificateLevelId',
         code: qualCode,
-        message: supportedLevel.unavailableReason || 'Không đủ trình độ chuyên môn.',
+        message: supportedLevel.unavailableReason || 'Chưa được cấp quyền giảng dạy cấp độ này.',
       });
     }
   }

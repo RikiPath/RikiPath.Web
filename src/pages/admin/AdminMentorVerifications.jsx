@@ -19,6 +19,7 @@ import {
   CustomSelect,
   Field,
   Modal,
+  OverlayCard,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
@@ -366,7 +367,7 @@ export default function AdminMentorVerifications() {
 
                 <dl className="grid gap-3 rounded-2xl border border-rp-line bg-rp-bg-2/40 p-4 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs text-rp-text-muted">{tr('Trình độ JLPT khai báo')}</dt>
+                    <dt className="text-xs text-rp-text-muted">{tr('Chứng chỉ JLPT khai báo')}</dt>
                     <dd className="mt-0.5 font-semibold text-rp-text">{detail.jlptLevel || '—'}</dd>
                   </div>
                   <div>
@@ -503,23 +504,25 @@ export default function AdminMentorVerifications() {
             </div>
           }
         >
-          <Field
-            label={actionModal?.decision === 'Reject' ? tr('Lý do từ chối') : tr('Nội dung cần bổ sung')}
-            required
-            error={reasonError}
-          >
-            <Textarea
-              rows={4}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder={
-                actionModal?.decision === 'Reject'
-                  ? tr('Nêu rõ lý do để Giáo viên nắm thông tin…')
-                  : tr('Nêu rõ tài liệu hoặc thông tin Giáo viên cần bổ sung…')
-              }
-              invalid={Boolean(reasonError)}
-            />
-          </Field>
+          <OverlayCard>
+            <Field
+              label={actionModal?.decision === 'Reject' ? tr('Lý do từ chối') : tr('Nội dung cần bổ sung')}
+              required
+              error={reasonError}
+            >
+              <Textarea
+                rows={4}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder={
+                  actionModal?.decision === 'Reject'
+                    ? tr('Nêu rõ lý do để Giáo viên nắm thông tin…')
+                    : tr('Nêu rõ tài liệu hoặc thông tin Giáo viên cần bổ sung…')
+                }
+                invalid={Boolean(reasonError)}
+              />
+            </Field>
+          </OverlayCard>
         </Modal>
       )}
     </div>

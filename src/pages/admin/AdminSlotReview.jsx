@@ -33,7 +33,6 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   Checkbox,
   ContextualEmptyState,
   ContextualErrorState,
@@ -41,6 +40,7 @@ import {
   Drawer,
   Field,
   Modal,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
@@ -538,12 +538,12 @@ export default function AdminSlotReview({
         >
           {detailSlot && (
             <div className="space-y-4 text-sm">
-              <Card className="space-y-2 bg-rp-bg-2/40 p-4">
+              <OverlayCard className="space-y-2">
                 <p><strong>{tr('Giáo viên')}:</strong> {detailSlot.mentorName || `#${detailSlot.mentorId}`}</p>
                 <p><strong>{tr('Bắt đầu')}:</strong> {formatSlotTime(detailSlot.startTime)}</p>
                 <p><strong>{tr('Kết thúc')}:</strong> {formatSlotTime(detailSlot.endTime)}</p>
                 {detailSlot.cohortName && <p><strong>{tr('Lớp gắn kèm')}:</strong> {detailSlot.cohortName}</p>}
-              </Card>
+              </OverlayCard>
               {(detailSlot.cancelReason || detailSlot.changeReason) && (
                 <Banner tone="warning" title={tr('Lý do Giáo viên gửi')}>
                   {detailSlot.cancelReason || detailSlot.changeReason}
@@ -577,16 +577,18 @@ export default function AdminSlotReview({
           }
         >
           <form onSubmit={submitModalReason}>
-            <Field label={tr('Lý do / ghi chú gửi Giáo viên')} required error={reasonError}>
-              <Textarea
-                rows={4}
-                maxLength={1000}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder={tr('Nhập lý do rõ ràng để Giáo viên điều chỉnh lại lịch…')}
-                invalid={Boolean(reasonError)}
-              />
-            </Field>
+            <OverlayCard>
+              <Field label={tr('Lý do / ghi chú gửi Giáo viên')} required error={reasonError}>
+                <Textarea
+                  rows={4}
+                  maxLength={1000}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder={tr('Nhập lý do rõ ràng để Giáo viên điều chỉnh lại lịch…')}
+                  invalid={Boolean(reasonError)}
+                />
+              </Field>
+            </OverlayCard>
           </form>
         </Modal>
     </div>

@@ -8,7 +8,7 @@ import WorkbookPreview from './WorkbookPreview.jsx';
 import { workbookEditKey } from '@/features/content-author/utils/workbookModel.js';
 
 import { ContentAuthorShell } from '@/layouts';
-import { Button, CountBadge, CustomSelect, EmptyState, FeatureIcon, Modal, PageContainer, PageHeader, RichQuestionText, SakuraLoader, Tabs } from '@/components/ui';
+import { Button, CustomSelect, EmptyState, FeatureIcon, Modal, PageContainer, PageHeader, RichQuestionText, SakuraLoader, Tabs } from '@/components/ui';
 import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -163,14 +163,14 @@ function DiffModal({ row, entityType, onClose }) {
               <table className="w-full min-w-[540px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-xs font-semibold text-rp-brand-strong">
-                    <th className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Trường dữ liệu')}</th>
-                    <th className="border-r border-rp-line bg-rp-bg-2/80 px-4 py-3 text-left align-middle text-rp-text-2">
+                    <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Trường dữ liệu')}</th>
+                    <th scope="col" className="border-r border-rp-line bg-rp-bg-2/80 px-4 py-3 text-left align-middle text-rp-text-2">
                       <div className="flex items-center justify-start gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full bg-rp-text-disabled" />
                         {tr('Hiện tại trong DB (Cũ)')}
                       </div>
                     </th>
-                    <th className="bg-amber-50/50 px-4 py-3 text-left align-middle text-amber-900">
+                    <th scope="col" className="bg-amber-50/50 px-4 py-3 text-left align-middle text-amber-900">
                       <div className="flex items-center justify-start gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
                         {tr('Trong file Excel (Mới)')}
@@ -338,7 +338,7 @@ function DiffModal({ row, entityType, onClose }) {
                                     }`}
                                 >
                                   <div className="flex items-center gap-1.5">
-                                    <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] ${opt.IsCorrect ? 'bg-emerald-600 text-white' : 'bg-rp-bg-2 text-rp-text-2'}`}>
+                                    <span className={`rp-num-center flex h-4 w-4 items-center justify-center rounded-full text-[10px] leading-none ${opt.IsCorrect ? 'bg-emerald-600 text-white' : 'bg-rp-bg-2 text-rp-text-2'}`}>
                                       {String.fromCharCode(65 + oIdx)}
                                     </span>
                                     <span><RichQuestionText text={opt.OptionText} />
@@ -1154,7 +1154,7 @@ function ContentImportPreviewPage() {
                                         }`}
                                 >
                                     <span>{ENTITY_LABELS[s.entityType] ?? s.sheetName}</span>
-                                    <CountBadge count={s.totalRows} size="sm" showZero />
+                                    <span className="text-xs font-medium tabular-nums text-rp-text-muted">({s.totalRows})</span>
                                     {s.errorCount > 0 && (
                                         <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">
                                            {trf('{0} lỗi', { 0: s.errorCount })}
@@ -1205,11 +1205,11 @@ function ContentImportPreviewPage() {
                                     <table className="w-full text-left text-sm">
                                         <thead className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
                                             <tr>
-                                                <th className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Dòng')}</th>
-                                                <th className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Mã / Khóa')}</th>
-                                                <th className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
-                                                <th className="px-4 py-3 text-left align-middle">{tr('So sánh DB ➔ File Excel / Chi tiết')}</th>
-                                                <th className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
+                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Dòng')}</th>
+                                                <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Mã / Khóa')}</th>
+                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
+                                                <th scope="col" className="px-4 py-3 text-left align-middle">{tr('So sánh DB ➔ File Excel / Chi tiết')}</th>
+                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">

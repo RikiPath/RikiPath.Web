@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  CalendarDays,
   Loader2,
   MessageSquareText,
   Pencil,
@@ -350,7 +351,7 @@ export default function TeachingProposalReviewModal({
   );
 
   const courseInfoRows = [
-    { label: tr('Trình độ JLPT'), value: levelObj?.code || draft?.jlptLevelCode || '—' },
+    { label: tr('Cấp độ'), value: levelObj?.code || draft?.jlptLevelCode || '—' },
     { label: tr('Tên lớp'), value: resolvedTitle, updated: isFieldUpdated('courseTitle') },
     {
       label: tr('Số tuần giảng dạy'),
@@ -520,7 +521,7 @@ export default function TeachingProposalReviewModal({
 
         {/* Course Info & Schedule Summary Grid */}
         <div className="grid gap-3 md:grid-cols-2">
-          <div className="min-w-0 rounded-xl border border-rp-line bg-rp-bg-2/40 p-4 space-y-3">
+          <div className="rp-overlay-card min-w-0 p-4 space-y-3">
             <div className="text-xs font-bold uppercase tracking-wide text-rp-text">
               {tr('Thông tin khóa học')}
             </div>
@@ -599,19 +600,27 @@ export default function TeachingProposalReviewModal({
             </dl>
           </div>
 
-          <div className="min-w-0 rounded-xl border border-rp-line bg-rp-bg-2/40 p-4 space-y-3">
+          <div className="rp-overlay-card min-w-0 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[13px] font-bold uppercase tracking-wide text-rp-text">
-                {tr('Lịch giảng dạy')}
+              <div className="flex min-w-0 items-center gap-2 text-[13.5px] font-bold leading-5 text-rp-text">
+                <CalendarDays className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
+                <span>{tr('Lịch giảng dạy hằng tuần')}</span>
               </div>
-              {scheduleChanged && (
-                <span
-                  data-testid="review-schedule-changed-badge"
-                  className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-emerald-700"
-                >
-                  {tr('Lịch giảng dạy đã thay đổi')}
-                </span>
-              )}
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {weeklySessions.length > 0 && (
+                  <span className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums text-rp-text-2">
+                    {trf('{0} buổi/tuần', { 0: weeklySessions.length })}
+                  </span>
+                )}
+                {scheduleChanged && (
+                  <span
+                    data-testid="review-schedule-changed-badge"
+                    className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-emerald-700"
+                  >
+                    {tr('Lịch giảng dạy đã thay đổi')}
+                  </span>
+                )}
+              </div>
             </div>
 
             {weeklySessions.length === 0 ? (
@@ -625,19 +634,19 @@ export default function TeachingProposalReviewModal({
             )}
 
             <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-              <div className="rounded-lg border border-rp-line bg-white p-2.5">
+              <div className="rp-overlay-inset p-2.5">
                 <div className="text-base font-bold tabular-nums text-rp-text">
                   {weeklySessions.length}
                 </div>
                 <div className="text-[11px] text-rp-text-muted">{tr('Buổi mỗi tuần')}</div>
               </div>
-              <div className="rounded-lg border border-rp-line bg-white p-2.5">
+              <div className="rp-overlay-inset p-2.5">
                 <div className="text-base font-bold tabular-nums text-rp-text">{totalSessionsDisplay}</div>
                 <div className="text-[11px] text-rp-text-muted">
                   {trf('Tổng buổi ({0} tuần)', { 0: durationWeeks })}
                 </div>
               </div>
-              <div className="rounded-lg border border-rp-line bg-white p-2.5">
+              <div className="rp-overlay-inset p-2.5">
                 <div className="text-base font-bold tabular-nums text-rp-text">{totalTeachingHoursDisplay} {tr('giờ')}</div>
                 <div className="text-[11px] text-rp-text-muted">{tr('Tổng giờ dạy')}</div>
               </div>
@@ -723,7 +732,7 @@ export default function TeachingProposalReviewModal({
             />
             <span className="font-medium leading-snug">
               {tr('Tôi đã kiểm tra thông tin và toàn bộ lịch giảng dạy')}
-              <span className="ml-1 font-bold text-red-600" aria-hidden="true">*</span>
+              <span className="ml-1 font-bold text-rp-danger" aria-hidden="true">*</span>
             </span>
           </label>
         )}

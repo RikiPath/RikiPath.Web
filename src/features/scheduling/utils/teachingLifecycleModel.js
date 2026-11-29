@@ -1,22 +1,101 @@
 import { parseUtcDate } from '@/utils/vnDateTime.js';
 
 /**
- * Canonical 6-state Class Lifecycle statuses shared across Learner, Mentor, and Admin workspaces.
- * Maps Backend `StudyCohort.Status` + confirmed enrollment + capacity + enrollment window + valid session progression
+ * Four management class statuses; enrolled-learner visibility is contextual below.
+ * Internal phases remain separate from presentation
+ * so changing a badge never changes session sequencing, permissions or lifecycle actions.
+ * Maps Backend completion/workspace facts + confirmed enrollment + capacity
  * without leaking payment/database technical states (`Active`/`Ready`) into UI status pills.
  */
 export const CLASS_LIFECYCLE_STATUSES = Object.freeze([
-  { id: 'Recruiting', label: 'Đang tuyển sinh', tone: 'success' },
-  { id: 'Full', label: 'Lớp đã đủ sĩ số', tone: 'warning' },
-  { id: 'Upcoming', label: 'Sắp diễn ra', tone: 'neutral' },
-  { id: 'Teaching', label: 'Đang diễn ra', tone: 'warning' },
-  { id: 'Completed', label: 'Đã hoàn thành', tone: 'success' },
-  { id: 'Cancelled', label: 'Đã hủy', tone: 'danger' },
+  { id: 'Recruiting', label: 'Lớp đang tuyển sinh', tone: 'info', dotClass: 'bg-rp-info' },
+  { id: 'Full', label: 'Lớp đã đủ sĩ số', tone: 'warning', dotClass: 'bg-rp-warning' },
+  { id: 'Open', label: 'Lớp đang mở', tone: 'brand', dotClass: 'bg-rp-brand' },
+  { id: 'Completed', label: 'Lớp đã hoàn thành', tone: 'success', dotClass: 'bg-rp-success' },
 ]);
 
-const CLASS_META_BY_ID = Object.freeze(
+const CLASS_DISPLAY_META_BY_ID = Object.freeze(
   Object.fromEntries(CLASS_LIFECYCLE_STATUSES.map((item) => [item.id, item]))
 );
+const CLASS_META_BY_ID = Object.freeze(
+  {
+    ...CLASS_DISPLAY_META_BY_ID,
+    Closed: { id: 'Closed', label: '', tone: 'neutral' },
+    Upcoming: { ...CLASS_DISPLAY_META_BY_ID.Open, id: 'Upcoming' },
+    Teaching: { ...CLASS_DISPLAY_META_BY_ID.Open, id: 'Teaching' },
+    Cancelled: { id: 'Cancelled', label: '', tone: 'danger' },
+  }
+);
+
+/** Presentation only: planned dates, device time and session progress never open a class. */
+export function resolveClassStatusPresentation({
+  cohortStatus = '', confirmedEnrolledCount, enrolledCount = 0, capacity, maxLearners,
+  enrollmentClosedAtUtc, isWorkspaceOpen, isEnrollmentWindowOpen,
+} = {}) {
+  const status = String(cohortStatus).trim();
+  if (status === 'Completed') return CLASS_META_BY_ID.Completed;
+  if (['Cancelled', 'Draft', 'Transferred'].includes(status)) return null;
+  const count = Math.max(0, Number(confirmedEnrolledCount ?? enrolledCount) || 0);
+  if (isWorkspaceOpen === true || (
+    isWorkspaceOpen !== false && Boolean(enrollmentClosedAtUtc) && count > 0
+  )) return CLASS_META_BY_ID.Open;
+  // Closed without a ready workspace is an internal reconciliation state, not recruiting/open.
+  if (enrollmentClosedAtUtc || isEnrollmentWindowOpen === false) return null;
+  if (isEnrollmentWindowOpen !== true && !['Published', 'Recruiting', 'Full'].includes(status)) return null;
+  const limit = Math.max(0, Number(capacity ?? maxLearners) || 0);
+  return limit > 0 && count >= limit ? CLASS_META_BY_ID.Full : CLASS_META_BY_ID.Recruiting;
+}
+
+/**
+ * Canonical lifecycle phase helpers shared across Learner, Mentor, and Admin views.
+ * - `Recruiting` and `Full` (before enrollment window closes) are BOTH Recruitment phase:
+ *   schedules are planned ("dự kiến"), no per-session operational badges ("Sắp diễn ra"),
+ *   no upcoming-session reminders, no attendance/room join, and excluded from official Work Schedule.
+ */
+export function isClassInRecruitmentPhase(lifecycleId) {
+  return lifecycleId === 'Recruiting' || lifecycleId === 'Full';
+}
+
+export function isClassPreStartLifecycle(lifecycleId) {
+  return lifecycleId === 'Recruiting' || lifecycleId === 'Full' || lifecycleId === 'Upcoming';
+}
+
+export function isClassOperationalForTeaching(lifecycleId) {
+  return lifecycleId === 'Teaching' || lifecycleId === 'Completed';
+}
+
+export function shouldShowSessionOperationalStatus(lifecycleId) {
+  return (
+    lifecycleId === 'Upcoming'
+    || lifecycleId === 'Teaching'
+    || lifecycleId === 'Completed'
+    || lifecycleId === 'Cancelled'
+  );
+}
+
+/**
+ * Returns true while a class is still in enrollment window (`Recruiting` or `Full`)
+ * and has not yet closed enrollment for confirmed operational start.
+ */
+export function isPreEnrollmentCloseLifecycle(lifecycleOrId) {
+  const id = typeof lifecycleOrId === 'string' ? lifecycleOrId : lifecycleOrId?.id;
+  return isClassInRecruitmentPhase(id) || id === 'Closed';
+}
+
+/**
+ * Resolves the contextual display badge without changing underlying business lifecycle state.
+ * Management keeps four statuses; enrolled learners only see recruiting/completed.
+ * Hiding a badge never changes the underlying phase or room/workspace capabilities.
+ */
+export function resolveContextualClassBadge(lifecycle, { context = 'management' } = {}) {
+  if (!lifecycle) return null;
+  const id = Object.prototype.hasOwnProperty.call(lifecycle, 'displayId') ? lifecycle.displayId : lifecycle.id;
+  if (context === 'learner-enrolled') {
+    if (id === 'Open') return null;
+    if (id === 'Full') return CLASS_DISPLAY_META_BY_ID.Recruiting;
+  }
+  return CLASS_LIFECYCLE_STATUSES.find((status) => status.id === id) || null;
+}
 
 const LIFECYCLE_CANCELLED_SESSION_STATUSES = new Set([
   'Cancelled',
@@ -60,14 +139,14 @@ export function computeClassProgress(sessions = [], totalSessionsOverride = 0) {
 
   list.forEach((s, idx) => {
     if (!s) return;
-    const status = String(s.status || '').trim();
+    const status = String(s.lifecycleStatus || s.status || '').trim();
     if (LIFECYCLE_CANCELLED_SESSION_STATUSES.has(status)) return;
 
     const num = Number(s.number ?? s.sessionNumber ?? 0);
     const key = Number.isFinite(num) && num > 0 ? `num:${num}` : `idx:${s.id ?? idx}`;
     officialKeys.add(key);
 
-    if (s.sessionCompleted === true || LIFECYCLE_COMPLETED_SESSION_STATUSES.has(status)) {
+    if (s.lifecycleStatus != null ? status === 'Completed' : (s.sessionCompleted === true || LIFECYCLE_COMPLETED_SESSION_STATUSES.has(status))) {
       completedKeys.add(key);
     }
   });
@@ -86,6 +165,77 @@ export function computeClassProgress(sessions = [], totalSessionsOverride = 0) {
     totalSessions,
     percent,
   };
+}
+
+/** Mentor-selectable attendance results for the class attendance workflow (no Late/Excused for new data). */
+export const CLASS_ATTENDANCE_CHOICES = Object.freeze(['Present', 'Absent']);
+
+/** Statuses that block a learner-session from being edited once the class session has ended (locked). */
+export function isAttendanceMarked(status) {
+  return ATTENDANCE_MARKED_STATUSES.has(String(status || '').trim()) || String(status || '').trim() === 'Completed';
+}
+
+/**
+ * Participation progress for one learner: sessions confirmed `Present` whose class session has
+ * actually ended (attendance locked) divided by the class's valid required sessions.
+ * Never counts meeting joins, unmarked sessions, cancelled or rescheduled (replaced) slots.
+ */
+export function computeParticipationProgress(learnerSessions = [], totalSessions = 0) {
+  const list = Array.isArray(learnerSessions) ? learnerSessions : [];
+  const latest = new Map();
+  list.forEach((s, idx) => {
+    if (!s) return;
+    const lifecycle = String(s.lifecycleStatus || '').trim();
+    if (lifecycle === 'Cancelled' || lifecycle === 'Rescheduled') return;
+    const num = Number(s.number ?? 0);
+    const key = Number.isFinite(num) && num > 0 ? `num:${num}` : `idx:${s.id ?? idx}`;
+    const attempt = Number(s.attempt || 1);
+    const prev = latest.get(key);
+    if (!prev || attempt >= prev.attempt) latest.set(key, { status: String(s.status || ''), lifecycle, attempt });
+  });
+  let attended = 0;
+  for (const item of latest.values()) {
+    // Cohort sessions expose lifecycle; legacy individual courses (no lifecycle) count confirmed Present.
+    const locked = item.lifecycle ? item.lifecycle === 'Completed' : true;
+    if (locked && item.status === 'Present') attended += 1;
+  }
+  const total = Math.max(0, Number(totalSessions) || 0);
+  const safeAttended = total > 0 ? Math.min(attended, total) : attended;
+  return {
+    attended: safeAttended,
+    total,
+    percent: total > 0 ? Math.min(100, Math.round((safeAttended / total) * 100)) : 0,
+  };
+}
+
+/** Number of valid required class sessions (excludes cancelled and rescheduled/replaced slots). */
+export function countRequiredClassSessions(classSessions = [], fallbackTotal = 0) {
+  const list = Array.isArray(classSessions) ? classSessions : [];
+  const valid = list.filter((s) => {
+    const st = String(s?.lifecycleStatus ?? s?.status ?? '').trim();
+    return st !== 'Cancelled' && st !== 'Rescheduled';
+  }).length;
+  return valid > 0 ? valid : Math.max(0, Number(fallbackTotal) || 0);
+}
+
+/**
+ * Display state of one learner-session attendance result.
+ * - `upcoming`: session not started → render "—" (not a learner fault).
+ * - `Present` / `Absent` / legacy `ExcusedAbsent`: recorded result (`locked` when the session ended).
+ * - `Unmarked`: session in progress and no result saved yet.
+ * - `AwaitingSupplement`: session completed but the mentor has not recorded a result.
+ */
+export function resolveAttendanceDisplay(learnerSession, classLifecycleStatus) {
+  const lifecycle = String(classLifecycleStatus ?? learnerSession?.lifecycleStatus ?? '').trim();
+  const status = String(learnerSession?.status || '').trim();
+  if (lifecycle === 'Cancelled' || status === 'CancelledByMentor') return { id: 'Cancelled', locked: true };
+  if (lifecycle === 'Rescheduled') return { id: 'Rescheduled', locked: true };
+  // `ExcusedAbsent` / `Late` are legacy results: displayed for history, never offered for new records.
+  const recorded = status === 'Present' || status === 'Absent' || status === 'ExcusedAbsent' || status === 'Late';
+  if (lifecycle === 'InProgress') return { id: recorded ? status : 'Unmarked', locked: false };
+  if (lifecycle === 'Completed') return { id: recorded ? status : 'AwaitingSupplement', locked: recorded };
+  if (recorded) return { id: status, locked: true };
+  return { id: 'Upcoming', locked: false };
 }
 
 /**
@@ -138,7 +288,7 @@ export function computeLearnerAttendance(sessions = []) {
  * - `Upcoming` ("Sắp diễn ra"): Enrollment closed with >= 1 confirmed learner, awaiting first valid session.
  * - `Teaching` ("Đang học"): >= 1 confirmed learner and first valid session started or completed.
  */
-export function resolveClassLifecycleStatus({
+function resolveClassLifecyclePhase({
   cohortStatus = '',
   enrolledCount = 0,
   confirmedEnrolledCount = null,
@@ -147,6 +297,8 @@ export function resolveClassLifecycleStatus({
   startsAt = null,
   enrollmentClosesAtUtc = null,
   enrollmentClosedAtUtc = null,
+  isEnrollmentWindowOpen = undefined,
+  isWorkScheduleEligible = undefined,
   totalSessions = 0,
   sessions = [],
   enrolledCourses = [],
@@ -198,7 +350,7 @@ export function resolveClassLifecycleStatus({
     : (list.length === 0 ? fallbackStartMs : NaN);
 
   const hasLiveSession = validSessions.some(
-    (s) => s.isSessionLive === true || Boolean(s.sessionStartedAtUtc),
+    (s) => s.lifecycleStatus != null ? s.lifecycleStatus === 'InProgress' : (s.isSessionLive === true || Boolean(s.sessionStartedAtUtc)),
   );
 
   const cutoffDate = enrollmentClosesAtUtc ? parseUtcDate(enrollmentClosesAtUtc) : null;
@@ -207,24 +359,38 @@ export function resolveClassLifecycleStatus({
   const closedAtMs = closedAtDate ? closedAtDate.getTime() : NaN;
   const isEnrollmentClosed = Number.isFinite(closedAtMs) && closedAtMs <= nowMs;
   const isEnrollmentStillOpen = !isEnrollmentClosed && Number.isFinite(cutoffMs) && cutoffMs > nowMs;
+  const backendHoldRecruitment = !isEnrollmentClosed && (
+    isEnrollmentWindowOpen === true
+    || isWorkScheduleEligible === false
+  );
   const effectiveCapacity = Math.max(0, Number(capacity ?? maxLearners ?? 0) || 0);
 
   if (
-    progress.completedSessions > 0
-    || hasLiveSession
-    || (Number.isFinite(firstValidStartMs) && firstValidStartMs <= nowMs)
+    progress.completedSessions === 0
+    && !hasLiveSession
+    && (backendHoldRecruitment || isEnrollmentStillOpen)
   ) {
-    return CLASS_META_BY_ID.Teaching;
-  }
-
-  if (progress.completedSessions === 0 && isEnrollmentStillOpen) {
     if (effectiveCapacity > 0 && effectiveConfirmedCount >= effectiveCapacity) {
       return CLASS_META_BY_ID.Full;
     }
     return CLASS_META_BY_ID.Recruiting;
   }
 
+  if (
+    progress.completedSessions > 0
+    || hasLiveSession
+    || (!validSessions.some((s) => s.lifecycleStatus != null) && Number.isFinite(firstValidStartMs) && firstValidStartMs <= nowMs)
+  ) {
+    return CLASS_META_BY_ID.Teaching;
+  }
+
   return CLASS_META_BY_ID.Upcoming;
+}
+
+export function resolveClassLifecycleStatus(input = {}) {
+  const phase = resolveClassLifecyclePhase(input);
+  const display = resolveClassStatusPresentation(input);
+  return { ...phase, displayId: display?.id ?? null, label: display?.label ?? '', tone: display?.tone ?? 'neutral' };
 }
 
 /**
@@ -254,6 +420,10 @@ export function resolveCourseLifecycle(course, nowMs = Date.now(), cohort = null
     capacity: cohort?.capacitySnapshot ?? cohort?.capacity ?? course.cohortCapacity ?? course.capacitySnapshot ?? null,
     startsAt: cohort?.startsAt ?? course.cohortFirstSessionStartUtc ?? course.startsAt,
     enrollmentClosesAtUtc: cohort?.enrollmentClosesAtUtc ?? course.cohortEnrollmentClosesAtUtc ?? null,
+    enrollmentClosedAtUtc: cohort?.enrollmentClosedAtUtc ?? course.cohortEnrollmentClosedAtUtc ?? null,
+    isEnrollmentWindowOpen: cohort?.isEnrollmentWindowOpen ?? course.cohortIsEnrollmentWindowOpen ?? undefined,
+    isWorkScheduleEligible: cohort?.isWorkScheduleEligible ?? course.cohortIsWorkScheduleEligible ?? undefined,
+    isWorkspaceOpen: cohort?.isWorkspaceOpen ?? course.cohortIsWorkspaceOpen,
     totalSessions: cohort?.totalSessions ?? course.totalSessions ?? 0,
     sessions,
     enrolledCourses: [course],
@@ -293,8 +463,11 @@ export function isCohortEligibleForWorkSchedule(
   const progress = computeClassProgress(sessions);
   const startMs = cohort.startsAt ? (parseUtcDate(cohort.startsAt)?.getTime() ?? NaN) : NaN;
   const cutoffMs = cohort.enrollmentClosesAtUtc ? (parseUtcDate(cohort.enrollmentClosesAtUtc)?.getTime() ?? NaN) : NaN;
+  const closedAtMs = cohort.enrollmentClosedAtUtc ? (parseUtcDate(cohort.enrollmentClosedAtUtc)?.getTime() ?? NaN) : NaN;
+  const explicitlyClosed = Number.isFinite(closedAtMs) && closedAtMs <= nowMs;
   const enrollmentClosed = normalized === 'Completed'
     || progress.completedSessions > 0
+    || explicitlyClosed
     || (Number.isFinite(cutoffMs) ? cutoffMs <= nowMs : (Number.isFinite(startMs) && startMs <= nowMs))
     || (Number.isFinite(startMs) && startMs <= nowMs);
 
@@ -303,7 +476,7 @@ export function isCohortEligibleForWorkSchedule(
   }
 
   // Respect explicit backend eligibility guard when enrollment closes dynamically hasn't flipped yet
-  if (cohort.isWorkScheduleEligible === false && Number.isFinite(cutoffMs) && cutoffMs > nowMs && progress.completedSessions === 0) {
+  if (cohort.isWorkScheduleEligible === false && !explicitlyClosed && Number.isFinite(cutoffMs) && cutoffMs > nowMs && progress.completedSessions === 0) {
     return false;
   }
 
@@ -311,13 +484,281 @@ export function isCohortEligibleForWorkSchedule(
 }
 
 /**
- * Canonical 5-status filter for /work-schedule/:
- * Sắp diễn ra (Xám) · Đang diễn ra (Vàng) · Đã hoàn thành (Xanh lá) · Đã hủy (Đỏ) · Đã đổi lịch (Xanh biển).
+ * Canonical Session Lifecycle metadata for Step-by-Step progression across Learner, Mentor, and Admin:
+ * - `notStarted` ("Chưa đến lịch"): Neutral grey
+ * - `upcoming` ("Sắp diễn ra"): Sakura Pink (brand token) — strictly at most 1 next valid session per class when none is live
+ * - `live` ("Đang diễn ra"): Yellow (warning)
+ * - `completed` ("Đã hoàn thành"): Green (success)
+ * - `cancelled` ("Đã hủy"): Red (danger)
+ * - `rescheduled` ("Đã đổi lịch"): Blue (info)
+ * - `tentative` ("Lịch dự kiến"): Neutral dashed — pre-enrollment-close preview with no operational status badge
+ */
+export const SESSION_LIFECYCLE_META = Object.freeze({
+  tentative: {
+    id: 'tentative',
+    label: 'Lịch dự kiến',
+    cardLabel: null,
+    tone: 'neutral',
+    calendarTone: 'tentative',
+    dot: 'bg-[#94A3B8]',
+    isTentative: true,
+    isCompleted: false,
+    isLive: false,
+    awaitingConfirmation: false,
+  },
+  notStarted: {
+    id: 'notStarted',
+    label: 'Chưa đến lịch',
+    cardLabel: 'Chưa đến lịch',
+    tone: 'neutral',
+    calendarTone: 'notStarted',
+    dot: 'bg-[#6B7280]',
+    isTentative: false,
+    isCompleted: false,
+    isLive: false,
+    awaitingConfirmation: false,
+  },
+  upcoming: {
+    id: 'upcoming',
+    label: 'Sắp diễn ra',
+    cardLabel: 'Sắp diễn ra',
+    tone: 'brand',
+    calendarTone: 'workUpcoming',
+    dot: 'bg-rp-brand',
+    isTentative: false,
+    isCompleted: false,
+    isLive: false,
+    awaitingConfirmation: false,
+  },
+  // Group class session opened by the Backend lifecycle ("Đang mở", Sakura): Meeting Room + attendance allowed.
+  // Replaces the former clock-based "Sắp diễn ra" / "Đang diễn ra" pair for group sessions.
+  live: {
+    id: 'live',
+    label: 'Đang mở',
+    cardLabel: 'Đang mở',
+    tone: 'brand',
+    calendarTone: 'workLive',
+    dot: 'bg-rp-brand',
+    isTentative: false,
+    isCompleted: false,
+    isLive: true,
+    awaitingConfirmation: false,
+  },
+  completed: {
+    id: 'completed',
+    label: 'Đã hoàn thành',
+    cardLabel: 'Đã hoàn thành',
+    tone: 'success',
+    calendarTone: 'workCompleted',
+    dot: 'bg-[#16A34A]',
+    isTentative: false,
+    isCompleted: true,
+    isLive: false,
+    awaitingConfirmation: false,
+  },
+  cancelled: {
+    id: 'cancelled',
+    label: 'Đã hủy',
+    cardLabel: 'Đã hủy',
+    tone: 'danger',
+    calendarTone: 'workCancelled',
+    dot: 'bg-[#DC2626]',
+    isTentative: false,
+    isCompleted: false,
+    isLive: false,
+    awaitingConfirmation: false,
+  },
+  rescheduled: {
+    id: 'rescheduled',
+    label: 'Đã đổi lịch',
+    cardLabel: 'Đã đổi lịch',
+    tone: 'info',
+    calendarTone: 'workRescheduled',
+    dot: 'bg-[#2563EB]',
+    isTentative: false,
+    isCompleted: false,
+    isLive: false,
+    awaitingConfirmation: false,
+  },
+  overdue_unhandled: {
+    id: 'overdue_unhandled',
+    label: 'Chờ xác nhận',
+    cardLabel: 'Chờ xác nhận',
+    tone: 'warning',
+    calendarTone: 'pending',
+    dot: 'bg-[#D97706]',
+    isTentative: false,
+    isCompleted: false,
+    isLive: false,
+    awaitingConfirmation: true,
+  },
+});
+
+const SESSION_CANCELLED_STATUS_SET = new Set([
+  'Cancelled',
+  'CancelledByMentor',
+  'CancelledByLearner',
+  'TransferredOut',
+]);
+
+const SESSION_COMPLETED_STATUS_SET = new Set([
+  'Present',
+  'Absent',
+  'ExcusedAbsent',
+  'Completed',
+]);
+
+/**
+ * Resolves Step-by-Step progression for a single class's sessions:
+ * - Pre-enrollment close (`Recruiting` / `Full`) -> all non-cancelled sessions are `tentative`.
+ * - If any session is currently `live`, NO future session is marked `upcoming` (all future -> `notStarted`).
+ * - Otherwise, strictly AT MOST ONE earliest valid future `Scheduled` session becomes `upcoming` (`Sắp diễn ra`, Sakura Pink),
+ *   and all subsequent future sessions become `notStarted` (`Chưa đến lịch`, neutral grey).
+ */
+export function resolveClassSessionsStepByStep({
+  sessions = [],
+  cohortStatus = '',
+  lifecycleId = null,
+  sessionMinutes = 90,
+  nowMs = Date.now(),
+  requireRoomStartForLive = false,
+} = {}) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  const isTentativePhase = isPreEnrollmentCloseLifecycle(lifecycleId);
+  const normalizedCohortStatus = String(cohortStatus || '').trim();
+  const isCohortCancelled = normalizedCohortStatus === 'Cancelled' || lifecycleId === 'Cancelled';
+  const defaultMins = Math.max(15, Number(sessionMinutes) || 90);
+
+  const bySession = new WeakMap();
+  const byKey = new Map();
+  const resolvedItems = [];
+
+  const futureCandidates = [];
+  let hasLiveSession = false;
+  let liveItem = null;
+
+  list.forEach((s, index) => {
+    if (!s) return;
+    const normalized = String(s.lifecycleStatus || s.status || 'Scheduled').trim();
+    const startIso = s.scheduledAt || s.startTime || null;
+    const startDate = startIso ? parseUtcDate(startIso) : null;
+    const startMs = startDate ? startDate.getTime() : NaN;
+    const mins = Number(s.sessionMinutes) || defaultMins;
+    const endIso = s.endTime || s.endsAt || null;
+    const endDate = endIso ? parseUtcDate(endIso) : (Number.isFinite(startMs) ? new Date(startMs + mins * 60_000) : null);
+    const endMs = endDate ? endDate.getTime() : NaN;
+    const num = Number(s.number ?? s.sessionNumber ?? (index + 1));
+
+    const entry = {
+      session: s,
+      index,
+      number: Number.isFinite(num) ? num : index + 1,
+      startMs,
+      endMs,
+      meta: null,
+    };
+
+    if (s.wasRescheduled === true || normalized === 'Rescheduled') {
+      entry.meta = SESSION_LIFECYCLE_META.rescheduled;
+    } else if (
+      isCohortCancelled
+      || SESSION_CANCELLED_STATUS_SET.has(normalized)
+      || normalizedCohortStatus === 'Draft'
+    ) {
+      entry.meta = SESSION_LIFECYCLE_META.cancelled;
+    } else if (isTentativePhase) {
+      entry.meta = SESSION_LIFECYCLE_META.tentative;
+    } else if (s.sessionCompleted === true || SESSION_COMPLETED_STATUS_SET.has(normalized)) {
+      entry.meta = SESSION_LIFECYCLE_META.completed;
+    } else {
+      const withinRoomWindow = (!Number.isFinite(startMs) || nowMs >= startMs - 15 * 60_000)
+        && (!Number.isFinite(endMs) || nowMs <= endMs);
+      const authoritativeLive = s.lifecycleStatus === 'InProgress';
+      const hasAuthoritativeStatus = s.lifecycleStatus != null;
+      const roomStartedLive = !hasAuthoritativeStatus && (s.isSessionLive === true || Boolean(s.sessionStartedAtUtc && s.isSessionLive !== false))
+        && withinRoomWindow;
+      const clockLive = !hasAuthoritativeStatus && !requireRoomStartForLive
+        && Number.isFinite(startMs)
+        && Number.isFinite(endMs)
+        && nowMs >= startMs
+        && nowMs <= endMs;
+
+      if (hasAuthoritativeStatus && !authoritativeLive) {
+        // Backend lifecycle is known and the session is not open: "Chưa đến lịch", never promoted by the clock.
+        entry.meta = SESSION_LIFECYCLE_META.notStarted;
+      } else if (authoritativeLive || roomStartedLive || clockLive) {
+        entry.meta = SESSION_LIFECYCLE_META.live;
+        hasLiveSession = true;
+        if (!liveItem || (Number.isFinite(startMs) && startMs < liveItem.startMs)) {
+          liveItem = entry;
+        }
+      } else if (Number.isFinite(endMs) && nowMs > endMs) {
+        entry.meta = SESSION_LIFECYCLE_META.overdue_unhandled;
+      } else {
+        futureCandidates.push(entry);
+      }
+    }
+
+    resolvedItems.push(entry);
+  });
+
+  // Sort future candidates chronologically and promote at most ONE next valid session
+  futureCandidates.sort((a, b) => {
+    const aValid = Number.isFinite(a.startMs);
+    const bValid = Number.isFinite(b.startMs);
+    if (aValid && bValid && a.startMs !== b.startMs) return a.startMs - b.startMs;
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    return a.number - b.number || a.index - b.index;
+  });
+
+  let nextUpcomingItem = null;
+  futureCandidates.forEach((entry, idx) => {
+    if (!hasLiveSession && idx === 0) {
+      entry.meta = SESSION_LIFECYCLE_META.upcoming;
+      nextUpcomingItem = entry;
+    } else {
+      entry.meta = SESSION_LIFECYCLE_META.notStarted;
+    }
+  });
+
+  for (const entry of resolvedItems) {
+    bySession.set(entry.session, entry.meta);
+    if (entry.session.id != null) byKey.set(`id:${entry.session.id}`, entry.meta);
+    if (entry.session.availabilityId != null) byKey.set(`av:${entry.session.availabilityId}`, entry.meta);
+    byKey.set(`num:${entry.number}`, entry.meta);
+  }
+
+  return {
+    bySession,
+    byKey,
+    items: resolvedItems,
+    isTentativePhase,
+    hasLiveSession,
+    liveSession: liveItem?.session || null,
+    nextUpcomingSession: nextUpcomingItem?.session || null,
+    activeOrNextSession: liveItem?.session || nextUpcomingItem?.session || null,
+    getMeta(session) {
+      if (!session) return SESSION_LIFECYCLE_META.notStarted;
+      if (bySession.has(session)) return bySession.get(session);
+      if (session.id != null && byKey.has(`id:${session.id}`)) return byKey.get(`id:${session.id}`);
+      if (session.availabilityId != null && byKey.has(`av:${session.availabilityId}`)) {
+        return byKey.get(`av:${session.availabilityId}`);
+      }
+      const n = Number(session.number ?? session.sessionNumber);
+      if (Number.isFinite(n) && byKey.has(`num:${n}`)) return byKey.get(`num:${n}`);
+      return isTentativePhase ? SESSION_LIFECYCLE_META.tentative : SESSION_LIFECYCLE_META.notStarted;
+    },
+  };
+}
+
+/**
+ * Canonical status filter options for session schedules (/work-schedule/ & session calendars):
+ * Chưa đến lịch (Xám) · Sắp diễn ra (Hồng Sakura) · Đang diễn ra (Vàng) · Đã hoàn thành (Xanh lá) · Đã hủy (Đỏ) · Đã đổi lịch (Xanh biển).
  */
 export const WORK_SCHEDULE_STATUS_OPTIONS = Object.freeze([
-  { id: 'ALL', label: 'Tất cả', dot: 'bg-[#CE476D]', tone: 'workUpcoming' },
-  { id: 'upcoming', label: 'Sắp diễn ra', dot: 'bg-[#6B7280]', tone: 'workUpcoming' },
-  { id: 'live', label: 'Đang diễn ra', dot: 'bg-[#D97706]', tone: 'workLive' },
+  { id: 'ALL', label: 'Tất cả', dot: 'bg-rp-brand', tone: 'workUpcoming' },
+  { id: 'notStarted', label: 'Chưa đến lịch', dot: 'bg-[#6B7280]', tone: 'notStarted' },
+  { id: 'live', label: 'Đang mở', dot: 'bg-rp-brand', tone: 'workLive' },
   { id: 'completed', label: 'Đã hoàn thành', dot: 'bg-[#16A34A]', tone: 'workCompleted' },
   { id: 'cancelled', label: 'Đã hủy', dot: 'bg-[#DC2626]', tone: 'workCancelled' },
   { id: 'rescheduled', label: 'Đã đổi lịch', dot: 'bg-[#2563EB]', tone: 'workRescheduled' },
@@ -328,11 +769,13 @@ export const WORK_SCHEDULE_STATUS_OPTIONS = Object.freeze([
  * - Includes Cancelled & Rescheduled historical session cards on /work-schedule/ (`includeHistoricalStatuses: true`).
  * - NEVER auto-transitions to `live` solely from wall-clock without real room/session start data.
  * - NEVER auto-transitions to `completed` solely because session end time passed.
+ * - Distinguishes single next `upcoming` ("Sắp diễn ra", Sakura Pink) from `notStarted` ("Chưa đến lịch", grey) via `isNextUpcoming`.
  */
 export function resolveWorkScheduleSessionStatus({
   status = 'Scheduled',
   cohortStatus = '',
   sessionCompleted = false,
+  lifecycleStatus = null,
   wasRescheduled = false,
   isSessionLive = false,
   sessionStartedAtUtc = null,
@@ -340,8 +783,9 @@ export function resolveWorkScheduleSessionStatus({
   endMs = NaN,
   nowMs = Date.now(),
   includeHistoricalStatuses = false,
+  isNextUpcoming = true,
 } = {}) {
-  const normalized = String(status || '').trim();
+  const normalized = String(lifecycleStatus || status || '').trim();
   const normalizedCohort = String(cohortStatus || '').trim();
   if (wasRescheduled === true || normalized === 'Rescheduled') {
     return {
@@ -392,14 +836,27 @@ export function resolveWorkScheduleSessionStatus({
 
   const withinLiveWindow = (!Number.isFinite(startMs) || nowMs >= startMs - 15 * 60_000)
     && (!Number.isFinite(endMs) || nowMs <= endMs);
-  if ((isSessionLive === true || Boolean(sessionStartedAtUtc && isSessionLive !== false)) && withinLiveWindow) {
+  if (lifecycleStatus === 'InProgress' || (lifecycleStatus == null && (isSessionLive === true || Boolean(sessionStartedAtUtc && isSessionLive !== false)) && withinLiveWindow)) {
     return {
       id: 'live',
-      label: 'Đang diễn ra',
+      label: 'Đang mở',
       tone: 'workLive',
       visibleOnWorkSchedule: true,
       isCompleted: false,
       isLive: true,
+      awaitingConfirmation: false,
+    };
+  }
+
+  // Backend lifecycle known and not open → "Chưa đến lịch" (no clock-based "Sắp diễn ra" / overdue for class sessions).
+  if (lifecycleStatus != null) {
+    return {
+      id: 'notStarted',
+      label: 'Chưa đến lịch',
+      tone: 'notStarted',
+      visibleOnWorkSchedule: true,
+      isCompleted: false,
+      isLive: false,
       awaitingConfirmation: false,
     };
   }
@@ -409,11 +866,23 @@ export function resolveWorkScheduleSessionStatus({
     return {
       id: 'overdue_unhandled',
       label: 'Chờ xử lý sau giờ học',
-      tone: 'cancelled',
+      tone: 'pending',
       visibleOnWorkSchedule: false,
       isCompleted: false,
       isLive: false,
       awaitingConfirmation: true,
+    };
+  }
+
+  if (!isNextUpcoming) {
+    return {
+      id: 'notStarted',
+      label: 'Chưa đến lịch',
+      tone: 'notStarted',
+      visibleOnWorkSchedule: true,
+      isCompleted: false,
+      isLive: false,
+      awaitingConfirmation: false,
     };
   }
 
@@ -433,12 +902,12 @@ export function resolveWorkScheduleSessionStatus({
  * Never leaked into the Teaching Registration Calendar status filter.
  */
 export const TEACHING_SESSION_STATUSES = Object.freeze([
-  { id: 'ALL', label: 'Tất cả', dot: 'bg-[#CE476D]', tone: 'session' },
-  { id: 'upcoming', label: 'Sắp diễn ra', dot: 'bg-[#2F9B6B]', tone: 'session' },
-  { id: 'live', label: 'Đang diễn ra', dot: 'bg-[#E4A020]', tone: 'live' },
-  { id: 'completed', label: 'Đã hoàn thành', dot: 'bg-[#16A34A]', tone: 'present' },
-  { id: 'rescheduled', label: 'Đã đổi lịch', dot: 'bg-[#477FDC]', tone: 'rescheduled' },
-  { id: 'cancelled', label: 'Đã hủy', dot: 'bg-[#8B8B97]', tone: 'cancelled' },
+  { id: 'ALL', label: 'Tất cả', dot: 'bg-rp-brand', tone: 'workUpcoming' },
+  { id: 'notStarted', label: 'Chưa đến lịch', dot: 'bg-[#6B7280]', tone: 'notStarted' },
+  { id: 'live', label: 'Đang mở', dot: 'bg-rp-brand', tone: 'workLive' },
+  { id: 'completed', label: 'Đã hoàn thành', dot: 'bg-[#16A34A]', tone: 'workCompleted' },
+  { id: 'rescheduled', label: 'Đã đổi lịch', dot: 'bg-[#2563EB]', tone: 'workRescheduled' },
+  { id: 'cancelled', label: 'Đã hủy', dot: 'bg-[#DC2626]', tone: 'workCancelled' },
 ]);
 
 /**
@@ -599,9 +1068,9 @@ export function buildMentorWorkScheduleSessions({
         }
         if (target) matched.push({ course, session: target });
       }
-      const completed = cohort.status === 'Completed'
+      const completed = cs.lifecycleStatus != null ? cs.lifecycleStatus === 'Completed' : (cohort.status === 'Completed'
         || Boolean(cs.sessionCompleted)
-        || (matched.length > 0 && matched.every((m) => WORK_COMPLETED_SESSION_STATUSES.has(m.session?.status)));
+        || (matched.length > 0 && matched.every((m) => WORK_COMPLETED_SESSION_STATUSES.has(m.session?.status))));
       return { ...cs, sessionCompleted: completed, _matched: matched };
     });
 
@@ -620,6 +1089,7 @@ export function buildMentorWorkScheduleSessions({
     const totalSessions = Number(cohort.totalSessions ?? canonicalSessions.length ?? 0) || canonicalSessions.length;
     const learnerNames = [...new Set(confirmedCourses.map((c) => c.learnerName).filter(Boolean))];
 
+    const preparedSessions = [];
     for (const cs of enrichedSessionsForEligibility) {
       const startIso = cs.scheduledAt || cs.startTime;
       const startDate = parseUtcDate(startIso);
@@ -656,15 +1126,59 @@ export function buildMentorWorkScheduleSessions({
         }
       }
 
-      const derivedStatus = attendanceSummary.totalRecords > 0
+      const derivedStatus = cs.lifecycleStatus || (attendanceSummary.totalRecords > 0
         && attendanceSummary.cancelledCount === attendanceSummary.totalRecords
         ? 'CancelledByMentor'
         : cs.sessionCompleted
           ? 'Completed'
-          : 'Scheduled';
+          : 'Scheduled');
+
+      preparedSessions.push({
+        cs,
+        startIso,
+        startMs,
+        endDate,
+        endMs,
+        matchedSessions,
+        attendanceSummary,
+        derivedStatus,
+      });
+    }
+
+    // Step-by-Step Progression per Cohort:
+    // If any session in this cohort is currently live, NO future session is elevated to `upcoming`.
+    // Otherwise, strictly the earliest future Scheduled session gets `upcoming`; the rest get `notStarted`.
+    const stepSessions = preparedSessions.map((p) => ({
+      ...p.cs,
+      status: p.derivedStatus,
+      lifecycleStatus: p.cs.lifecycleStatus,
+      scheduledAt: p.startIso,
+      endTime: p.endDate.toISOString(),
+    }));
+    const cohortStepProgression = resolveClassSessionsStepByStep({
+      sessions: stepSessions,
+      cohortStatus: cohort.status,
+      sessionMinutes: mins,
+      nowMs,
+      requireRoomStartForLive: true,
+    });
+
+    for (let idx = 0; idx < preparedSessions.length; idx += 1) {
+      const {
+        cs,
+        startIso,
+        startMs,
+        endDate,
+        endMs,
+        matchedSessions,
+        attendanceSummary,
+        derivedStatus,
+      } = preparedSessions[idx];
+      const stepMeta = cohortStepProgression.getMeta(stepSessions[idx]);
 
       const workStatus = resolveWorkScheduleSessionStatus({
         status: derivedStatus,
+        lifecycleStatus: cs.lifecycleStatus,
         cohortStatus: cohort.status,
         sessionCompleted: Boolean(cs.sessionCompleted),
         isSessionLive: Boolean(cs.isSessionLive),
@@ -673,6 +1187,7 @@ export function buildMentorWorkScheduleSessions({
         endMs,
         nowMs,
         includeHistoricalStatuses,
+        isNextUpcoming: stepMeta?.id === 'upcoming',
       });
 
       if (!workStatus.visibleOnWorkSchedule) continue;
@@ -681,15 +1196,15 @@ export function buildMentorWorkScheduleSessions({
         ? null
         : extractRoomIdFromSession(cs, matchedSessions);
       const roomHref = roomId ? `/meeting-room/${roomId}` : null;
-      const canJoin = Boolean(roomHref) && (
-        workStatus.id === 'live'
-        || (workStatus.id === 'upcoming' && nowMs >= startMs - 15 * 60_000 && nowMs < endMs)
-      );
+      // Cohort session entry is server-authoritative; device time never grants room access.
+      const canJoin = Boolean(roomHref) && cs.canJoinRoom === true;
 
       items.push({
         id: cs.availabilityId ? `av-${cs.availabilityId}` : `cohort-${cohort.id}-s${cs.number}`,
         availabilityId: cs.availabilityId || null,
         cohortId: cohort.id,
+        sessionId: cs.classSessionId || cs.sessionId || cs.id || null,
+        lifecycleStatus: cs.lifecycleStatus || derivedStatus,
         mentorId: cohort.mentorId ?? null,
         cohortName: cohort.name || confirmedCourses[0]?.cohortName || 'Lớp nhóm',
         cohortStatus: cohort.status,
@@ -710,6 +1225,7 @@ export function buildMentorWorkScheduleSessions({
         roomHref,
         meetingUrl: roomHref,
         canJoin,
+        canJoinRoom: canJoin,
         isSessionLive: Boolean(cs.isSessionLive),
         sessionStartedAtUtc: cs.sessionStartedAtUtc || null,
         sessionCompleted: workStatus.isCompleted,

@@ -29,7 +29,6 @@ import AdminMentorReplacementPanel from '@/features/cohorts/components/AdminMent
 import LearnerCohortTransferPanel from '@/features/cohorts/components/LearnerCohortTransferPanel';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel';
 import CohortCompletionSummary from '@/features/cohorts/components/CohortCompletionSummary';
-import CohortMentorReviewSection from '@/features/cohorts/components/CohortMentorReviewSection.jsx';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel';
 import CohortScheduleRequestPanel from '@/features/scheduling/components/CohortScheduleRequestPanel';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
@@ -295,7 +294,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   }, [learner, current?.id, current?.cohortId, current?.status]);
 
   const activeCompletion = completion && current && completion.courseId === current.id ? completion : null;
-  const completionMentors = activeCompletion?.data?.mentors || (current?.mentorId ? [{ mentorId: current.mentorId, mentorName: current.mentorName }] : []);
   const mentorCohorts = useMemo(() => {
     if (!mentor) return [];
     const ids = new Set(courses.map((c) => c.cohortId).filter(Boolean));
@@ -729,19 +727,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                       />
                     )}
 
-                    {learner && current.cohortId && (
-                      <CohortMentorReviewSection
-                        courseId={current.id}
-                        summary={activeCompletion?.data || null}
-                        busy={busy}
-                        onRun={action}
-                      />
-                    )}
-
-                    {learner && (
-                      <CohortComplaintPanel role="Learner" course={current} mentors={completionMentors} busy={busy} onRun={action} />
-                    )}
-
                     {mentor && skillProfileError && (
                       <section className="course-box">
                         <ContextualErrorState
@@ -797,7 +782,8 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                                 )}
                               </div>
                               {s.note && <p className="course-meta">{tr(s.note)}</p>}
-                              {(admin || mentor) && current.status === 'Active' && s.status === 'Scheduled' && (
+                              {/* Class (cohort) attendance runs per session in the class workspace; this legacy form is individual-course only. */}
+                              {(admin || mentor) && !current.cohortId && current.status === 'Active' && s.status === 'Scheduled' && (
                                 <Form
                                   title={tr('Điểm danh buổi học')}
                                   busy={busy}

@@ -22,7 +22,12 @@ import { useLocale } from '@/locales/locale.js';
  */
 export default function ProposalDetailedScheduleCard({
   weeklySessions = [],
+  schedulePattern = null,
+  sessions = null,
+  weeklyTitle = null,
+  audience = 'mentor',
   showWeeklyPatterns = false,
+  sessionDurationMinutes = 90,
   occurrences = [],
   durationWeeks = 1,
   projected = true,
@@ -31,6 +36,8 @@ export default function ProposalDetailedScheduleCard({
   initialVisibleCount = 6,
   columns = 'responsive-2',
   minColumnWidth = null,
+  scrollable = true,
+  elevated = false,
   resetKey = '',
   className = '',
 }) {
@@ -55,9 +62,27 @@ export default function ProposalDetailedScheduleCard({
   );
 
   const weeklyGroups = useMemo(
-    () => (variant === 'weekly-compact' ? groupOccurrencesByTeachingWeek(sortedOccurrences) : []),
+    () => (variant === 'weekly-compact' || variant === 'weekly-grouped'
+      ? groupOccurrencesByTeachingWeek(sortedOccurrences)
+      : []),
     [variant, sortedOccurrences],
   );
+
+  // Number of complete teaching weeks shown before clicking "Xem tất cả" (never slices mid-week at 5 sessions).
+  const initialWeekCount = useMemo(() => {
+    if (variant !== 'weekly-grouped' || weeklyGroups.length <= 2) return weeklyGroups.length;
+    const minTarget = Math.max(Number(initialVisibleCount) || 6, 6);
+    let sessionSum = 0;
+    let count = 0;
+    for (const week of weeklyGroups) {
+      sessionSum += week.sessions.length;
+      count += 1;
+      if (count >= 2 && sessionSum >= minTarget) break;
+    }
+    return count;
+  }, [variant, weeklyGroups, initialVisibleCount]);
+
+  const visibleWeeklyGroups = showAll ? weeklyGroups : weeklyGroups.slice(0, initialWeekCount);
 
   const yearRangeLabel = useMemo(
     () => computeScheduleYearRange(sortedOccurrences),
@@ -83,13 +108,20 @@ export default function ProposalDetailedScheduleCard({
   );
   void gridTemplateStyle;
 
-  const scheduleHeading = projected
-    ? trf('Lịch giảng dạy chi tiết dự kiến ({0} buổi)', {
-        0: sortedOccurrences.length,
-      })
-    : trf('Lịch giảng dạy chi tiết ({0} buổi)', {
-        0: sortedOccurrences.length,
-      });
+  const hasWeeklySource = sortedPatterns.length > 0
+    || Boolean(schedulePattern)
+    || (Array.isArray(sessions) && sessions.length > 0);
+
+  const scheduleHeading = audience === 'learner'
+    ? (projected
+        ? trf('Lịch học dự kiến ({0} buổi)', { 0: sortedOccurrences.length })
+        : trf('Lịch học chính thức ({0} buổi)', { 0: sortedOccurrences.length }))
+    : (projected
+        ? trf('Lịch giảng dạy dự kiến ({0} buổi)', { 0: sortedOccurrences.length })
+        : trf('Lịch giảng dạy chi tiết ({0} buổi)', { 0: sortedOccurrences.length }));
+
+  const resolvedWeeklyTitle = weeklyTitle
+    || (audience === 'learner' ? 'Lịch học hằng tuần' : 'Lịch giảng dạy hằng tuần');
 
   if (variant === 'weekly-compact') {
     if (weeklyGroups.length === 0) return null;
@@ -105,10 +137,10 @@ export default function ProposalDetailedScheduleCard({
             key={week.weekKey}
             className="shrink-0 overflow-hidden rounded-xl border border-rp-line/90 bg-white"
           >
-            <div className="flex items-center gap-2 border-b border-rp-brand-border/45 bg-rp-brand-tint/60 px-3.5 py-2 text-[13px] font-bold text-rp-brand-strong">
-              <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 border-b border-rp-line bg-rp-surface px-3.5 py-2 text-[13px] font-bold text-rp-text">
+              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-rp-text" aria-hidden="true" />
               <span>{trf('Tuần {0}', { 0: week.weekNumber })}</span>
-              <span aria-hidden="true" className="text-rp-brand-strong/60">·</span>
+              <span aria-hidden="true" className="text-rp-text-muted">·</span>
               <span className="tabular-nums">{week.rangeLabel}</span>
             </div>
             <div className="divide-y divide-rp-line/60">
@@ -137,34 +169,177 @@ export default function ProposalDetailedScheduleCard({
     );
   }
 
+  if (variant === 'weekly-grouped') {
+    if (!showWeeklyPatterns && weeklyGroups.length === 0) return null;
+    const hasHiddenWeeks = visibleWeeklyGroups.length < weeklyGroups.length;
+    return (
+      <div
+        data-component="ProposalDetailedScheduleCard"
+        data-variant="weekly-grouped"
+        data-testid="detailed-schedule-weekly-grouped"
+        className={`rp-drawer-elevated-card flex min-w-0 flex-col gap-4 p-5 ${className}`}
+      >
+        {showWeeklyPatterns && sortedPatterns.length > 0 && (
+          <WeeklyScheduleDisplay
+            title="Lịch giảng dạy hằng tuần"
+            showSlotCount
+            weeklySessions={weeklySessions}
+            sessionDurationMinutes={sessionDurationMinutes}
+            variant="detailed"
+          />
+        )}
+
+        {showWeeklyPatterns && sortedPatterns.length > 0 && weeklyGroups.length > 0 && (
+          <div className="border-t border-rp-line/80" />
+        )}
+
+        {weeklyGroups.length > 0 && (
+          <div className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-bold leading-5 text-[color:var(--rp-drawer-title,var(--color-rp-text))]">
+                <CalendarCheck className="h-4 w-4 shrink-0 text-rp-brand" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  {scheduleHeading}
+                  {yearRangeLabel ? ` · ${yearRangeLabel}` : ''}
+                </span>
+              </h3>
+
+              {(hasHiddenWeeks || showAll) && weeklyGroups.length > initialWeekCount && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="toggle-detailed-schedule-btn"
+                  iconRight={showAll ? ChevronUp : ChevronDown}
+                  onClick={() => setShowAll((v) => !v)}
+                >
+                  {showAll ? tr('Thu gọn') : tr('Xem tất cả')}
+                </Button>
+              )}
+            </div>
+
+            <div
+              data-testid="detailed-schedule-scroll-region"
+              className={
+                showAll || visibleWeeklyGroups.length > 1 || visibleWeeklyGroups.reduce((s, w) => s + w.sessions.length, 0) > 4
+                  ? 'rp-neutral-scroll min-w-0 space-y-3 max-h-[min(420px,50dvh)] overflow-y-auto overflow-x-hidden pr-1'
+                  : 'min-w-0 space-y-3'
+              }
+            >
+              {visibleWeeklyGroups.map((week, wIdx) => {
+                const weekYear = extractIsoYear(week.startDate);
+                const prevWeekYear = wIdx > 0 ? extractIsoYear(visibleWeeklyGroups[wIdx - 1]?.startDate) : weekYear;
+                const showYearDivider = spansMultipleYears && weekYear && (wIdx === 0 || weekYear !== prevWeekYear);
+
+                return (
+                  <Fragment key={week.weekKey}>
+                    {showYearDivider && (
+                      <div className="flex shrink-0 items-center gap-2 pt-1 first:pt-0 text-[12px] font-semibold text-rp-text">
+                        <span>{trf('Năm {0}', { 0: weekYear })}</span>
+                        <span className="h-px flex-1 bg-rp-line" />
+                      </div>
+                    )}
+                    <div className="shrink-0 overflow-hidden rounded-xl border border-[var(--rp-drawer-inset-border,var(--color-rp-line))] bg-[var(--rp-drawer-card-bg,#FFFFFF)]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line bg-rp-surface px-3.5 py-2 text-[13px] font-bold text-rp-text">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-rp-text" aria-hidden="true" />
+                          <span>{trf('Tuần {0}', { 0: week.weekNumber })}</span>
+                          <span aria-hidden="true" className="text-rp-text-muted">·</span>
+                          <span className="tabular-nums">{week.rangeLabel}</span>
+                        </div>
+                        <span className="text-[11.5px] font-semibold tabular-nums text-rp-text-2">
+                          {trf('{0} buổi', { 0: week.sessions.length })}
+                        </span>
+                      </div>
+                      <div
+                        className={
+                          columns === 'responsive-3'
+                            ? 'grid min-w-0 grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-3'
+                            : 'grid min-w-0 grid-cols-1 gap-2.5 p-3 sm:grid-cols-2'
+                        }
+                      >
+                        {week.sessions.map((occ) => (
+                          <div
+                            key={occ.key || `${occ.sessionNumber}-${occ.localDate}-${occ.localStart}`}
+                            data-testid={`detailed-schedule-item-${occ.sessionNumber}`}
+                            className={`rp-session-card-hover box-border flex min-w-0 flex-col justify-between gap-1.5 rounded-xl border px-3 py-2.5 text-[13px] leading-snug ${
+                              projected
+                                ? 'border-[var(--rp-drawer-session-border,#EEEEF0)] bg-[var(--rp-drawer-session-bg,#FAFAFB)]'
+                                : occ.statusId === 'rescheduled'
+                                  ? 'border-dashed border-[#93C5FD] bg-[#EFF6FF]/60 dark:bg-[#1E3A5F]/25'
+                                  : occ.statusId === 'upcoming'
+                                    ? 'border-rp-brand-border bg-rp-brand-tint/45'
+                                    : occ.statusId === 'live'
+                                      ? 'border-rp-warning-line bg-rp-warning-bg/45'
+                                      : occ.statusId === 'cancelled'
+                                        ? 'border-rp-danger-line/80 bg-rp-danger-bg/35'
+                                        : 'border-[var(--rp-drawer-session-border,#EEEEF0)] bg-[var(--rp-drawer-session-bg,#FAFAFB)]'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center justify-between gap-2">
+                              <span className="font-semibold tabular-nums text-rp-text">
+                                {trf('Buổi {0}', { 0: occ.sessionNumber })}
+                              </span>
+                              {showStatusBadges && occ.statusLabel && (
+                                <AdminStatusBadge
+                                  tone={occ.statusTone || 'neutral'}
+                                  label={tr(occ.statusLabel)}
+                                  className="shrink-0 !gap-1 !px-1.5 !py-0.5 !text-[10.5px] !leading-3.5"
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0 truncate text-[12px] font-medium tabular-nums text-rp-text-2">
+                              {tr(weekdayLabelVn(occ.weekday))}, {formatDate(occ.localDate) || formatDayMonth(occ.localDate)}
+                            </div>
+                            <div className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-medium tabular-nums text-rp-text">
+                              <Clock className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" aria-hidden="true" />
+                              <span>{formatTimeRange(occ.localStart, occ.localEnd)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </Fragment>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (!showWeeklyPatterns && sortedOccurrences.length === 0) return null;
 
   return (
     <div
       data-component="ProposalDetailedScheduleCard"
-      className={`flex min-w-0 flex-col gap-4 rounded-xl border border-rp-line bg-white p-4 ${className}`}
+      className={
+        elevated
+          ? `rp-overlay-card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${className}`
+          : `rp-overlay-card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${className}`
+      }
     >
-      {showWeeklyPatterns && sortedPatterns.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-3">
-          <h3 className="m-0 flex items-center gap-1.5 text-[14px] font-semibold leading-5 text-rp-text">
-            <Clock className="h-4 w-4 shrink-0 text-rp-brand" aria-hidden="true" />
-            <span>{tr('Lịch giảng dạy hằng tuần')}</span>
-          </h3>
-          <WeeklyScheduleDisplay
-            weeklySessions={weeklySessions}
-            variant="detailed"
-          />
-        </div>
+      {showWeeklyPatterns && hasWeeklySource && (
+        <WeeklyScheduleDisplay
+          title={resolvedWeeklyTitle}
+          showSlotCount
+          schedulePattern={schedulePattern}
+          weeklySessions={weeklySessions}
+          sessions={sessions}
+          sessionDurationMinutes={sessionDurationMinutes}
+          variant="detailed"
+        />
       )}
 
-      {showWeeklyPatterns && sortedPatterns.length > 0 && sortedOccurrences.length > 0 && (
-        <div className="border-t border-rp-line/80" />
+      {showWeeklyPatterns && hasWeeklySource && sortedOccurrences.length > 0 && (
+        <div className="border-t border-[var(--rp-drawer-inset-border,var(--color-rp-line))]" />
       )}
 
       {sortedOccurrences.length > 0 && (
         <div className="min-w-0 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-[14px] font-semibold leading-5 text-rp-text">
+            <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-[14px] font-bold leading-5 text-[color:var(--rp-drawer-title,var(--color-rp-text))]">
               <CalendarCheck className="h-4 w-4 shrink-0 text-rp-brand" aria-hidden="true" />
               <span className="min-w-0 break-words">
                 {scheduleHeading}
@@ -188,14 +363,18 @@ export default function ProposalDetailedScheduleCard({
 
           <div
             data-testid="detailed-schedule-scroll-region"
-            className={showAll ? 'max-h-[320px] overflow-y-auto overflow-x-hidden pr-1' : 'min-w-0'}
+            className={
+              scrollable && (showAll || visibleOccurrences.length > 6)
+                ? 'rp-neutral-scroll max-h-[min(360px,46dvh)] overflow-y-auto overflow-x-hidden pr-1'
+                : 'min-w-0'
+            }
           >
             <div
               data-testid="detailed-schedule-grid"
               className={
                 columns === 'responsive-3'
-                  ? 'grid min-w-0 grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3'
-                  : 'grid min-w-0 grid-cols-1 gap-1.5 sm:grid-cols-2'
+                  ? 'grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3'
+                  : 'grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2'
               }
             >
               {visibleOccurrences.map((occ, idx) => {
@@ -212,7 +391,19 @@ export default function ProposalDetailedScheduleCard({
                     )}
                     <div
                       data-testid={`detailed-schedule-item-${occ.sessionNumber}`}
-                      className="box-border flex min-w-0 flex-col justify-between gap-1.5 rounded-lg border border-rp-line bg-rp-bg-2/30 px-2.5 py-2 text-[13px] leading-snug"
+                      className={`rp-session-card-hover box-border flex min-w-0 flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-[13px] leading-snug ${
+                        projected
+                          ? 'border-dashed border-[#DFDFE4] bg-[var(--rp-drawer-session-bg,#FAFAFB)] dark:border-white/12'
+                          : occ.statusId === 'rescheduled'
+                            ? 'border-dashed border-[#93C5FD] bg-[#EFF6FF]/45 dark:bg-[#1E3A5F]/25'
+                            : occ.statusId === 'upcoming'
+                              ? 'border-rp-brand-border bg-rp-brand-tint/35'
+                              : occ.statusId === 'live'
+                                ? 'border-rp-warning-line bg-rp-warning-bg/35'
+                                : occ.statusId === 'cancelled'
+                                  ? 'border-rp-danger-line/80 bg-rp-danger-bg/25'
+                                  : 'border-[var(--rp-drawer-session-border,#EEEEF0)] bg-[var(--rp-drawer-session-bg,#FAFAFB)]'
+                      }`}
                     >
                       <div className="min-w-0 truncate font-semibold text-rp-text">
                         {trf('Buổi {0}', { 0: occ.sessionNumber })}

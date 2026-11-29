@@ -4,6 +4,7 @@ import * as signalR from '@microsoft/signalr';
 import { getSession } from '@/app/auth/session.js';
 import { hubEndpoint } from '@/config/backend.js';
 import {
+    getActionableNotificationCount,
     getNotifications,
     getUnreadNotificationCount,
     markAllNotificationsAsRead,
@@ -19,6 +20,7 @@ export const notificationKeys = {
     all: ['notifications'],
     list: (params) => ['notifications', 'list', params],
     unreadCount: ['notifications', 'unread-count'],
+    actionableCount: ['notifications', 'actionable-count'],
 };
 
 export const NOTIFICATION_EVENT = 'rikipath:notification';
@@ -67,11 +69,20 @@ function patchCachedUnreadCount(updater) {
     });
 }
 
+function patchCachedActionableCount(updater) {
+    queryClient.setQueriesData({ queryKey: notificationKeys.actionableCount }, (old) => {
+        const current = typeof old === 'number' ? old : (old?.count ?? 0);
+        const next = Math.max(0, updater(current));
+        if (typeof old === 'number' || old == null) return next;
+        return { ...old, count: next };
+    });
+}
+
 export function useNotificationsQuery(params = { page: 1, pageSize: 20, onlyUnread: false }, options = {}) {
     const session = getSession();
     const enabled = options.enabled !== undefined ? options.enabled : true;
     return useQuery({
-        queryKey: [...notificationKeys.list(params), session?.userId ?? 'anon'],
+        queryKey: [...notificationKeys.list(params), session?.userId ?? 'anon', session?.role ?? 'Learner'],
         queryFn: session?.isPreview ? () => ({ items: [], totalCount: 0 }) : () => getNotifications(params),
         ...options,
         enabled: Boolean(enabled && session?.accessToken),
@@ -81,8 +92,17 @@ export function useNotificationsQuery(params = { page: 1, pageSize: 20, onlyUnre
 export function useUnreadCountQuery() {
     const session = getSession();
     return useQuery({
-        queryKey: [...notificationKeys.unreadCount, session?.userId ?? 'anon'],
+        queryKey: [...notificationKeys.unreadCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
         queryFn: session?.isPreview ? () => ({ unreadCount: 0, count: 0 }) : getUnreadNotificationCount,
+        enabled: Boolean(session?.accessToken),
+    });
+}
+
+export function useActionableCountQuery() {
+    const session = getSession();
+    return useQuery({
+        queryKey: [...notificationKeys.actionableCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
+        queryFn: session?.isPreview ? () => 0 : getActionableNotificationCount,
         enabled: Boolean(session?.accessToken),
     });
 }
@@ -275,8 +295,22 @@ function acquireConnection(ownerKey) {
         refreshLists();
     });
 
-    // Authoritative sidebar counter invalidation signal from backend workflows.
-    connection.on('SidebarCountersChanged', () => scheduleDebouncedSidebarCounterRefresh(queryClient));
+    connection.on('ActionableCountChanged', (nextCount) => {
+        if (typeof nextCount === 'number' && Number.isFinite(nextCount)) {
+            patchCachedActionableCount(() => nextCount);
+        }
+        refreshLists();
+    });
+
+    // Authoritative sidebar counter & workflow lifecycle sync signal from backend.
+    // Immediately reconciles actionable notifications, counts, and open admin/mentor queues across all tabs & admins.
+    connection.on('SidebarCountersChanged', () => {
+        scheduleDebouncedSidebarCounterRefresh(queryClient);
+        refreshLists();
+    });
+    connection.on('NotificationsSynced', () => {
+        refreshLists();
+    });
 
     connection.onreconnecting(() => {
         setConnectionStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnecting');

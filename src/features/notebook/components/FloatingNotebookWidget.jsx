@@ -402,7 +402,7 @@ function PageRow({ page, onOpen }) {
       <button
         type="button"
         onClick={() => onOpen(page.id)}
-        className="rp-focus group flex w-full items-start gap-3 rounded-xl border border-rp-line bg-white px-3 py-2.5 text-left transition-colors hover:border-rp-brand-border hover:bg-[#FFF8FA]"
+        className="rp-focus rp-card-hover group flex w-full items-start gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
       >
         <FilePenLine aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
         <span className="min-w-0 flex-1">
@@ -436,8 +436,8 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
 
   const tabs = [
     { id: 'recent', label: tr('Gần đây') },
-    { id: 'favorites', label: tr('Yêu thích'), count: favoritePages.length },
-    ...(highlights.length > 0 ? [{ id: 'highlights', label: tr('Highlight'), count: highlights.length }] : []),
+    { id: 'favorites', label: tr('Yêu thích') },
+    ...(highlights.length > 0 ? [{ id: 'highlights', label: tr('Highlight') }] : []),
   ];
   const tab = tabs.some((t) => t.id === activeTab) ? activeTab : 'recent';
   const treeLoading = nb.treeQuery?.isPending;
@@ -551,7 +551,7 @@ function MiniSearchResults({ query, onOpenPage }) {
                 <button
                   type="button"
                   onClick={() => onOpenPage(it.notebookPageId)}
-                  className="rp-focus flex w-full items-start gap-3 rounded-xl border border-rp-line bg-white px-3 py-2.5 text-left hover:border-rp-brand-border hover:bg-[#FFF8FA]"
+                  className="rp-focus rp-card-hover flex w-full items-start gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
                 >
                   <Bookmark aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
                   <span className="min-w-0 flex-1">

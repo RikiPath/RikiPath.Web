@@ -66,7 +66,7 @@ const KPI_RULES = [
 const KPI_SESSION_STATUS = {
   Present: 'Đã dạy',
   Completed: 'Đã hoàn thành',
-  Scheduled: 'Đã lên lịch',
+  Scheduled: 'Chưa đến lịch',
   InProgress: 'Đang diễn ra',
   Cancelled: 'Đã hủy',
   Absent: 'Vắng',
@@ -306,7 +306,7 @@ export default function MentorAttendanceKpi() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rp-line pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-rp-text-2">
-                {tr('Trình độ JLPT được phân quyền:')}
+                {tr('Cấp độ giảng dạy được phân quyền:')}
               </span>
               {levelChips.length > 0 ? (
                 levelChips.map((lv) => (
@@ -315,7 +315,7 @@ export default function MentorAttendanceKpi() {
                   </Badge>
                 ))
               ) : (
-                <span className="text-xs text-rp-text-muted">{tr('Chưa có trình độ JLPT được phân quyền')}</span>
+                <span className="text-xs text-rp-text-muted">{tr('Chưa có cấp độ giảng dạy được phân quyền')}</span>
               )}
             </div>
             <span className="text-xs text-rp-text-muted">
@@ -365,7 +365,7 @@ export default function MentorAttendanceKpi() {
               onChange={setMainTab}
               tabs={[
                 { value: 'overview', label: 'Tổng quan & Chu kỳ' },
-                { value: 'sessions', label: 'Nhật ký buổi dạy', count: recentSessions.length },
+                { value: 'sessions', label: 'Nhật ký buổi dạy' },
               ]}
             />
 
@@ -373,7 +373,7 @@ export default function MentorAttendanceKpi() {
               <div className="space-y-[var(--rp-space-section)]">
                 {/* 4 thẻ chỉ số chính */}
                 <section className="rp-cq-kpis">
-                  <Card interactive className="p-4">
+                  <Card className="p-4">
                     <p className="text-xs text-rp-text-muted">{tr('Buổi được phân công')}</p>
                     <p className="mt-1.5 text-[26px] font-semibold tabular-nums text-rp-text">
                       {kpi.totalAssignedSessions}
@@ -383,7 +383,7 @@ export default function MentorAttendanceKpi() {
                     </p>
                   </Card>
 
-                  <Card interactive className="p-4">
+                  <Card className="p-4">
                     <p className="text-xs text-rp-text-muted">{tr('Hoàn thành hợp lệ')}</p>
                     <p className="mt-1.5 text-[26px] font-semibold tabular-nums text-rp-success">
                       {kpi.completedValidSessions}
@@ -393,7 +393,7 @@ export default function MentorAttendanceKpi() {
                     </p>
                   </Card>
 
-                  <Card interactive className="p-4">
+                  <Card className="p-4">
                     <p className="text-xs text-rp-text-muted">{tr('Thời lượng dạy được xác nhận')}</p>
                     <p className="mt-1.5 text-[26px] font-semibold tabular-nums text-rp-brand-strong">
                       {formatMinutesVi(kpi.confirmedTeachingMinutes)}
@@ -403,7 +403,7 @@ export default function MentorAttendanceKpi() {
                     </p>
                   </Card>
 
-                  <Card interactive className="p-4">
+                  <Card className="p-4">
                     <p className="text-xs text-rp-text-muted">{tr('Hủy / Vắng / Chờ xử lý')}</p>
                     <p className="mt-1.5 text-[26px] font-semibold tabular-nums text-rp-warning">
                       {kpi.cancelledSessionsCount + kpi.missedOrNoShowSessionsCount}

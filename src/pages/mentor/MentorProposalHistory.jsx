@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight,
   CalendarDays,
   CalendarPlus,
   ClipboardList,
@@ -29,11 +28,14 @@ import {
   EmptyState,
   ErrorState,
   Modal,
+  OverlayCard,
   PageContainer,
   SakuraLoader,
   SearchInput,
   UnifiedToolbar,
+  computeAdaptiveColumnPlan,
   confirmAction,
+  cx,
   notify,
   useAttachmentPreview,
 } from '@/components/ui';
@@ -50,7 +52,6 @@ import {
   withdrawTeachingProposal,
 } from '@/features/scheduling/api/teachingProposalApi.js';
 import WeeklyScheduleDisplay from '@/features/scheduling/components/WeeklyScheduleDisplay.jsx';
-import ProposalDetailedScheduleCard from '@/features/scheduling/components/ProposalDetailedScheduleCard.jsx';
 import ConfirmOpenEnrollmentModal from '@/features/scheduling/components/ConfirmOpenEnrollmentModal.jsx';
 import ProposalResubmitModal from '@/features/scheduling/components/ProposalResubmitModal.jsx';
 import {
@@ -67,9 +68,15 @@ const HISTORY_STATUS_OPTIONS = [
   { value: 'PendingReview', label: 'Chờ duyệt', dotClass: 'bg-amber-500' },
   { value: 'ChangesRequested', label: 'Cần bổ sung', dotClass: 'bg-[#EA580C]' },
   { value: 'Approved', label: 'Đã duyệt', dotClass: 'bg-emerald-600' },
-  { value: 'OpenedClass', label: 'Đã mở lớp', dotClass: 'bg-sky-600' },
   { value: 'Rejected', label: 'Bị từ chối', dotClass: 'bg-red-500' },
 ];
+
+const VISIBLE_REGISTRATION_STATUSES = new Set([
+  'PendingReview',
+  'ChangesRequested',
+  'Approved',
+  'Rejected',
+]);
 
 const LEVEL_FILTER_OPTIONS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -89,8 +96,7 @@ const STATUS_PRIORITY = {
   Approved: 0,
   ChangesRequested: 1,
   PendingReview: 2,
-  OpenedClass: 3,
-  Rejected: 4,
+  Rejected: 3,
 };
 
 function ProposalStatusPill({ status, tr }) {
@@ -159,20 +165,39 @@ export default function MentorProposalHistory() {
     };
   }, [loadData]);
 
-  // Exclude unsubmitted Draft items from Proposal History (Draft lives exclusively on template calendar)
+  // Danh sách đăng ký chỉ hiển thị các đề xuất chưa chuyển thành lớp học chính thức
   const rawProposals = contextData?.proposals;
   const historyRows = useMemo(() => {
     const raw = Array.isArray(rawProposals) ? rawProposals : [];
-    return raw.filter((p) => p && p.status && p.status !== 'Draft' && p.status !== 'Withdrawn');
+    return raw.filter((p) => p && VISIBLE_REGISTRATION_STATUSES.has(p.status) && !p.linkedCohortId);
   }, [rawProposals]);
 
   // Deep-link via notification `?proposalId=...`
   const deepLinkProposalId = Number(searchParams.get('proposalId') || 0);
   useEffect(() => {
     if (!deepLinkProposalId || loading) return undefined;
-    const matched = historyRows.find((p) => Number(p.id) === deepLinkProposalId);
-    if (!matched) return undefined;
     let alive = true;
+    const matched = historyRows.find((p) => Number(p.id) === deepLinkProposalId);
+    if (!matched) {
+      Promise.resolve().then(() => {
+        if (!alive) return;
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('proposalId');
+        setSearchParams(nextParams, { replace: true });
+      });
+      void getMyTeachingProposal(deepLinkProposalId)
+        .then((full) => {
+          if (!alive) return;
+          if (full?.status === 'OpenedClass' && full?.linkedCohortId) {
+            navigate(`/mentor-study-courses/${full.linkedCohortId}/`, { replace: true });
+          }
+        })
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }
+
     Promise.resolve().then(() => {
       if (!alive) return;
       setDetailProposal(matched);
@@ -182,13 +207,19 @@ export default function MentorProposalHistory() {
     });
     void getMyTeachingProposal(matched.id)
       .then((full) => {
-        if (alive && full) setDetailProposal(full);
+        if (!alive || !full) return;
+        if (full.status === 'OpenedClass' && full.linkedCohortId) {
+          setDetailProposal(null);
+          navigate(`/mentor-study-courses/${full.linkedCohortId}/`, { replace: true });
+          return;
+        }
+        setDetailProposal(full);
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [deepLinkProposalId, loading, historyRows, searchParams, setSearchParams]);
+  }, [deepLinkProposalId, loading, historyRows, navigate, searchParams, setSearchParams]);
 
   const statusCounts = useMemo(() => {
     const counts = {
@@ -196,7 +227,6 @@ export default function MentorProposalHistory() {
       PendingReview: 0,
       ChangesRequested: 0,
       Approved: 0,
-      OpenedClass: 0,
       Rejected: 0,
     };
     for (const p of historyRows) {
@@ -217,7 +247,6 @@ export default function MentorProposalHistory() {
             p.jlptLevelCode,
             p.courseObjective,
             p.reviewReason,
-            p.linkedCohortName,
           ]
             .filter(Boolean)
             .join(' ')
@@ -325,10 +354,39 @@ export default function MentorProposalHistory() {
     }
   };
 
-  const handleOpenEnrollmentSuccess = async () => {
+  const handleOpenEnrollmentSuccess = async (result) => {
+    const openedProposalId = Number(result?.proposal?.id || openEnrollTarget?.id || 0);
     setOpenEnrollTarget(null);
     setDetailProposal(null);
-    void invalidateSidebarCounters(queryClient);
+    if (openedProposalId > 0) {
+      setContextData((prev) => {
+        if (!prev || !Array.isArray(prev.proposals)) return prev;
+        return {
+          ...prev,
+          proposals: prev.proposals.filter((p) => Number(p?.id) !== openedProposalId),
+        };
+      });
+      queryClient.setQueryData(['mentor-teaching-proposals-context', user?.id], (old) => {
+        if (!old || !Array.isArray(old.proposals)) return old;
+        return {
+          ...old,
+          proposals: old.proposals.filter((p) => Number(p?.id) !== openedProposalId),
+        };
+      });
+    }
+    await Promise.all([
+      invalidateSidebarCounters(queryClient),
+      queryClient.invalidateQueries({ queryKey: ['mentor-teaching-proposals-context'] }),
+      queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-cohorts'] }),
+      queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-courses'] }),
+      queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-cohorts'] }),
+      queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-courses'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-mentor-schedule'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-availability-slots'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+      queryClient.invalidateQueries({ queryKey: ['cohorts'] }),
+    ]);
     await loadData({ silent: true });
   };
 
@@ -377,25 +435,6 @@ export default function MentorProposalHistory() {
               <FileEdit className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{tr('Bổ sung & gửi lại')}</span>
             </Button>
-          )
-        )}
-
-        {p.status === 'OpenedClass' && p.linkedCohortId && (
-          iconOnly ? (
-            <AdminIconAction
-              kind="openWorkspace"
-              tone="brand"
-              tooltip="Quản lý lớp"
-              disabled={busy}
-              onClick={() => navigate(`/mentor-study-courses/${p.linkedCohortId}/`)}
-            />
-          ) : (
-            <Link to={`/mentor-study-courses/${p.linkedCohortId}/`}>
-              <Button type="button" size={modalFooter ? 'md' : 'sm'} variant="secondary">
-                <span>{tr('Quản lý lớp')}</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            </Link>
           )
         )}
 
@@ -628,64 +667,84 @@ export default function MentorProposalHistory() {
           <>
             {/* Desktop Table */}
             <Card padded={false} className="hidden overflow-hidden lg:block">
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-[13px]">
-                  <thead className="bg-rp-table-head">
-                    <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-[13px] font-semibold text-rp-brand-strong">
-                      <th className="px-4 py-3 text-left align-middle">{tr('Tên lớp')}</th>
-                      <th className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Cấp độ')}</th>
-                      <th className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Lịch giảng dạy')}</th>
-                      <th className="w-[1%] px-4 py-3 text-right align-middle whitespace-nowrap">{tr('Học phí')}</th>
-                      <th className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
-                      <th className="w-[1%] px-4 py-3 text-right align-middle whitespace-nowrap">{tr('Thao tác')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-rp-line">
-                    {filteredRows.map((p) => {
-                      const patterns = sortWeeklySessions(
-                        p.weeklySessions || [],
-                        p.sessionDurationMinutes || policy.sessionDurationMinutes,
-                      );
-                      const weeks = Math.max(1, Number(p.courseDurationWeeks || 1));
-                      const weeklyCount = p.weeklySessionCount || patterns.length;
-                      const totalSessions = p.totalSessions || (patterns.length * weeks);
-                      return (
-                        <tr key={p.id} className="align-middle transition-colors hover:bg-rp-brand-tint/25">
-                          <td className="px-4 py-3.5 text-left align-middle">
-                            <span className="font-semibold text-rp-text">
-                              {p.courseTitle || trf('Lớp JLPT {0}', { 0: p.jlptLevelCode || '' })}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
-                            {p.jlptLevelCode ? (
-                              <span className="font-semibold text-rp-text">
-                                {formatJlptLevel(p.jlptLevelCode)}
-                              </span>
-                            ) : (
-                              <span className="text-rp-text-muted">—</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-left align-middle whitespace-nowrap font-semibold tabular-nums text-rp-text">
-                            {trf('{0} buổi/tuần · {1} tuần ({2} buổi)', {
-                              0: weeklyCount,
-                              1: weeks,
-                              2: totalSessions,
-                            })}
-                          </td>
-                          <td className="px-4 py-3.5 text-right align-middle whitespace-nowrap font-semibold text-rp-text tabular-nums">
-                            {Number(p.totalCourseTuition) > 0 ? formatTuitionVnd(p.totalCourseTuition) : '—'}
-                          </td>
-                          <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
-                            <ProposalStatusPill status={p.status} tr={tr} />
-                          </td>
-                          <td className="px-4 py-3.5 text-right align-middle whitespace-nowrap">
-                            {renderActions(p, { compact: true })}
-                          </td>
+              <div className="rp-scroll-x">
+                {(() => {
+                  const historyPlan = computeAdaptiveColumnPlan([
+                    { key: 'courseTitle', preferredWidth: '28%', minWidth: '200px', maxWidth: '340px', alignment: 'left' },
+                    { key: 'level', flexWeight: 0.7, minWidth: '84px', maxWidth: '120px', alignment: 'center' },
+                    { key: 'schedule', flexWeight: 1.5, minWidth: '190px', maxWidth: '280px', alignment: 'left' },
+                    { key: 'price', flexWeight: 1.05, minWidth: '115px', maxWidth: '170px', alignment: 'right' },
+                    { key: 'status', flexWeight: 1.15, minWidth: '130px', maxWidth: '190px', alignment: 'center' },
+                    { key: 'actions', minWidth: '100px', maxWidth: '180px', alignment: 'center' },
+                  ]);
+                  return (
+                    <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
+                      <colgroup>
+                        {historyPlan.map((colPlan) => (
+                          <col key={colPlan.key} style={colPlan.colStyle} />
+                        ))}
+                      </colgroup>
+                      <thead className="bg-rp-table-head">
+                        <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-[13px] font-semibold text-rp-brand-strong">
+                          <th scope="col" className="px-4 py-3 text-left align-middle">{tr('Tên lớp')}</th>
+                          <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Cấp độ')}</th>
+                          <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Lịch giảng dạy')}</th>
+                          <th scope="col" className="px-4 py-3 text-right align-middle whitespace-nowrap">{tr('Học phí')}</th>
+                          <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
+                          <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody className="divide-y divide-rp-line">
+                        {filteredRows.map((p) => {
+                          const patterns = sortWeeklySessions(
+                            p.weeklySessions || [],
+                            p.sessionDurationMinutes || policy.sessionDurationMinutes,
+                          );
+                          const weeks = Math.max(1, Number(p.courseDurationWeeks || 1));
+                          const weeklyCount = p.weeklySessionCount || patterns.length;
+                          const totalSessions = p.totalSessions || (patterns.length * weeks);
+                          const rowTitle = p.courseTitle || trf('Lớp JLPT {0}', { 0: p.jlptLevelCode || '' });
+                          return (
+                            <tr key={p.id} className="align-middle transition-colors hover:bg-rp-brand-tint/25">
+                              <td className="px-4 py-3.5 text-left align-middle" style={historyPlan[0]?.cellStyle}>
+                                <span className="line-clamp-2 font-semibold text-rp-text" title={rowTitle}>
+                                  {rowTitle}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
+                                {p.jlptLevelCode ? (
+                                  <span className="font-medium text-rp-text">
+                                    {formatJlptLevel(p.jlptLevelCode)}
+                                  </span>
+                                ) : (
+                                  <span className="text-rp-text-muted">—</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3.5 text-left align-middle whitespace-nowrap font-semibold tabular-nums text-rp-text">
+                                {trf('{0} buổi/tuần · {1} tuần ({2} buổi)', {
+                                  0: weeklyCount,
+                                  1: weeks,
+                                  2: totalSessions,
+                                })}
+                              </td>
+                              <td className="px-4 py-3.5 text-right align-middle whitespace-nowrap font-semibold text-rp-text tabular-nums">
+                                {Number(p.totalCourseTuition) > 0 ? formatTuitionVnd(p.totalCourseTuition) : '—'}
+                              </td>
+                              <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
+                                <ProposalStatusPill status={p.status} tr={tr} />
+                              </td>
+                              <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
+                                <div className="inline-flex items-center justify-center gap-1.5">
+                                  {renderActions(p, { compact: true })}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  );
+                })()}
               </div>
             </Card>
 
@@ -694,7 +753,7 @@ export default function MentorProposalHistory() {
               {filteredRows.map((p) => (
                 <Card key={p.id} className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    {p.jlptLevelCode && <Badge tone="brand" size="sm">{formatJlptLevel(p.jlptLevelCode)}</Badge>}
+                    {p.jlptLevelCode && <Badge tone="brand" size="sm" icon={false}>{formatJlptLevel(p.jlptLevelCode)}</Badge>}
                     <ProposalStatusPill status={p.status} tr={tr} />
                   </div>
 
@@ -713,9 +772,13 @@ export default function MentorProposalHistory() {
                   </div>
 
                   <WeeklyScheduleDisplay
+                    title="Lịch giảng dạy hằng tuần"
+                    showSlotCount
                     weeklySessions={p.weeklySessions}
                     sessionDurationMinutes={p.sessionDurationMinutes || policy.sessionDurationMinutes}
                     variant="standard"
+                    maxVisibleGroups={2}
+                    overflowMode="popover"
                   />
 
                   <div className="border-t border-rp-line pt-2.5">
@@ -732,8 +795,8 @@ export default function MentorProposalHistory() {
       <Modal
         open={Boolean(detailProposal)}
         onClose={() => setDetailProposal(null)}
-        size="lg"
-        className="sm:!max-w-[590px]"
+        size="xl"
+        className="sm:!max-w-[740px]"
         title={detailProposal?.courseTitle || tr('Chi tiết đề xuất mở lớp')}
         footer={detailProposal && (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -756,23 +819,6 @@ export default function MentorProposalHistory() {
 
           return (
             <div className="flex flex-col gap-4">
-              {/* Overview bar */}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-rp-line/80 bg-rp-bg-2/70 px-4 py-2.5 text-[13px]">
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-rp-text-muted">{tr('Trạng thái')}:</span>
-                  <ProposalStatusPill status={detailProposal.status} tr={tr} />
-                </div>
-                {levelCode && (
-                  <>
-                    <span aria-hidden="true" className="hidden h-4 w-px bg-rp-line sm:inline-block" />
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-rp-text-muted">{tr('Cấp độ')}:</span>
-                      <Badge tone="brand" size="sm">{levelCode}</Badge>
-                    </div>
-                  </>
-                )}
-              </div>
-
               {reviewReason && (
                 <Banner
                   tone={detailProposal.status === 'Rejected' ? 'danger' : detailProposal.status === 'ChangesRequested' ? 'warning' : 'info'}
@@ -782,130 +828,142 @@ export default function MentorProposalHistory() {
                 </Banner>
               )}
 
-              {/* Key facts rows */}
-              <div className="divide-y divide-rp-line/70 border-b border-rp-line/70 text-[13.5px]">
-                <div className="flex items-center justify-between gap-4 py-2.5">
-                  <span className="inline-flex items-center gap-2 text-rp-text-2">
-                    <CalendarDays className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
-                    <span>{tr('Thời lượng')}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums text-rp-text">
-                    {trf('{0} tuần · {1} buổi', { 0: detailProposal.courseDurationWeeks, 1: detailProposal.totalSessions })}
-                  </span>
+              {/* Overview bar + Key facts summary */}
+              <OverlayCard className="space-y-3">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--rp-drawer-inset-border)] pb-3 text-[13px]">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-rp-text-muted">{tr('Trạng thái')}:</span>
+                    <ProposalStatusPill status={detailProposal.status} tr={tr} />
+                  </div>
+                  {levelCode && (
+                    <>
+                      <span aria-hidden="true" className="hidden h-4 w-px bg-rp-line sm:inline-block" />
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-rp-text-muted">{tr('Cấp độ')}:</span>
+                        <Badge tone="brand" size="sm" icon={false}>{levelCode}</Badge>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <div className="flex items-center justify-between gap-4 py-2.5">
-                  <span className="inline-flex items-center gap-2 text-rp-text-2">
-                    <Clock className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
-                    <span>{tr('Thời gian mỗi buổi')}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums text-rp-text">
-                    {trf('{0} phút', { 0: durationMinutes })}
-                  </span>
+
+                <div className="grid grid-cols-1 gap-2.5 text-[13px] sm:grid-cols-3">
+                  <div className="rp-overlay-inset flex items-center justify-between gap-2 px-3.5 py-2.5 sm:flex-col sm:items-start sm:justify-center sm:gap-1">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rp-text-muted">
+                      <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{tr('Thời lượng')}</span>
+                    </span>
+                    <span className="font-semibold tabular-nums text-rp-text">
+                      {trf('{0} tuần · {1} buổi', { 0: detailProposal.courseDurationWeeks, 1: detailProposal.totalSessions })}
+                    </span>
+                  </div>
+                  <div className="rp-overlay-inset flex items-center justify-between gap-2 px-3.5 py-2.5 sm:flex-col sm:items-start sm:justify-center sm:gap-1">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rp-text-muted">
+                      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{tr('Thời gian mỗi buổi')}</span>
+                    </span>
+                    <span className="font-semibold tabular-nums text-rp-text">
+                      {trf('{0} phút', { 0: durationMinutes })}
+                    </span>
+                  </div>
+                  <div className="rp-overlay-inset flex items-center justify-between gap-2 px-3.5 py-2.5 sm:flex-col sm:items-start sm:justify-center sm:gap-1">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rp-text-muted">
+                      <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{tr('Học phí dự kiến')}</span>
+                    </span>
+                    <span className="font-bold tabular-nums text-rp-brand-strong">
+                      {Number(detailProposal.totalCourseTuition) > 0
+                        ? formatTuitionVnd(detailProposal.totalCourseTuition)
+                        : '—'}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-4 py-2.5">
-                  <span className="inline-flex items-center gap-2 text-rp-text-2">
-                    <Layers className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
-                    <span>{tr('Học phí dự kiến')}</span>
-                  </span>
-                  <span className="font-bold tabular-nums text-rp-brand-strong">
-                    {Number(detailProposal.totalCourseTuition) > 0
-                      ? formatTuitionVnd(detailProposal.totalCourseTuition)
-                      : '—'}
-                  </span>
-                </div>
-              </div>
+              </OverlayCard>
 
               {/* Weekly schedule block */}
-              <div className="space-y-2">
-                <h4 className="flex items-center gap-2 text-[13.5px] font-bold text-rp-text">
-                  <CalendarDays className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
-                  <span>{tr('Lịch giảng dạy hằng tuần')}</span>
-                </h4>
+              <OverlayCard>
                 <WeeklyScheduleDisplay
+                  title="Lịch giảng dạy hằng tuần"
+                  showSlotCount
                   weeklySessions={detailProposal.weeklySessions}
                   sessionDurationMinutes={durationMinutes}
                   variant="summary-rows"
                 />
-              </div>
+              </OverlayCard>
 
-              {/* Course info (rendered only when actual data exists) */}
-              {(courseObjective || optionalNotes) && (
-                <div className="space-y-2.5 border-t border-rp-line/70 pt-3">
-                  {courseObjective && (
-                    <div className="flex items-start gap-3.5 rounded-xl border border-rp-line bg-rp-brand-tint/35 px-4 py-3">
-                      <span
-                        aria-hidden="true"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rp-brand-soft bg-rp-brand-tint text-rp-brand-strong"
-                      >
-                        <GraduationCap className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0 flex-1 border-l border-rp-line/80 pl-3.5">
-                        <p className="text-[12px] font-medium text-rp-text-muted">{tr('Mục tiêu khóa học')}</p>
-                        <p className="mt-0.5 whitespace-pre-line break-words text-[13.5px] font-medium leading-5 text-rp-text">
-                          {courseObjective}
-                        </p>
+              {/* Course objective, notes & attachments */}
+              {(courseObjective || optionalNotes || attachments.length > 0) && (
+                <OverlayCard className="space-y-3.5">
+                  {(courseObjective || optionalNotes) && (
+                    <div
+                      className={cx(
+                        'grid grid-cols-1 gap-2.5',
+                        courseObjective && optionalNotes && 'sm:grid-cols-2',
+                      )}
+                    >
+                      {courseObjective && (
+                        <div className="rp-overlay-inset flex items-start gap-3.5 px-4 py-3">
+                          <span
+                            aria-hidden="true"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rp-brand-soft bg-rp-brand-tint text-rp-brand-strong"
+                          >
+                            <GraduationCap className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0 flex-1 border-l border-[var(--rp-drawer-inset-border)] pl-3.5">
+                            <p className="text-[12px] font-medium text-rp-text-muted">{tr('Mục tiêu khóa học')}</p>
+                            <p className="mt-0.5 whitespace-pre-line break-words text-[13.5px] font-medium leading-5 text-rp-text">
+                              {courseObjective}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {optionalNotes && (
+                        <div className="rp-overlay-inset flex items-start gap-3.5 px-4 py-3">
+                          <span
+                            aria-hidden="true"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rp-brand-soft bg-rp-brand-tint text-rp-brand-strong"
+                          >
+                            <FileEdit className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0 flex-1 border-l border-[var(--rp-drawer-inset-border)] pl-3.5">
+                            <p className="text-[12px] font-medium text-rp-text-muted">{tr('Ghi chú Giáo viên')}</p>
+                            <p className="mt-0.5 whitespace-pre-line break-words text-[13.5px] font-medium leading-5 text-rp-text">
+                              {optionalNotes}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {attachments.length > 0 && (
+                    <div className={cx('space-y-2', (courseObjective || optionalNotes) && 'border-t border-[var(--rp-drawer-inset-border)] pt-3')}>
+                      <h4 className="flex items-center gap-2 text-[13.5px] font-bold text-rp-text">
+                        <FileText className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
+                        <span>{tr('Tệp đính kèm')}</span>
+                      </h4>
+                      <div className="flex flex-col gap-1.5">
+                        {attachments.map((att, idx) => {
+                          const fileName = att.name || att.fileName || att.originalFileName || att.storedFileName || '';
+                          return (
+                            <AttachmentItemRow
+                              key={`${att.storedFileName || att.url || fileName}-${idx}`}
+                              name={fileName}
+                              contentType={att.contentType}
+                              storedFileName={att.storedFileName}
+                              sizeBytes={att.sizeBytes}
+                              showFormatBadge={false}
+                              viewing={attachmentPreview.busyKey === `hist:${detailProposal.id}:${idx}:view`}
+                              downloading={attachmentPreview.busyKey === `hist:${detailProposal.id}:${idx}:dl`}
+                              disabled={Boolean(attachmentPreview.busyKey)}
+                              onView={() => handleViewProposalAttachment(detailProposal.id, { ...att, name: fileName }, idx)}
+                              onDownload={() => handleDownloadProposalAttachment(detailProposal.id, { ...att, name: fileName }, idx)}
+                            />
+                          );
+                        })}
                       </div>
                     </div>
                   )}
-                  {optionalNotes && (
-                    <div className="flex items-start gap-3.5 rounded-xl border border-rp-line bg-rp-brand-tint/35 px-4 py-3">
-                      <span
-                        aria-hidden="true"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rp-brand-soft bg-rp-brand-tint text-rp-brand-strong"
-                      >
-                        <FileEdit className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0 flex-1 border-l border-rp-line/80 pl-3.5">
-                        <p className="text-[12px] font-medium text-rp-text-muted">{tr('Ghi chú Giáo viên')}</p>
-                        <p className="mt-0.5 whitespace-pre-line break-words text-[13.5px] font-medium leading-5 text-rp-text">
-                          {optionalNotes}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Attachments (rendered only when files exist) */}
-              {attachments.length > 0 && (
-                <div className="space-y-2 border-t border-rp-line/70 pt-3">
-                  <h4 className="flex items-center gap-2 text-[13.5px] font-bold text-rp-text">
-                    <FileText className="h-4 w-4 shrink-0 text-rp-text-muted" aria-hidden="true" />
-                    <span>{tr('Tệp đính kèm')}</span>
-                  </h4>
-                  <div className="flex flex-col gap-1.5">
-                    {attachments.map((att, idx) => {
-                      const fileName = att.name || att.fileName || att.originalFileName || att.storedFileName || '';
-                      return (
-                        <AttachmentItemRow
-                          key={`${att.storedFileName || att.url || fileName}-${idx}`}
-                          name={fileName}
-                          contentType={att.contentType}
-                          storedFileName={att.storedFileName}
-                          sizeBytes={att.sizeBytes}
-                          showFormatBadge={false}
-                          viewing={attachmentPreview.busyKey === `hist:${detailProposal.id}:${idx}:view`}
-                          downloading={attachmentPreview.busyKey === `hist:${detailProposal.id}:${idx}:dl`}
-                          disabled={Boolean(attachmentPreview.busyKey)}
-                          onView={() => handleViewProposalAttachment(detailProposal.id, { ...att, name: fileName }, idx)}
-                          onDownload={() => handleDownloadProposalAttachment(detailProposal.id, { ...att, name: fileName }, idx)}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {detailProposal.status === 'OpenedClass' && Array.isArray(detailProposal.occurrencesPreview) && detailProposal.occurrencesPreview.length > 0 && (
-                <ProposalDetailedScheduleCard
-                  weeklySessions={detailProposal.weeklySessions}
-                  occurrences={detailProposal.occurrencesPreview}
-                  durationWeeks={detailProposal.courseDurationWeeks}
-                  projected={false}
-                  initialVisibleCount={6}
-                  columns="responsive-2"
-                  resetKey={`hist-${detailProposal.id}`}
-                />
+                </OverlayCard>
               )}
             </div>
           );

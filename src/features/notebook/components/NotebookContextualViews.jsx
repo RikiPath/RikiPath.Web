@@ -97,7 +97,7 @@ export function FolderContextView({
           {files.map((file) => (
             <div
               key={file.id}
-              className="group flex flex-col justify-between gap-3 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+              className="rp-card-hover group flex flex-col justify-between gap-3 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <button
                 type="button"
@@ -220,7 +220,7 @@ export function FileContextView({
           {pages.map((page) => (
             <div
               key={page.id}
-              className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+              className="rp-card-hover group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <button
                 type="button"
@@ -326,7 +326,7 @@ export function FavoritePagesView({
           {pages.map((page) => (
             <div
               key={page.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+              className="rp-card-hover flex items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <button
                 type="button"
@@ -512,7 +512,7 @@ export function AllSavedItemsView({
             {items.map((item) => (
               <div
                 key={item.noteEntryId}
-                className="flex flex-col justify-between gap-2.5 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+                className="rp-card-hover flex flex-col justify-between gap-2.5 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
               >
                 <button
                   type="button"

@@ -357,7 +357,7 @@ export default function RikiInteractivePanel({
                   key={id}
                   type="button"
                   onClick={() => handleMenuSelect(id)}
-                  className="rp-focus group flex flex-col items-start gap-1.5 rounded-xl border border-rp-line bg-white p-2.5 text-left transition-all hover:-translate-y-0.5 hover:border-rp-brand-border hover:bg-rp-brand-tint/35"
+                  className="rp-focus rp-card-hover group flex flex-col items-start gap-1.5 rounded-xl border border-rp-line bg-rp-surface p-2.5 text-left"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rp-brand-tint text-rp-brand-strong transition-colors group-hover:bg-rp-brand group-hover:text-white">
                     <Icon aria-hidden="true" className="h-3.5 w-3.5" />

@@ -322,7 +322,7 @@ export default function ContentPlanStudio() {
                       active ? 'bg-white/20 text-white' : done ? 'bg-white text-rp-brand-strong' : 'bg-white text-rp-text-muted'
                     }`}
                   >
-                    {done ? <Check className="h-3.5 w-3.5" /> : number}
+                    {done ? <Check className="h-3.5 w-3.5" /> : <span className="rp-num-center leading-none">{number}</span>}
                   </span>
                   <span>{tr(label)}</span>
                 </li>
@@ -505,7 +505,7 @@ export default function ContentPlanStudio() {
                 <li key={task.taskId || index} className="rounded-2xl border border-rp-line bg-rp-bg-2/40 p-4">
                   <div className="mb-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold text-rp-brand-strong">
+                      <span className="rp-num-center flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold leading-none text-rp-brand-strong">
                         {index + 1}
                       </span>
                       <Badge tone="brand" size="sm" icon={false}>{task.type}</Badge>

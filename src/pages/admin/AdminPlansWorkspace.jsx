@@ -302,9 +302,9 @@ export default function AdminPlansWorkspace() {
             value: activeTab,
             onChange: setActiveTab,
             tabs: [
-              { value: 'subscription', label: tr('Gói học & Lượt AI'), icon: Package, count: allGroups.length },
+              { value: 'subscription', label: tr('Gói học & Lượt AI'), icon: Package },
               { value: 'tuition', label: tr('Học phí lớp học nhóm'), icon: GraduationCap },
-              { value: 'features', label: tr('Chính sách tính năng'), icon: ShieldCheck, count: features.length },
+              { value: 'features', label: tr('Chính sách tính năng'), icon: ShieldCheck },
               { value: 'audit', label: tr('Lịch sử thay đổi'), icon: History },
             ],
           }}

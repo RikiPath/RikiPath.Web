@@ -20,19 +20,20 @@ import {
   IconButton,
   PageContainer,
   Pagination,
+  SegmentedControl,
   Skeleton,
-  Tabs,
   Tooltip,
   UnifiedToolbar,
   cx,
 } from '@/components/ui';
-import { ControlGroup, IllustratedPageHeader } from '@/features/learner-ui';
+import { IllustratedPageHeader } from '@/features/learner-ui';
 import { useAuth } from '@/app/auth/authContext.js';
 import { LearnerShell } from '@/layouts';
 import { getMockTestHistory, getMockTestPagedHistory } from '@/features/mock-test/api/mockTestApi.js';
 import MockTestProgress from '@/features/mock-test/components/MockTestProgress.jsx';
 import {
   formatDurationSeconds,
+  formatExamCardTitle,
   formatPercentage,
   formatScaleScore,
   isPracticeKind,
@@ -46,8 +47,8 @@ import {
   captureNavigationOrigin,
   saveListViewState,
 } from '@/utils/navigationContext.js';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
-import { parseUtcDate } from '@/utils/vnDateTime.js';
+import { useLocale } from '@/locales/locale.js';
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
 
 const PAGE_SIZE = 10;
 
@@ -82,13 +83,7 @@ const LEVEL_FILTERS = [
 ];
 
 function formatAttemptDate(value) {
-  const parsed = parseUtcDate(value);
-  if (!parsed || Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat(currentIntlTag(), {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(parsed);
+  return formatDateTime(value, '—');
 }
 
 function resolveKindKey(attempt) {
@@ -130,25 +125,21 @@ function AttemptScoreCell({ attempt, tr }) {
   if (kindKey === 'PRACTICE') {
     const p = resolvePracticeResultDisplay(attempt, tr);
     return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className={cx('text-[15px] font-extrabold tabular-nums', p.classes.scoreText)}>
-          {p.isValid ? `${formatScaleScore(p.score10)}/10` : formatPercentage(p.accuracyPct)}
-        </span>
-        <Badge tone={p.classes.badgeTone} size="sm" icon={false}>{p.bandLabel}</Badge>
-      </div>
+      <span className={cx('whitespace-nowrap text-[14.5px] font-extrabold tabular-nums', p.classes.scoreText)}>
+        {p.isValid ? `${formatScaleScore(p.score10)}/10` : formatPercentage(p.accuracyPct)}
+        {p.isValid && (
+          <span className="ml-1 text-xs font-semibold text-rp-text-muted">{tr('điểm')}</span>
+        )}
+      </span>
     );
   }
 
   const m = resolveMockResultDisplay(attempt, tr);
   return m.isValid ? (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className={cx('text-[15px] font-extrabold tabular-nums', m.classes.scoreText)}>
-        {formatScaleScore(m.score180, 0)}/{m.max180}
-      </span>
-      {m.passStatusLabel && (
-        <Badge tone={m.classes.badgeTone} size="sm" icon={false}>{m.passStatusLabel}</Badge>
-      )}
-    </div>
+    <span className={cx('whitespace-nowrap text-[14.5px] font-extrabold tabular-nums', m.classes.scoreText)}>
+      {formatScaleScore(m.score180, 0)}/{m.max180}
+      <span className="ml-1 text-xs font-semibold text-rp-text-muted">{tr('điểm')}</span>
+    </span>
   ) : (
     <span className="text-xs font-semibold text-rp-warning">{tr('Chưa đủ dữ liệu tính điểm')}</span>
   );
@@ -171,11 +162,11 @@ export default function ExamResult() {
   const keyword = params.get('q') || '';
   const page = Math.max(1, Number(params.get('page')) || 1);
 
-  const updateParam = useCallback((updates, { resetPage = true } = {}) => {
+  const updateParam = useCallback((updates, { resetPage = true, replace = true } = {}) => {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       for (const [k, v] of Object.entries(updates)) {
-        if (v == null || v === '' || v === 'ALL' && (k === 'kind' || k === 'status' || k === 'level') || (k === 'days' && v === '0')) {
+        if (v == null || v === '' || (v === 'ALL' && (k === 'kind' || k === 'status' || k === 'level')) || (k === 'days' && v === '0')) {
           next.delete(k);
         } else {
           next.set(k, String(v));
@@ -183,7 +174,7 @@ export default function ExamResult() {
       }
       if (resetPage) next.delete('page');
       return next;
-    }, { replace: true });
+    }, { replace });
   }, [setParams]);
 
   // Server-paged History list
@@ -293,17 +284,30 @@ export default function ExamResult() {
     {
       key: 'title',
       header: tr('Bài làm'),
+      preferredWidth: '32%',
+      minWidth: '200px',
+      maxWidth: '0px',
+      className: 'overflow-hidden',
       render: (attempt) => {
-        const meta = resolveKindBadge(resolveKindKey(attempt), tr);
+        const kindKey = resolveKindKey(attempt);
+        const meta = resolveKindBadge(kindKey, tr);
         const duration = formatDurationSeconds(attempt.durationSeconds, trf);
+        const fullTitle = tr(attempt.title);
+        const displayTitle = kindKey === 'PRACTICE'
+          ? formatExamCardTitle(fullTitle, 'practice')
+          : kindKey === 'MOCK'
+            ? formatExamCardTitle(fullTitle, 'mock')
+            : fullTitle;
         return (
-          <div className="flex items-center gap-2.5">
+          <div className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rp-brand-border/70 bg-rp-brand-tint/40 text-rp-brand-strong">
               <meta.Icon aria-hidden="true" className="h-4 w-4" />
             </span>
-            <div className="min-w-0">
-              <p className="max-w-[280px] truncate font-semibold text-rp-text">{tr(attempt.title)}</p>
-              <p className="text-[11px] text-rp-text-muted tabular-nums">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <Tooltip block content={fullTitle}>
+                <p className="block w-full truncate font-semibold text-rp-text">{displayTitle}</p>
+              </Tooltip>
+              <p className="truncate text-[11px] text-rp-text-muted tabular-nums">
                 {attempt.jlptLevelName || 'JLPT'}
                 {attempt.totalQuestions > 0 ? ` · ${attempt.totalQuestions} ${tr('câu')}` : ''}
                 {duration ? ` · ${duration}` : ''}
@@ -318,9 +322,11 @@ export default function ExamResult() {
       header: tr('Loại bài'),
       align: 'center',
       compact: true,
+      minWidth: '124px',
+      maxWidth: '164px',
       render: (attempt) => {
         const meta = resolveKindBadge(resolveKindKey(attempt), tr);
-        return <Badge tone={meta.tone} size="sm" icon={false}>{meta.label}</Badge>;
+        return <Badge tone={meta.tone} size="sm" icon={false} className="whitespace-nowrap">{meta.label}</Badge>;
       },
     },
     {
@@ -329,7 +335,7 @@ export default function ExamResult() {
       align: 'center',
       compact: true,
       render: (attempt) => (
-        <span className="whitespace-nowrap text-xs text-rp-text-2">
+        <span className="whitespace-nowrap text-xs tabular-nums text-rp-text-2">
           {formatAttemptDate(attempt.submittedAt || attempt.startedAt)}
         </span>
       ),
@@ -347,7 +353,7 @@ export default function ExamResult() {
       compact: true,
       render: (attempt) => {
         const st = resolveStatusMeta(attempt.attemptStatus, tr);
-        return <Badge tone={st.tone} size="sm" icon={false}>{st.label}</Badge>;
+        return <Badge tone={st.tone} size="sm" icon={false} className="whitespace-nowrap">{st.label}</Badge>;
       },
     },
     {
@@ -370,7 +376,7 @@ export default function ExamResult() {
                   variant="ghost"
                   icon={GitCompareArrows}
                   label={tr('So sánh kết quả')}
-                  onClick={() => updateParam({ tab: 'compare', attemptId: attempt.attemptId }, { resetPage: false })}
+                  onClick={() => updateParam({ tab: 'compare', attemptId: attempt.attemptId }, { resetPage: false, replace: false })}
                 />
               </Tooltip>
             )}
@@ -396,33 +402,32 @@ export default function ExamResult() {
 
   return (
     <LearnerShell pathname={location.pathname} breadcrumb={tr('Lịch sử & kết quả')}>
-      <PageContainer data-page="ExamResult" width="wide" className="space-y-4">
+      <PageContainer data-page="ExamResult" width="wide" className="space-y-4 pb-24 lg:pb-12">
         <IllustratedPageHeader
           icon="mock"
           tone="rose"
           title={tr('Lịch sử & kết quả')}
           description={tr('Xem lại bài làm, điểm số và theo dõi sự tiến bộ của bạn.')}
           actions={
-            <ControlGroup>
-              <Button as={Link} to="/practice-sets/" variant="outline" size="md" icon={Layers}>
-                {tr('Bộ đề luyện tập')}
-              </Button>
-              <Button as={Link} to="/mock-tests/" variant="primary" size="md" icon={FileCheck2}>
-                {tr('Thi thử JLPT')}
-              </Button>
-            </ControlGroup>
+            <div className="w-full shrink-0 sm:w-auto">
+              <SegmentedControl
+                size="md"
+                fullWidthOnMobile
+                label={tr('Chế độ xem lịch sử và tiến độ')}
+                value={activeTab}
+                onChange={(nextTab) =>
+                  updateParam(
+                    { tab: nextTab, attemptId: nextTab === 'compare' ? focusedCompareAttemptId : null },
+                    { resetPage: false, replace: false },
+                  )
+                }
+                options={[
+                  { value: 'history', label: 'Lịch sử làm bài', testId: 'tab-exam-history' },
+                  { value: 'compare', label: 'So sánh tiến độ', testId: 'tab-exam-compare' },
+                ]}
+              />
+            </div>
           }
-        />
-
-        {/* Primary Workspace Tabs: Lịch sử làm bài | So sánh tiến độ */}
-        <Tabs
-          variant="line"
-          value={activeTab}
-          onChange={(nextTab) => updateParam({ tab: nextTab, attemptId: nextTab === 'compare' ? focusedCompareAttemptId : null }, { resetPage: false })}
-          tabs={[
-            { value: 'history', label: tr('Lịch sử làm bài') },
-            { value: 'compare', label: tr('So sánh tiến độ') },
-          ]}
         />
 
         {activeTab === 'history' ? (
@@ -431,9 +436,9 @@ export default function ExamResult() {
             {stats && stats.totalAttempts > 0 && (
               <div
                 data-testid="exam-history-stats-bar"
-                className="grid grid-cols-2 gap-3 rounded-rp-card border border-rp-line bg-rp-surface px-4 py-3 shadow-rp-xs lg:grid-cols-4"
+                className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-rp-card border border-rp-line bg-rp-surface px-4 py-3.5 shadow-rp-card lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-rp-line/70 lg:px-2"
               >
-                <div>
+                <div className="lg:px-4">
                   <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Tổng lượt làm')}</p>
                   <p className="mt-0.5 text-lg font-extrabold tabular-nums text-rp-text">{stats.totalAttempts}</p>
                   <p className="text-[11px] text-rp-text-muted tabular-nums">
@@ -445,32 +450,42 @@ export default function ExamResult() {
                   </p>
                 </div>
 
-                <div>
-                  <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Tỷ lệ hoàn thành')}</p>
+                <div className="lg:px-4">
+                  <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Tỷ lệ kết thúc lượt')}</p>
                   <p className="mt-0.5 text-lg font-extrabold tabular-nums text-rp-text">
                     {stats.completionRatePercent != null ? `${stats.completionRatePercent}%` : '—'}
                   </p>
                   <p className="text-[11px] text-rp-text-muted tabular-nums">
-                    {trf('{0}/{1} lượt đã nộp', { 0: stats.completedCount, 1: stats.totalAttempts })}
+                    {trf('{0}/{1} lượt đã kết thúc', { 0: stats.completedCount, 1: stats.totalAttempts })}
                   </p>
                 </div>
 
-                <div>
+                <div className="lg:px-4">
                   <p className="text-[11px] font-semibold text-rp-text-muted">{tr('TB Luyện tập (thang 10)')}</p>
                   <p className="mt-0.5 text-lg font-extrabold tabular-nums text-rp-brand-strong">
-                    {stats.averagePracticeScore10 != null ? `${formatScaleScore(stats.averagePracticeScore10)}/10` : '—'}
+                    {stats.averagePracticeScore10 != null ? (
+                      <>
+                        {formatScaleScore(stats.averagePracticeScore10)}/10
+                        <span className="ml-1 text-xs font-semibold text-rp-text-muted">{tr('điểm')}</span>
+                      </>
+                    ) : '—'}
                   </p>
                   <p className="text-[11px] text-rp-text-muted">{tr('Tính riêng trên bộ đề luyện tập')}</p>
                 </div>
 
-                <div>
+                <div className="lg:px-4">
                   <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Thi thử JLPT (thang 180)')}</p>
                   <p className="mt-0.5 text-lg font-extrabold tabular-nums text-rp-text">
-                    {stats.bestMockScore180 != null ? `${formatScaleScore(stats.bestMockScore180, 0)}/180` : '—'}
+                    {stats.bestMockScore180 != null ? (
+                      <>
+                        {formatScaleScore(stats.bestMockScore180, 0)}/180
+                        <span className="ml-1 text-xs font-semibold text-rp-text-muted">{tr('điểm')}</span>
+                      </>
+                    ) : '—'}
                   </p>
                   <p className="text-[11px] text-rp-text-muted tabular-nums">
                     {stats.averageMockScore180 != null
-                      ? trf('TB: {0}/180', { 0: formatScaleScore(stats.averageMockScore180, 0) })
+                      ? trf('TB: {0}/180 điểm', { 0: formatScaleScore(stats.averageMockScore180, 0) })
                       : tr('Chưa có lượt thi thử hợp lệ')}
                   </p>
                 </div>
@@ -481,14 +496,17 @@ export default function ExamResult() {
             {showHistoryToolbar && (
             <UnifiedToolbar
               ariaLabel={tr('Bộ lọc lịch sử làm bài')}
+              rightClassName="lg:flex-nowrap"
               search={{
                 value: keyword,
                 onChange: (val) => updateParam({ q: val }),
                 placeholder: tr('Tìm theo tên bài...'),
                 size: 'md',
+                fitContent: false,
+                className: 'w-full sm:min-w-[200px] lg:flex-1 lg:max-w-none',
               }}
               filters={
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
                   <CustomSelect
                     value={levelFilter}
                     onChange={(val) => updateParam({ level: val })}
@@ -528,6 +546,7 @@ export default function ExamResult() {
                       size="md"
                       icon={RotateCcw}
                       onClick={resetAllFilters}
+                      className="shrink-0"
                     >
                       {tr('Đặt lại')}
                     </Button>
@@ -665,6 +684,7 @@ export default function ExamResult() {
           </Card>
         ) : (
           <MockTestProgress
+            key={focusedCompareAttemptId ?? 'default'}
             attempts={compareQuery.data ?? []}
             userId={user?.userId}
             initialAttemptId={focusedCompareAttemptId}

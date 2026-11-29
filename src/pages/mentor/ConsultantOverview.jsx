@@ -239,7 +239,7 @@ export default function ConsultantOverview() {
 
             <dl style={{ '--rp-grid-min': '13rem' }} className="rp-fluid-grid-fill">
               {stats.map((s) => (
-                <div key={s.label} className="rp-card-hover flex min-w-0 items-center gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-[var(--rp-space-card-pad)] shadow-xs">
+                <div key={s.label} className="flex min-w-0 items-center gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-[var(--rp-space-card-pad)] shadow-rp-xs">
                   <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${s.tone}`}>
                     <s.icon className="h-5 w-5" />
                   </span>
@@ -384,7 +384,7 @@ export default function ConsultantOverview() {
                         <Link
                           key={ch.cohortId}
                           to={`/mentor-study-courses/${ch.cohortId}/`}
-                          className="rp-card-hover block rounded-xl border border-rp-line bg-white p-3.5 transition hover:border-rp-brand-border"
+                          className="rp-focus rp-card-hover block rounded-xl border border-rp-line bg-rp-surface p-3.5 shadow-rp-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <Badge size="sm" tone="brand" icon={false}>{ch.level || 'JLPT'}</Badge>

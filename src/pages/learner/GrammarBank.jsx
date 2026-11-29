@@ -633,7 +633,7 @@ export default function GrammarBank() {
                                   <button
                                     type="button"
                                     onClick={() => openRelated(entry.target.id)}
-                                    className="rp-focus group flex h-full w-full items-start justify-between gap-3 rounded-xl border border-rp-line bg-rp-surface px-4 py-3 text-left transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/40 motion-reduce:transition-none"
+                                    className="rp-focus rp-card-hover group flex h-full w-full items-start justify-between gap-3 rounded-xl border border-rp-line bg-rp-surface px-4 py-3 text-left"
                                   >
                                     <span className="min-w-0">{body}</span>
                                     <ArrowRight aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-rp-text-muted transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />

@@ -437,7 +437,7 @@ export default function SupplementaryResources({ preferredLevel }) {
 
             <Link
               to="/mentors"
-              className="rp-card-hover rp-interactive flex items-center gap-3 rounded-xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/40"
+              className="rp-card-hover rp-interactive rp-focus flex items-center gap-3 rounded-xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <Icon name="support_agent" className="rp-icon-tilt text-[22px] text-rp-brand" />
               <span className="flex-1">

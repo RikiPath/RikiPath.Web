@@ -146,6 +146,10 @@ export function useMentorScheduleWorkspace({
             cohortStatus: cohort?.status || null,
             level: cohort?.level || c.level || null,
             sessionNumber: s.number,
+            sessionId: s.classSessionId ?? s.sessionId ?? s.id ?? null,
+            lifecycleStatus: s.lifecycleStatus ?? s.status ?? null,
+            canJoinRoom: s.canJoinRoom === true,
+            roomId: s.roomId ?? null,
             totalSessions: Number(cohort?.totalSessions ?? c.totalSessions ?? 0) || null,
             capacity,
             enrolledCount: cohort?.enrolledCount != null ? Number(cohort.enrolledCount) : null,
@@ -172,6 +176,10 @@ export function useMentorScheduleWorkspace({
             existing.learnerNames.push(c.learnerName);
           }
           if (!existing.meetingUrl && s.meetingUrl) existing.meetingUrl = s.meetingUrl;
+          if (existing.sessionId == null) existing.sessionId = s.classSessionId ?? s.sessionId ?? s.id ?? null;
+          if (!existing.lifecycleStatus && (s.lifecycleStatus || s.status)) existing.lifecycleStatus = s.lifecycleStatus ?? s.status;
+          if (s.canJoinRoom === true) existing.canJoinRoom = true;
+          if (!existing.roomId && s.roomId) existing.roomId = s.roomId;
 
           if (isValidLearner && s.status) {
             existing.statuses.push(s.status);
@@ -231,6 +239,10 @@ export function useMentorScheduleWorkspace({
             cohortStatus: c.status,
             level: c.level || null,
             sessionNumber: s.number,
+            sessionId: s.classSessionId ?? s.sessionId ?? s.id ?? null,
+            lifecycleStatus: s.lifecycleStatus ?? s.status ?? null,
+            canJoinRoom: s.canJoinRoom === true,
+            roomId: s.roomId ?? null,
             totalSessions,
             capacity,
             enrolledCount,

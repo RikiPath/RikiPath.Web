@@ -54,7 +54,7 @@ export default function MentorGrading() {
     setError('');
 
     if (!levelId) {
-      setLevelError(tr('Vui lòng chọn trình độ JLPT tham chiếu.'));
+      setLevelError(tr('Vui lòng chọn cấp độ JLPT tham chiếu.'));
       return;
     }
     if (type === 'Writing') {

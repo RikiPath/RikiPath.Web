@@ -33,8 +33,8 @@
  * Floating controls (search, weather, home, language, calendar, notifications, profile — class .rp-hc) are
  * translucent glass whose variant is resolved from the Dynamic Sky scene (engine/headerGlass.js →
  * useHeaderGlass). The header carries the --header-glass-* tokens inline plus data-glass-variant /
- * data-glass-polarity; the rules below only consume tokens. Ratios are proven in tests/header_glass.test.js
- * (text ≥ 4.5:1 composited over each variant's worst sky; icons/boundaries ≥ 3:1).
+ * data-glass-polarity; the rules below only consume tokens. Verify contrast over each sky variant
+ * (text ≥ 4.5:1; icons/boundaries ≥ 3:1) during browser review.
  * Fallback tokens (no JS tokens yet) = the near-opaque system surface. */
 .rp-sky-header {
   --header-glass-bg: rgba(255, 255, 255, 0.92);

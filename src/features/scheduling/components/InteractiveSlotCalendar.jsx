@@ -27,11 +27,12 @@ import {
 } from 'lucide-react';
 import { AlertDialog, Modal, Popover, Tabs } from '@/components/ui/overlay.jsx';
 import { TimeInput, Input } from '@/components/ui/core.jsx';
-import { CountBadge, DatePicker, formatIsoDateDisplay } from '@/components/ui';
+import { DatePicker, formatIsoDateDisplay } from '@/components/ui';
 import { RefreshButton } from '@/components/ui/RefreshButton.jsx';
 import { RefreshingIndicator } from '@/components/ui/SakuraLoader.jsx';
 import { ContextualEmptyState } from '@/components/ui/SmartDataBoundary.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
+import { useSessionDetailModal } from '@/features/cohorts/components/sessionDetailModalContext.js';
 import { useLocale } from '@/locales/locale.js';
 import { previewTeachingConflicts } from '@/features/scheduling/api/mentorScheduleManageApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -346,6 +347,7 @@ export default function InteractiveSlotCalendar({
   nowMs: controlledNowMs = null,
 }) {
   const { locale, tr, trf, fmt } = useLocale();
+  const { openSessionDetail } = useSessionDetailModal();
   const dayLabels = locale === 'ja' ? DAY_SHORT_JA : DAY_SHORT_VI;
   const [internalNowMs, setInternalNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -449,8 +451,10 @@ export default function InteractiveSlotCalendar({
       onInspectProposal(ev.proposalId);
       return;
     }
+    if (ev?.eventType === 'session' && ev?.cohortId != null && ev?.sessionId != null
+      && openSessionDetail(ev, 'calendar')) return;
     setSelectedEvent(ev);
-  }, [onInspectProposal]);
+  }, [onInspectProposal, openSessionDetail]);
   const statusOptions = useMemo(
     () => (proposalMode
       ? (displayMode === 'list' ? REGISTRATION_TABLE_STATUS_OPTIONS : REGISTRATION_STATUS_OPTIONS)
@@ -1164,8 +1168,18 @@ export default function InteractiveSlotCalendar({
 
       events.push({
         id: `cohort-${cs.id || cs.availabilityId || startIso}`,
+        eventType: 'session',
         availabilityId: cs.availabilityId ?? null,
         cohortId: cs.cohortId ?? null,
+        sessionId: cs.sessionId ?? null,
+        sourceSession: cs,
+        lifecycleStatus: cs.lifecycleStatus ?? cs.status ?? null,
+        canJoinRoom: cs.canJoinRoom === true,
+        roomId: cs.roomId ?? null,
+        meetingUrl: cs.meetingUrl ?? null,
+        scheduledAt: startDate.toISOString(),
+        endTime: endDate.toISOString(),
+        sessionMinutes: mins,
         jlptLevelCode: cs.level || null,
         courseTitle: cs.cohortName || cleanTitle,
         sessionNumber: cs.sessionNumber || null,
@@ -2844,7 +2858,6 @@ export default function InteractiveSlotCalendar({
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-emerald-950">
-                  <CountBadge count={selectedSlots.length} size="md" />
                   <span>{trf('Đã chọn {0} khung giờ', { 0: selectedSlots.length })}</span>
                   <span className="text-emerald-700/80" aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white/90 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
@@ -3072,13 +3085,13 @@ export default function InteractiveSlotCalendar({
                           {selectedOnDay > 0 && (
                             <span
                               title={trf('Đang chọn {0} khung giờ chưa gửi trong ngày này', { 0: selectedOnDay })}
-                              className="rounded-full bg-emerald-100 px-1.5 py-px text-[9.5px] font-bold text-emerald-800"
+                              className="rp-num-center inline-flex items-center justify-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-emerald-800"
                             >
                               +{selectedOnDay}
                             </span>
                           )}
                         </div>
-                        <span className={`mx-auto mt-0.5 flex h-7.5 w-7.5 items-center justify-center rounded-full text-[14px] font-bold transition-all ${
+                        <span className={`rp-num-center mx-auto mt-0.5 flex h-7.5 w-7.5 items-center justify-center rounded-full text-[14px] font-bold leading-none transition-all ${
                           day.isToday && isSelectedDay
                             ? 'bg-rp-brand-pressed text-white ring-2 ring-rp-brand-border ring-offset-1 shadow-2xs'
                             : day.isToday
@@ -3538,7 +3551,7 @@ export default function InteractiveSlotCalendar({
                               setAnchor(cell.key);
                             }
                           }}
-                          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11.5px] font-bold transition-all ${
+                          className={`rp-num-center inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11.5px] font-bold leading-none transition-all ${
                             cell.isToday && isSelectedCell
                               ? 'bg-rp-brand-pressed text-white ring-2 ring-rp-brand-border ring-offset-1'
                               : cell.isToday

@@ -233,15 +233,19 @@ export const COMPLAINT_CATEGORIES = Object.freeze([
   { value: 'Other', label: 'Khác' },
 ]);
 export const COMPLAINT_STATUS_LABELS = Object.freeze({
-  Open: 'Đã tiếp nhận',
+  Open: 'Chờ tiếp nhận',
+  NeedsInformation: 'Cần bổ sung',
+  Withdrawn: 'Đã rút khiếu nại',
   UnderReview: 'Đang xem xét',
   Resolved: 'Đã xử lý',
   Rejected: 'Không chấp nhận',
 });
 
-export const submitCohortComplaint = async (courseId, { category, message, mentorId, refundReviewRequested, idempotencyKey, evidence }) => {
+export const submitCohortComplaint = async (courseId, { category, message, title, courseSessionId, mentorId, refundReviewRequested, idempotencyKey, evidence }) => {
   const form = new FormData();
   form.append('category', category);
+  if (title) form.append('title', title.trim());
+  if (courseSessionId) form.append('courseSessionId', String(courseSessionId));
   form.append('message', String(message || '').trim());
   form.append('idempotencyKey', idempotencyKey);
   if (mentorId) form.append('mentorId', String(mentorId));
@@ -253,16 +257,16 @@ export const getCohortComplaints = async (status) =>
   (await api.get(`${root}/complaints`, { params: status ? { status } : undefined })).result || [];
 export const getCohortComplaint = async (complaintId) =>
   (await api.get(`${root}/complaints/${complaintId}`)).result;
-export const respondCohortComplaint = async (complaintId, response) =>
-  (await api.post(`${root}/complaints/${complaintId}/mentor-response`, { response: String(response || '').trim() })).result;
+export const respondCohortComplaint = async (complaintId, response, expectedRevision) =>
+  (await api.post(`${root}/complaints/${complaintId}/mentor-response`, { response: String(response || '').trim(), expectedRevision })).result;
 export const decideCohortComplaint = async (complaintId, { status, decision, expectedRevision }) =>
   (await api.post(`${root}/complaints/${complaintId}/decision`, {
     status,
     decision: String(decision || '').trim(),
     expectedRevision: expectedRevision ?? null,
   })).result;
-export async function openCohortComplaintEvidence(complaintId) {
-  const blob = await api.get(`${root}/complaints/${complaintId}/evidence`, { responseType: 'blob' });
+export async function openCohortComplaintEvidence(complaintId, eventId = null) {
+  const blob = await api.get(`${root}/complaints/${complaintId}/evidence${eventId ? `/${eventId}` : ''}`, { responseType: 'blob' });
   const url = URL.createObjectURL(blob);
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60000);

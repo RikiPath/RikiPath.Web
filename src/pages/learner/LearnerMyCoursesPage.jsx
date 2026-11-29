@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, BookCheck, CalendarDays, CheckCircle2, Clock, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, CheckCircle2, Clock, Eye } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import HoldCountdown from '@/features/checkout/components/HoldCountdown.jsx';
 import { holdSecondsLeft } from '@/features/checkout/utils/hold.js';
@@ -9,11 +9,15 @@ import { paymentStateMessage } from '@/api/apiErrors.js';
 import { reconcileCoursePayment } from '@/features/cohorts/api/cohortApi';
 import { useLearnerCohortWorkspace } from '@/features/cohorts/hooks/useLearnerCohortWorkspace.js';
 import { isConfirmedCourseAccess, isPendingPaymentCourse, isVisibleInMyCourses } from '@/features/cohorts/utils/completionHelpers';
-import OccupancyProgressBar from '@/features/cohorts/components/OccupancyProgressBar.jsx';
-import { displayCourseTitle, getSessionJoinState } from '@/features/calendar/utils/calendarEventsModel.js';
-import { computeClassProgress, resolveCourseLifecycle } from '@/features/scheduling/utils/teachingLifecycleModel.js';
+import { fmtDate, fmtDateOnly } from '@/features/cohorts/utils/cohortCardModel';
+import { displayCourseTitle } from '@/features/calendar/utils/calendarEventsModel.js';
+import {
+  computeClassProgress,
+  isPreEnrollmentCloseLifecycle,
+  resolveContextualClassBadge,
+  resolveCourseLifecycle,
+} from '@/features/scheduling/utils/teachingLifecycleModel.js';
 import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation.js';
-import { formatDate } from '@/utils/dateTimeFormat.js';
 import { formatVnDateTime, parseUtcDate } from '@/utils/vnDateTime.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { useNow } from '@/hooks/useNow.js';
@@ -25,8 +29,10 @@ import {
   ContextualEmptyState,
   ContextualErrorState,
   Modal,
+  OverlayCard,
   PageContainer,
   ProgressBar,
+  RefreshButton,
   RefreshingIndicator,
   SakuraLoader,
   UserAvatar,
@@ -34,6 +40,8 @@ import {
   notify,
 } from '@/components/ui';
 import { StatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import ClassStatusBadge from '@/features/cohorts/components/ClassStatusBadge.jsx';
+import CohortDetailModal from '@/features/cohorts/components/CohortDetailModal.jsx';
 import { IllustratedPageHeader } from '@/features/learner-ui';
 
 const PAYOS_RETURN_KEYS = ['code', 'id', 'cancel', 'status', 'orderCode', 'paymentReturn', 'paymentCancel'];
@@ -64,7 +72,7 @@ function PendingPaymentAction({ checkoutUrl, expiresAt, label }) {
   return (
     <a
       href={checkoutUrl}
-      className="rp-focus inline-flex h-9 items-center justify-center rounded-xl border border-amber-200 bg-amber-100 px-4 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-200/80"
+      className="rp-focus ml-auto inline-flex h-9 items-center justify-center rounded-xl border border-amber-200 bg-amber-100 px-4 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-200/80"
     >
       {label}
     </a>
@@ -81,19 +89,24 @@ export default function LearnerMyCoursesPage() {
   const mentorIdParam = searchParams.get('mentorId');
   const legacyCourseIdParam = Number(searchParams.get('courseId'));
   const legacyCohortIdParam = Number(searchParams.get('cohortId'));
+  const detailCohortIdParam = Number(searchParams.get('detail'));
+  const blockedParam = searchParams.get('blocked');
   const hasPayOsCallback = PAYOS_RETURN_KEYS.some((key) => searchParams.has(key));
   const returnedCourseId = parseReturnedCohortCourseId(searchParams);
 
   const [confirmedEnrollment, setConfirmedEnrollment] = useState(null);
+  const [detailCourseId, setDetailCourseId] = useState(null);
+  const [handledDetailRequest, setHandledDetailRequest] = useState('');
   const reconcileRanRef = useRef(false);
   const autoReconcileInFlightRef = useRef(false);
   const lastAutoSyncAtRef = useRef(0);
   const expiredReconciledIdsRef = useRef(new Set());
+  const blockedHandledRef = useRef('');
 
-  const workspace = useLearnerCohortWorkspace({ includeHomework: true });
+  const workspace = useLearnerCohortWorkspace({ includeCohorts: true });
   const {
     courses,
-    homeworks,
+    cohorts,
     coursesQuery,
     actionError,
     actionNotice,
@@ -102,8 +115,13 @@ export default function LearnerMyCoursesPage() {
     invalidateAll,
   } = workspace;
 
+  const cohortById = useMemo(
+    () => new Map((cohorts || []).map((c) => [Number(c.id), c])),
+    [cohorts],
+  );
+
   const visibleCourses = useMemo(
-    () => courses.filter((c) => isVisibleInMyCourses(c, nowMs)),
+    () => courses.filter((c) => isVisibleInMyCourses(c, nowMs) || (c.status === 'PaymentReview' && c.paymentStatus === 'Paid')),
     [courses, nowMs],
   );
 
@@ -283,40 +301,179 @@ export default function LearnerMyCoursesPage() {
     };
   }, [pendingCourseIdsKey, hasPayOsCallback, coursesQuery.isPending, syncPendingCourses]);
 
-  const pendingHomeworkByCohort = useMemo(() => {
-    const map = new Map();
-    homeworks.forEach((hw) => {
-      if (!hw.cohortId || hw.status === 'Graded' || hw.submission) return;
-      map.set(hw.cohortId, (map.get(hw.cohortId) || 0) + 1);
-    });
-    return map;
-  }, [homeworks]);
+  // Handle ?blocked=workspace, ?detail=X, ?courseId=X, ?cohortId=X without forcing entry into an unopened workspace.
+  const requestedDetailCourse = !coursesQuery.isPending && !hasPayOsCallback
+    ? ((detailCohortIdParam > 0
+      ? visibleCourses.find((course) => Number(course.cohortId) === detailCohortIdParam) : null)
+      || (legacyCourseIdParam > 0
+        ? visibleCourses.find((course) => Number(course.id) === legacyCourseIdParam) : null)
+      || (legacyCohortIdParam > 0
+        ? visibleCourses.find((course) => Number(course.cohortId) === legacyCohortIdParam) : null))
+    : null;
+  const detailRequestKey = requestedDetailCourse && (blockedParam === 'workspace' || detailCohortIdParam > 0 || legacyCourseIdParam > 0)
+    ? `${blockedParam || ''}|${detailCohortIdParam}|${legacyCourseIdParam}|${legacyCohortIdParam}|${requestedDetailCourse.id}`
+    : '';
+  if (detailRequestKey !== handledDetailRequest) {
+    setHandledDetailRequest(detailRequestKey);
+    if (detailRequestKey) setDetailCourseId(requestedDetailCourse.id);
+  }
+  useEffect(() => {
+    if (coursesQuery.isPending || hasPayOsCallback) return;
+
+    const matchByDetail = detailCohortIdParam > 0
+      ? visibleCourses.find((c) => Number(c.cohortId) === detailCohortIdParam)
+      : null;
+    const matchByCourse = legacyCourseIdParam > 0
+      ? visibleCourses.find((c) => Number(c.id) === legacyCourseIdParam)
+      : null;
+    const matchByCohort = legacyCohortIdParam > 0
+      ? visibleCourses.find((c) => Number(c.cohortId) === legacyCohortIdParam)
+      : null;
+    const targetCourse = matchByDetail || matchByCourse || matchByCohort || null;
+
+    if (blockedParam === 'workspace') {
+      const dedupeKey = `${detailCohortIdParam}|${legacyCourseIdParam}`;
+      if (blockedHandledRef.current !== dedupeKey) {
+        blockedHandledRef.current = dedupeKey;
+        notify.info(
+          tr('Lớp học chưa mở. Bạn có thể xem thông tin lớp trước nhé.'),
+          '',
+          { key: 'workspace-locked-redirect' },
+        );
+      }
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('blocked');
+        return next;
+      }, { replace: true });
+      return;
+    }
+
+    if (detailCohortIdParam > 0 && targetCourse) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('detail');
+        return next;
+      }, { replace: true });
+      return;
+    }
+
+    if (legacyCourseIdParam > 0 && targetCourse && isConfirmedCourseAccess(targetCourse)) {
+      const matchedCohort = cohortById.get(Number(targetCourse.cohortId)) || null;
+      const targetLifecycle = resolveCourseLifecycle(targetCourse, nowMs, matchedCohort);
+      if (isPreEnrollmentCloseLifecycle(targetLifecycle.id) || targetCourse.cohortIsWorkspaceOpen === false) {
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('courseId');
+          return next;
+        }, { replace: true });
+      }
+    }
+  }, [
+    coursesQuery.isPending,
+    hasPayOsCallback,
+    detailCohortIdParam,
+    legacyCourseIdParam,
+    legacyCohortIdParam,
+    blockedParam,
+    visibleCourses,
+    cohortById,
+    nowMs,
+    setSearchParams,
+    tr,
+  ]);
+
+  const detailCourse = useMemo(
+    () => (detailCourseId ? visibleCourses.find((c) => Number(c.id) === Number(detailCourseId)) || null : null),
+    [detailCourseId, visibleCourses],
+  );
+
+  const detailModalPayload = useMemo(() => {
+    if (!detailCourse) return null;
+    const baseCohort = cohortById.get(Number(detailCourse.cohortId)) || null;
+    const sessions = (Array.isArray(baseCohort?.sessions) && baseCohort.sessions.length > 0)
+      ? baseCohort.sessions
+      : (detailCourse.sessions || []);
+    const cohort = {
+      ...(baseCohort || {}),
+      id: detailCourse.cohortId || baseCohort?.id,
+      name: displayCourseTitle(detailCourse, baseCohort?.name || tr('Lớp học nhóm')),
+      level: detailCourse.level || baseCohort?.level || '',
+      mentorId: detailCourse.mentorId || baseCohort?.mentorId || null,
+      mentorName: detailCourse.mentorName || baseCohort?.mentorName || tr('Giáo viên lớp nhóm'),
+      mentorAvatarUrl: detailCourse.mentorAvatarUrl || baseCohort?.mentorAvatarUrl || null,
+      startsAt: baseCohort?.startsAt || detailCourse.startsAt,
+      endsAt: baseCohort?.endsAt || detailCourse.endsAt,
+      enrollmentClosesAtUtc: baseCohort?.enrollmentClosesAtUtc || detailCourse.cohortEnrollmentClosesAtUtc || null,
+      enrollmentClosedAtUtc: baseCohort?.enrollmentClosedAtUtc || detailCourse.cohortEnrollmentClosedAtUtc || null,
+      status: baseCohort?.status || detailCourse.cohortStatus || 'Published',
+      cancellationReason: baseCohort?.cancellationReason || detailCourse.cohortCancellationReason || null,
+      totalSessions: baseCohort?.totalSessions || detailCourse.totalSessions || sessions.length,
+      sessionMinutes: baseCohort?.sessionMinutes || detailCourse.sessionMinutes || 90,
+      sessionsPerWeek: baseCohort?.sessionsPerWeek || detailCourse.sessionsPerWeek || 0,
+      courseDurationWeeks: baseCohort?.courseDurationWeeks || detailCourse.cohortCourseDurationWeeks || null,
+      confirmedEnrolledCount: baseCohort?.confirmedEnrolledCount ?? detailCourse.cohortConfirmedEnrolledCount ?? 1,
+      capacity: baseCohort?.capacity ?? detailCourse.cohortCapacity ?? null,
+      capacitySnapshot: baseCohort?.capacitySnapshot ?? detailCourse.cohortCapacity ?? null,
+      isEnrollmentWindowOpen: baseCohort?.isEnrollmentWindowOpen ?? detailCourse.cohortIsEnrollmentWindowOpen,
+      isWorkScheduleEligible: baseCohort?.isWorkScheduleEligible ?? detailCourse.cohortIsWorkScheduleEligible,
+      isWorkspaceOpen: baseCohort?.isWorkspaceOpen ?? detailCourse.cohortIsWorkspaceOpen,
+      schedulePattern: baseCohort?.schedulePattern || null,
+      sessions,
+      attachments: baseCohort?.attachments || [],
+      courseObjective: baseCohort?.courseObjective || null,
+      myEnrollmentCourseId: detailCourse.id,
+    };
+    const lifecycle = resolveCourseLifecycle(detailCourse, nowMs, baseCohort);
+    return { cohort, lifecycle, courseId: detailCourse.id };
+  }, [detailCourse, cohortById, nowMs, tr]);
 
   // Preserve deep-link compatibility for legacy /my-courses?tab=cohorts, ?mentorId=X, ?courseId=X, or ?cohortId=X.
   if ((tabParam === 'cohorts' || Boolean(mentorIdParam)) && !hasPayOsCallback) {
     return <Navigate to={mentorIdParam ? `/cohorts?mentorId=${encodeURIComponent(mentorIdParam)}` : '/cohorts'} replace />;
   }
-  if (legacyCourseIdParam > 0 && !hasPayOsCallback && !coursesQuery.isLoading) {
+  if (legacyCourseIdParam > 0 && blockedParam !== 'workspace' && !detailCohortIdParam && !hasPayOsCallback && !coursesQuery.isPending) {
     const matched = courses.find((c) => Number(c.id) === legacyCourseIdParam);
     if (matched && isConfirmedCourseAccess(matched)) {
-      return <Navigate to={`/my-courses/${legacyCourseIdParam}`} replace />;
+      const matchedCohort = cohortById.get(Number(matched.cohortId)) || null;
+      const matchedLifecycle = resolveCourseLifecycle(matched, nowMs, matchedCohort);
+      const isOpen = !isPreEnrollmentCloseLifecycle(matchedLifecycle.id)
+        && matchedLifecycle.id !== 'Cancelled'
+        && matched.cohortIsWorkspaceOpen !== false;
+      if (isOpen) {
+        return <Navigate to={`/my-courses/${legacyCourseIdParam}`} replace />;
+      }
     }
   }
-  if (legacyCohortIdParam > 0 && !coursesQuery.isLoading && !hasPayOsCallback) {
+  if (legacyCohortIdParam > 0 && !coursesQuery.isPending && !hasPayOsCallback) {
     const matched = courses.find((c) => Number(c.cohortId) === legacyCohortIdParam);
-    if (matched && isConfirmedCourseAccess(matched)) return <Navigate to={`/my-courses/${matched.id}`} replace />;
+    if (matched && isConfirmedCourseAccess(matched)) {
+      const matchedCohort = cohortById.get(Number(matched.cohortId)) || null;
+      const matchedLifecycle = resolveCourseLifecycle(matched, nowMs, matchedCohort);
+      const isOpen = !isPreEnrollmentCloseLifecycle(matchedLifecycle.id)
+        && matchedLifecycle.id !== 'Cancelled'
+        && matched.cohortIsWorkspaceOpen !== false;
+      if (isOpen) return <Navigate to={`/my-courses/${matched.id}`} replace />;
+    }
     if (!matched) return <Navigate to="/cohorts" replace />;
   }
 
   return (
     <LearnerShell breadcrumb={tr('Lớp của tôi')}>
-      <PageContainer width="default" className="space-y-6">
+      <PageContainer width="wide" className="space-y-4">
         <IllustratedPageHeader
           icon="group"
           tone="sky"
           eyebrow={tr('Học nhóm')}
           title={tr('Lớp học của tôi')}
           description={tr('Mỗi lớp có không gian riêng với lịch học, bài tập, điểm danh và hỗ trợ theo đúng ngữ cảnh.')}
+          actions={!coursesQuery.isPending && !coursesQuery.isError && (
+            <RefreshButton
+              size="md"
+              onRefresh={invalidateAll}
+              refreshing={coursesQuery.isFetching}
+            />
+          )}
         />
 
         {coursesQuery.isFetching && !coursesQuery.isPending && (
@@ -372,92 +529,132 @@ export default function LearnerMyCoursesPage() {
             />
           </Card>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {visibleCourses.map((course) => {
-              const title = displayCourseTitle(course, tr('Lớp học nhóm'));
-              const confirmed = isConfirmedCourseAccess(course);
-              const pendingPayment = isPendingPaymentCourse(course, nowMs);
-              const lifecycle = confirmed
-                ? resolveCourseLifecycle(course, nowMs)
-                : { id: 'PendingPayment', label: 'Chờ thanh toán', tone: 'warning' };
-              const sessions = confirmed && Array.isArray(course.sessions) ? course.sessions : [];
-              const sessionMinutes = course.sessionMinutes || 90;
-              const validSessions = sessions
-                .filter((s) => s && !CANCELLED_SESSION_STATUSES.has(s.status))
-                .sort((a, b) => (parseUtcDate(a.scheduledAt)?.getTime() ?? 0) - (parseUtcDate(b.scheduledAt)?.getTime() ?? 0));
-              const firstValidSession = validSessions[0] || null;
-              const nextSession = validSessions.find((s) => {
-                if (s.status !== 'Scheduled') return false;
-                const startMs = parseUtcDate(s.scheduledAt)?.getTime() ?? 0;
-                return startMs + sessionMinutes * 60_000 >= nowMs - 30 * 60_000;
-              }) || null;
+          <div className="@container">
+            <div className="grid grid-cols-1 items-stretch gap-4 @[760px]:grid-cols-2 @[1200px]:grid-cols-3">
+              {visibleCourses.map((course) => {
+                const matchedCohort = cohortById.get(Number(course.cohortId)) || null;
+                const title = displayCourseTitle(course, tr('Lớp học nhóm'));
+                const confirmed = isConfirmedCourseAccess(course);
+                const pendingPayment = isPendingPaymentCourse(course, nowMs);
+                const lifecycle = confirmed
+                  ? resolveCourseLifecycle(course, nowMs, matchedCohort)
+                  : { id: 'PendingPayment', label: 'Chờ thanh toán', tone: 'warning' };
+                const levelCode = formatJlptLevel(course.level);
+                const sessions = confirmed && Array.isArray(course.sessions) ? course.sessions : [];
+                const sessionMinutes = course.sessionMinutes || 90;
+                const sessionsPerWeek = Number(
+                  course.sessionsPerWeek
+                  || matchedCohort?.sessionsPerWeek
+                  || (Array.isArray(matchedCohort?.schedulePattern) ? matchedCohort.schedulePattern.length : 0)
+                  || 0,
+                );
+                const enrollmentClosesAt = course.cohortEnrollmentClosesAtUtc || matchedCohort?.enrollmentClosesAtUtc || null;
+                const mentorId = course.mentorId || matchedCohort?.mentorId || null;
+                const validSessions = sessions
+                  .filter((s) => s && !CANCELLED_SESSION_STATUSES.has(s.status))
+                  .sort((a, b) => (parseUtcDate(a.scheduledAt)?.getTime() ?? 0) - (parseUtcDate(b.scheduledAt)?.getTime() ?? 0));
+                const isPreEnrollmentClose = confirmed && isPreEnrollmentCloseLifecycle(lifecycle.id);
+                const isRecruiting = lifecycle.displayId === 'Recruiting' || lifecycle.displayId === 'Full';
+                const showCourseProgress = lifecycle.displayId === 'Open' || lifecycle.displayId === 'Completed';
+                const canOpenWorkspace = confirmed && !isPreEnrollmentClose && lifecycle.id !== 'Cancelled' && course.cohortIsWorkspaceOpen !== false;
+                const rawProgress = computeClassProgress(sessions, course.totalSessions || validSessions.length);
+                const totalSessionsCount = rawProgress.totalSessions || course.totalSessions || validSessions.length || 0;
+                const progress = isPreEnrollmentClose
+                  ? { completedSessions: 0, totalSessions: totalSessionsCount, percent: 0 }
+                  : rawProgress;
+                const weeksCount = course.cohortCourseDurationWeeks
+                  || matchedCohort?.courseDurationWeeks
+                  || (totalSessionsCount > 0 && sessionsPerWeek > 0
+                    ? Math.max(1, Math.ceil(totalSessionsCount / sessionsPerWeek))
+                    : null);
+                const operationalBadge = confirmed
+                  ? resolveContextualClassBadge(lifecycle, { context: 'learner-enrolled' })
+                  : lifecycle;
 
-              const progress = computeClassProgress(sessions, course.totalSessions || validSessions.length);
-              const totalSessionsCount = progress.totalSessions || course.totalSessions || validSessions.length || 0;
-              const weeksCount = course.cohortCourseDurationWeeks
-                || (totalSessionsCount > 0 && course.sessionsPerWeek > 0
-                  ? Math.max(1, Math.ceil(totalSessionsCount / course.sessionsPerWeek))
-                  : null);
-              const capacity = Number(course.cohortCapacity ?? course.capacitySnapshot ?? 0) || 0;
-              const confirmedCount = Math.max(
-                confirmed ? 1 : 0,
-                Number(course.cohortConfirmedEnrolledCount ?? 0) || 0,
-              );
-              const joinState = confirmed && nextSession
-                ? getSessionJoinState(nextSession, course, nowMs, { lifecycleId: lifecycle.id })
-                : null;
-              const hwPending = confirmed && course.cohortId ? pendingHomeworkByCohort.get(course.cohortId) || 0 : 0;
-
-              return (
-                <Card
-                  key={course.id}
-                  className={cx(
-                    'flex flex-col justify-between gap-4 p-5',
-                    confirmed && 'rp-card-hover',
-                  )}
-                >
-                  <div className="space-y-3.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge tone={lifecycle.tone} label={lifecycle.label} />
-                          {course.level && (
-                            <span className="text-[13px] font-semibold text-rp-text-2">
-                              {formatJlptLevel(course.level)}
+                return (
+                  <Card
+                    key={course.id}
+                    padded={false}
+                    className={cx(
+                      '@container flex h-full min-w-0 flex-col p-4 sm:p-5 transition-colors hover:border-rp-brand-border/75',
+                      confirmed && 'rp-card-hover',
+                    )}
+                  >
+                    {/* 1. Tên lớp + Giáo viên bên trái; Trạng thái bên phải (đồng bộ CohortDiscoveryCard) */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5">
+                        <h2
+                          className="m-0 text-[16.5px] font-bold leading-snug text-rp-text [overflow-wrap:anywhere]"
+                          title={title}
+                        >
+                          {title}
+                        </h2>
+                        {mentorId ? (
+                          <Link
+                            to={`/mentors/${mentorId}/`}
+                            className="group inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-rp-text-2 transition-colors hover:text-rp-brand-strong"
+                          >
+                            <UserAvatar
+                              src={course.mentorAvatarUrl}
+                              name={course.mentorName || tr('Giáo viên')}
+                              size={22}
+                            />
+                            <span className="rp-underline truncate group-hover:[background-size:100%_1.5px]">
+                              {course.mentorName || tr('Chưa phân công')}
                             </span>
-                          )}
-                          {confirmed && lifecycle.id === 'Teaching' && joinState?.isLive && (
-                            <StatusBadge tone="success" label="Phòng đang mở" />
-                          )}
-                        </div>
-                        <h2 className="mt-2 text-lg font-bold text-rp-text">{title}</h2>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-rp-text-muted">
-                          <UserAvatar
-                            src={course.mentorAvatarUrl}
-                            name={course.mentorName || tr('Giáo viên')}
-                            size="xs"
-                          />
-                          <span>
-                            {tr('Giáo viên:')}{' '}
-                            <span className="font-semibold text-rp-text">{course.mentorName || tr('Chưa phân công')}</span>
+                          </Link>
+                        ) : (
+                          <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-rp-text-2">
+                            <UserAvatar
+                              src={course.mentorAvatarUrl}
+                              name={course.mentorName || tr('Giáo viên')}
+                              size={22}
+                            />
+                            <span className="truncate">
+                              {course.mentorName || tr('Chưa phân công')}
+                            </span>
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">
-                            {trf('{0} buổi', { 0: totalSessionsCount })}
-                            {weeksCount ? ` · ${trf('{0} tuần', { 0: weeksCount })}` : ''}
-                            {` · ${trf('{0} phút/buổi', { 0: sessionMinutes })}`}
-                          </span>
-                        </div>
+                        )}
                       </div>
+
+                      {!confirmed ? (
+                        <StatusBadge tone={lifecycle.tone} label={lifecycle.label} className="shrink-0" />
+                      ) : operationalBadge ? (
+                        <ClassStatusBadge lifecycle={lifecycle} context="learner-enrolled" className="shrink-0" />
+                      ) : null}
+                    </div>
+
+                    {/* 2. Tần suất, số tuần, tổng số buổi và thời lượng mỗi buổi */}
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-rp-line/65 pt-2.5 text-[12.5px] font-medium tabular-nums text-rp-text-2">
+                      {sessionsPerWeek > 0 && (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <CalendarCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
+                          {trf('{0} buổi/tuần', { 0: sessionsPerWeek })}
+                        </span>
+                      )}
+                      {weeksCount ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
+                          {trf('{0} tuần', { 0: weeksCount })}
+                        </span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <BookOpen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
+                        {totalSessionsCount > 0 ? trf('{0} buổi', { 0: totalSessionsCount }) : '—'}
+                      </span>
+                      {sessionMinutes > 0 && (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
+                          {trf('{0} phút/buổi', { 0: sessionMinutes })}
+                        </span>
+                      )}
                     </div>
 
                     {!confirmed ? (
-                      <>
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-rp-line/80 bg-rp-bg-2/50 px-3.5 py-2.5 text-xs">
-                          <span className="text-rp-text-muted">{tr('Học phí trọn khóa')}</span>
-                          <span className="text-sm font-bold tabular-nums text-rp-brand-strong">
-                            {Number(course.amount) > 0 ? formatTuitionVnd(course.amount) : tr('Miễn phí')}
-                          </span>
+                      <div className="mt-2.5 space-y-2 border-t border-rp-line/65 pt-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-rp-text-muted">{tr('Trạng thái giữ chỗ')}</span>
+                          <span className="font-semibold text-rp-warning">{tr('Chờ hoàn tất thanh toán')}</span>
                         </div>
 
                         {pendingPayment && course.paymentExpiresAt && (
@@ -465,180 +662,167 @@ export default function LearnerMyCoursesPage() {
                             <HoldCountdown expiresAt={course.paymentExpiresAt} className="text-xs" />
                           </div>
                         )}
-                      </>
+                      </div>
                     ) : (
                       <>
-                        {/* Standardized 3-milestone timeline: 1. Hạn tuyển sinh -> 2. Ngày bắt đầu -> 3. Ngày kết thúc */}
-                        <div className="space-y-2 rounded-xl border border-rp-line/80 bg-rp-bg-2/40 p-3 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 text-rp-text-muted">
-                              <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
-                              {tr('Hạn tuyển sinh')}
-                            </span>
-                            <span className="font-semibold tabular-nums text-rp-text">
-                              {course.cohortEnrollmentClosesAtUtc ? formatVnDateTime(course.cohortEnrollmentClosesAtUtc) : '—'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 text-rp-text-muted">
-                              <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
-                              {tr('Ngày bắt đầu')}
-                            </span>
-                            <span className="font-semibold tabular-nums text-rp-text">
-                              {course.startsAt ? formatDate(course.startsAt, '—') : '—'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 text-rp-text-muted">
-                              <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand" />
-                              {tr('Ngày kết thúc')}
-                            </span>
-                            <span className="font-semibold tabular-nums text-rp-text">
-                              {course.endsAt ? formatDate(course.endsAt, '—') : '—'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Seat occupancy + course teaching progress separated visually */}
-                        <div className="space-y-3">
-                          {capacity > 0 && (
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="flex items-center gap-1.5 text-rp-text-muted">
-                                  <Users aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
-                                  {tr('Sĩ số lớp học')}
-                                </span>
-                                <span className="font-semibold tabular-nums text-rp-text">
-                                  {trf('{0}/{1} học viên', { 0: confirmedCount, 1: capacity })}
-                                </span>
-                              </div>
-                              <OccupancyProgressBar
-                                enrolledCount={confirmedCount}
-                                capacity={capacity}
-                                size="sm"
-                                label={trf('Sĩ số lớp học {0}/{1} học viên', { 0: confirmedCount, 1: capacity })}
-                              />
-                            </div>
+                        {/* 3. Các mốc thời gian (trước chốt lớp: 3 cột; sau chốt lớp: 2 cột) */}
+                        <div
+                          className={cx(
+                            'mt-2.5 grid grid-cols-1 divide-y divide-rp-line/60 border-t border-rp-line/65 pt-2.5',
+                            isPreEnrollmentClose
+                              ? '@[400px]:grid-cols-3 @[400px]:divide-x @[400px]:divide-y-0'
+                              : '@[320px]:grid-cols-2 @[320px]:divide-x @[320px]:divide-y-0',
                           )}
-
-                          {totalSessionsCount > 0 && (
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="text-rp-text-muted">{tr('Tiến trình khóa học')}</span>
-                                <span className="font-semibold tabular-nums text-rp-text">
-                                  {trf('{0}/{1} buổi', { 0: progress.completedSessions, 1: totalSessionsCount })} ({progress.percent}%)
-                                </span>
-                              </div>
-                              <ProgressBar
-                                value={progress.completedSessions}
-                                max={totalSessionsCount}
-                                tone="success"
-                                size="sm"
-                                label={trf('Tiến trình khóa học {0}/{1} buổi', { 0: progress.completedSessions, 1: totalSessionsCount })}
-                              />
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Stage-appropriate summary */}
-                        <div className="grid gap-2 rounded-xl border border-rp-line/80 bg-rp-bg-2/50 p-3 text-xs">
-                          {(lifecycle.id === 'Recruiting' || lifecycle.id === 'Upcoming') && (
-                            <>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-1.5 text-rp-text-muted">
-                                  <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                                  {lifecycle.id === 'Recruiting' ? tr('Buổi đầu tiên dự kiến') : tr('Buổi học đầu tiên')}
-                                </span>
-                                <span className="font-semibold tabular-nums text-rp-text">
-                                  {firstValidSession
-                                    ? formatVnDateTime(firstValidSession.scheduledAt)
-                                    : course.cohortFirstSessionStartUtc
-                                      ? formatVnDateTime(course.cohortFirstSessionStartUtc)
-                                      : tr('Chưa xếp lịch')}
-                                </span>
-                              </div>
-                              {lifecycle.id === 'Recruiting' && (
-                                <p className="m-0 text-[12.5px] text-rp-text-muted">
-                                  {tr('Lớp đang tuyển sinh; lịch học dự kiến đã được thiết lập.')}
-                                </p>
-                              )}
-                            </>
-                          )}
-
-                          {lifecycle.id === 'Teaching' && (
-                            <>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-1.5 text-rp-text-muted">
-                                  <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                                  {tr('Buổi tiếp theo')}
-                                </span>
-                                <span className="font-semibold tabular-nums text-rp-text">
-                                  {nextSession ? formatVnDateTime(nextSession.scheduledAt) : tr('Đã hoàn tất lịch học')}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-1.5 text-rp-text-muted">
-                                  <BookCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                                  {tr('Bài tập chưa nộp')}
-                                </span>
-                                <span className={cx('font-semibold tabular-nums', hwPending > 0 ? 'text-rp-brand-strong' : 'text-rp-text-muted')}>
-                                  {hwPending > 0 ? trf('{0} bài', { 0: hwPending }) : tr('Không có')}
-                                </span>
-                              </div>
-                            </>
-                          )}
-
-                          {lifecycle.id === 'Completed' && (
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="flex items-center gap-1.5 text-rp-text-muted">
-                                <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-success" />
-                                {tr('Trạng thái hoàn thành')}
+                        >
+                          {isPreEnrollmentClose && (
+                            <div className="flex items-center justify-between gap-2 pb-1.5 @[400px]:flex-col @[400px]:items-start @[400px]:justify-center @[400px]:gap-0.5 @[400px]:pb-0 @[400px]:pr-3">
+                              <span className="flex items-center gap-1 text-[11.5px] font-medium text-rp-text-muted">
+                                <Clock aria-hidden="true" className="h-3 w-3 shrink-0 text-rp-brand" />
+                                <span>{tr('Hạn tuyển sinh')}</span>
                               </span>
-                              <span className="font-semibold tabular-nums text-rp-success">
-                                {trf('{0}/{1} buổi đã hoàn thành', { 0: progress.completedSessions, 1: totalSessionsCount })}
-                              </span>
+                              <strong className="text-[12.5px] font-semibold tabular-nums text-rp-text">
+                                {enrollmentClosesAt ? fmtDate(enrollmentClosesAt) : '—'}
+                              </strong>
                             </div>
                           )}
-                        </div>
-                      </>
-                    )}
-                  </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rp-line pt-3">
-                    {!confirmed ? (
-                      pendingPayment ? (
-                        <PendingPaymentAction
-                          checkoutUrl={course.checkoutUrl}
-                          expiresAt={course.paymentExpiresAt}
-                          label={tr('Tiếp tục thanh toán')}
-                        />
-                      ) : null
-                    ) : (
-                      <>
-                        {lifecycle.id === 'Teaching' && joinState?.canJoin ? (
-                          <Link
-                            to={joinState.roomHref}
-                            className="rp-focus inline-flex h-9 items-center gap-1 rounded-xl bg-rp-success px-3.5 text-xs font-semibold text-white hover:opacity-95"
+                          <div
+                            className={cx(
+                              'flex items-center justify-between gap-2',
+                              isPreEnrollmentClose
+                                ? 'py-1.5 @[400px]:flex-col @[400px]:items-start @[400px]:justify-center @[400px]:gap-0.5 @[400px]:px-3 @[400px]:py-0'
+                                : 'pb-1.5 @[320px]:flex-col @[320px]:items-start @[320px]:justify-center @[320px]:gap-0.5 @[320px]:pb-0 @[320px]:pr-3',
+                            )}
                           >
-                            {tr('Vào phòng học')}
-                          </Link>
-                        ) : (
-                          <span />
+                            <span className="flex items-center gap-1 text-[11.5px] font-medium text-rp-text-muted">
+                              <CalendarDays aria-hidden="true" className="h-3 w-3 shrink-0 text-rp-brand" />
+                              <span>{tr('Ngày bắt đầu')}</span>
+                            </span>
+                            <strong className="text-[12.5px] font-semibold tabular-nums text-rp-text">
+                              {course.startsAt ? fmtDateOnly(course.startsAt) : '—'}
+                            </strong>
+                          </div>
+
+                          <div
+                            className={cx(
+                              'flex items-center justify-between gap-2 pt-1.5',
+                              isPreEnrollmentClose
+                                ? '@[400px]:flex-col @[400px]:items-start @[400px]:justify-center @[400px]:gap-0.5 @[400px]:pl-3 @[400px]:pt-0'
+                                : '@[320px]:flex-col @[320px]:items-start @[320px]:justify-center @[320px]:gap-0.5 @[320px]:pl-3 @[320px]:pt-0',
+                            )}
+                          >
+                            <span className="flex items-center gap-1 text-[11.5px] font-medium text-rp-text-muted">
+                              <CalendarDays aria-hidden="true" className="h-3 w-3 shrink-0 text-rp-brand" />
+                              <span>{tr('Ngày kết thúc')}</span>
+                            </span>
+                            <strong className="text-[12.5px] font-semibold tabular-nums text-rp-text">
+                              {course.endsAt ? fmtDateOnly(course.endsAt) : '—'}
+                            </strong>
+                          </div>
+                        </div>
+
+                        {/* 4. Cấp độ & Tiến trình khóa học: dùng cùng trục cột với hàng ngày bắt đầu/kết thúc */}
+                        {(levelCode || (showCourseProgress && totalSessionsCount > 0)) && (
+                          <div className={cx(
+                            'mt-2.5 grid grid-cols-1 divide-y divide-rp-line/60 border-t border-rp-line/65 pt-2.5 @[320px]:grid-cols-2 @[320px]:divide-x @[320px]:divide-y-0',
+                            showCourseProgress && totalSessionsCount > 0 && 'pb-2.5',
+                          )}>
+                            {levelCode && (
+                              <div
+                                className={cx(
+                                  'flex flex-wrap items-center gap-2 py-1.5 @[320px]:py-0',
+                                  showCourseProgress && totalSessionsCount > 0
+                                    ? '@[320px]:pr-3'
+                                    : '@[320px]:col-span-2',
+                                )}
+                              >
+                                <span className="text-[12.5px] font-medium text-rp-text-muted">
+                                  {tr('Cấp độ')}: <strong className="font-semibold text-rp-text">{levelCode}</strong>
+                                </span>
+                              </div>
+                            )}
+
+                            {showCourseProgress && totalSessionsCount > 0 && (
+                              <div
+                                className={cx(
+                                  'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 pt-2.5 @[320px]:pt-0',
+                                  levelCode ? '@[320px]:pl-3' : '@[320px]:col-span-2',
+                                )}
+                              >
+                                <span className="text-[12.5px] font-semibold tabular-nums text-rp-text">
+                                  {tr('Tiến trình')}:{' '}
+                                  {trf('{0}/{1} buổi', {
+                                    0: progress.completedSessions,
+                                    1: totalSessionsCount,
+                                  })}{' '}
+                                  ({progress.percent}%)
+                                </span>
+                                <div className="min-w-[96px] max-w-[240px] flex-1">
+                                  <ProgressBar
+                                    value={progress.completedSessions}
+                                    max={totalSessionsCount}
+                                    tone={lifecycle.displayId === 'Completed' ? 'success' : 'brand'}
+                                    size="sm"
+                                    label={trf('Tiến trình khóa học {0}/{1} buổi', {
+                                      0: progress.completedSessions,
+                                      1: totalSessionsCount,
+                                    })}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         )}
 
-                        <Link
-                          to={`/my-courses/${course.id}`}
-                          className="rp-focus inline-flex h-9 items-center gap-1.5 rounded-xl bg-rp-brand-pressed px-4 text-xs font-semibold text-white transition-colors hover:bg-rp-brand-strong"
-                        >
-                          {lifecycle.id === 'Completed' ? tr('Xem lại lớp học') : tr('Mở không gian lớp')}
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
                       </>
                     )}
-                  </div>
-                </Card>
-              );
-            })}
+
+                    {/* 5. Footer đồng bộ kích thước nút với CohortDiscoveryCard */}
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-rp-line/70 pt-3">
+                      {!confirmed ? (
+                        pendingPayment ? (
+                          <PendingPaymentAction
+                            checkoutUrl={course.checkoutUrl}
+                            expiresAt={course.paymentExpiresAt}
+                            label={tr('Tiếp tục thanh toán')}
+                          />
+                        ) : null
+                      ) : !canOpenWorkspace ? (
+                        <>
+                          {isRecruiting && (
+                            <span className="text-[12.5px] text-rp-text-muted">{tr('Đang chờ chốt lớp')}</span>
+                          )}
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            icon={Eye}
+                            className="ml-auto shrink-0"
+                            onClick={() => setDetailCourseId(course.id)}
+                          >
+                            {tr('Xem chi tiết')}
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+                            <Button
+                              as={Link}
+                              to={`/my-courses/${course.id}`}
+                              variant="primary"
+                              size="sm"
+                              iconRight={ArrowRight}
+                            >
+                              {tr('Mở không gian lớp')}
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
           </div>
         )}
       </PageContainer>
@@ -653,26 +837,25 @@ export default function LearnerMyCoursesPage() {
             <Button
               variant="secondary"
               size="sm"
-              icon={CalendarDays}
-              onClick={() => {
-                const targetId = confirmedEnrollment.id;
-                setConfirmedEnrollment(null);
-                navigate(`/my-courses/${targetId}/?section=schedule`);
-              }}
+              onClick={() => setConfirmedEnrollment(null)}
             >
-              {tr('Xem lịch học')}
+              {tr('Đóng')}
             </Button>
             <Button
               variant="primary"
               size="sm"
-              icon={ArrowRight}
+              icon={Eye}
               onClick={() => {
                 const targetId = confirmedEnrollment.id;
                 setConfirmedEnrollment(null);
-                navigate(`/my-courses/${targetId}`);
+                if (confirmedEnrollment.isWorkspaceOpen) {
+                  navigate(`/my-courses/${targetId}`);
+                } else {
+                  setDetailCourseId(targetId);
+                }
               }}
             >
-              {tr('Xem lớp học của tôi')}
+              {confirmedEnrollment.isWorkspaceOpen ? tr('Mở không gian lớp') : tr('Xem chi tiết lớp')}
             </Button>
           </div>
         ) : undefined}
@@ -688,44 +871,59 @@ export default function LearnerMyCoursesPage() {
                 </p>
               </div>
             </div>
-            <dl className="grid gap-2.5 rounded-xl border border-rp-line bg-rp-bg-2/60 p-4 text-sm sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <dt className="text-xs text-rp-text-muted">{tr('Lớp học')}</dt>
-                <dd className="mt-0.5 font-bold text-rp-text">
-                  {confirmedEnrollment.name}
-                  {confirmedEnrollment.level ? ` (${formatJlptLevel(confirmedEnrollment.level)})` : ''}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-rp-text-muted">{tr('Giáo viên phụ trách')}</dt>
-                <dd className="mt-0.5 font-medium text-rp-text">{confirmedEnrollment.mentorName || tr('Giáo viên lớp nhóm')}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-rp-text-muted">{tr('Ngày bắt đầu')}</dt>
-                <dd className="mt-0.5 font-medium text-rp-text">
-                  {confirmedEnrollment.startsAt ? formatVnDateTime(confirmedEnrollment.startsAt) : '—'}
-                </dd>
-              </div>
-              {Number(confirmedEnrollment.amount) > 0 && (
-                <div>
-                  <dt className="text-xs text-rp-text-muted">{tr('Học phí đã thanh toán')}</dt>
-                  <dd className="mt-0.5 font-bold tabular-nums text-rp-brand-strong">
-                    {formatTuitionVnd(confirmedEnrollment.amount)}
+            <OverlayCard>
+              <dl className="m-0 grid gap-2.5 text-sm sm:grid-cols-2">
+                <div className="rp-overlay-inset px-3 py-2 sm:col-span-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Lớp học')}</dt>
+                  <dd className="mt-0.5 font-bold text-rp-text">
+                    {confirmedEnrollment.name}
+                    {confirmedEnrollment.level ? ` (${formatJlptLevel(confirmedEnrollment.level)})` : ''}
                   </dd>
                 </div>
-              )}
-              {Number(confirmedEnrollment.totalSessions) > 0 && (
-                <div>
-                  <dt className="text-xs text-rp-text-muted">{tr('Thời lượng')}</dt>
+                <div className="rp-overlay-inset px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Giáo viên phụ trách')}</dt>
+                  <dd className="mt-0.5 font-medium text-rp-text">{confirmedEnrollment.mentorName || tr('Giáo viên lớp nhóm')}</dd>
+                </div>
+                <div className="rp-overlay-inset px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Ngày bắt đầu')}</dt>
                   <dd className="mt-0.5 font-medium text-rp-text">
-                    {trf('{0} buổi học', { 0: confirmedEnrollment.totalSessions })}
+                    {confirmedEnrollment.startsAt ? formatVnDateTime(confirmedEnrollment.startsAt) : '—'}
                   </dd>
                 </div>
-              )}
-            </dl>
+                {Number(confirmedEnrollment.amount) > 0 && (
+                  <div className="rp-overlay-inset px-3 py-2">
+                    <dt className="text-xs text-rp-text-muted">{tr('Học phí đã thanh toán')}</dt>
+                    <dd className="mt-0.5 font-bold tabular-nums text-rp-brand-strong">
+                      {formatTuitionVnd(confirmedEnrollment.amount)}
+                    </dd>
+                  </div>
+                )}
+                {Number(confirmedEnrollment.totalSessions) > 0 && (
+                  <div className="rp-overlay-inset px-3 py-2">
+                    <dt className="text-xs text-rp-text-muted">{tr('Thời lượng')}</dt>
+                    <dd className="mt-0.5 font-medium text-rp-text">
+                      {trf('{0} buổi học', { 0: confirmedEnrollment.totalSessions })}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </OverlayCard>
           </div>
         )}
       </Modal>
+
+      <CohortDetailModal
+        mode="learner-enrolled"
+        cohort={detailModalPayload?.cohort || null}
+        lifecycle={detailModalPayload?.lifecycle || null}
+        nowMs={nowMs}
+        onClose={() => setDetailCourseId(null)}
+        onOpenWorkspace={() => {
+          const targetId = detailModalPayload?.courseId;
+          setDetailCourseId(null);
+          if (targetId) navigate(`/my-courses/${targetId}`);
+        }}
+      />
     </LearnerShell>
   );
 }

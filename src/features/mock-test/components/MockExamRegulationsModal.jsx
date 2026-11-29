@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   Volume2,
 } from 'lucide-react';
-import { Badge, Banner, Button, Modal } from '@/components/ui';
+import { Badge, Banner, Button, Modal, OverlayCard, OverlayCardHeader } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { resolveSkillLabel } from '@/features/mock-test/utils/practiceStatusHelpers.js';
@@ -128,74 +128,73 @@ export default function MockExamRegulationsModal({
     >
       <div className="space-y-4">
         {/* Strict structure & summary */}
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <p className="text-xs font-medium text-rp-text-muted">{tr('Tổng thời gian')}</p>
-            <p className="mt-1 flex items-center gap-1.5 text-base font-bold text-rp-text">
-              <Clock aria-hidden="true" className="h-4 w-4 text-rp-brand-strong" />
-              {trf('{0} phút', { 0: exam.timeLimitMinutes })}
-            </p>
+        <OverlayCard className="space-y-4">
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="rp-overlay-inset p-3">
+              <p className="text-xs font-medium text-rp-text-muted">{tr('Tổng thời gian')}</p>
+              <p className="mt-1 flex items-center gap-1.5 text-base font-bold text-rp-text">
+                <Clock aria-hidden="true" className="h-4 w-4 text-rp-brand-strong" />
+                {trf('{0} phút', { 0: exam.timeLimitMinutes })}
+              </p>
+            </div>
+            <div className="rp-overlay-inset p-3">
+              <p className="text-xs font-medium text-rp-text-muted">{tr('Tổng số câu hỏi')}</p>
+              <p className="mt-1 text-base font-bold text-rp-text">
+                {trf('{0} câu', { 0: exam.questionCount })}
+              </p>
+            </div>
+            <div className="rp-overlay-inset p-3">
+              <p className="text-xs font-medium text-rp-text-muted">{tr('Cấu trúc đề')}</p>
+              <p className="mt-1 text-base font-bold text-rp-text">
+                {trf('{0} phần thi', { 0: sections.length })}
+              </p>
+            </div>
           </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <p className="text-xs font-medium text-rp-text-muted">{tr('Tổng số câu hỏi')}</p>
-            <p className="mt-1 text-base font-bold text-rp-text">
-              {trf('{0} câu', { 0: exam.questionCount })}
-            </p>
-          </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <p className="text-xs font-medium text-rp-text-muted">{tr('Cấu trúc đề')}</p>
-            <p className="mt-1 text-base font-bold text-rp-text">
-              {trf('{0} phần thi', { 0: sections.length })}
-            </p>
-          </div>
-        </div>
 
-        {/* Section breakdown (metadata only, NEVER questions) */}
-        {sections.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-rp-text-muted">
-              {tr('Cấu trúc các phần thi')}
-            </p>
-            <ul className="divide-y divide-rp-line rounded-xl border border-rp-line bg-rp-surface">
-              {sections.map((section, idx) => (
-                <li key={section.sectionId || idx} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
-                  <div className="min-w-0">
-                    <span className="font-semibold text-rp-text">
-                      {section.title ? tr(section.title) : resolveSkillLabel(section.skillName, tr)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-rp-text-muted">
-                    <span>{trf('{0} câu', { 0: section.questionCount })}</span>
-                    {section.durationMinutes > 0 && (
-                      <span>· {trf('{0} phút', { 0: section.durationMinutes })}</span>
-                    )}
-                    {section.requiresAudio && (
-                      <Badge tone="info" size="sm" icon={Headphones}>{tr('Audio')}</Badge>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+          {/* Section breakdown (metadata only, NEVER questions) */}
+          {sections.length > 0 && (
+            <div className="space-y-2 border-t border-[var(--rp-drawer-inset-border)] pt-3.5">
+              <p className="text-xs font-bold uppercase tracking-wide text-rp-text-2">
+                {tr('Cấu trúc các phần thi')}
+              </p>
+              <ul className="divide-y divide-[var(--rp-drawer-inset-border)] overflow-hidden rounded-xl border border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)]">
+                {sections.map((section, idx) => (
+                  <li key={section.sectionId || idx} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-rp-text">
+                        {section.title ? tr(section.title) : resolveSkillLabel(section.skillName, tr)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-rp-text-muted">
+                      <span>{trf('{0} câu', { 0: section.questionCount })}</span>
+                      {section.durationMinutes > 0 && (
+                        <span>· {trf('{0} phút', { 0: section.durationMinutes })}</span>
+                      )}
+                      {section.requiresAudio && (
+                        <Badge tone="info" size="sm" icon={Headphones}>{tr('Audio')}</Badge>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </OverlayCard>
 
         {/* Exam Regulations */}
-        <div className="rounded-xl border border-rp-line bg-slate-50/75 p-4">
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-rp-brand-strong">
-            <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-            {tr('Quy định phòng thi thử JLPT')}
-          </p>
-          <ul className="mt-2.5 space-y-1.5 text-xs leading-5 text-rp-text-2">
+        <OverlayCard className="space-y-2.5">
+          <OverlayCardHeader icon={ShieldCheck} title="Quy định phòng thi thử JLPT" />
+          <ul className="space-y-1.5 text-xs leading-5 text-rp-text-2">
             <li>• {tr('Bài thi có giới hạn thời gian nghiêm ngặt; đồng hồ chỉ bắt đầu chạy sau khi bạn bấm “Bắt đầu thi”.')}</li>
             <li>• {tr('Khi rời trang hoặc tải lại trình duyệt, đồng hồ vẫn tiếp tục đếm theo thời gian thực trên máy chủ.')}</li>
             <li>• {tr('Hệ thống tự động lưu các câu trả lời trong quá trình làm bài và tự động nộp khi hết thời gian.')}</li>
             <li>• {tr('Không thể xem trước câu hỏi, đáp án đúng hoặc lời giải trước khi hoàn thành bài thi.')}</li>
           </ul>
-        </div>
+        </OverlayCard>
 
         {/* Audio sample test without touching confidential exam media */}
         {hasListening && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rp-line bg-rp-bg-2/70 px-4 py-3">
+          <OverlayCard className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-xs font-bold text-rp-text">
                 <Volume2 aria-hidden="true" className="h-4 w-4 text-rp-brand-strong" />
@@ -220,7 +219,7 @@ export default function MockExamRegulationsModal({
                 {testingAudio ? tr('Đang phát mẫu…') : tr('Nghe âm thanh mẫu')}
               </Button>
             </div>
-          </div>
+          </OverlayCard>
         )}
 
         {isResumable && (

@@ -98,10 +98,10 @@ export const jaLanding = {
   'Nộp bài · Mentor chấm và nhận xét': '提出・メンターが採点とコメント',
   'Điểm danh': '出欠確認',
   'Có mặt · Vắng có phép · Vắng': '出席・届出欠席・欠席',
-  'Tiến trình khóa học': 'コース進捗',
   '{0}/{1} buổi hoàn thành': '{0}/{1}回完了',
   'Các bước tham gia lớp nhóm': 'グループレッスン参加の流れ',
   'Chọn Mentor': 'メンターを選ぶ',
+  'Xem hồ sơ, cấp độ giảng dạy và đánh giá từ học viên lớp nhóm.': 'プロフィール、指導レベル、グループレッスン受講生の評価を確認できます。',
   'Xem hồ sơ, trình độ giảng dạy và đánh giá từ học viên lớp nhóm.': 'プロフィール、指導レベル、グループレッスン受講生の評価を確認できます。',
   'Chọn lớp': 'クラスを選ぶ',
   'So sánh lịch học, thời lượng khóa học, chỗ còn trống và học phí trọn khóa.': '授業日程、コース期間、空き席、コース料金を比較できます。',
@@ -155,4 +155,5 @@ export const jaLanding = {
   'Cổng torii son đỏ nổi trên mặt biển Miyajima trong ánh hoàng hôn dịu êm': '穏やかな夕映えの宮島の海に浮かぶ朱塗りの大鳥居',
   'Lối đèn đá công viên Nara với hươu hiền hòa hướng về chính điện cổ kính': '穏やかな鹿と石灯籠が本殿へと続く奈良公園の参道',
   'Vịnh biển xanh trong Okinawa bên cổng đá ngói đỏ Ryukyu và hoa dâm bụt mùa xuân': '琉球の赤瓦の石門とハイビスカスが映える透明な沖縄の海',
+  'Minh họa lớp học trực tuyến cường độ {name}: {perWeek} buổi mỗi tuần, 90 phút mỗi buổi': 'オンライン授業の頻度 {name} のイメージ：週{perWeek}回、1回90分',
 };

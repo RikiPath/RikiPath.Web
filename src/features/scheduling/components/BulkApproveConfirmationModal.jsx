@@ -121,7 +121,7 @@ export default function BulkApproveConfirmationModal({
             <Button
               type="button"
               size="md"
-              variant="confirm"
+              variant="primary"
               icon={Check}
               data-testid="bulk-approve-confirm-btn"
               loading={submitting}

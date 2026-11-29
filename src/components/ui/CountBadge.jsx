@@ -13,6 +13,8 @@ const MULTI_CHAR_SIZE = {
   md: 'h-5 min-w-[20px] px-1.5 text-[11px]',
 };
 
+const COUNT_BADGE_TONES = Object.freeze({ auto: true, danger: true, inverse: true, light: true, neutral: true });
+
 /**
  * Shared numeric count badge across all 4 roles (Sidebar, Header, Select, Tabs, Buttons, Statistics).
  * Single-digit counts form a circle (`w === h`); multi-digit counts expand cleanly into a pill.
@@ -47,12 +49,16 @@ export function CountBadge({
         ? `${max}+`
         : String(safeCount);
   const isSingleChar = text.length === 1;
+  if (import.meta.env?.DEV && !Object.hasOwn(COUNT_BADGE_TONES, tone)) {
+    console.error(`[RikiPath] Unsupported CountBadge tone: ${String(tone)}`);
+  }
+  const safeTone = COUNT_BADGE_TONES[tone] ? tone : 'neutral';
   const resolvedTone =
-    tone === 'neutral' || safeCount <= 0
+    safeTone === 'neutral' || safeCount <= 0
       ? 'neutral'
-      : tone === 'inverse' || tone === 'light'
+      : safeTone === 'inverse' || safeTone === 'light'
         ? 'inverse'
-        : tone === 'danger'
+        : safeTone === 'danger'
           ? 'danger'
           : 'auto';
 
@@ -74,7 +80,7 @@ export function CountBadge({
       aria-label={ariaLabel}
       title={title}
       className={cx(
-        'rp-count-badge inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none tabular-nums select-none',
+        'rp-count-badge inline-flex shrink-0 items-center justify-center rounded-full text-center font-semibold leading-none tracking-normal select-none',
         isSingleChar ? SINGLE_CHAR_SIZE[resolvedSize] : MULTI_CHAR_SIZE[resolvedSize],
         toneClasses,
         className,

@@ -58,6 +58,7 @@ export default function PlacementResult() {
       <PageContainer data-page="PlacementResult" width="wide" density="comfortable" className="space-y-4 text-rp-text">
         <DetailPageHeader
           compact
+          backPlacement="outside"
           backFallbackTo="/placement/"
           backLabel="Về trang đánh giá"
           backOriginLabel="Quay lại lịch sử"

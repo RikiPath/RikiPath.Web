@@ -290,7 +290,7 @@ export default function AdminRetakeSupportPanel({
                     : currentCourse.eligibility.reasons.join(' ')}
                 </p>
               </div>
-              {currentCourse.status === 'Active' && (
+              {currentCourse.status === 'Active' && !currentCourse.cohortId && (
                 <form
                   className="space-y-2.5 rounded-2xl border border-rp-line bg-rp-bg-2/40 p-3.5"
                   onSubmit={(e) => {

@@ -66,7 +66,7 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
           {completed ? <Check className="h-4 w-4" strokeWidth={2.6} />
             : locked ? <Lock className="h-3.5 w-3.5" />
               : state.code === 'NEEDS_REVIEW' ? <RotateCcw className="h-3.5 w-3.5" />
-                : index + 1}
+                : <span className="rp-num-center leading-none">{index + 1}</span>}
         </TimelineNode>
       </span>
       <div

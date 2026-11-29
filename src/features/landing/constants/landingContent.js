@@ -45,7 +45,7 @@ export const INTENSITY = [
 ];
 
 export const GROUP_STEPS = [
-  { title: 'Chọn Giáo viên', text: 'Xem hồ sơ, trình độ giảng dạy và đánh giá từ học viên lớp nhóm.' },
+  { title: 'Chọn Giáo viên', text: 'Xem hồ sơ, cấp độ giảng dạy và đánh giá từ học viên lớp nhóm.' },
   { title: 'Chọn lớp', text: 'So sánh lịch học, thời lượng khóa học, chỗ còn trống và học phí trọn khóa.' },
   { title: 'Giữ chỗ & thanh toán', text: 'Chỗ được giữ trong thời gian thanh toán; ghi danh có hiệu lực khi hệ thống xác minh.' },
   { title: 'Vào lớp', text: 'Lịch học, phòng học trực tuyến, điểm danh, bài tập về nhà và tổng kết khóa.' },

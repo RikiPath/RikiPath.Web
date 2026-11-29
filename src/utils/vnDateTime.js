@@ -43,7 +43,7 @@ export function sessionStatusLabel(item) {
     Assigned: 'Đã xác nhận',
     Accepted: 'Đã xác nhận',
     Confirmed: 'Đã xác nhận',
-    Scheduled: 'Đã lên lịch',
+    Scheduled: 'Chưa đến lịch',
     Present: 'Có mặt',
     Absent: 'Vắng mặt',
     ExcusedAbsent: 'Vắng có phép',

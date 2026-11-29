@@ -22,9 +22,9 @@ export default function CohortSummaryCard({ cohort, extra, children, showFullSch
           <IntensityBadge cohort={cohort} />
           {cohort.isRecommendedIntensity && <span className="course-badge ok">{tr('Phổ biến')}</span>}
         </div>
-        <span data-enrollment-status={status.key}>
+        {status && <span data-enrollment-status={status.key}>
           <StatusBadge tone={status.tone} label={tr(status.label)} />
-        </span>
+        </span>}
       </div>
       <h3 style={{ marginTop: 10 }}>{cohort.name}</h3>
       <dl className="cohort-facts">

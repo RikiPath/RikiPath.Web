@@ -51,7 +51,7 @@ export default function ResultScoreSummaryCard({
       data-testid="result-overview-card"
       aria-label={resolvedTitle}
       className={cx(
-        'relative overflow-hidden rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-xs',
+        'relative overflow-hidden rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card',
         className,
       )}
       {...rest}

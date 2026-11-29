@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen,
@@ -20,6 +20,7 @@ import {
   Input,
   Textarea,
   confirmAction,
+  cx,
   notify,
 } from '@/components/ui';
 import {
@@ -34,6 +35,54 @@ function speakJapanese(text) {
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
 }
+
+/**
+ * Flexible auto-sizing textarea that expands cleanly with content and container width
+ * while keeping manual vertical resize intact.
+ */
+function AutoGrowTextarea({ value, minHeight = 96, maxHeight = 280, className, style, ...props }) {
+  const textareaRef = useRef(null);
+  const lastWidthRef = useRef(0);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return undefined;
+
+    const syncHeight = () => {
+      el.style.height = 'auto';
+      const contentHeight = el.scrollHeight + 2;
+      const isOverflowing = contentHeight > maxHeight;
+      el.style.overflowY = isOverflowing ? 'auto' : 'hidden';
+      el.style.height = `${Math.min(maxHeight, Math.max(minHeight, contentHeight))}px`;
+    };
+
+    syncHeight();
+    lastWidthRef.current = el.clientWidth;
+
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (!textareaRef.current) return;
+      const width = textareaRef.current.clientWidth;
+      if (width > 0 && width !== lastWidthRef.current) {
+        lastWidthRef.current = width;
+        syncHeight();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [value, minHeight, maxHeight]);
+
+  return (
+    <Textarea
+      ref={textareaRef}
+      value={value}
+      className={cx('rp-neutral-scroll resize-y leading-relaxed', className)}
+      style={{ minHeight, ...style }}
+      {...props}
+    />
+  );
+}
+AutoGrowTextarea.rpFloatingLabel = true;
 
 function SavedItemDrawerContent({
   item,
@@ -117,8 +166,8 @@ function SavedItemDrawerContent({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rp-line bg-rp-bg-2 p-3.5">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-bg-2 p-4">
         <div className="flex min-w-0 items-center gap-2">
           <Badge tone="sakura" size="sm">{tr(getEntryKindLabel(item.kind))}</Badge>
           <button
@@ -132,7 +181,7 @@ function SavedItemDrawerContent({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {item.hasSrs ? (
             <Link
               to="/daily-srs/"
@@ -158,7 +207,7 @@ function SavedItemDrawerContent({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         {item.notebookPageId && onOpenPage && (
           <Button
             type="button"
@@ -196,19 +245,20 @@ function SavedItemDrawerContent({
         )}
       </div>
 
-      <form id="saved-item-detail-form" onSubmit={handleSave} className="space-y-3.5">
+      <form id="saved-item-detail-form" onSubmit={handleSave} className="space-y-4">
         {isBankLinked ? (
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3.5 space-y-1">
+          <div className="space-y-1.5 rounded-xl border border-rp-line bg-rp-bg-2 p-4">
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="rp-jp text-[18px] font-bold text-rp-text">{item.term}</span>
               {item.reading && <span className="rp-jp text-[13.5px] text-rp-brand-strong">{item.reading}</span>}
             </div>
-            <p className="text-[13.5px] text-rp-text-2">{item.meaning}</p>
+            <p className="text-[13.5px] leading-relaxed text-rp-text-2">{item.meaning}</p>
           </div>
         ) : (
           <>
             <Field label={tr('Từ / Cụm kiến thức')} required error={errors.word}>
               <Input
+                size="lg"
                 value={word}
                 onChange={(e) => {
                   setWord(e.target.value);
@@ -219,7 +269,10 @@ function SavedItemDrawerContent({
               />
             </Field>
             <Field label={tr('Cách đọc (Furigana / Romaji)')}>
-              <Input
+              <AutoGrowTextarea
+                rows={1}
+                minHeight={54}
+                maxHeight={160}
                 value={reading}
                 onChange={(e) => setReading(e.target.value)}
                 maxLength={200}
@@ -228,8 +281,10 @@ function SavedItemDrawerContent({
               />
             </Field>
             <Field label={tr('Nghĩa / Giải thích')} required error={errors.meaning}>
-              <Textarea
-                rows={2}
+              <AutoGrowTextarea
+                rows={3}
+                minHeight={104}
+                maxHeight={280}
                 value={meaning}
                 onChange={(e) => {
                   setMeaning(e.target.value);
@@ -242,8 +297,10 @@ function SavedItemDrawerContent({
         )}
 
         <Field label={tr('Ghi chú cá nhân')}>
-          <Textarea
+          <AutoGrowTextarea
             rows={3}
+            minHeight={108}
+            maxHeight={300}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={2000}
@@ -252,7 +309,10 @@ function SavedItemDrawerContent({
         </Field>
 
         <Field label={tr('Câu ví dụ')}>
-          <Input
+          <AutoGrowTextarea
+            rows={2}
+            minHeight={64}
+            maxHeight={200}
             value={exampleSentence}
             onChange={(e) => setExampleSentence(e.target.value)}
             maxLength={500}
@@ -262,9 +322,9 @@ function SavedItemDrawerContent({
         </Field>
 
         {item.contextSnippet && (
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2 px-3.5 py-2.5 text-[12.5px] text-rp-text-2">
+          <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-4 text-[13px] leading-relaxed text-rp-text-2">
             <span className="block text-[11px] font-semibold text-rp-text-muted">{tr('Ngữ cảnh đã lưu')}</span>
-            <p className="rp-jp mt-1">{item.contextSnippet}</p>
+            <p className="rp-jp mt-1.5">{item.contextSnippet}</p>
           </div>
         )}
 
@@ -285,7 +345,7 @@ function SavedItemDrawerContent({
 
         <div>
           <span className="mb-1.5 block text-[13px] font-semibold text-rp-text">{tr('Nhãn màu thẻ (tùy chọn)')}</span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => setHighlightColor('')}
@@ -367,7 +427,9 @@ export default function SavedItemDetailDrawer({
     <Drawer
       open={open}
       onClose={busy ? undefined : onClose}
-      size="md"
+      size="lg"
+      width="w-full sm:w-[min(640px,95vw)] lg:w-[min(680px,92vw)]"
+      bodyClassName="rp-neutral-scroll px-5 py-5 sm:px-6"
       title={item.term || tr('Chi tiết mục đã lưu')}
       description={`${item.folderName} › ${item.fileName}${item.notebookPageTitle ? ` › ${item.notebookPageTitle}` : ''}`}
       footer={(

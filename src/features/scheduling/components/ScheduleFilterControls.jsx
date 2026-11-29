@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Popover } from '@/components/ui/overlay.jsx';
 import { CustomSelect, SearchInput, TimeInput } from '@/components/ui/core.jsx';
-import { CountBadge, DatePicker } from '@/components/ui';
+import { DatePicker } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import {
   LIST_REGISTRATION_STATUS_OPTIONS,
@@ -33,6 +33,7 @@ export function StatusDotListbox({
   onChange,
   options = SCHEDULE_STATUS_OPTIONS,
   countsByStatus = null,
+  label = 'Trạng thái',
 }) {
   const { tr } = useLocale();
 
@@ -53,7 +54,7 @@ export function StatusDotListbox({
       value={value}
       onChange={(nextVal) => onChange?.(nextVal)}
       options={formattedOptions}
-      label={tr('Trạng thái')}
+      label={tr(label)}
       size="sm"
       align="end"
       dataTestId="status-filter-listbox-trigger"
@@ -141,7 +142,11 @@ export function ScheduleMoreFiltersPopover({
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           <span>{tr('Bộ lọc')}</span>
-          <CountBadge count={activeFilterCount} size="sm" />
+          {activeFilterCount > 0 && (
+            <span className="text-[11.5px] font-semibold tabular-nums text-rp-brand-strong">
+              ({activeFilterCount})
+            </span>
+          )}
         </button>
       )}
     >

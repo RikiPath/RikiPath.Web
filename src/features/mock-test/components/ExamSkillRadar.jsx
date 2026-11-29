@@ -1,18 +1,23 @@
-import { Badge, EmptyState, ProgressBar } from '@/components/ui';
+import { useState } from 'react';
+import { Badge, EmptyState, Tooltip, cx } from '@/components/ui';
 import {
+  COMPARE_SERIES_COLORS,
   examSkills,
-  formatScore,
+  formatSkillDiffNumber,
+  formatSkillPercent,
+  getCommonEvaluatedSkills,
   getEvaluatedSkills,
   isValidSkillScore,
+  resolveComparisonChartMode,
   scoreDifference,
+  skillPercentNumber,
 } from '@/features/mock-test/utils/examSkillScores.js';
 import { useLocale } from '@/locales/locale.js';
 
-const center = { x: 220, y: 158 };
-const radius = 102;
-const ticks = [20, 40, 60, 80, 100];
-const colors = ['#F59E0B', '#E05A7A'];
-const chartBackground = 'var(--color-rp-surface, #FFFFFF)';
+const CENTER = { x: 220, y: 158 };
+const RADIUS = 98;
+const TICKS = [20, 40, 60, 80, 100];
+const CHART_SURFACE = 'var(--color-rp-surface, #FFFFFF)';
 
 function buildAxes(skills) {
   return skills.map((skill, index) => {
@@ -21,67 +26,91 @@ function buildAxes(skills) {
   });
 }
 
-function point(axis, score) {
-  const distance = (radius * score) / 100;
-  return { x: center.x + axis.x * distance, y: center.y + axis.y * distance };
+function radarPoint(axis, pct) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  const distance = (RADIUS * clamped) / 100;
+  return { x: CENTER.x + axis.x * distance, y: CENTER.y + axis.y * distance };
 }
 
-function polygon(points) {
-  return points.map(({ x, y }) => `${x},${y}`).join(' ');
+function polygonString(points) {
+  return points.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }
 
-function ScoreSeries({ axes, scores, color, dash, animate = false }) {
+function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeCode, onHoverAxis }) {
   const marks = axes.map((axis) => {
     const score = scores?.[axis.code];
-    return isValidSkillScore(score)
-      ? point(axis, (100 * Number(score.correct)) / Number(score.count))
-      : null;
+    const pct = skillPercentNumber(score);
+    return pct != null ? { axis, pct, ...radarPoint(axis, pct) } : null;
   });
   const activeMarks = marks.filter(Boolean);
 
   return (
     <g
       stroke={color}
-      strokeWidth="2.5"
+      strokeWidth={isBaseline ? '2.25' : '2.5'}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={animate ? 'rp-radar-reveal' : undefined}
-      style={animate ? { transformOrigin: `${center.x}px ${center.y}px` } : undefined}
+      style={animate ? { transformOrigin: `${CENTER.x}px ${CENTER.y}px` } : undefined}
     >
       {activeMarks.length >= 3 ? (
-        <polygon points={polygon(activeMarks)} fill={color} fillOpacity=".16" strokeDasharray={dash} />
+        <polygon
+          points={polygonString(activeMarks)}
+          fill={color}
+          fillOpacity={isBaseline ? '0.15' : '0.18'}
+          strokeDasharray={isBaseline ? '6 3.5' : undefined}
+        />
       ) : (
         marks.map((mark, index) => {
           const next = marks[(index + 1) % marks.length];
           return mark && next ? (
-            <line key={axes[index].code} x1={mark.x} y1={mark.y} x2={next.x} y2={next.y} strokeDasharray={dash} />
+            <line
+              key={axes[index].code}
+              x1={mark.x}
+              y1={mark.y}
+              x2={next.x}
+              y2={next.y}
+              strokeDasharray={isBaseline ? '6 3.5' : undefined}
+            />
           ) : null;
         })
       )}
-      {marks.map((mark, index) =>
-        mark ? (
+      {marks.map((mark) => {
+        if (!mark) return null;
+        const isHovered = activeCode === mark.axis.code;
+        // Distinct outer ring for Baseline (green) and solid core for After (Sakura)
+        // ensures overlapping equal data points remain visibly distinguishable.
+        const r = isBaseline ? (isHovered ? 7 : 5.5) : (isHovered ? 5 : 3.75);
+        return (
           <circle
-            key={axes[index].code}
+            key={mark.axis.code}
             cx={mark.x}
             cy={mark.y}
-            r={dash ? 5 : 3.5}
-            fill={dash ? chartBackground : color}
+            r={r}
+            fill={isBaseline ? CHART_SURFACE : color}
+            stroke={color}
+            strokeWidth={isBaseline ? '2.5' : '1.75'}
+            className="cursor-pointer transition-[r] duration-150"
+            onMouseEnter={() => onHoverAxis?.(mark.axis.code)}
+            onMouseLeave={() => onHoverAxis?.(null)}
           />
-        ) : null,
-      )}
+        );
+      })}
     </g>
   );
 }
 
-function Score({ value, unevaluatedReason }) {
+function ScoreCell({ value, unevaluatedReason }) {
   const { tr, trf } = useLocale();
   return isValidSkillScore(value) ? (
-    <>
-      <strong className="whitespace-nowrap tabular-nums text-rp-text">{formatScore(value)}%</strong>
-      <span className="block whitespace-nowrap text-xs tabular-nums text-rp-text-2">
-        {trf('{0}/{1} đúng', { 0: String(value.correct), 1: String(value.count) })}
+    <div className="space-y-0.5">
+      <strong className="whitespace-nowrap font-bold tabular-nums text-rp-text">
+        {formatSkillPercent(value)}
+      </strong>
+      <span className="block whitespace-nowrap text-[11.5px] tabular-nums text-rp-text-muted">
+        {trf('{0}/{1} câu đúng', { 0: String(value.correct), 1: String(value.count) })}
       </span>
-    </>
+    </div>
   ) : (
     <span className="inline-flex flex-col items-center gap-0.5 text-xs text-rp-text-muted">
       <Badge tone="neutral" size="sm" icon={false}>{tr('Chưa đánh giá')}</Badge>
@@ -94,9 +123,7 @@ function Score({ value, unevaluatedReason }) {
 
 function resolveSkillRowStatus(scores = []) {
   const valid = scores.filter(isValidSkillScore);
-  if (valid.length === 0) {
-    return { tone: 'neutral', label: 'Chưa đánh giá' };
-  }
+  if (valid.length === 0) return { tone: 'neutral', label: 'Chưa đánh giá' };
   const totals = valid.reduce(
     (acc, item) => ({
       correct: acc.correct + BigInt(item.correct),
@@ -104,17 +131,190 @@ function resolveSkillRowStatus(scores = []) {
     }),
     { correct: 0n, count: 0n },
   );
-  if (totals.count <= 0n) {
-    return { tone: 'neutral', label: 'Chưa đánh giá' };
-  }
+  if (totals.count <= 0n) return { tone: 'neutral', label: 'Chưa đánh giá' };
   const pct = Number((totals.correct * 100n + totals.count / 2n) / totals.count);
   if (pct >= 80) return { tone: 'success', label: 'Nền tảng vững' };
   if (pct >= 50) return { tone: 'warning', label: 'Trung bình' };
   return { tone: 'danger', label: 'Cần củng cố' };
 }
 
-function absoluteDifference({ correct }) {
-  return correct < 0n ? -correct : correct;
+function ChartLegend({ lines, tr }) {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs font-semibold text-rp-text-2">
+      {lines.map((item) => (
+        <span key={item.label} className="inline-flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-2.5 w-2.5 rounded-full"
+            style={{
+              backgroundColor: item.isBaseline ? CHART_SURFACE : item.color,
+              border: `2.5px solid ${item.color}`,
+            }}
+          />
+          <span>{tr(item.label)}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function RadarTooltipStrip({ activeSkill, lines, compare, tr, trf }) {
+  if (!activeSkill) {
+    return (
+      <p className="text-center text-[11px] text-rp-text-muted">
+        {tr('Di chuột vào trục kỹ năng để xem chi tiết tỷ lệ và chênh lệch.')}
+      </p>
+    );
+  }
+  const s0 = lines[0]?.scores?.[activeSkill.code];
+  const s1 = lines[1]?.scores?.[activeSkill.code];
+  const diff = compare ? scoreDifference(s0, s1) : null;
+  const diffText = diff ? formatSkillDiffNumber(diff, true, 1) : null;
+
+  return (
+    <div
+      role="status"
+      data-testid="radar-hover-tooltip"
+      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-rp-line bg-rp-surface px-3 py-1.5 text-xs shadow-rp-xs"
+    >
+      <strong className="text-rp-text">{tr(activeSkill.label)}</strong>
+      {lines.map((item) => {
+        const sc = item.scores?.[activeSkill.code];
+        return (
+          <span key={item.label} className="inline-flex items-center gap-1.5 tabular-nums text-rp-text-2">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: item.color }}
+            />
+            <span>{tr(item.label)}:</span>
+            <strong className="text-rp-text">
+              {isValidSkillScore(sc)
+                ? `${formatSkillPercent(sc)} (${String(sc.correct)}/${String(sc.count)})`
+                : tr('Chưa đánh giá')}
+            </strong>
+          </span>
+        );
+      })}
+      {compare && diff && (
+        <span
+          className={cx(
+            'font-bold tabular-nums',
+            diff.correct > 0n
+              ? 'text-rp-success'
+              : diff.correct < 0n
+                ? 'text-rp-danger'
+                : 'text-rp-text-muted',
+          )}
+        >
+          {trf('{0} điểm phần trăm', { 0: diffText })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function GroupedHorizontalBars({ skills, lines, compare, tr, trf }) {
+  return (
+    <div
+      data-testid="comparison-bar-chart"
+      className="flex flex-col gap-3 rounded-rp-card border border-rp-line bg-rp-bg-2/50 p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold uppercase tracking-[0.05em] text-rp-text-muted">
+          {skills.length === 1
+            ? tr('Đối chiếu kỹ năng chung')
+            : trf('Đối chiếu {0} kỹ năng chung', { 0: skills.length })}
+        </span>
+        <ChartLegend lines={lines} tr={tr} />
+      </div>
+
+      <ul className="space-y-4">
+        {skills.map((skill) => {
+          const s0 = lines[0]?.scores?.[skill.code];
+          const s1 = lines[1]?.scores?.[skill.code];
+          const diff = compare ? scoreDifference(s0, s1) : null;
+          const diffText = diff ? formatSkillDiffNumber(diff, true, 1) : null;
+
+          return (
+            <li key={skill.code} className="space-y-2 rounded-xl border border-rp-line/80 bg-rp-surface p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-rp-text">{tr(skill.label)}</span>
+                {compare && diff && (
+                  <Badge
+                    tone={diff.correct > 0n ? 'success' : diff.correct < 0n ? 'danger' : 'neutral'}
+                    size="sm"
+                    icon={false}
+                    className="tabular-nums"
+                  >
+                    {trf('{0} điểm phần trăm', { 0: diffText })}
+                  </Badge>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {lines.map((item) => {
+                  const score = item.scores?.[skill.code];
+                  const valid = isValidSkillScore(score);
+                  const pct = valid ? skillPercentNumber(score) : null;
+                  const pctText = valid ? formatSkillPercent(score) : tr('Chưa đánh giá');
+                  const detailText = valid
+                    ? `${pctText} — ${trf('{0}/{1} câu đúng', { 0: String(score.correct), 1: String(score.count) })}`
+                    : tr('Chưa đánh giá');
+                  const barWidth = pct != null ? Math.max(pct > 0 ? 3 : 0, Math.min(100, pct)) : 0;
+
+                  return (
+                    <div key={item.label} className="space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-rp-text-2">
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: item.color }}
+                          />
+                          {tr(item.label)}
+                        </span>
+                        <span className="font-semibold tabular-nums text-rp-text">
+                          {detailText}
+                        </span>
+                      </div>
+                      <Tooltip content={`${tr(skill.label)} · ${tr(item.label)}: ${detailText}`} fullWidth>
+                        <div
+                          role="progressbar"
+                          aria-label={`${tr(skill.label)} - ${tr(item.label)}`}
+                          aria-valuenow={pct != null ? Math.round(pct) : 0}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          className="relative h-3 w-full overflow-hidden rounded-full bg-rp-bg-2 ring-1 ring-inset ring-rp-line/60"
+                        >
+                          <div
+                            className="h-full rounded-full transition-[width] duration-300"
+                            style={{
+                              width: `${barWidth}%`,
+                              backgroundColor: item.color,
+                            }}
+                          />
+                        </div>
+                      </Tooltip>
+                    </div>
+                  );
+                })}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Shared 0-100% scale reference */}
+      <div className="flex items-center justify-between px-1 text-[11px] font-medium tabular-nums text-rp-text-muted">
+        <span>0%</span>
+        <span>25%</span>
+        <span>50%</span>
+        <span>75%</span>
+        <span>100%</span>
+      </div>
+    </div>
+  );
 }
 
 function Differences({ rows, comparedLabel }) {
@@ -130,12 +330,6 @@ function Differences({ rows, comparedLabel }) {
   const higher = comparable.filter((row) => row.difference.correct > 0n).map((row) => tr(row.skill.label));
   const lower = comparable.filter((row) => row.difference.correct < 0n).map((row) => tr(row.skill.label));
   const equal = comparable.filter((row) => row.difference.correct === 0n).map((row) => tr(row.skill.label));
-  const largest = comparable.reduce((best, current) =>
-    absoluteDifference(current.difference) * best.difference.count >
-    absoluteDifference(best.difference) * current.difference.count
-      ? current
-      : best,
-  );
   return (
     <div className="rounded-rp-input border border-rp-line bg-rp-surface p-3.5 text-sm">
       <p className="font-semibold text-rp-text">{trf('{0} so với mốc đối chiếu', { 0: comparedLabel })}</p>
@@ -144,88 +338,41 @@ function Differences({ rows, comparedLabel }) {
         {lower.length > 0 && <li>{trf('Thấp hơn ở {0}.', { 0: lower.join(', ') })}</li>}
         {equal.length > 0 && <li>{trf('Bằng điểm ở {0}.', { 0: equal.join(', ') })}</li>}
       </ul>
-      {higher.length + lower.length > 1 && (
-        <p className="mt-2 text-rp-text">
-          {tr('Chênh lệch lớn nhất ở')}{' '}
-          <strong>{tr(largest.skill.label)}</strong>{' '}
-          ({formatScore(largest.difference, true)}{' '}{tr('điểm %')}).
-        </p>
-      )}
     </div>
   );
 }
 
-function SkillProgressFallback({ evaluatedSkills, lines }) {
+export default function ExamSkillRadar({
+  series = [],
+  compare = false,
+  unevaluatedNotes = {},
+  animate = false,
+  hideSummary = false,
+}) {
   const { tr, trf } = useLocale();
-  if (evaluatedSkills.length === 0) {
-    return (
-      <div className="flex h-full items-center justify-center rounded-rp-card border border-rp-line bg-rp-bg-2/70 p-4">
-        <EmptyState
-          variant="inline"
-          size="sm"
-          illustration="chart"
-          title={tr('Chưa có đủ dữ liệu kỹ năng hợp lệ để vẽ biểu đồ.')}
-        />
-      </div>
-    );
-  }
+  const [hoveredCode, setHoveredCode] = useState(null);
 
-  return (
-    <div className="flex h-full flex-col justify-between space-y-3 rounded-rp-card border border-rp-line bg-rp-bg-2/60 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-rp-text-2">
-          {trf('Biểu đồ cột cho {0} kỹ năng đã đánh giá', { 0: evaluatedSkills.length })}
-        </span>
-        <div className="flex flex-wrap gap-3 text-xs font-medium text-rp-text-2">
-          {lines.map((item) => (
-            <span key={item.label} className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: item.color }}
-              />
-              {tr(item.label)}
-            </span>
-          ))}
-        </div>
-      </div>
+  const lines = series.map((item, index) => {
+    const isBaseline = compare && series.length > 1 && index === 0;
+    return {
+      ...item,
+      isBaseline,
+      color: isBaseline ? COMPARE_SERIES_COLORS.before : COMPARE_SERIES_COLORS.after,
+    };
+  });
 
-      <ul className="space-y-3">
-        {evaluatedSkills.map((skill) => (
-          <li key={skill.code} className="space-y-1.5">
-            <p className="text-xs font-semibold text-rp-text">{tr(skill.label)}</p>
-            {lines.map((item) => {
-              const score = item.scores?.[skill.code];
-              const pct = isValidSkillScore(score)
-                ? Math.round((Number(score.correct) * 100) / Number(score.count))
-                : null;
-              return (
-                <div key={item.label} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-[11.5px] text-rp-text-muted">
-                    <span>{tr(item.label)}</span>
-                    <span className="font-semibold tabular-nums text-rp-text">
-                      {pct != null ? `${pct}% (${String(score.correct)}/${String(score.count)})` : tr('Chưa đánh giá')}
-                    </span>
-                  </div>
-                  <ProgressBar
-                    value={pct ?? 0}
-                    max={100}
-                    tone={item.dash ? 'neutral' : 'brand'}
-                    label={`${tr(skill.label)} - ${tr(item.label)}`}
-                  />
-                </div>
-              );
-            })}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+  const evaluatedSkills = getEvaluatedSkills(series);
+  const commonSkills = compare ? getCommonEvaluatedSkills(series) : evaluatedSkills;
+  const chartMode = resolveComparisonChartMode(series, compare);
 
-export default function ExamSkillRadar({ series, compare = false, unevaluatedNotes = {}, animate = false }) {
-  const { tr } = useLocale();
-  const rows = examSkills.map((skill) => {
+  // Determine table rows from the exact same normalized skill dataset:
+  // - In compare mode: display every skill evaluated in at least one attempt (compact, zero bloated empty rows).
+  // - In single-series mode: display core JLPT skills + kanji if evaluated.
+  const tableSkills = compare
+    ? (evaluatedSkills.length > 0 ? evaluatedSkills : examSkills.filter((s) => s.code !== 'kanji'))
+    : examSkills.filter((s) => s.code !== 'kanji' || evaluatedSkills.some((e) => e.code === 'kanji'));
+
+  const rows = tableSkills.map((skill) => {
     const scores = series.map((item) => item.scores?.[skill.code]);
     return {
       skill,
@@ -235,60 +382,78 @@ export default function ExamSkillRadar({ series, compare = false, unevaluatedNot
       unevaluatedReason: unevaluatedNotes?.[skill.code]?.reason ?? null,
     };
   });
-  const lines = series.map((item, index) => ({
-    ...item,
-    color: colors[series.length > 1 ? index : 1],
-    dash: series.length > 1 && index === 0 ? '5 4' : undefined,
-  }));
-  const evaluatedSkills = getEvaluatedSkills(series);
-  const canRenderRadar = evaluatedSkills.length >= 3;
-  const axes = canRenderRadar ? buildAxes(evaluatedSkills) : [];
+
+  const radarSkills = chartMode === 'radar'
+    ? (compare ? evaluatedSkills : evaluatedSkills)
+    : [];
+  const axes = chartMode === 'radar' ? buildAxes(radarSkills) : [];
+  const activeAxisSkill = hoveredCode ? axes.find((a) => a.code === hoveredCode) ?? null : null;
+
+  const isCompactBarLayout = chartMode === 'bars-1' || chartMode === 'bars-2' || chartMode === 'bars-single';
 
   return (
-    <div className="space-y-3" aria-live="polite">
-      <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        {canRenderRadar ? (
-          <figure className="mx-auto flex h-full w-full max-w-[440px] flex-col items-center justify-between rounded-rp-card border border-rp-line bg-rp-bg-2/50 px-3 pt-2 pb-4 text-rp-text lg:max-w-none">
-            <svg viewBox="0 0 440 300" aria-hidden="true" className="my-auto block w-full max-w-[400px]">
-              {ticks.map((tick) => (
+    <div className="space-y-3" aria-live="polite" data-chart-mode={chartMode}>
+      <div
+        className={cx(
+          'grid min-w-0 gap-4',
+          isCompactBarLayout
+            ? 'items-start lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.2fr)]'
+            : 'items-stretch lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+        )}
+      >
+        {/* Left: Adaptive Visualization */}
+        {chartMode === 'radar' ? (
+          <figure
+            data-testid="comparison-radar-chart"
+            className="mx-auto flex h-full w-full max-w-[460px] flex-col items-center justify-between gap-2.5 rounded-rp-card border border-rp-line bg-rp-bg-2/50 px-3 pt-2.5 pb-3.5 text-rp-text lg:max-w-none"
+          >
+            <svg viewBox="0 0 440 306" aria-hidden="true" className="my-auto block w-full max-w-[400px]">
+              {TICKS.map((tick) => (
                 <polygon
                   key={tick}
-                  points={polygon(axes.map((axis) => point(axis, tick)))}
+                  points={polygonString(axes.map((axis) => radarPoint(axis, tick)))}
                   fill="none"
                   stroke={tick === 100 ? 'var(--color-rp-line-strong, #DEC9CE)' : 'var(--color-rp-line, #EAE3E4)'}
-                  strokeWidth={tick === 100 ? 1.6 : 1}
+                  strokeWidth={tick === 100 ? 1.5 : 1}
                 />
               ))}
               {axes.map((axis) => {
-                const end = point(axis, 100);
-                const label = point(axis, 120);
+                const end = radarPoint(axis, 100);
+                const labelPos = radarPoint(axis, 121);
+                const isHovered = hoveredCode === axis.code;
                 return (
-                  <g key={axis.code}>
+                  <g
+                    key={axis.code}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredCode(axis.code)}
+                    onMouseLeave={() => setHoveredCode(null)}
+                  >
                     <line
-                      x1={center.x}
-                      y1={center.y}
+                      x1={CENTER.x}
+                      y1={CENTER.y}
                       x2={end.x}
                       y2={end.y}
-                      stroke="var(--color-rp-line-strong, #DEC9CE)"
+                      stroke={isHovered ? '#CC4B6B' : 'var(--color-rp-line-strong, #DEC9CE)'}
+                      strokeWidth={isHovered ? 1.6 : 1}
                     />
                     <text
-                      x={label.x}
-                      y={label.y + 4}
-                      fill="var(--color-rp-text, #2D282A)"
-                      fontSize="13.5"
-                      fontWeight="600"
-                      textAnchor={axis.x > 0.1 ? 'start' : axis.x < -0.1 ? 'end' : 'middle'}
+                      x={labelPos.x}
+                      y={labelPos.y + 4}
+                      fill={isHovered ? 'var(--color-rp-brand-strong, #B53D5C)' : 'var(--color-rp-text, #2D282A)'}
+                      fontSize="13"
+                      fontWeight={isHovered ? '700' : '600'}
+                      textAnchor={axis.x > 0.15 ? 'start' : axis.x < -0.15 ? 'end' : 'middle'}
                     >
                       {tr(axis.label)}
                     </text>
                   </g>
                 );
               })}
-              {ticks.map((tick) => (
+              {TICKS.map((tick) => (
                 <text
                   key={tick}
-                  x={center.x + 8}
-                  y={point(axes[0], tick).y + 3}
+                  x={CENTER.x + 7}
+                  y={radarPoint(axes[0], tick).y + 3}
                   fontSize="10"
                   fill="var(--color-rp-text-muted, #776C70)"
                 >
@@ -301,43 +466,86 @@ export default function ExamSkillRadar({ series, compare = false, unevaluatedNot
                   axes={axes}
                   scores={item.scores}
                   color={item.color}
-                  dash={item.dash}
+                  isBaseline={item.isBaseline}
                   animate={animate}
+                  activeCode={hoveredCode}
+                  onHoverAxis={setHoveredCode}
                 />
               ))}
             </svg>
-            <figcaption className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-xs font-semibold text-rp-text-2">
-              {lines.map((item) => (
-                <span key={item.label} className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="w-5 border-t-2"
-                    style={{ borderColor: item.color, borderStyle: item.dash ? 'dashed' : 'solid' }}
-                  />
-                  {tr(item.label)}
-                </span>
-              ))}
+
+            <RadarTooltipStrip
+              activeSkill={activeAxisSkill}
+              lines={lines}
+              compare={compare}
+              tr={tr}
+              trf={trf}
+            />
+
+            <figcaption>
+              <ChartLegend lines={lines} tr={tr} />
             </figcaption>
           </figure>
+        ) : chartMode === 'bars-1' || chartMode === 'bars-2' || chartMode === 'bars-single' ? (
+          <GroupedHorizontalBars
+            skills={compare ? commonSkills : evaluatedSkills}
+            lines={lines}
+            compare={compare}
+            tr={tr}
+            trf={trf}
+          />
+        ) : chartMode === 'no-common' ? (
+          <div
+            data-testid="comparison-no-common-skills"
+            className="flex items-center justify-center rounded-rp-card border border-rp-line bg-rp-bg-2/50 p-4"
+          >
+            <EmptyState
+              variant="inline"
+              size="sm"
+              illustration="chart"
+              title={tr('Chưa có kỹ năng chung để so sánh')}
+              description={tr('Hãy chọn hai bài có kỹ năng tương đồng để đối chiếu kết quả.')}
+            />
+          </div>
         ) : (
-          <SkillProgressFallback evaluatedSkills={evaluatedSkills} lines={lines} />
+          <div className="flex items-center justify-center rounded-rp-card border border-rp-line bg-rp-bg-2/50 p-4">
+            <EmptyState
+              variant="inline"
+              size="sm"
+              illustration="chart"
+              title={tr('Chưa có đủ dữ liệu kỹ năng hợp lệ để vẽ biểu đồ.')}
+            />
+          </div>
         )}
 
+        {/* Right: Synced Skill Breakdown Table */}
         <div
-          className="flex min-w-0 flex-col justify-center overflow-x-auto rounded-rp-card border border-rp-line bg-rp-surface"
+          className={cx(
+            'flex min-w-0 flex-col overflow-x-auto rounded-rp-card border border-rp-line bg-rp-surface',
+            isCompactBarLayout ? 'self-start' : 'justify-center',
+          )}
           tabIndex={0}
           role="region"
           aria-label={tr('Bảng điểm theo kỹ năng')}
         >
-          <table aria-label={tr('Tỷ lệ câu đúng theo kỹ năng')} className="w-full min-w-[26rem] text-center text-xs sm:text-sm">
+          <table aria-label={tr('Tỷ lệ câu đúng theo kỹ năng')} className="w-full min-w-[24rem] text-center text-xs sm:text-sm">
             <thead className="bg-rp-bg-2 text-rp-text-2">
               <tr className="border-b border-rp-line">
                 <th scope="col" className="whitespace-nowrap px-4 py-3 text-left align-middle font-semibold">
                   {tr('Kỹ năng')}
                 </th>
-                {series.map((item) => (
+                {lines.map((item) => (
                   <th scope="col" key={item.label} className="whitespace-nowrap px-3 py-3 align-middle font-semibold">
-                    {tr(item.label)}
+                    <span className="inline-flex items-center justify-center gap-1.5">
+                      {compare && (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-2 w-2 rounded-full"
+                          style={{ backgroundColor: item.color }}
+                        />
+                      )}
+                      <span>{tr(item.label)}</span>
+                    </span>
                   </th>
                 ))}
                 {!compare && (
@@ -353,53 +561,67 @@ export default function ExamSkillRadar({ series, compare = false, unevaluatedNot
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line">
-              {rows.map(({ skill, scores, status, difference, unevaluatedReason }) => (
-                <tr key={skill.code} className="transition-colors hover:bg-rp-bg-2/60">
-                  <th scope="row" className="whitespace-nowrap px-4 py-3.5 text-left align-middle font-semibold text-rp-text">
-                    {tr(skill.label)}
-                  </th>
-                  {scores.map((value, index) => (
-                    <td key={series[index].label} className="px-3 py-3.5 align-middle">
-                      <Score
-                        value={value}
-                        unevaluatedReason={!isValidSkillScore(value) ? unevaluatedReason : null}
-                      />
-                    </td>
-                  ))}
-                  {!compare && status && (
-                    <td className="px-3 py-3.5 align-middle">
-                      <Badge tone={status.tone} size="sm" icon={false} className="whitespace-nowrap">
-                        {tr(status.label)}
-                      </Badge>
-                    </td>
-                  )}
-                  {compare && (
-                    <td
-                      className={`whitespace-nowrap px-3 py-3.5 font-semibold tabular-nums ${
-                        difference?.correct > 0n
-                          ? 'text-rp-success'
-                          : difference?.correct < 0n
-                            ? 'text-rp-danger'
-                            : 'text-rp-text-2'
-                      }`}
-                    >
-                      {difference ? (
-                        <>
-                          {formatScore(difference, true)}
-                          <span className="block text-[11px] font-normal">{tr('điểm %')}</span>
-                        </>
-                      ) : (
-                        <span aria-label={tr('Chưa đánh giá')}>—</span>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
+              {rows.map(({ skill, scores, status, difference, unevaluatedReason }) => {
+                const diffText = difference ? formatSkillDiffNumber(difference, true, 1) : null;
+                return (
+                  <tr
+                    key={skill.code}
+                    className={cx(
+                      'transition-colors hover:bg-rp-bg-2/60',
+                      hoveredCode === skill.code && 'bg-rp-brand-tint/30',
+                    )}
+                    onMouseEnter={() => chartMode === 'radar' && setHoveredCode(skill.code)}
+                    onMouseLeave={() => chartMode === 'radar' && setHoveredCode(null)}
+                  >
+                    <th scope="row" className="whitespace-nowrap px-4 py-3 text-left align-middle font-semibold text-rp-text">
+                      {tr(skill.label)}
+                    </th>
+                    {scores.map((value, index) => (
+                      <td key={series[index].label} className="px-3 py-3 align-middle">
+                        <ScoreCell
+                          value={value}
+                          unevaluatedReason={!isValidSkillScore(value) ? unevaluatedReason : null}
+                        />
+                      </td>
+                    ))}
+                    {!compare && status && (
+                      <td className="px-3 py-3 align-middle">
+                        <Badge tone={status.tone} size="sm" icon={false} className="whitespace-nowrap">
+                          {tr(status.label)}
+                        </Badge>
+                      </td>
+                    )}
+                    {compare && (
+                      <td
+                        className={cx(
+                          'whitespace-nowrap px-3 py-3 font-semibold tabular-nums',
+                          difference?.correct > 0n
+                            ? 'text-rp-success'
+                            : difference?.correct < 0n
+                              ? 'text-rp-danger'
+                              : 'text-rp-text-muted',
+                        )}
+                      >
+                        {difference ? (
+                          <>
+                            <span>{diffText}</span>
+                            <span className="block text-[11px] font-normal">{tr('điểm phần trăm')}</span>
+                          </>
+                        ) : (
+                          <span aria-label={tr('Chưa đánh giá')}>—</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
-      {compare && <Differences rows={rows} comparedLabel={tr(series[1].label)} />}
+      {compare && !hideSummary && series[1] && (
+        <Differences rows={rows} comparedLabel={tr(series[1].label)} />
+      )}
     </div>
   );
 }

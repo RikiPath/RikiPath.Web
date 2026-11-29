@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import SakuraCalendar from './SakuraCalendar.jsx';
-import { formatCleanCohortTitle, toVnDateKey, toVnTimeParts } from '@/features/scheduling/utils/calendarGeometry.js';
+import { toVnDateKey, toVnTimeParts } from '@/features/scheduling/utils/calendarGeometry.js';
+import {
+  isPreEnrollmentCloseLifecycle,
+  resolveClassSessionsStepByStep,
+} from '@/features/scheduling/utils/teachingLifecycleModel.js';
 import { parseUtcDate, sessionStatusLabel } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
 
@@ -8,85 +12,78 @@ function resolveRoomId(session, cohort) {
   if (session?.meetingUrl && /\/meeting-room\/([0-9a-f-]+)/i.test(session.meetingUrl)) {
     return session.meetingUrl.match(/\/meeting-room\/([0-9a-f-]+)/i)[1];
   }
-  const match = cohort?.sessions?.find((s) => Number(s.number) === Number(session?.number)) || cohort?.sessions?.[0];
+  const match = cohort?.sessions?.find((item) => (
+    (session?.id != null && String(item.id) === String(session.id))
+    || (session?.classSessionId != null && String(item.id) === String(session.classSessionId))
+    || (Number(item.number) === Number(session?.number))
+  ));
   return match?.roomId || session?.roomId || null;
 }
 
 function classifyCohortSession(s, {
-  cohortStatus,
-  lifecycleId,
-  canOpenMeetingRoom,
-  startDate,
-  endDate,
-  nowMs,
+  stepMeta,
 }) {
   const status = String(s?.status || 'Scheduled');
-  if (
-    status === 'Cancelled'
-    || status === 'CancelledByMentor'
-    || status === 'CancelledByLearner'
-    || status === 'TransferredOut'
-    || cohortStatus === 'Cancelled'
-  ) {
+  if (stepMeta?.isTentative) {
     return {
-      tone: 'cancelled',
-      label: sessionStatusLabel({ ...s, status: status === 'Scheduled' ? 'Cancelled' : status }),
-      allowRoom: false,
+      tone: 'tentative',
+      label: 'Lịch dự kiến',
+      hideStatusPill: true,
     };
   }
 
-  if (
-    s?.sessionCompleted === true
-    || status === 'Completed'
-    || status === 'Present'
-    || status === 'Absent'
-    || status === 'ExcusedAbsent'
-  ) {
+  if (stepMeta?.id === 'cancelled') {
     return {
-      tone: 'present',
+      tone: 'workCancelled',
+      label: status === 'Scheduled' ? 'Đã hủy' : sessionStatusLabel(s),
+      hideStatusPill: false,
+    };
+  }
+
+  if (stepMeta?.id === 'completed') {
+    return {
+      tone: 'workCompleted',
       label: status === 'Scheduled' || status === 'Completed' ? 'Đã hoàn thành' : sessionStatusLabel(s),
-      allowRoom: false,
+      hideStatusPill: false,
     };
   }
 
-  if (lifecycleId === 'Recruiting') {
+  if (stepMeta?.id === 'rescheduled') {
     return {
-      tone: 'approved',
-      label: 'Lịch đã duyệt',
-      allowRoom: false,
+      tone: 'workRescheduled',
+      label: 'Đã đổi lịch',
+      hideStatusPill: false,
     };
   }
 
-  const startMs = startDate ? startDate.getTime() : NaN;
-  const endMs = endDate ? endDate.getTime() : NaN;
-  const isLive = Boolean(
-    canOpenMeetingRoom
-    && Number.isFinite(startMs)
-    && Number.isFinite(endMs)
-    && nowMs >= startMs - 15 * 60_000
-    && nowMs <= endMs + 30 * 60_000,
-  );
-
-  if (isLive) {
+  if (stepMeta?.id === 'live') {
     return {
-      tone: 'live',
-      label: 'Đang diễn ra',
-      allowRoom: true,
+      tone: 'workLive',
+      label: 'Đang mở',
+      hideStatusPill: false,
     };
   }
 
-  if (Number.isFinite(endMs) && nowMs > endMs && lifecycleId !== 'Recruiting') {
+  if (stepMeta?.id === 'overdue_unhandled') {
     return {
       tone: 'pending',
-      label: 'Chờ điểm danh',
-      allowRoom: false,
+      label: 'Chờ xác nhận',
+      hideStatusPill: false,
+    };
+  }
+
+  if (stepMeta?.id === 'upcoming') {
+    return {
+      tone: 'workUpcoming',
+      label: 'Sắp diễn ra',
+      hideStatusPill: false,
     };
   }
 
   return {
-    tone: 'session',
-    label: lifecycleId === 'Upcoming' || lifecycleId === 'Teaching' ? 'Buổi học đã kích hoạt' : sessionStatusLabel(s),
-    allowRoom: Boolean(canOpenMeetingRoom && Number.isFinite(startMs) && nowMs >= startMs - 15 * 60_000),
+    tone: 'notStarted',
+    label: 'Chưa đến lịch',
+    hideStatusPill: false,
   };
 }
 
@@ -99,7 +96,6 @@ export default function CohortSessionsCalendar({
   cohort = null,
   sessions = null,
   lifecycleId = null,
-  canOpenMeetingRoom = null,
   headerTopRight = null,
   audience = null,
   onRefresh = null,
@@ -109,9 +105,7 @@ export default function CohortSessionsCalendar({
   const { tr, trf } = useLocale();
   const [renderedAt] = useState(() => Date.now());
   const resolvedAudience = audience ?? (course && !sessions ? 'learner' : 'mentor');
-  const resolvedCanOpenRoom = canOpenMeetingRoom ?? Boolean(
-    course && !sessions && course.status !== 'Cancelled' && (!course.paymentStatus || course.paymentStatus === 'Paid'),
-  );
+  const isTentativeCalendar = isPreEnrollmentCloseLifecycle(lifecycleId);
 
   const { events, firstKey } = useMemo(() => {
     const minutes = Number(cohort?.sessionMinutes ?? course?.sessionMinutes) || 90;
@@ -124,6 +118,15 @@ export default function CohortSessionsCalendar({
     const cohortStatus = cohort?.status || course?.status || '';
     const cohortTitle = cohort?.name || course?.cohortName || course?.name || tr('Lớp học JLPT');
     const mentorDisplay = cohort?.mentorName || course?.mentorName || '';
+
+    const stepProgression = resolveClassSessionsStepByStep({
+      sessions: rawList,
+      cohortStatus,
+      lifecycleId,
+      sessionMinutes: minutes,
+      nowMs: renderedAt,
+      requireRoomStartForLive: false,
+    });
 
     const mapped = rawList
       .map((s) => {
@@ -139,29 +142,42 @@ export default function CohortSessionsCalendar({
           : { hour: start.hour + Math.floor((start.minute + minutes) / 60), minute: (start.minute + minutes) % 60 };
         const roomId = resolveRoomId(s, cohort);
         const meta = classifyCohortSession(s, {
-          cohortStatus,
-          lifecycleId,
-          canOpenMeetingRoom: resolvedCanOpenRoom,
-          startDate,
-          endDate,
-          nowMs: renderedAt,
+          stepMeta: stepProgression.getMeta(s),
         });
+
+        const shortSessionTitle = trf('Buổi {0}', { 0: s.number });
 
         return {
           id: `cohort-${cohort?.id || course?.id || 'cls'}-s-${s.id || s.number}`,
+          eventType: 'session',
+          cohortId: cohort?.id ?? course?.cohortId ?? null,
+          sessionId: s.id ?? s.classSessionId ?? null,
+          sessionNumber: Number(s.number),
+          cohortName: cohortTitle,
           session: s,
           dayKey: dk,
           startHour: start.hour,
           startMinute: start.minute,
           endHour: end.hour,
           endMinute: end.minute,
-          title: formatCleanCohortTitle(cohortTitle, s.number),
+          scheduledAt: startDate?.toISOString() || startIso,
+          endTime: endDate?.toISOString() || s.endTime || null,
+          sessionMinutes: minutes,
+          cancellationReason: s.cancellationReason || cohort?.cancellationReason || course?.cancellationReason || '',
+          title: shortSessionTitle,
           fullTitle: trf('{0} · Buổi {1}', { 0: cohortTitle, 1: s.number }),
-          detail: s.note || tr(meta.label),
+          detail: s.note || (meta.hideStatusPill ? '' : tr(meta.label)),
           statusLabel: meta.label,
+          hideStatusPill: meta.hideStatusPill,
           tone: meta.tone,
-          href: meta.allowRoom && roomId ? `/meeting-room/${roomId}` : undefined,
-          hrefLabel: meta.allowRoom && roomId ? 'Vào phòng học chung' : undefined,
+          lifecycleStatus: s.lifecycleStatus ?? s.status ?? null,
+          // Room authorization is decided by the Backend. Keep it independent
+          // of local lifecycle labels and device time used for calendar display.
+          canJoinRoom: s.canJoinRoom === true,
+          roomId,
+          roomHref: roomId ? `/meeting-room/${roomId}` : null,
+          // No "Xem chi tiết buổi học" link: this calendar already lives inside the class workspace
+          // (a self-link was redundant); session details open via "Xem".
           metaRows: [
             { label: tr('Lớp học'), value: cohortTitle },
             course?.learnerName && { label: tr('Học viên'), value: course.learnerName },
@@ -178,7 +194,7 @@ export default function CohortSessionsCalendar({
       events: mapped,
       firstKey: upcoming?.dayKey || mapped[0]?.dayKey || todayKey,
     };
-  }, [sessions, course, cohort, lifecycleId, resolvedCanOpenRoom, renderedAt, tr, trf]);
+  }, [sessions, course, cohort, lifecycleId, renderedAt, tr, trf]);
 
   const scopeKey = `${cohort?.id ?? course?.id ?? 'cls'}:${firstKey}`;
   const [anchorOverride, setAnchorOverride] = useState({ scopeKey: null, key: null });
@@ -188,9 +204,22 @@ export default function CohortSessionsCalendar({
     <SakuraCalendar
       events={events}
       audience={resolvedAudience}
+      sessionDetailSource="workspace"
       anchorKey={anchorKey}
       onAnchorChange={(nextKey) => setAnchorOverride({ scopeKey, key: nextKey })}
       defaultView={defaultView}
+      showToneFilter={!isTentativeCalendar}
+      toneFilterLabel="Trạng thái buổi học"
+      belowToolbar={isTentativeCalendar ? (
+        <div className="flex items-center gap-2 border-b border-rp-line bg-[#FAFAFB] px-4 py-1.5 text-[11.5px] font-medium text-rp-text-2">
+          <span className="h-2 w-2 shrink-0 rounded-full border border-dashed border-[#94A3B8] bg-white" aria-hidden="true" />
+          <span>
+            {resolvedAudience === 'mentor'
+              ? tr('Lịch giảng dạy dự kiến — trạng thái từng buổi học sẽ kích hoạt sau khi khóa tuyển sinh.')
+              : tr('Lịch học dự kiến — trạng thái từng buổi học sẽ kích hoạt sau khi khóa tuyển sinh.')}
+          </span>
+        </div>
+      ) : null}
       headerTopRight={headerTopRight}
       onRefresh={onRefresh}
       refreshing={refreshing}

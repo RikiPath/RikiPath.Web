@@ -23,6 +23,7 @@ export * from './celebrationLogic.js';
 export * from './SmartDataBoundary.jsx';
 export * from './dataStateLogic.js';
 export * from './data.jsx';
+export * from './tableLayout.js';
 export { default as Pagination } from './Pagination.jsx';
 export { default as RatingStars } from './RatingStars.jsx';
 export { default as RefreshButton } from './RefreshButton.jsx';

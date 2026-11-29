@@ -137,17 +137,17 @@
   --color-charcoal-700: #464853;
   --color-charcoal-800: #2d2e36;
   --color-charcoal-900: #1f1a1d;
-  --shadow-sakura-soft: 0 10px 30px -10px rgba(217, 75, 104, 0.25);
-  --shadow-sakura-glow: 0 0 25px rgba(217, 75, 104, 0.15);
-  --shadow-card: 0 4px 20px -3px rgba(45, 40, 42, 0.05);
-  --shadow-elevated: 0 10px 25px -5px rgba(224, 90, 122, 0.08), 0 4px 10px -2px rgba(45, 40, 42, 0.03);
-  --shadow-glow: 0 0 20px -2px rgba(224, 90, 122, 0.25);
-  --shadow-canvas: 0 4px 20px -4px rgba(224, 90, 122, 0.08), 0 2px 6px -2px rgba(45, 40, 42, 0.04);
-  --shadow-subtle: 0 2px 12px -2px rgba(45, 40, 42, 0.04), 0 1px 3px 0 rgba(45, 40, 42, 0.03);
-  --shadow-soft-card: 0 20px 50px -10px rgba(217, 75, 104, 0.08), 0 10px 25px -5px rgba(0, 0, 0, 0.04);
-  --shadow-float-badge: 0 12px 30px -4px rgba(217, 75, 104, 0.16);
-  --shadow-sakura-btn: 0 10px 24px -4px rgba(217, 75, 104, 0.38);
-  --shadow-xs: 0 1px 2px rgba(45, 40, 42, 0.05);
+  --shadow-sakura-soft: 0 4px 10px rgba(25, 35, 55, 0.045), 0 10px 24px rgba(25, 35, 55, 0.065);
+  --shadow-sakura-glow: 0 4px 10px rgba(25, 35, 55, 0.045), 0 10px 24px rgba(25, 35, 55, 0.065);
+  --shadow-card: 0 2px 6px rgba(25, 35, 55, 0.035), 0 6px 20px rgba(25, 35, 55, 0.045);
+  --shadow-elevated: 0 4px 10px rgba(25, 35, 55, 0.045), 0 10px 24px rgba(25, 35, 55, 0.065);
+  --shadow-glow: 0 4px 10px rgba(25, 35, 55, 0.045), 0 10px 24px rgba(25, 35, 55, 0.065);
+  --shadow-canvas: 0 2px 6px rgba(25, 35, 55, 0.035), 0 6px 20px rgba(25, 35, 55, 0.045);
+  --shadow-subtle: 0 1px 3px rgba(25, 35, 55, 0.03), 0 4px 12px rgba(25, 35, 55, 0.04);
+  --shadow-soft-card: 0 4px 10px rgba(25, 35, 55, 0.045), 0 10px 24px rgba(25, 35, 55, 0.065);
+  --shadow-float-badge: 0 6px 18px rgba(25, 35, 55, 0.08);
+  --shadow-sakura-btn: 0 8px 18px -6px rgba(204, 75, 107, 0.28);
+  --shadow-xs: 0 1px 2px rgba(25, 35, 55, 0.03);
   --font-jp: "Noto Sans JP", sans-serif;
   --font-serif: "Noto Serif JP", serif, sans-serif;
   --font-kanji: "Noto Serif JP", serif, sans-serif;
@@ -198,27 +198,36 @@ html {
   padding-left: 0 !important;
 }
 
+/* Global scrollbar unified to the sidebar standard (.rp-sidebar-scroll) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rp-scrollbar-thumb, rgba(180, 165, 170, 0.35)) var(--rp-scrollbar-track, transparent);
+}
+::-webkit-scrollbar {
+  width: var(--rp-scrollbar-size, 4px);
+  height: var(--rp-scrollbar-size, 4px);
+}
+::-webkit-scrollbar-track {
+  background: var(--rp-scrollbar-track, transparent);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--rp-scrollbar-thumb, rgba(180, 165, 170, 0.35));
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--rp-scrollbar-thumb-hover, rgba(180, 165, 170, 0.65));
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
 .hide-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #EADFD9;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #C9BEC2;
 }
 
 .sakura-bg-pattern {

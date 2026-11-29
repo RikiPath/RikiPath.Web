@@ -188,20 +188,24 @@ export default function AdminDashboard() {
   const cohortCapacityItems = useMemo(() => {
     const published = (cohorts || []).filter((c) => c.status === 'Published');
     return published
-      .map((c) => ({
-        id: c.id,
-        label: `${c.name} (${c.level})`,
-        value: Number(c.enrolledCount || 0),
-        max: Math.max(1, Number(c.capacity || 1)),
-        display: `${c.enrolledCount ?? 0}/${c.capacity}`,
-        color: Number(c.enrolledCount || 0) >= Number(c.capacity || 1) ? '#16A34A' : '#E05A7A',
-      }))
+      .map((c) => {
+        const confirmed = Number(c.confirmedEnrolledCount ?? c.enrolledCount ?? 0);
+        const cap = Math.max(1, Number(c.capacitySnapshot ?? c.capacity ?? 1));
+        return {
+          id: c.id,
+          label: `${c.name} (${c.level})`,
+          value: confirmed,
+          max: cap,
+          display: `${confirmed}/${c.capacitySnapshot ?? c.capacity}`,
+          color: confirmed >= cap ? '#16A34A' : '#E05A7A',
+        };
+      })
       .sort((a, b) => (b.value / b.max) - (a.value / a.max))
       .slice(0, 5);
   }, [cohorts]);
 
-  const totalSeats = cohorts.filter((c) => c.status === 'Published').reduce((s, c) => s + Number(c.capacity || 0), 0);
-  const usedSeats = cohorts.filter((c) => c.status === 'Published').reduce((s, c) => s + Number(c.enrolledCount || 0), 0);
+  const totalSeats = cohorts.filter((c) => c.status === 'Published').reduce((s, c) => s + Number(c.capacitySnapshot ?? c.capacity ?? 0), 0);
+  const usedSeats = cohorts.filter((c) => c.status === 'Published').reduce((s, c) => s + Number(c.confirmedEnrolledCount ?? c.enrolledCount ?? 0), 0);
   const occupancyPct = totalSeats > 0 ? Math.round((usedSeats / totalSeats) * 100) : 0;
 
   const verificationSegments = useMemo(() => {
@@ -327,7 +331,7 @@ export default function AdminDashboard() {
                         <p className="mt-0.5 truncate pl-3.5 text-[11px] text-rp-text-muted">{tr(item.hint)}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <CountBadge count={item.count} size="md" showZero />
+                        <CountBadge count={item.count} size="md" />
                         <ArrowRight className="h-3.5 w-3.5 text-rp-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-rp-brand-strong" />
                       </div>
                     </Link>
@@ -352,6 +356,7 @@ export default function AdminDashboard() {
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <Link to="/admin/payments/" className="block rp-focus rounded-rp-card">
                 <AdminStatCard
+                  interactive
                   icon={CreditCard}
                   tone="brand"
                   label="Thực thu hệ thống"
@@ -368,6 +373,7 @@ export default function AdminDashboard() {
               </Link>
               <Link to="/admin/users/" className="block rp-focus rounded-rp-card">
                 <AdminStatCard
+                  interactive
                   icon={Users}
                   tone="info"
                   label="Tổng người dùng"
@@ -377,6 +383,7 @@ export default function AdminDashboard() {
               </Link>
               <Link to="/admin/study-courses/" className="block rp-focus rounded-rp-card">
                 <AdminStatCard
+                  interactive
                   icon={GraduationCap}
                   tone="success"
                   label="Lớp học đang mở"
@@ -386,6 +393,7 @@ export default function AdminDashboard() {
               </Link>
               <Link to="/admin/plans/" className="block rp-focus rounded-rp-card">
                 <AdminStatCard
+                  interactive
                   icon={TrendingUp}
                   tone="warning"
                   label="Gói học đã bán"
@@ -395,6 +403,7 @@ export default function AdminDashboard() {
               </Link>
               <Link to="/admin/mentor-quality/" className="block rp-focus rounded-rp-card">
                 <AdminStatCard
+                  interactive
                   icon={Star}
                   tone="neutral"
                   label="Chất lượng buổi dạy"

@@ -66,10 +66,25 @@ export const CALENDAR_CATEGORIES = Object.freeze({
 
 export const CALENDAR_CATEGORY_ORDER = Object.freeze(['session', 'workLive', 'workUpcoming', 'workCompleted', 'homework', 'srs', 'reminder']);
 
+// A scheduled class is an event category, not a success/approval state.
+const CALENDAR_SESSION_TONE = Object.freeze({
+  ...CALENDAR_CATEGORIES.class,
+  category: 'session',
+  label: 'Đã xếp lớp',
+  shortLabel: 'Lớp học',
+  hex: '#CE476D',
+  bgHex: '#FFF5F7',
+  card: 'border-l-[3.5px] border-l-rp-brand-strong border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong shadow-2xs',
+  hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-rp-brand-strong hover:bg-rp-brand-soft hover:shadow-rp-xs active:scale-[0.99]',
+  arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand/15 text-rp-brand-strong transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-rp-brand-strong group-hover:text-white group-hover:shadow-rp-xs',
+  pill: 'border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+  dot: 'bg-rp-brand-strong',
+  iconText: 'text-rp-brand-strong',
+});
+
 export const CALENDAR_TONES = Object.freeze({
   session: {
-    ...CALENDAR_CATEGORIES.class,
-    label: 'Đã xếp lớp',
+    ...CALENDAR_SESSION_TONE,
   },
   class: {
     ...CALENDAR_CATEGORIES.class,
@@ -79,11 +94,25 @@ export const CALENDAR_TONES = Object.freeze({
     ...CALENDAR_CATEGORIES.class,
     label: 'Đã hoàn thành',
   },
-  workUpcoming: {
-    id: 'workUpcoming',
-    category: 'workUpcoming',
-    label: 'Sắp diễn ra',
-    shortLabel: 'Sắp diễn ra',
+  tentative: {
+    id: 'tentative',
+    category: 'tentative',
+    label: 'Lịch dự kiến',
+    shortLabel: 'Lịch dự kiến',
+    hex: '#64748B',
+    bgHex: '#FAFAFB',
+    card: 'border border-dashed border-[#CBD5E1] bg-[#FAFAFB] text-[#4B5563] shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#94A3B8] hover:bg-[#F3F4F6] hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#94A3B8]/15 text-[#4B5563] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#64748B] group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-dashed border-[#CBD5E1] bg-[#FAFAFB] text-[#4B5563]',
+    dot: 'bg-[#94A3B8]',
+    iconText: 'text-[#64748B]',
+  },
+  notStarted: {
+    id: 'notStarted',
+    category: 'notStarted',
+    label: 'Chưa đến lịch',
+    shortLabel: 'Chưa đến lịch',
     hex: '#6B7280',
     bgHex: '#F3F4F6',
     card: 'border-l-[3.5px] border-l-[#6B7280] border border-[#D1D5DB] bg-[#F3F4F6] text-[#374151] shadow-2xs',
@@ -93,19 +122,34 @@ export const CALENDAR_TONES = Object.freeze({
     dot: 'bg-[#6B7280]',
     iconText: 'text-[#4B5563]',
   },
+  workUpcoming: {
+    id: 'workUpcoming',
+    category: 'workUpcoming',
+    label: 'Sắp diễn ra',
+    shortLabel: 'Sắp diễn ra',
+    hex: '#E05A7A',
+    bgHex: '#FFF4F7',
+    card: 'border-l-[3.5px] border-l-rp-brand border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-rp-brand hover:bg-rp-brand-soft hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand/15 text-rp-brand-strong transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-rp-brand group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+    dot: 'bg-rp-brand',
+    iconText: 'text-rp-brand-strong',
+  },
+  // Group class session "Đang mở" (opened by the Backend lifecycle): Sakura, Meeting Room joinable.
   workLive: {
     id: 'workLive',
     category: 'workLive',
-    label: 'Đang diễn ra',
-    shortLabel: 'Đang diễn ra',
-    hex: '#D97706',
-    bgHex: '#FFFBEB',
-    card: 'border-l-[3.5px] border-l-[#D97706] border border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] shadow-2xs',
-    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#B45309] hover:bg-[#FEF3C7] hover:shadow-rp-xs active:scale-[0.99]',
-    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#D97706]/15 text-[#92400E] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#D97706] group-hover:text-white group-hover:shadow-rp-xs',
-    pill: 'border border-[#FCD34D] bg-[#FEF3C7] text-[#92400E]',
-    dot: 'bg-[#D97706]',
-    iconText: 'text-[#B45309]',
+    label: 'Đang mở',
+    shortLabel: 'Đang mở',
+    hex: '#E05A7A',
+    bgHex: '#FFF4F7',
+    card: 'border-l-[3.5px] border-l-rp-brand border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-rp-brand hover:bg-rp-brand-soft hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand/15 text-rp-brand-strong transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-rp-brand group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+    dot: 'bg-rp-brand',
+    iconText: 'text-rp-brand-strong',
   },
   workCompleted: {
     id: 'workCompleted',
@@ -142,10 +186,10 @@ export const CALENDAR_TONES = Object.freeze({
     shortLabel: 'Đã đổi lịch',
     hex: '#2563EB',
     bgHex: '#EFF6FF',
-    card: 'border-l-[3.5px] border-l-[#2563EB] border border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] shadow-2xs',
+    card: 'border-l-[3.5px] border-l-[#2563EB] border border-dashed border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] shadow-2xs',
     hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#1D4ED8] hover:bg-[#DBEAFE] hover:shadow-rp-xs active:scale-[0.99]',
     arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[#1E3A8A] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#2563EB] group-hover:text-white group-hover:shadow-rp-xs',
-    pill: 'border border-[#93C5FD] bg-[#DBEAFE] text-[#1D4ED8]',
+    pill: 'border border-dashed border-[#93C5FD] bg-[#DBEAFE] text-[#1D4ED8]',
     dot: 'bg-[#2563EB]',
     iconText: 'text-[#1D4ED8]',
   },
@@ -165,8 +209,7 @@ export const CALENDAR_TONES = Object.freeze({
     dot: 'bg-[#16A34A]',
   },
   booked: {
-    ...CALENDAR_CATEGORIES.class,
-    label: 'Đã xếp lớp',
+    ...CALENDAR_SESSION_TONE,
   },
   pending: {
     label: 'Chờ duyệt',
@@ -200,11 +243,11 @@ export const CALENDAR_TONES = Object.freeze({
     category: 'session',
     label: 'Đã hủy',
     hex: '#8B8B97',
-    bgHex: '#EAF8F0',
-    card: 'border-l-[3.5px] border-l-rp-cal-class border border-rp-cal-class-border bg-rp-cal-class-bg/65 text-rp-cal-class-text opacity-80',
+    bgHex: '#F8F8FA',
+    card: 'border-l-[3.5px] border-l-[#8B8B97] border border-[#E2E2E8] bg-[#F8F8FA] text-[#5E5E6A] opacity-80',
     pill: 'bg-[#F1F1F4] text-[#5E5E6A] border border-[#E2E2E8]',
-    dot: 'bg-rp-cal-class',
-    iconText: 'text-rp-cal-class',
+    dot: 'bg-[#8B8B97]',
+    iconText: 'text-[#5E5E6A]',
   },
   selected: {
     label: 'Đã chọn (chưa gửi)',
@@ -222,8 +265,16 @@ export const CALENDAR_TONES = Object.freeze({
     label: 'Hạn nộp bài tập',
   },
   rescheduled: {
-    ...CALENDAR_CATEGORIES.class,
-    label: 'Đã dời lịch',
+    id: 'rescheduled',
+    category: 'workRescheduled',
+    label: 'Đã đổi lịch',
+    shortLabel: 'Đã đổi lịch',
+    hex: '#2563EB',
+    bgHex: '#EFF6FF',
+    card: 'border-l-[3.5px] border-l-[#2563EB] border border-dashed border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] shadow-2xs',
+    pill: 'border border-dashed border-[#93C5FD] bg-[#DBEAFE] text-[#1D4ED8]',
+    dot: 'bg-[#2563EB]',
+    iconText: 'text-[#1D4ED8]',
   },
   srs: {
     ...CALENDAR_CATEGORIES.srs,
@@ -267,23 +318,28 @@ export function getToneMeta(tone) {
  * Resolves the unified 4-category visual identity (SRS, Homework, Class, Reminder)
  * from an event object or category/eventType string.
  */
+const SESSION_TONE_KEYS = new Set([
+  'tentative',
+  'notStarted',
+  'workUpcoming',
+  'workLive',
+  'workCompleted',
+  'workCancelled',
+  'workRescheduled',
+  'rescheduled',
+]);
+
 export function getCalendarCategoryMeta(eventOrType) {
   if (eventOrType && typeof eventOrType === 'object') {
     const toneKey = eventOrType.tone;
-    if (
-      toneKey === 'workUpcoming'
-      || toneKey === 'workLive'
-      || toneKey === 'workCompleted'
-      || toneKey === 'workCancelled'
-      || toneKey === 'workRescheduled'
-    ) {
+    if (SESSION_TONE_KEYS.has(toneKey)) {
       return CALENDAR_TONES[toneKey];
     }
   }
   const key = typeof eventOrType === 'string'
     ? eventOrType
     : (eventOrType?.category || eventOrType?.eventType || eventOrType?.tone || 'session');
-  if (key === 'workUpcoming' || key === 'workLive' || key === 'workCompleted') {
+  if (SESSION_TONE_KEYS.has(key)) {
     return CALENDAR_TONES[key];
   }
   if (key === 'srs') return CALENDAR_CATEGORIES.srs;

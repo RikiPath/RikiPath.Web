@@ -2,6 +2,23 @@
 // Keys are the Vietnamese source strings passed to tr(); keep them byte-identical to the JSX.
 // Terminology follows docs/standards/PRODUCT_TERMINOLOGY.md.
 export const jaAppCore = {
+  // Shared attachment preview and date range controls.
+  'Xem {0}': '{0}を表示',
+  'Tải xuống {0}': '{0}をダウンロード',
+  'Tải': 'ダウンロード',
+  'Xem tài liệu đính kèm': '添付資料を表示',
+  'Mở ở tab mới': '新しいタブで開く',
+  'Tải xuống': 'ダウンロード',
+  'Đang tải nội dung tài liệu...': '資料を読み込み中...',
+  'Đang hiển thị phần đầu của tài liệu văn bản. Tải xuống để xem toàn bộ nội dung.': 'テキスト資料の冒頭のみを表示しています。全文を見るにはダウンロードしてください。',
+  'Tài liệu khá dài nên bản xem trước chỉ hiển thị phần đầu. Tải xuống để xem đầy đủ.': '資料が長いため、プレビューには冒頭のみを表示しています。全文を見るにはダウンロードしてください。',
+  'Tài liệu Word này chưa có nội dung văn bản.': 'このWord資料にはテキストがありません。',
+  'Bảng tính có nhiều dòng/cột nên bản xem trước hiển thị phần dữ liệu chính. Tải xuống để xem đầy đủ.': '行や列が多いため、プレビューには主なデータのみを表示しています。全体を見るにはダウンロードしてください。',
+  'Trang tính này chưa có dữ liệu.': 'このシートにはデータがありません。',
+  'Ngày này nằm trước thời gian cho phép.': 'この日は選択可能な期間より前です。',
+  'Ngày này vượt quá thời gian cho phép.': 'この日は選択可能な期間を過ぎています。',
+  'Không thể tải xuống tài liệu lúc này.': '現在、資料をダウンロードできません。',
+  'Không thể mở tài liệu đính kèm lúc này.': '現在、添付資料を開けません。',
   'Nếu tài khoản đang chờ xác thực, hãy kiểm tra hộp thư để lấy mã mới.': 'メール確認待ちのアカウントの場合は、受信トレイで新しいコードをご確認ください。',
   'Nếu tài khoản đang chờ xác thực, hãy kiểm tra hộp thư.': 'メール確認待ちのアカウントの場合は、受信トレイをご確認ください。',
   'Đã tiếp nhận yêu cầu': 'リクエストを受け付けました',
@@ -475,10 +492,6 @@ export const jaAppCore = {
   // UnifiedToolbar & Filter Dropdowns
   'Điều hướng danh mục': 'カテゴリ切替',
   'Tìm kiếm': '検索',
-  'Tất cả': 'すべて',
-  'Trạng thái': 'ステータス',
-  'Cấp độ': 'レベル',
-  'Giáo viên': '教師',
   'Số sao': '評価',
   'Quyền giảng dạy': '指導権限',
 

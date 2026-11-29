@@ -292,7 +292,7 @@ export function formatWeeklyScheduleSummary({
   fallback = 'Chưa có lịch học hằng tuần',
   translateFn = translateText,
 } = {}) {
-  const groups = groupWeeklyScheduleByTimeRange({
+  const groups = groupWeeklyScheduleByDayPattern({
     schedulePattern,
     weeklySessions,
     sessions,
@@ -303,6 +303,71 @@ export function formatWeeklyScheduleSummary({
     return typeof translateFn === 'function' ? translateFn(fallback) : fallback;
   }
   return groups
-    .map((g) => `${compact ? g.fullDaysText : g.fullDaysText} | ${g.timeRange}`)
+    .map((g) => `${compact ? g.compactDaysText : g.fullDaysText} | ${g.timeRangesText || g.timeRange}`)
     .join('; ');
+}
+
+/**
+ * Groups weekly schedule entries by each day's exact ordered slot pattern:
+ * - Multiple slots on the same day stay grouped vertically (earliest -> latest).
+ * - Only weekdays sharing the exact same complete set of time slots are combined:
+ *   * >= 3 consecutive days: "Thứ 2 đến Thứ 6"
+ *   * non-consecutive or < 3 days: "Thứ 2, Thứ 4, Thứ 6" / "Thứ 2, Thứ 3"
+ * - Weekdays are always ordered Monday (1) -> Sunday (0).
+ */
+export function groupWeeklyScheduleByDayPattern(input = {}, { translateFn = translateText } = {}) {
+  const resolvedTranslate = typeof input?.translateFn === 'function' ? input.translateFn : translateFn;
+  const entries = Array.isArray(input)
+    ? input
+    : normalizeWeeklyScheduleEntries({ ...input, translateFn: resolvedTranslate });
+
+  if (entries.length === 0) return [];
+
+  const byWeekday = new Map();
+  for (const entry of entries) {
+    if (!byWeekday.has(entry.weekday)) {
+      byWeekday.set(entry.weekday, []);
+    }
+    byWeekday.get(entry.weekday).push(entry);
+  }
+
+  const orderedDays = [...byWeekday.entries()].sort(
+    ([dayA], [dayB]) => weekdaySortWeight(dayA) - weekdaySortWeight(dayB),
+  );
+
+  const byPattern = new Map();
+  for (const [weekday, daySlots] of orderedDays) {
+    const sortedDaySlots = [...daySlots].sort(
+      (a, b) => a.startMinute - b.startMinute || a.endMinute - b.endMinute,
+    );
+    const patternKey = sortedDaySlots
+      .map((slot) => `${slot.startMinute}-${slot.endMinute}-${slot.timeRange}`)
+      .join('|');
+    if (!byPattern.has(patternKey)) {
+      byPattern.set(patternKey, {
+        patternKey,
+        weekdays: [],
+        slots: sortedDaySlots,
+      });
+    }
+    byPattern.get(patternKey).weekdays.push(weekday);
+  }
+
+  return [...byPattern.values()]
+    .map((group) => {
+      const readableDays = formatReadableWeekdayRuns(group.weekdays, resolvedTranslate);
+      return {
+        key: `${group.weekdays.join(',')}::${group.patternKey}`,
+        weekdays: group.weekdays,
+        fullDaysText: readableDays,
+        compactDaysText: readableDays,
+        slots: group.slots,
+        sessionCount: group.weekdays.length * group.slots.length,
+        timeRangesText: group.slots.map((slot) => slot.timeRange).join(', '),
+      };
+    })
+    .sort((a, b) => (
+      weekdaySortWeight(a.weekdays[0]) - weekdaySortWeight(b.weekdays[0])
+      || (a.slots[0]?.startMinute ?? 0) - (b.slots[0]?.startMinute ?? 0)
+    ));
 }

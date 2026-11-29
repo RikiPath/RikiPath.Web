@@ -34,6 +34,7 @@ import {
   Button,
   ContextualErrorState,
   Modal,
+  OverlayCard,
   ProgressBar,
   RichQuestionText,
   SakuraLoader,
@@ -232,48 +233,50 @@ export default function PracticeSetInfoModal({
         })()}
 
         {/* 4 Summary Stat Tiles */}
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
-              <Clock aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
-              {tr('Thời gian dự kiến')}
+        <OverlayCard>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rp-overlay-inset p-3">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
+                <Clock aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
+                {tr('Thời gian dự kiến')}
+              </div>
+              <p className="mt-1 text-base font-bold text-rp-text">
+                {data.timeLimitMinutes > 0 ? trf('{0} phút', { 0: data.timeLimitMinutes }) : tr('Không giới hạn')}
+              </p>
             </div>
-            <p className="mt-1 text-base font-bold text-rp-text">
-              {data.timeLimitMinutes > 0 ? trf('{0} phút', { 0: data.timeLimitMinutes }) : tr('Không giới hạn')}
-            </p>
-          </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
-              <FileText aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
-              {tr('Tổng số câu hỏi')}
+            <div className="rp-overlay-inset p-3">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
+                <FileText aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
+                {tr('Tổng số câu hỏi')}
+              </div>
+              <p className="mt-1 text-base font-bold text-rp-text">
+                {trf('{0} câu', { 0: data.questionCount ?? 0 })}
+              </p>
             </div>
-            <p className="mt-1 text-base font-bold text-rp-text">
-              {trf('{0} câu', { 0: data.questionCount ?? 0 })}
-            </p>
-          </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
-              <Layers aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
-              {tr('Kỹ năng chính')}
+            <div className="rp-overlay-inset p-3">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
+                <Layers aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
+                {tr('Kỹ năng chính')}
+              </div>
+              <p className="mt-1 truncate text-sm font-bold text-rp-text" title={mainSkillText}>
+                {mainSkillText}
+              </p>
             </div>
-            <p className="mt-1 truncate text-sm font-bold text-rp-text" title={mainSkillText}>
-              {mainSkillText}
-            </p>
-          </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
-              <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
-              {tr('Cấp độ JLPT')}
+            <div className="rp-overlay-inset p-3">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-rp-text-muted">
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
+                {tr('Cấp độ JLPT')}
+              </div>
+              <p className="mt-1 text-base font-bold text-rp-text">
+                {data.jlptLevelName || 'JLPT'}
+              </p>
             </div>
-            <p className="mt-1 text-base font-bold text-rp-text">
-              {data.jlptLevelName || 'JLPT'}
-            </p>
           </div>
-        </div>
+        </OverlayCard>
 
         {/* Question list preview (NO answers / solutions) */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line pb-2">
+        <OverlayCard className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rp-drawer-inset-border)] pb-2.5">
             <div>
               <h3 className="text-sm font-bold text-rp-text">{tr('Danh sách câu hỏi trong bộ đề')}</h3>
               <p className="text-xs text-rp-text-muted">
@@ -307,9 +310,9 @@ export default function PracticeSetInfoModal({
                 <details
                   key={section.sectionId || sIdx}
                   open
-                  className="group rounded-xl border border-rp-line bg-rp-surface"
+                  className="group rounded-xl border border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)]"
                 >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 hover:bg-rp-bg-2/70">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-rp-text">{tr(section.title)}</p>
                       <p className="text-xs text-rp-text-muted">
@@ -400,7 +403,7 @@ export default function PracticeSetInfoModal({
               ))}
             </div>
           )}
-        </div>
+        </OverlayCard>
       </div>
     </Modal>
   );

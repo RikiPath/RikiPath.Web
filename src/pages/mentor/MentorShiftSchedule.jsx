@@ -237,8 +237,14 @@ export default function MentorShiftSchedule() {
 
   const isCapacityExhausted = registrationCapacity.isCapacityExhausted;
   const capacityMessage = tr(registrationCapacity.message || 'Bạn đã đăng ký đủ các cấp độ giảng dạy.');
-  const officialProposalCount = useMemo(
-    () => proposals.filter((p) => p && p.status !== 'Draft' && p.status !== 'Withdrawn').length,
+  const actionRequiredProposalCount = useMemo(
+    () =>
+      proposals.filter(
+        (p) =>
+          p
+          && !p.isHiddenFromMentorHistory
+          && (p.status === 'ChangesRequested' || (p.status === 'Approved' && !p.linkedCohortId)),
+      ).length,
     [proposals]
   );
 
@@ -887,7 +893,7 @@ export default function MentorShiftSchedule() {
         (item) => String(item.code || '').toUpperCase() === String(target.jlptLevelCode).toUpperCase()
       );
       if (levelInfo && !levelInfo.isQualified) {
-        notify.error(tr('Không đủ trình độ chuyên môn cho cấp độ JLPT này.'));
+        notify.error(tr('Bạn chưa được cấp quyền giảng dạy cấp độ JLPT này.'));
         return;
       }
       if (levelInfo && !levelInfo.isAvailable) {
@@ -1558,7 +1564,7 @@ export default function MentorShiftSchedule() {
               className="!h-9 rounded-xl"
             >
               <span>{tr('Danh sách đăng ký')}</span>
-              <CountBadge count={officialProposalCount} size="sm" />
+              <CountBadge count={actionRequiredProposalCount} size="sm" />
             </Button>
           ) : null}
           proposalMode

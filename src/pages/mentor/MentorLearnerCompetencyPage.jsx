@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  Award,
   CheckCircle2,
   Compass,
   GraduationCap,
@@ -15,6 +13,7 @@ import {
 } from 'lucide-react';
 import { MentorShell } from '@/layouts';
 import {
+  BackButton,
   Badge,
   Banner,
   Button,
@@ -49,10 +48,10 @@ const fmtDateOnly = (v) => (v ? formatDate(v, '—') : '—');
 
 const TAB_KEYS = ['baseline', 'in-class', 'progress'];
 
-function resolveLearnerStatus(enrollmentStatus, cohortStatus) {
+function resolveLearnerStatus(enrollmentStatus, cohortStatus, hasClassStarted) {
   if (enrollmentStatus === 'Completed') return { tone: 'success', label: 'Đã hoàn thành' };
   if (cohortStatus === 'Cancelled') return { tone: 'danger', label: 'Đã hủy' };
-  if (enrollmentStatus === 'Ready') return { tone: 'info', label: 'Đã ghi danh' };
+  if (!hasClassStarted || enrollmentStatus === 'Ready') return { tone: 'info', label: 'Đã ghi danh' };
   return { tone: 'warning', label: 'Đang học' };
 }
 
@@ -181,7 +180,7 @@ export default function MentorLearnerCompetencyPage() {
   const cohortName = cohortCtx?.cohortName || cohortObj?.name || tr('Lớp học JLPT');
   const learnerName = profile?.learnerName || tr('Học viên');
   const targetLevelCode = cohortCtx?.targetLevelCode || cohortObj?.level || baseline?.targetLevelCode || null;
-  const learnerStatus = resolveLearnerStatus(cohortCtx?.enrollmentStatus, cohortCtx?.cohortStatus);
+  const learnerStatus = resolveLearnerStatus(cohortCtx?.enrollmentStatus, cohortCtx?.cohortStatus, Boolean(inClass?.hasClassStarted));
   const breadcrumbText = profile ? `${cohortName} / ${learnerName}` : tr('Năng lực học viên');
 
   // --- Tab 1: Baseline Radar Series & Dynamic Axes ---
@@ -439,14 +438,14 @@ export default function MentorLearnerCompetencyPage() {
       <PageContainer width="wide" density="comfortable" className="space-y-4 text-rp-text">
         {/* Top utility bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={ArrowLeft}
-            onClick={() => navigate(backToLearnersUrl)}
-          >
-            {tr('Quay lại danh sách học viên')}
-          </Button>
+          <BackButton
+            variant="link"
+            to={backToLearnersUrl}
+            fallbackTo={backToLearnersUrl}
+            label="Quay lại danh sách học viên"
+            defaultOriginLabel="Quay lại danh sách học viên"
+            restoreListKey="/mentor-study-courses"
+          />
           {validParams && (
             <RefreshButton onRefresh={() => loadData(true)} refreshing={refreshing} />
           )}
@@ -488,7 +487,7 @@ export default function MentorLearnerCompetencyPage() {
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="font-semibold text-rp-text">
-                            {formatJlptLevel(targetLevelCode)}
+                            {trf('Cấp độ lớp: {0}', { 0: formatJlptLevel(targetLevelCode) })}
                           </span>
                         </>
                       )}
@@ -528,18 +527,7 @@ export default function MentorLearnerCompetencyPage() {
                 className="space-y-4 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
               >
                 <Card className="space-y-4 p-4 sm:p-5">
-                  <CardHeader
-                    title={tr('Năng lực đầu vào chính thức')}
-                    description={
-                      inClass?.hasClassStarted && cohortCtx?.baselineCutoffUtc
-                        ? trf('Mốc đầu vào được bảo toàn trước ngày khai giảng ({0}) để đối chiếu mức tiến bộ.', {
-                            0: fmtDateOnly(cohortCtx.baselineCutoffUtc),
-                          })
-                        : tr('Phản ánh năng lực thực tế của học viên trước khi bắt đầu học tại lớp.')
-                    }
-                    icon={<Award className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />}
-                  />
-
+                  {/* No section header: the active "Năng lực đầu vào" tab already names this panel. */}
                   {!baseline ? (
                     <ContextualEmptyState
                       variant="compact"
@@ -552,7 +540,7 @@ export default function MentorLearnerCompetencyPage() {
                       {/* 5 Compact Overview KPIs */}
                       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                         <StatTile
-                          label={tr('Cấp độ mục tiêu')}
+                          label={tr('Mục tiêu JLPT')}
                           value={baseline.targetLevelCode ? formatJlptLevel(baseline.targetLevelCode) : tr('Chưa xác định')}
                           subtext={baseline.testedLevelScope ? trf('Phạm vi kiểm tra: {0}', { 0: baseline.testedLevelScope }) : undefined}
                         />
@@ -568,7 +556,7 @@ export default function MentorLearnerCompetencyPage() {
                           }
                           subtext={
                             baseline.recommendedTargetLevel && baseline.assessedLevelStatus === 'Assessed'
-                              ? trf('Khuyến nghị ôn: JLPT {0}', { 0: baseline.recommendedTargetLevel })
+                              ? trf('Trình độ đề xuất: {0}', { 0: formatJlptLevel(baseline.recommendedTargetLevel) })
                               : undefined
                           }
                         />
@@ -626,11 +614,11 @@ export default function MentorLearnerCompetencyPage() {
                             <table className="w-full min-w-[420px] border-collapse text-left text-xs sm:text-[13px]">
                               <thead className="bg-rp-bg-2/70 text-rp-text-2">
                                 <tr className="border-b border-rp-line">
-                                  <th className="px-3.5 py-2.5 font-semibold">{tr('Kỹ năng')}</th>
-                                  <th className="px-3 py-2.5 text-right font-semibold">{tr('Điểm số')}</th>
-                                  <th className="px-3 py-2.5 text-right font-semibold">{tr('Số câu đúng')}</th>
-                                  <th className="px-3 py-2.5 text-center font-semibold">{tr('Mức độ')}</th>
-                                  <th className="px-3.5 py-2.5 font-semibold">{tr('Nhận xét')}</th>
+                                  <th scope="col" className="px-3.5 py-2.5 font-semibold">{tr('Kỹ năng')}</th>
+                                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr('Điểm số')}</th>
+                                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr('Số câu đúng')}</th>
+                                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{tr('Mức độ')}</th>
+                                  <th scope="col" className="px-3.5 py-2.5 font-semibold">{tr('Nhận xét')}</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-rp-line/80">
@@ -830,11 +818,11 @@ export default function MentorLearnerCompetencyPage() {
                               <table className="w-full min-w-[380px] border-collapse text-left text-xs sm:text-[13px]">
                                 <thead className="bg-rp-bg-2/70 text-rp-text-2">
                                   <tr className="border-b border-rp-line">
-                                    <th className="px-3.5 py-2.5 font-semibold">{tr('Kỹ năng')}</th>
-                                    <th className="px-3 py-2.5 text-right font-semibold">{tr('Điểm TB')}</th>
-                                    <th className="px-3 py-2.5 text-center font-semibold">{tr('Số lượt')}</th>
-                                    <th className="px-3 py-2.5 font-semibold">{tr('Nguồn')}</th>
-                                    <th className="px-3.5 py-2.5 text-right font-semibold">{tr('Gần nhất')}</th>
+                                    <th scope="col" className="px-3.5 py-2.5 font-semibold">{tr('Kỹ năng')}</th>
+                                    <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr('Điểm TB')}</th>
+                                    <th scope="col" className="px-3 py-2.5 text-center font-semibold">{tr('Số lượt')}</th>
+                                    <th scope="col" className="px-3 py-2.5 font-semibold">{tr('Nguồn')}</th>
+                                    <th scope="col" className="px-3.5 py-2.5 text-right font-semibold">{tr('Gần nhất')}</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-rp-line/80">
@@ -1035,10 +1023,10 @@ export default function MentorLearnerCompetencyPage() {
                             <table className="w-full min-w-[380px] border-collapse text-left text-xs sm:text-[13px]">
                               <thead className="bg-rp-bg-2/70 text-rp-text-2">
                                 <tr className="border-b border-rp-line">
-                                  <th className="px-3.5 py-2.5 font-semibold">{tr('Kỹ năng')}</th>
-                                  <th className="px-3 py-2.5 text-right font-semibold">{tr('Đầu vào')}</th>
-                                  <th className="px-3 py-2.5 text-right font-semibold">{tr('Hiện tại')}</th>
-                                  <th className="px-3.5 py-2.5 text-right font-semibold">{tr('Chênh lệch')}</th>
+                                  <th scope="col" className="px-3.5 py-2.5 font-semibold">{tr('Kỹ năng')}</th>
+                                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr('Đầu vào')}</th>
+                                  <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr('Hiện tại')}</th>
+                                  <th scope="col" className="px-3.5 py-2.5 text-right font-semibold">{tr('Chênh lệch')}</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-rp-line/80">

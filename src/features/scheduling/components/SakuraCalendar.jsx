@@ -7,13 +7,14 @@ import {
   ChevronRight,
   Eye,
   List,
+  RefreshCw,
   X,
 } from 'lucide-react';
-import CountBadge from '@/components/ui/CountBadge.jsx';
 import { Modal, Popover, Tabs } from '@/components/ui/overlay.jsx';
 import { RefreshButton } from '@/components/ui/RefreshButton.jsx';
 import { RefreshingIndicator } from '@/components/ui/SakuraLoader.jsx';
 import { ContextualEmptyState } from '@/components/ui/SmartDataBoundary.jsx';
+import { useSessionDetailModal } from '@/features/cohorts/components/sessionDetailModalContext.js';
 import { StatusDotListbox } from '@/features/scheduling/components/ScheduleFilterControls.jsx';
 import { useLocale } from '@/locales/locale.js';
 import {
@@ -41,6 +42,19 @@ const VIEWS = [
 ];
 
 const WEEKDAY_HEADERS = { vi: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], ja: ['月', '火', '水', '木', '金', '土', '日'] };
+
+const TONE_FILTER_ORDER = [
+  'workLive',
+  'workUpcoming',
+  'notStarted',
+  'workCompleted',
+  'workRescheduled',
+  'workCancelled',
+  'tentative',
+  'homework',
+  'srs',
+  'reminder',
+];
 
 /*
  * Locale layer over calendarGeometry (which formats Vietnamese labels). Vietnamese output is unchanged;
@@ -107,9 +121,36 @@ function timeRangeText(event) {
   return `${clockFromMinutes(start)}–${clockFromMinutes(end)}`;
 }
 
+function isRescheduledTone(tone) {
+  return tone === 'workRescheduled' || tone === 'rescheduled';
+}
+
+function isCancelledTone(tone) {
+  return tone === 'workCancelled' || tone === 'cancelled';
+}
+
+function isCohortCalendarEvent(ev) {
+  return Boolean(
+    ev?.tone === 'session'
+    || ev?.tone === 'booked'
+    || ev?.tone === 'tentative'
+    || ev?.tone === 'notStarted'
+    || ev?.tone === 'workUpcoming'
+    || ev?.tone === 'workLive'
+    || ev?.tone === 'workCompleted'
+    || ev?.tone === 'workCancelled'
+    || ev?.tone === 'workRescheduled'
+    || ev?.rawSlot?.isInCohort
+    || ev?.eventType === 'session'
+    || ev?.eventType === 'live',
+  );
+}
+
 const TimeGridEvent = memo(function TimeGridEvent({ event, firstHour, hourHeight, onSelect }) {
   const { tr } = useLocale();
   const meta = getToneMeta(event.tone);
+  const rescheduled = isRescheduledTone(event.tone);
+  const cancelled = isCancelledTone(event.tone);
   const { start, end } = minutesOfEvent(event);
   const top = ((start - firstHour * 60) / 60) * hourHeight + 1;
   const rawHeight = ((end - start) / 60) * hourHeight - 3;
@@ -119,11 +160,16 @@ const TimeGridEvent = memo(function TimeGridEvent({ event, firstHour, hourHeight
   const width = `calc(${100 / cols}% - 4px)`;
   const left = `calc(${(col / cols) * 100}% + 2px)`;
   const z = (event.z || 1) + 5 + col;
+  const tooltipText = event.tooltip
+    ? tr(event.tooltip)
+    : event.hideStatusPill || event.tone === 'tentative'
+      ? `${event.fullTitle || event.title} · ${timeRangeText(event)}`
+      : `${event.fullTitle || event.title} · ${timeRangeText(event)} · ${tr(event.statusLabel || meta.label)}`;
 
   return (
     <button
       type="button"
-      title={event.tooltip ? tr(event.tooltip) : `${event.fullTitle || event.title} · ${timeRangeText(event)} · ${tr(event.statusLabel || meta.label)}`}
+      title={tooltipText}
       onClick={(e) => {
         e.stopPropagation();
         if (event.onClick) {
@@ -137,8 +183,12 @@ const TimeGridEvent = memo(function TimeGridEvent({ event, firstHour, hourHeight
       aria-label={`${event.title} (${timeRangeText(event)})`}
     >
       <div className="flex items-start gap-1.5">
-        <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
-        <span className={`${event.minimalDetail && height < 58 ? 'line-clamp-1' : 'line-clamp-2'} text-[11.5px] font-bold leading-snug ${event.tone === 'cancelled' ? 'line-through' : ''}`}>
+        {rescheduled ? (
+          <RefreshCw className={`mt-0.5 h-3 w-3 shrink-0 ${meta.iconText || ''}`} aria-hidden="true" />
+        ) : (
+          <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
+        )}
+        <span className={`${event.minimalDetail && height < 58 ? 'line-clamp-1' : 'line-clamp-2'} text-[11.5px] font-bold leading-snug ${cancelled ? 'line-through opacity-80' : ''}`}>
           {tr(event.title)}
         </span>
       </div>
@@ -233,6 +283,7 @@ function MiniMonthPicker({ anchorKey, todayKey, eventsByDay, onPickDay }) {
 export default function SakuraCalendar({
   events = [],
   audience = 'mentor', // 'mentor' | 'learner'
+  sessionDetailSource = 'calendar',
   anchorKey: controlledAnchorKey,
   onAnchorChange,
   view: controlledView,
@@ -246,6 +297,7 @@ export default function SakuraCalendar({
   onEmptySlotClick,
   renderEventActions,
   showToneFilter = true,
+  toneFilterLabel = 'Trạng thái',
   agendaSortSmart = false,
   agendaShowAllDates = false,
   agendaPreserveOrder = false,
@@ -258,6 +310,7 @@ export default function SakuraCalendar({
 }) {
   const L = useCalendarLabels();
   const { tr, trf } = L;
+  const { openSessionDetail } = useSessionDetailModal();
   const [todayKey] = useState(() => toVnDateKey(new Date()));
   const [uncontrolledAnchor, setUncontrolledAnchor] = useState(() => toVnDateKey(new Date()));
   const [uncontrolledView, setUncontrolledView] = useState(defaultView);
@@ -265,6 +318,13 @@ export default function SakuraCalendar({
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [monthDayModal, setMonthDayModal] = useState(null);
   const [miniOpen, setMiniOpen] = useState(false);
+
+  const openEventDetails = useCallback((event) => {
+    if (event?.eventType === 'session' && event?.cohortId != null && event?.sessionId != null) {
+      if (openSessionDetail(event, sessionDetailSource)) return;
+    }
+    setSelectedEvent(event);
+  }, [openSessionDetail, sessionDetailSource]);
 
   const anchorKey = controlledAnchorKey ?? uncontrolledAnchor;
   const view = controlledView ?? uncontrolledView;
@@ -288,8 +348,15 @@ export default function SakuraCalendar({
 
   const availableTones = useMemo(() => {
     const set = new Set();
-    events.forEach((ev) => set.add(ev.tone || 'session'));
-    return [...set];
+    events.forEach((ev) => set.add(ev.tone || 'notStarted'));
+    return [...set].sort((a, b) => {
+      const ia = TONE_FILTER_ORDER.indexOf(a);
+      const ib = TONE_FILTER_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return String(a).localeCompare(String(b));
+    });
   }, [events]);
 
   const filteredEvents = useMemo(() => {
@@ -492,9 +559,10 @@ export default function SakuraCalendar({
           {showToneFilter && availableTones.length > 0 && (
             <StatusDotListbox
               value={activeToneFilter}
+              label={toneFilterLabel}
               onChange={(nextTone) => setActiveToneFilter(nextTone)}
               options={[
-                { id: 'ALL', label: 'Tất cả', dotClass: 'bg-[#CE476D]' },
+                { id: 'ALL', label: 'Tất cả', dotClass: 'bg-rp-brand' },
                 ...availableTones.map((tone) => ({
                   id: tone,
                   label: getToneMeta(tone).label,
@@ -604,7 +672,7 @@ export default function SakuraCalendar({
                         {view === 'day' ? L.dayFull(day) : L.dayShort(day)}
                       </span>
                       <span
-                        className={`mx-auto mt-0.5 flex h-7.5 w-7.5 items-center justify-center rounded-full text-[14px] font-bold transition-all ${
+                        className={`rp-num-center mx-auto mt-0.5 flex h-7.5 w-7.5 items-center justify-center rounded-full text-[14px] font-bold leading-none transition-all ${
                           day.isToday && isSelectedDay
                             ? 'bg-rp-brand-pressed text-white ring-2 ring-rp-brand-border ring-offset-1 shadow-2xs'
                             : day.isToday
@@ -684,7 +752,7 @@ export default function SakuraCalendar({
                           event={ev}
                           firstHour={firstHour}
                           hourHeight={hourHeight}
-                          onSelect={setSelectedEvent}
+                          onSelect={openEventDetails}
                         />
                       ))}
                     </div>
@@ -700,7 +768,7 @@ export default function SakuraCalendar({
           <div className="p-3 sm:p-4">
             <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-rp-line bg-rp-line">
               {L.headers.map((wd) => (
-                <div key={wd} className="bg-rp-bg-2 px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">
+                <div key={wd} className="bg-rp-muted px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">
                   {wd}
                 </div>
               ))}
@@ -715,13 +783,9 @@ export default function SakuraCalendar({
                   <div
                     key={cell.key}
                     onClick={() => setAnchor(cell.key)}
-                    className={`flex min-h-[82px] cursor-pointer flex-col p-1.5 transition-colors sm:min-h-[112px] sm:p-2 ${
-                      isSelectedCell
-                        ? 'bg-rp-brand-tint/30 ring-1 ring-inset ring-rp-brand-border'
-                        : cell.inCurrentMonth
-                          ? 'bg-white hover:bg-rp-bg-2/45'
-                          : 'bg-rp-bg-2/70 text-rp-text-muted/60 hover:bg-rp-bg-2'
-                    }`}
+                    className={`flex min-h-[82px] cursor-pointer flex-col bg-rp-surface p-1.5 transition-colors hover:bg-rp-bg-2/45 sm:min-h-[112px] sm:p-2 ${
+                      isSelectedCell ? 'ring-1 ring-inset ring-rp-brand-border' : ''
+                    } ${cell.inCurrentMonth ? '' : 'text-rp-text-muted/60'}`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <button
@@ -734,7 +798,7 @@ export default function SakuraCalendar({
                             setAnchor(cell.key);
                           }
                         }}
-                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11.5px] font-bold transition-all ${
+                        className={`rp-num-center inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11.5px] font-bold leading-none transition-all ${
                           cell.isToday && isSelectedCell
                             ? 'bg-rp-brand-pressed text-white ring-2 ring-rp-brand-border ring-offset-1'
                             : cell.isToday
@@ -747,7 +811,9 @@ export default function SakuraCalendar({
                         {cell.dateNum}
                       </button>
                       {items.length > 0 && (
-                        <CountBadge count={items.length} size="xs" />
+                        <span className="text-[10.5px] font-semibold tabular-nums text-rp-text-muted">
+                          {items.length}
+                        </span>
                       )}
                     </div>
 
@@ -755,6 +821,8 @@ export default function SakuraCalendar({
                     <div className="mt-1 hidden space-y-1 sm:block">
                       {visible.map((ev) => {
                         const meta = getToneMeta(ev.tone);
+                        const rescheduled = isRescheduledTone(ev.tone);
+                        const cancelled = isCancelledTone(ev.tone);
                         const hideClock = ev.eventType === 'srs' && (ev.srsState === 'due_now' || ev.srsState === 'completed_today' || ev.srsState === 'reviewed_past');
                         return (
                           <button
@@ -764,17 +832,21 @@ export default function SakuraCalendar({
                               e.stopPropagation();
                               setAnchor(cell.key);
                               if (ev.onClick) ev.onClick(ev);
-                              else setSelectedEvent(ev);
+                              else openEventDetails(ev);
                             }}
                             className={`flex w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[10.5px] font-semibold transition hover:brightness-95 ${meta.pill}`}
                           >
-                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
+                            {rescheduled ? (
+                              <RefreshCw className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
+                            )}
                             {!hideClock && (
                               <span className="shrink-0 whitespace-nowrap tabular-nums opacity-75">
                                 {clockFromMinutes(minutesOfEvent(ev).start)}
                               </span>
                             )}
-                            <span className={`min-w-0 flex-1 truncate ${ev.tone === 'cancelled' ? 'line-through' : ''}`}>
+                            <span className={`min-w-0 flex-1 truncate ${cancelled ? 'line-through opacity-75' : ''}`}>
                               {tr(ev.title)}
                             </span>
                           </button>
@@ -827,7 +899,8 @@ export default function SakuraCalendar({
               {agendaGroups.flatMap((group) => group.items.map((ev) => ({ group, ev }))).map(({ group, ev }) => {
                 const meta = getToneMeta(ev.tone);
                 const catMeta = getCalendarCategoryMeta(ev);
-                const isCohort = ev.tone === 'session' || ev.tone === 'booked' || ev.rawSlot?.isInCohort || ev.eventType === 'session' || ev.eventType === 'live';
+                const isCohort = isCohortCalendarEvent(ev);
+                const cancelled = isCancelledTone(ev.tone);
                 const typeLabel = audience === 'learner'
                   ? (ev.eventType === 'homework'
                     ? 'Bài tập'
@@ -841,12 +914,18 @@ export default function SakuraCalendar({
                   <div key={`m-${ev.id}`} className="space-y-2 p-3.5 text-[13px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-rp-text-muted">{L.fullDay(group.dayKey, todayKey)}</span>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${catMeta.pill || meta.pill}`}>
-                        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${catMeta.dot || meta.dot}`} />
-                        {tr(ev.statusLabel || meta.label)}
-                      </span>
+                      {!(ev.hideStatusPill && ev.tone !== 'tentative') && (
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${catMeta.pill || meta.pill}`}>
+                          {isRescheduledTone(ev.tone) ? (
+                            <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${catMeta.dot || meta.dot}`} />
+                          )}
+                          {tr(ev.statusLabel || meta.label)}
+                        </span>
+                      )}
                     </div>
-                    <p className={`font-bold text-rp-text ${ev.tone === 'cancelled' ? 'line-through opacity-75' : ''}`}>
+                    <p className={`font-bold text-rp-text ${cancelled ? 'line-through opacity-75' : ''}`}>
                       {tr(ev.minimalDetail ? ev.title : (ev.fullTitle || ev.title))}
                     </p>
                     <p className="text-xs font-medium tabular-nums text-rp-text-2">
@@ -857,7 +936,7 @@ export default function SakuraCalendar({
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={() => (ev.onClick ? ev.onClick(ev) : setSelectedEvent(ev))}
+                        onClick={() => (ev.onClick ? ev.onClick(ev) : openEventDetails(ev))}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-rp-line bg-white px-2.5 text-xs font-semibold text-rp-text-2 hover:bg-rp-brand-tint"
                       >
                         <Eye className="h-3.5 w-3.5" />
@@ -893,7 +972,9 @@ export default function SakuraCalendar({
                 {agendaGroups.flatMap((group) => group.items.map((ev) => ({ group, ev }))).map(({ group, ev }) => {
                   const meta = getToneMeta(ev.tone);
                   const catMeta = getCalendarCategoryMeta(ev);
-                  const isCohort = ev.tone === 'session' || ev.tone === 'booked' || ev.rawSlot?.isInCohort || ev.eventType === 'session' || ev.eventType === 'live';
+                  const isCohort = isCohortCalendarEvent(ev);
+                  const cancelled = isCancelledTone(ev.tone);
+                  const rescheduled = isRescheduledTone(ev.tone);
                   const isAvailabilityOnly = !isCohort && ev.eventType === 'availability';
                   const typeLabel = audience === 'learner'
                     ? (ev.eventType === 'homework'
@@ -920,7 +1001,7 @@ export default function SakuraCalendar({
                             ({L.duration(durationMinutes(ev))})
                           </span>
                         </div>
-                        <div className={`mt-0.5 text-[11.5px] text-rp-text-2 ${ev.tone === 'cancelled' ? 'line-through opacity-75' : ''}`}>
+                        <div className={`mt-0.5 text-[11.5px] text-rp-text-2 ${cancelled ? 'line-through opacity-75' : ''}`}>
                           {tr(ev.minimalDetail ? ev.title : (ev.fullTitle || ev.title))}
                           {ev.detail && ev.detail !== timeRangeText(ev) ? ` · ${ev.detail}` : ''}
                         </div>
@@ -933,7 +1014,11 @@ export default function SakuraCalendar({
                       </td>
                       <td className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${meta.pill}`}>
-                          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                          {rescheduled ? (
+                            <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                          )}
                           {tr(ev.statusLabel || meta.label)}
                         </span>
                       </td>
@@ -943,7 +1028,7 @@ export default function SakuraCalendar({
                             type="button"
                             onClick={() => {
                               if (ev.onClick) ev.onClick(ev);
-                              else setSelectedEvent(ev);
+                              else openEventDetails(ev);
                             }}
                             className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-rp-line bg-white px-2.5 text-[11.5px] font-semibold text-rp-text-2 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong"
                           >
@@ -988,7 +1073,7 @@ export default function SakuraCalendar({
                   onClick={() => {
                     setMonthDayModal(null);
                     if (ev.onClick) ev.onClick(ev);
-                    else setSelectedEvent(ev);
+                    else openEventDetails(ev);
                   }}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition hover:brightness-95 ${meta.card}`}
                 >

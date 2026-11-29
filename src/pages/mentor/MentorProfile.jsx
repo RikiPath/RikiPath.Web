@@ -291,7 +291,7 @@ export default function MentorProfile({ embedded = false } = {}) {
             <RefreshingIndicator active={query.isFetching && !query.isPending} />
           </div>
           <p className="text-xs text-rp-text-muted">
-            {tr('Quản lý trình độ JLPT, kinh nghiệm, giới thiệu giảng dạy và chứng chỉ xác minh.')}
+            {tr('Quản lý chứng chỉ JLPT, kinh nghiệm, giới thiệu giảng dạy và tài liệu xác minh.')}
           </p>
           {teachingLevels.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -407,7 +407,7 @@ export default function MentorProfile({ embedded = false } = {}) {
                 </Field>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label={lockedVerified ? 'Trình độ JLPT (đã xác minh)' : 'Trình độ JLPT'}>
+                  <Field label={lockedVerified ? 'Chứng chỉ JLPT (đã xác minh)' : 'Chứng chỉ JLPT'}>
                     <CustomSelect
                       disabled={lockedVerified || save.isPending}
                       value={form.jlptLevel}
