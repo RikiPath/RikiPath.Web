@@ -25,6 +25,10 @@ Never translate: **RikiPath**, **Haru**, **JLPT**, level codes **N5–N2**, **Pa
 | AI grading uses | Lượt chấm AI | AI採点回数 |
 | Guided group learning / group class | Học cùng Giáo viên / Lớp học nhóm | 教師と学ぶ / グループレッスン |
 | Cohort (one class) | Lớp | クラス |
+| Recruiting class | Lớp đang tuyển sinh | 募集中のクラス |
+| Full class (still recruiting) | Lớp đã đủ sĩ số | 定員に達したクラス |
+| Open class workspace | Lớp đang mở | 開講中クラス |
+| Completed class | Lớp đã hoàn thành | 修了したクラス |
 | Mentor (user-facing role) | Giáo viên | 教師（担当授業では講師） |
 | Session (90 min) | Buổi học | 授業 |
 | Class schedule | Lịch học | 授業スケジュール |
@@ -48,9 +52,29 @@ Never translate: **RikiPath**, **Haru**, **JLPT**, level codes **N5–N2**, **Pa
 
 ## Business facts that copy must respect
 
-- Group class: 1 Mentor, 1–4 Learners, 10 weeks, 90-minute sessions, 2/3/4 sessions per week (20/30/40 sessions).
+- Mentor/Admin management class badges use the four public states above (decision 2026-11-29). An open class stays
+  `Lớp đang mở` before and during teaching; only verified course completion changes it to completed.
+  Planned dates and session statuses never rename a class. Cancelled and other internal/history states
+  remain separate. Group sessions use `Chưa đến lịch` (gray) → `Đang mở` (Sakura, opened by the system) →
+  `Đã hoàn thành`; `Sắp diễn ra` / `Đang diễn ra` are no longer used for group sessions. Do not conflate
+  class/session copy.
+- The online classroom is **`Phòng học RikiPath`** (JA `RikiPath教室`) — never "Phòng học trực tuyến cùng Giáo viên",
+  "RikiPath Live" or other English names. Header: logo · `Phòng học RikiPath` · `{Tên lớp} · Buổi {n}` ·
+  `Đã kết nối · {n} người trong phòng` (one member count only). Mentor leave control: `Rời phòng` (personal; the
+  session continues) vs `Kết thúc buổi học` (ends the session for the whole class, always confirmed). Learner: only
+  `Rời phòng` (returns to the previous in-app page; direct URL/new tab falls back to the class overview). After an
+  official end the **Learner** sees `Buổi học đã kết thúc` / `Cảm ơn bạn đã tham gia buổi học cùng RikiPath.` /
+  `Quay lại lớp học`; the **Mentor** never sees that screen and returns to the class overview with a toast
+  (`Buổi học {n} đã kết thúc. Buổi học {n+1} đã được mở.` / `Khóa học đã hoàn thành.`). Join CTA everywhere: `Tham gia buổi học` (Video icon, Sakura).
+- Learner enrolled class cards use only `Lớp đang tuyển sinh` (including full-but-unclosed classes) and
+  `Lớp đã hoàn thành`. Open classes have no class badge. Before opening, the footer says
+  `Đang chờ chốt lớp` with `Xem chi tiết`; after opening and after completion it says `Mở không gian lớp`.
+  Session state and attendance belong inside the class workspace; teaching progress does not imply
+  completion of homework or perfect attendance. This role-specific rule supersedes the all-role badge rule.
+
+- Group class: 1 Giáo viên (Mentor), 1–4 Learners, 90-minute sessions; weekly intensity (typically 2–4 sessions/week), duration in weeks, and level tuition come dynamically from live Backend `MentorGroupPolicy` / cohort data (never hardcode week counts or tuition in UI).
 - Group learning is separate from the self-study plan and AI credits; there is no 1-1 booking and no Mentor payroll in the product.
-- JLPT levels offered: N5–N2.
+- JLPT levels supported dynamically from Backend certificate catalog (`N5–N1` — never hardcode `N5–N2` ceilings when API returns `N1` or new levels).
 - Web UI dùng “Giáo viên” cho vai trò Mentor và “Học cùng Giáo viên” cho khu vực lớp có hướng dẫn. Giữ nguyên `Mentor` trong role, API, route, entity và dữ liệu lịch sử/người dùng tự nhập.
 - Sidebar Learner đi theo hành trình: Tổng quan → Học cùng Giáo viên → Lộ trình học JLPT → Thư viện tiếng Nhật → Góc học tập của tôi → Luyện tập & Thi thử. Chỉ tạo liên kết đến màn/route đang hoạt động; không dựng trang tiến độ riêng khi chưa có contract.
 - Internal ids, QA codes or cohort codes (e.g. `QA-E2E-COHORT-…`) are never shown as names; show the class name.

@@ -1,15 +1,14 @@
 import { api } from '@/api/client.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import { isAiDraftUnavailable } from '@/features/homework/utils/homeworkModel.js';
+import { downloadBlobFile } from '@/features/scheduling/utils/attachmentHelpers.js';
 
 const root = '/study-courses';
 
 export const courseGet = async (path = '') => (await api.get(root + path)).result;
 export const coursePost = async (path, body = {}) => (await api.post(root + path, body)).result;
-export const saveCoursePlan = async (plan) =>
-  (await (plan.id ? api.put(`${root}/plans/${plan.id}`, plan) : api.post(`${root}/plans`, plan))).result;
 
-const COHORT_FILTER_KEYS = ['mentorId', 'level', 'intensity', 'weekday', 'fromTime', 'toTime'];
+const COHORT_FILTER_KEYS = ['mentorId', 'level', 'sessionsPerWeek', 'intensity', 'weekday', 'fromTime', 'toTime'];
 
 /** Bỏ tham số rỗng; chỉ gửi các bộ lọc mà máy chủ hỗ trợ. */
 export function cohortQueryParams(params = {}) {
@@ -17,7 +16,7 @@ export function cohortQueryParams(params = {}) {
   for (const key of COHORT_FILTER_KEYS) {
     const value = params?.[key];
     if (value === undefined || value === null || value === '' || value === 'ALL') continue;
-    out[key] = key === 'mentorId' || key === 'weekday' ? Number(value) : String(value);
+    out[key] = ['mentorId', 'weekday', 'sessionsPerWeek'].includes(key) ? Number(value) : String(value);
   }
   return out;
 }
@@ -28,14 +27,6 @@ export const getCohorts = async (params) => {
   return (await api.get(`${root}/cohorts`, config)).result || [];
 };
 
-/** Admin xem trước xung đột lịch khi chọn Mentor + khung giờ cho lớp. */
-export const previewCohortSchedule = async ({ mentorId, availabilityIds = [], cohortId } = {}) => {
-  const body = { mentorId: Number(mentorId), availabilityIds: availabilityIds.map(Number) };
-  if (cohortId) body.cohortId = Number(cohortId);
-  return (await api.post(`${root}/cohorts/schedule-preview`, body)).result;
-};
-export const saveCohort = async (cohort) =>
-  (await (cohort.id ? api.put(`${root}/cohorts/${cohort.id}`, cohort) : api.post(`${root}/cohorts`, cohort))).result;
 export const enrollCohort = async (cohortId, body) =>
   (await api.post(`${root}/cohorts/${cohortId}/enroll`, body)).result;
 export const reconcileCoursePayment = async (courseId) =>
@@ -43,12 +34,6 @@ export const reconcileCoursePayment = async (courseId) =>
 export const cancelCohortEnrollment = async (courseId, reason) =>
   (await api.post(`${root}/${courseId}/cancel-enrollment`, { reason: reason || null })).result;
 
-export const getCohortEntitlements = async (cohortId) =>
-  (await api.get(`${root}/cohorts/${cohortId}/entitlements`)).result || [];
-export const grantCohortEntitlement = async (cohortId, body) =>
-  (await api.post(`${root}/cohorts/${cohortId}/entitlements`, body)).result;
-export const revokeCohortEntitlement = async (entitlementId, reason) =>
-  (await api.post(`${root}/entitlements/${entitlementId}/revoke`, { reason })).result;
 export const getMyEntitlements = async () =>
   (await api.get(`${root}/my-entitlements`)).result || [];
 
@@ -63,18 +48,23 @@ export const uploadRetakeEvidence = async (id, form) =>
 export const saveRetakeSupportPlan = async (courseId, requestId, supportPlan) =>
   (await api.post(`${root}/${courseId}/retake/${requestId}/support-plan`, { supportPlan })).result;
 
-export async function openRetakeEvidence(courseId, requestId) {
-  const blob = await api.get(`${root}/${courseId}/retake/${requestId}/evidence`, { responseType: 'blob' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `JLPT-${courseId}-${requestId}.${blob.type === 'application/pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg'}`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+export const fetchCohortAttachmentBlob = async (cohortId, index, { download = false } = {}) =>
+  api.get(`${root}/cohorts/${cohortId}/attachments/${index}`, {
+    params: download ? { download: true } : undefined,
+    responseType: 'blob',
+  });
 
-export const getAdminAvailabilitySlots = async () =>
-  (await api.get('/admin/mentor-availabilities')).result || [];
+export const fetchCohortAttachmentPreview = async (cohortId, index) =>
+  (await api.get(`${root}/cohorts/${cohortId}/attachments/${index}/preview`)).result;
+
+export async function openRetakeEvidence(courseId, requestId, { download = true } = {}) {
+  const blob = await api.get(`${root}/${courseId}/retake/${requestId}/evidence`, {
+    params: download ? { download: true } : undefined,
+    responseType: 'blob',
+  });
+  const ext = blob.type === 'application/pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg';
+  downloadBlobFile(blob, `JLPT-${courseId}-${requestId}.${ext}`);
+}
 
 export const getCohortHomework = async (cohortId, learnerId) => {
   const params = {};
@@ -97,14 +87,16 @@ export const submitHomeworkScan = async (assignmentId, form) =>
     }],
   })).result;
 
-export async function openHomeworkScan(assignmentId) {
-  const blob = await api.get(`/homework/${assignmentId}/submission-scan`, { responseType: 'blob' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `Homework-${assignmentId}.${blob.type === 'application/pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg'}`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+export const fetchHomeworkScanBlob = async (assignmentId, { download = false } = {}) =>
+  api.get(`/homework/${assignmentId}/submission-scan`, {
+    params: download ? { download: true } : undefined,
+    responseType: 'blob',
+  });
+
+export async function openHomeworkScan(assignmentId, { download = true } = {}) {
+  const blob = await fetchHomeworkScanBlob(assignmentId, { download });
+  const ext = blob.type === 'application/pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg';
+  downloadBlobFile(blob, `Homework-${assignmentId}.${ext}`);
 }
 
 // PR #70: AI/OCR lỗi trả 502/503 + HOMEWORK_AI_DRAFT_UNAVAILABLE (bài nộp không đổi). Coi đó là kết quả đã xử lý
@@ -192,7 +184,7 @@ export const getMentorAssignments = async (cohortId) =>
 export const SCHEDULE_REQUEST_STATUS = Object.freeze({
   Pending: 'Chờ duyệt',
   Approved: 'Đã duyệt',
-  Rejected: 'Từ chối',
+  Rejected: 'Bị từ chối',
   Withdrawn: 'Đã rút',
 });
 export const SCHEDULE_REQUEST_KIND = Object.freeze({
@@ -253,15 +245,19 @@ export const COMPLAINT_CATEGORIES = Object.freeze([
   { value: 'Other', label: 'Khác' },
 ]);
 export const COMPLAINT_STATUS_LABELS = Object.freeze({
-  Open: 'Đã tiếp nhận',
+  Open: 'Chờ tiếp nhận',
+  NeedsInformation: 'Cần bổ sung',
+  Withdrawn: 'Đã rút khiếu nại',
   UnderReview: 'Đang xem xét',
   Resolved: 'Đã xử lý',
   Rejected: 'Không chấp nhận',
 });
 
-export const submitCohortComplaint = async (courseId, { category, message, mentorId, refundReviewRequested, idempotencyKey, evidence }) => {
+export const submitCohortComplaint = async (courseId, { category, message, title, courseSessionId, mentorId, refundReviewRequested, idempotencyKey, evidence }) => {
   const form = new FormData();
   form.append('category', category);
+  if (title) form.append('title', title.trim());
+  if (courseSessionId) form.append('courseSessionId', String(courseSessionId));
   form.append('message', String(message || '').trim());
   form.append('idempotencyKey', idempotencyKey);
   if (mentorId) form.append('mentorId', String(mentorId));
@@ -273,16 +269,16 @@ export const getCohortComplaints = async (status) =>
   (await api.get(`${root}/complaints`, { params: status ? { status } : undefined })).result || [];
 export const getCohortComplaint = async (complaintId) =>
   (await api.get(`${root}/complaints/${complaintId}`)).result;
-export const respondCohortComplaint = async (complaintId, response) =>
-  (await api.post(`${root}/complaints/${complaintId}/mentor-response`, { response: String(response || '').trim() })).result;
+export const respondCohortComplaint = async (complaintId, response, expectedRevision) =>
+  (await api.post(`${root}/complaints/${complaintId}/mentor-response`, { response: String(response || '').trim(), expectedRevision })).result;
 export const decideCohortComplaint = async (complaintId, { status, decision, expectedRevision }) =>
   (await api.post(`${root}/complaints/${complaintId}/decision`, {
     status,
     decision: String(decision || '').trim(),
     expectedRevision: expectedRevision ?? null,
   })).result;
-export async function openCohortComplaintEvidence(complaintId) {
-  const blob = await api.get(`${root}/complaints/${complaintId}/evidence`, { responseType: 'blob' });
+export async function openCohortComplaintEvidence(complaintId, eventId = null) {
+  const blob = await api.get(`${root}/complaints/${complaintId}/evidence${eventId ? `/${eventId}` : ''}`, { responseType: 'blob' });
   const url = URL.createObjectURL(blob);
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60000);

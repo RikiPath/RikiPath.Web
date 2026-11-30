@@ -22,16 +22,17 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   Checkbox,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
   DataRefreshBoundary,
+  RichQuestionText,
   DataTable,
   FeatureIcon,
   IconButton,
   Modal,
+  OverlayCard,
   PageContainer,
   PageHeader,
   SakuraLoader,
@@ -76,10 +77,10 @@ const QUESTION_TYPE_LABELS = {
 const PUBLISH_STATUS_BADGES = {
   Draft: { label: 'Bản nháp', tone: 'neutral' },
   PendingReview: { label: 'Chờ duyệt', tone: 'warning' },
-  ChangesRequested: { label: 'Cần sửa', tone: 'warning' },
+  ChangesRequested: { label: 'Cần bổ sung', tone: 'warning' },
   Approved: { label: 'Đã duyệt', tone: 'info' },
   Published: { label: 'Đã xuất bản', tone: 'success' },
-  Rejected: { label: 'Từ chối', tone: 'danger' },
+  Rejected: { label: 'Bị từ chối', tone: 'danger' },
 };
 
 const STATUS_BADGE_TONES = {
@@ -236,7 +237,7 @@ export default function QuestionBank() {
   const submitMutation = useMutation({
     mutationFn: (id) => submitQuestionV2(id),
     onSuccess: () => {
-      notify.success(tr('Đã gửi câu hỏi cho Admin xét duyệt.'), '', { key: 'qb-v2-submit' });
+      notify.success(tr('Đã gửi câu hỏi cho Quản trị viên xét duyệt.'), '', { key: 'qb-v2-submit' });
       invalidateBank();
     },
     onError: (err) => notify.apiError(err, tr('Chưa thể gửi duyệt câu hỏi'), { key: 'qb-v2-submit-err' }),
@@ -346,7 +347,7 @@ export default function QuestionBank() {
             {row.questionText}
           </p>
           {row.reviewNote && (
-            <p className="text-xs font-medium text-amber-800">{tr('Phản hồi Admin')}: {row.reviewNote}</p>
+            <p className="text-xs font-medium text-amber-800">{tr('Phản hồi Quản trị viên')}: {row.reviewNote}</p>
           )}
         </div>
       ),
@@ -354,6 +355,7 @@ export default function QuestionBank() {
     {
       key: 'certificateLevelCode',
       header: tr('Cấp độ & Kỹ năng'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <div className="space-y-1">
@@ -365,6 +367,7 @@ export default function QuestionBank() {
     {
       key: 'templateKind',
       header: tr('Mẫu & Dạng câu'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <div className="space-y-1">
@@ -378,6 +381,7 @@ export default function QuestionBank() {
     {
       key: 'publishStatus',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (row) => {
         const meta = PUBLISH_STATUS_BADGES[row.publishStatus] || { label: row.publishStatus, tone: 'neutral' };
@@ -411,6 +415,7 @@ export default function QuestionBank() {
     {
       key: 'publishStatus',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (row) => {
         const meta = PUBLISH_STATUS_BADGES[row.publishStatus] || { label: row.publishStatus, tone: 'neutral' };
@@ -423,8 +428,9 @@ export default function QuestionBank() {
     {
       key: 'questionText',
       header: tr('Nội dung câu hỏi'),
+      align: 'left',
       render: (row) => (
-        <div className="mx-auto max-w-[440px] space-y-1">
+        <div className="max-w-[440px] space-y-1">
           <p title={row.questionText || ''} className="rp-jp line-clamp-2 font-medium text-rp-text">{row.questionText}</p>
           <p className="truncate text-xs text-rp-text-muted">
             {[row.mockTestTitle, row.sectionTitle].filter(Boolean).join(' · ') || '—'}
@@ -435,6 +441,7 @@ export default function QuestionBank() {
     {
       key: 'jlptLevelName',
       header: tr('Cấp độ'),
+      align: 'center',
       compact: true,
       render: (row) => (
         row.jlptLevelName ? <Badge tone="neutral" size="sm" icon={false}>{row.jlptLevelName}</Badge> : '—'
@@ -443,6 +450,7 @@ export default function QuestionBank() {
     {
       key: 'skillName',
       header: tr('Kỹ năng'),
+      align: 'center',
       compact: true,
       render: (row) => (
         row.skillName ? <Badge tone="info" size="sm" icon={false}>{row.skillName}</Badge> : '—'
@@ -451,6 +459,7 @@ export default function QuestionBank() {
     {
       key: 'questionType',
       header: tr('Dạng câu hỏi'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <Badge tone="brand" size="sm" icon={false}>
@@ -476,6 +485,7 @@ export default function QuestionBank() {
     {
       key: 'entityType',
       header: tr('Loại'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <Badge tone="brand" size="sm" icon={false}>
@@ -486,6 +496,7 @@ export default function QuestionBank() {
     {
       key: 'level',
       header: tr('Cấp độ'),
+      align: 'center',
       compact: true,
       render: (row) => {
         const code = row.certificateLevelCode || levelById.get(Number(row.certificateLevelId))?.code;
@@ -495,6 +506,7 @@ export default function QuestionBank() {
     {
       key: 'status',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <Badge tone={STATUS_BADGE_TONES[row.status] || 'neutral'} size="sm" icon={false}>
@@ -505,6 +517,7 @@ export default function QuestionBank() {
     {
       key: 'updatedAt',
       header: tr('Cập nhật'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <span className="whitespace-nowrap text-xs text-rp-text-2">{formatVnDateTime(row.updatedAt || row.submittedAt)}</span>
@@ -567,10 +580,10 @@ export default function QuestionBank() {
               setPage(1);
             },
             tabs: [
-              { value: 'v2-bank', label: tr('Kho câu hỏi chuẩn'), count: v2Query.data?.totalCount },
-              { value: 'passages', label: tr('Đoạn đọc & Nhóm nghe'), count: passageRows.length || undefined },
-              { value: 'approved', label: tr('Câu hỏi đề thi cũ'), count: approvedQuery.data?.totalCount },
-              { value: 'drafts', label: tr('Lô đề/bài luyện cũ'), count: draftExerciseRows.length || undefined },
+              { value: 'v2-bank', label: tr('Kho câu hỏi chuẩn') },
+              { value: 'passages', label: tr('Đoạn đọc & Nhóm nghe') },
+              { value: 'approved', label: tr('Câu hỏi đề thi cũ') },
+              { value: 'drafts', label: tr('Lô đề/bài luyện cũ') },
             ],
           }}
           search={
@@ -604,10 +617,10 @@ export default function QuestionBank() {
                     setPage(1);
                   }}
                   options={[
-                    { value: 'ALL', label: tr('Mọi cấp độ') },
+                    { value: 'ALL', label: tr('Tất cả') },
                     ...levels.map((lvl) => ({
                       value: String(lvl.id),
-                      label: `${lvl.certificate} · ${lvl.code}`,
+                      label: lvl.code,
                     })),
                   ]}
                 />
@@ -622,7 +635,7 @@ export default function QuestionBank() {
                     setPage(1);
                   }}
                   options={[
-                    { value: 'ALL', label: tr('Mọi kỹ năng') },
+                    { value: 'ALL', label: tr('Tất cả') },
                     ...skills.map((s) => ({ value: String(s.id), label: s.name })),
                   ]}
                 />
@@ -638,7 +651,7 @@ export default function QuestionBank() {
                       setPage(1);
                     }}
                     options={[
-                      { value: 'ALL', label: tr('Mọi dạng câu') },
+                      { value: 'ALL', label: tr('Tất cả') },
                       ...Object.entries(QUESTION_TYPE_LABELS).map(([k, label]) => ({
                         value: k,
                         label: tr(label),
@@ -658,7 +671,7 @@ export default function QuestionBank() {
                       setPage(1);
                     }}
                     options={[
-                      { value: 'ALL', label: tr('Mọi trạng thái') },
+                      { value: 'ALL', label: tr('Tất cả') },
                       ...Object.entries(PUBLISH_STATUS_BADGES).map(([k, meta]) => ({
                         value: k,
                         label: tr(meta.label),
@@ -679,7 +692,7 @@ export default function QuestionBank() {
                         setPage(1);
                       }}
                       options={[
-                        { value: 'ALL', label: tr('Mọi nguồn') },
+                        { value: 'ALL', label: tr('Tất cả') },
                         { value: 'Manual', label: 'Manual' },
                         { value: 'AiAssisted', label: 'AiAssisted' },
                         { value: 'Excel', label: 'Excel' },
@@ -787,7 +800,7 @@ export default function QuestionBank() {
                 }}
                 onRowClick={(row) => setSelectedV2Question(row)}
                 rowActions={(row) => (
-                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                  <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <IconButton
                       icon={Eye}
                       size="sm"
@@ -819,8 +832,9 @@ export default function QuestionBank() {
                           onClick={async () => {
                             const ok = await confirmAction({
                               title: tr('Xóa bản nháp câu hỏi?'),
-                              description: tr('Thao tác này chỉ áp dụng với câu hỏi chưa gửi duyệt hoặc bị từ chối.'),
+                              description: tr('Bản nháp câu hỏi sẽ bị xóa khỏi ngân hàng và không thể khôi phục.'),
                               confirmLabel: tr('Xóa bản nháp'),
+                              cancelLabel: tr('Giữ lại'),
                               tone: 'danger',
                             });
                             if (ok) deleteMutation.mutate(row.id);
@@ -1010,57 +1024,59 @@ export default function QuestionBank() {
         >
           {selectedV2Question && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="neutral" size="sm" icon={false}>{selectedV2Question.certificateLevelCode}</Badge>
-                <Badge tone="info" size="sm" icon={false}>{selectedV2Question.skillName}</Badge>
-                <Badge tone="brand" size="sm" icon={false}>{selectedV2Question.templateKind}</Badge>
-                <Badge tone={PUBLISH_STATUS_BADGES[selectedV2Question.publishStatus]?.tone || 'neutral'} size="sm" icon={false}>
-                  {tr(PUBLISH_STATUS_BADGES[selectedV2Question.publishStatus]?.label || selectedV2Question.publishStatus)} · v{selectedV2Question.version || 1}
-                </Badge>
-                {selectedV2Question.aiProvenance?.aiAssisted && (
-                  <Badge tone="warning" size="sm" icon={false}>AI: {selectedV2Question.aiProvenance.model || 'Assisted'}</Badge>
-                )}
-              </div>
-
-              {selectedV2Question.passage?.passageText && (
-                <Card className="bg-slate-50/70 p-3 text-sm">
-                  <p className="text-xs font-semibold uppercase text-rp-text-muted">{selectedV2Question.passage.title}</p>
-                  <p className="rp-jp mt-1 whitespace-pre-wrap">{selectedV2Question.passage.passageText}</p>
-                </Card>
-              )}
-
-              <p className="rp-jp whitespace-pre-wrap text-base font-medium text-rp-text">{selectedV2Question.questionText}</p>
-
-              {selectedV2Question.audioUrl && (
-                <div className="space-y-1 rounded-xl border border-rp-line bg-slate-50 p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-rp-text-muted">
-                    <Volume2 className="h-4 w-4" />
-                    <span>{tr('File nghe')}</span>
-                  </div>
-                  <audio controls src={selectedV2Question.audioUrl} className="w-full" />
-                  {selectedV2Question.audioTranscript && (
-                    <p className="mt-2 whitespace-pre-wrap text-xs text-rp-text-2">
-                      <strong>{tr('Transcript')}:</strong> {selectedV2Question.audioTranscript}
-                    </p>
+              <OverlayCard className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="neutral" size="sm" icon={false}>{selectedV2Question.certificateLevelCode}</Badge>
+                  <Badge tone="info" size="sm" icon={false}>{selectedV2Question.skillName}</Badge>
+                  <Badge tone="brand" size="sm" icon={false}>{selectedV2Question.templateKind}</Badge>
+                  <Badge tone={PUBLISH_STATUS_BADGES[selectedV2Question.publishStatus]?.tone || 'neutral'} size="sm" icon={false}>
+                    {tr(PUBLISH_STATUS_BADGES[selectedV2Question.publishStatus]?.label || selectedV2Question.publishStatus)} · v{selectedV2Question.version || 1}
+                  </Badge>
+                  {selectedV2Question.aiProvenance?.aiAssisted && (
+                    <Badge tone="warning" size="sm" icon={false}>AI: {selectedV2Question.aiProvenance.model || 'Assisted'}</Badge>
                   )}
                 </div>
-              )}
+
+                {selectedV2Question.passage?.passageText && (
+                  <div className="rp-overlay-inset p-3 text-sm">
+                    <p className="text-xs font-semibold uppercase text-rp-text-muted">{selectedV2Question.passage.title}</p>
+                    <RichQuestionText as="p" text={selectedV2Question.passage.passageText} className="rp-jp mt-1 whitespace-pre-wrap" />
+                  </div>
+                )}
+
+                <RichQuestionText as="p" text={selectedV2Question.questionText} className="rp-jp whitespace-pre-wrap text-base font-medium text-rp-text" />
+
+                {selectedV2Question.audioUrl && (
+                  <div className="rp-overlay-inset space-y-1 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-rp-text-muted">
+                      <Volume2 className="h-4 w-4" />
+                      <span>{tr('File nghe')}</span>
+                    </div>
+                    <audio controls src={selectedV2Question.audioUrl} className="w-full" />
+                    {selectedV2Question.audioTranscript && (
+                      <p className="mt-2 whitespace-pre-wrap text-xs text-rp-text-2">
+                        <strong>{tr('Transcript')}:</strong> {selectedV2Question.audioTranscript}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </OverlayCard>
 
               {selectedV2Question.options?.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-rp-text-muted">{tr('Các đáp án')}</p>
+                <OverlayCard className="space-y-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wide text-rp-text-2">{tr('Các đáp án')}</p>
                   {selectedV2Question.options.map((opt, idx) => (
                     <div
                       key={idx}
                       className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
-                        opt.isCorrect ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950' : 'border-rp-line bg-white'
+                        opt.isCorrect ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950' : 'border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)] text-rp-text'
                       }`}
                     >
                       {opt.isCorrect && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
-                      <span className="rp-jp">{opt.optionText}</span>
+                      <RichQuestionText as="span" text={opt.optionText} className="rp-jp" />
                     </div>
                   ))}
-                </div>
+                </OverlayCard>
               )}
 
               {selectedV2Question.skillMetadata?.acceptedAnswers?.filter(Boolean).length > 0 && (
@@ -1076,10 +1092,10 @@ export default function QuestionBank() {
               )}
 
               {selectedV2Question.explanation && (
-                <div className="rounded-xl border border-rp-line bg-rp-brand-tint/30 p-3 text-sm">
+                <OverlayCard className="text-sm">
                   <p className="text-xs font-semibold text-rp-brand-strong">{tr('Giải thích')}</p>
-                  <p className="mt-1 whitespace-pre-wrap">{selectedV2Question.explanation}</p>
-                </div>
+                  <RichQuestionText as="p" text={selectedV2Question.explanation} className="mt-1 whitespace-pre-wrap" />
+                </OverlayCard>
               )}
             </div>
           )}
@@ -1108,29 +1124,31 @@ export default function QuestionBank() {
             />
           ) : detailData ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                {detailData.jlptLevelName && <Badge tone="neutral" size="sm" icon={false}>{detailData.jlptLevelName}</Badge>}
-                {detailData.skillName && <Badge tone="info" size="sm" icon={false}>{detailData.skillName}</Badge>}
-                <Badge tone="brand" size="sm" icon={false}>
-                  {tr(QUESTION_TYPE_LABELS[detailData.questionType] || detailData.questionType)}
-                </Badge>
-              </div>
-              <p className="rp-jp whitespace-pre-wrap text-base font-medium text-rp-text">{detailData.questionText}</p>
-              {detailData.audioUrl && <audio controls src={detailData.audioUrl} className="w-full" />}
+              <OverlayCard className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {detailData.jlptLevelName && <Badge tone="neutral" size="sm" icon={false}>{detailData.jlptLevelName}</Badge>}
+                  {detailData.skillName && <Badge tone="info" size="sm" icon={false}>{detailData.skillName}</Badge>}
+                  <Badge tone="brand" size="sm" icon={false}>
+                    {tr(QUESTION_TYPE_LABELS[detailData.questionType] || detailData.questionType)}
+                  </Badge>
+                </div>
+                <p className="rp-jp whitespace-pre-wrap text-base font-medium text-rp-text">{detailData.questionText}</p>
+                {detailData.audioUrl && <audio controls src={detailData.audioUrl} className="w-full" />}
+              </OverlayCard>
               {Array.isArray(detailData.options) && detailData.options.length > 0 && (
-                <div className="space-y-2">
+                <OverlayCard className="space-y-2">
                   {detailData.options.map((opt) => (
                     <div
                       key={opt.optionId}
                       className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
-                        opt.isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-rp-line bg-white'
+                        opt.isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)] text-rp-text'
                       }`}
                     >
                       {opt.isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
                       <span className="rp-jp">{opt.optionText}</span>
                     </div>
                   ))}
-                </div>
+                </OverlayCard>
               )}
             </div>
           ) : null}

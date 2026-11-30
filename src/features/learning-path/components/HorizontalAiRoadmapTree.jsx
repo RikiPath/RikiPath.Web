@@ -15,7 +15,9 @@ import {
   Sparkles,
   Trophy,
 } from 'lucide-react';
-import { Badge, Button, Collapsible, HaruMascot, ProgressBar, cx } from '@/components/ui';
+import { Badge, Button, Collapsible, ProgressBar, cx } from '@/components/ui';
+import { WebClayIcon } from '@/features/learner-ui';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { useLocale } from '@/locales/locale.js';
 import {
   buildAiRoadmapTree,
@@ -426,13 +428,13 @@ export default function HorizontalAiRoadmapTree({
 
             <div className="mt-3 mr-3 rounded-rp-card border border-rp-brand-border bg-white p-3.5 shadow-rp-xs">
               <div className="flex items-center gap-2.5">
-                <HaruMascot pose="studying" size={44} className="shrink-0" />
+                <WebClayIcon name="journey" size="xs" className="shrink-0" />
                 <div className="min-w-0">
                   <p className="text-[10.5px] font-bold uppercase tracking-wider text-rp-brand-strong">
                     {tr('Xuất phát')}
                   </p>
                   <p className="text-sm font-bold text-rp-text">
-                    {model.root.levelCode ? `JLPT ${model.root.levelCode}` : tr('Điểm bắt đầu')}
+                    {model.root.levelCode ? formatJlptLevel(model.root.levelCode) : tr('Điểm bắt đầu')}
                   </p>
                 </div>
               </div>
@@ -489,7 +491,7 @@ export default function HorizontalAiRoadmapTree({
                     {branch.status === 'completed' ? (
                       <Check className="h-4 w-4" strokeWidth={2.6} />
                     ) : (
-                      branch.number
+                      <span className="rp-num-center leading-none">{branch.number}</span>
                     )}
                   </span>
                   <span
@@ -643,7 +645,7 @@ export default function HorizontalAiRoadmapTree({
                 {model.goal.isCompleted ? tr('Hoàn thành tất cả chặng') : tr('Đích mục tiêu')}
               </Badge>
               <p className="mt-2 text-sm font-bold text-rp-text">
-                {model.goal.levelCode ? `JLPT ${model.goal.levelCode}` : tr('Về đích lộ trình')}
+                {model.goal.levelCode ? formatJlptLevel(model.goal.levelCode) : tr('Về đích lộ trình')}
               </p>
               <p className="mt-1 text-xs leading-5 text-rp-text-2">
                 {trf('{0}/{1} ngày', { 0: model.goal.completedDays, 1: model.goal.totalDays })} · {model.goal.progressPercent}%

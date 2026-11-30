@@ -6,7 +6,7 @@ const PENDING_KEY = 'rikipath.pendingVerify';
 // password manager). Survives logout on purpose so the login form comes back pre-filled.
 const REMEMBER_KEY = 'rikipath.rememberLogin';
 
-// Storage can be missing (tests/SSR) or throw (blocked cookies, some private modes): never let that
+// Storage can be missing during SSR or throw (blocked cookies, some private modes): never let that
 // break API requests — fall back to "no session" instead.
 function storage(kind) {
   try {

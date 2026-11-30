@@ -4,6 +4,7 @@ import { LockKeyhole } from 'lucide-react';
 import { translateTemplate, useLocale } from '@/locales/locale.js';
 import { FeatureLink } from '@/features/entitlements/components/StudyUnlock.jsx';
 import { useStudyUnlock } from '@/features/entitlements/studyUnlock.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import Icon from '@/components/ui/Icon.jsx';
 
 // Supplementary self-review resources per JLPT level (static navigation to existing study areas).
@@ -402,7 +403,7 @@ export default function SupplementaryResources({ preferredLevel }) {
                 </span>
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold text-rp-text">
-                    JLPT {level} · {tr(LEVELS[level].label)}
+                    {formatJlptLevel(level)} · {tr(LEVELS[level].label)}
                   </p>
                   <p className="mt-0.5 truncate text-[11.5px] text-rp-text-muted">
                     {currentIndex >= 0
@@ -436,7 +437,7 @@ export default function SupplementaryResources({ preferredLevel }) {
 
             <Link
               to="/mentors"
-              className="rp-card-hover rp-interactive flex items-center gap-3 rounded-xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/40"
+              className="rp-card-hover rp-interactive rp-focus flex items-center gap-3 rounded-xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <Icon name="support_agent" className="rp-icon-tilt text-[22px] text-rp-brand" />
               <span className="flex-1">

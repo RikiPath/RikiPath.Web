@@ -8,6 +8,7 @@ export const SIDEBAR_COUNTER_KEYS = Object.freeze({
   MENTOR_HOMEWORK_TO_GRADE: 'mentor.homework_to_grade',
   MENTOR_PROPOSALS_ACTION_REQUIRED: 'mentor.proposals_action_required',
   MENTOR_COMPLAINTS_AWAITING_RESPONSE: 'mentor.complaints_awaiting_response',
+  MENTOR_LEARNING_FEEDBACK_AWAITING_RESPONSE: 'mentor.learning_feedback_awaiting_response',
   MENTOR_PROFILE_ACTION_REQUIRED: 'mentor.profile_action_required',
 
   ADMIN_PAYMENTS_REVIEW: 'admin.payments_review',
@@ -32,8 +33,9 @@ export const COUNTER_TOOLTIP_TEMPLATES = Object.freeze({
 
   [SIDEBAR_COUNTER_KEYS.MENTOR_COHORT_ATTENDANCE_PENDING]: '{0} buổi học cần điểm danh',
   [SIDEBAR_COUNTER_KEYS.MENTOR_HOMEWORK_TO_GRADE]: '{0} bài tập chờ chấm điểm',
-  [SIDEBAR_COUNTER_KEYS.MENTOR_PROPOSALS_ACTION_REQUIRED]: '{0} đề xuất cần bổ sung',
+  [SIDEBAR_COUNTER_KEYS.MENTOR_PROPOSALS_ACTION_REQUIRED]: '{0} đăng ký cần xử lý',
   [SIDEBAR_COUNTER_KEYS.MENTOR_COMPLAINTS_AWAITING_RESPONSE]: '{0} khiếu nại cần phản hồi',
+  [SIDEBAR_COUNTER_KEYS.MENTOR_LEARNING_FEEDBACK_AWAITING_RESPONSE]: '{0} góp ý chờ phản hồi',
   [SIDEBAR_COUNTER_KEYS.MENTOR_PROFILE_ACTION_REQUIRED]: '{0} phản hồi hồ sơ cần xử lý',
 
   [SIDEBAR_COUNTER_KEYS.ADMIN_PAYMENTS_REVIEW]: '{0} giao dịch cần xem xét',

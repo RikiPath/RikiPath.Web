@@ -2,6 +2,23 @@
 // Keys are the Vietnamese source strings passed to tr(); keep them byte-identical to the JSX.
 // Terminology follows docs/standards/PRODUCT_TERMINOLOGY.md.
 export const jaAppCore = {
+  // Shared attachment preview and date range controls.
+  'Xem {0}': '{0}を表示',
+  'Tải xuống {0}': '{0}をダウンロード',
+  'Tải': 'ダウンロード',
+  'Xem tài liệu đính kèm': '添付資料を表示',
+  'Mở ở tab mới': '新しいタブで開く',
+  'Tải xuống': 'ダウンロード',
+  'Đang tải nội dung tài liệu...': '資料を読み込み中...',
+  'Đang hiển thị phần đầu của tài liệu văn bản. Tải xuống để xem toàn bộ nội dung.': 'テキスト資料の冒頭のみを表示しています。全文を見るにはダウンロードしてください。',
+  'Tài liệu khá dài nên bản xem trước chỉ hiển thị phần đầu. Tải xuống để xem đầy đủ.': '資料が長いため、プレビューには冒頭のみを表示しています。全文を見るにはダウンロードしてください。',
+  'Tài liệu Word này chưa có nội dung văn bản.': 'このWord資料にはテキストがありません。',
+  'Bảng tính có nhiều dòng/cột nên bản xem trước hiển thị phần dữ liệu chính. Tải xuống để xem đầy đủ.': '行や列が多いため、プレビューには主なデータのみを表示しています。全体を見るにはダウンロードしてください。',
+  'Trang tính này chưa có dữ liệu.': 'このシートにはデータがありません。',
+  'Ngày này nằm trước thời gian cho phép.': 'この日は選択可能な期間より前です。',
+  'Ngày này vượt quá thời gian cho phép.': 'この日は選択可能な期間を過ぎています。',
+  'Không thể tải xuống tài liệu lúc này.': '現在、資料をダウンロードできません。',
+  'Không thể mở tài liệu đính kèm lúc này.': '現在、添付資料を開けません。',
   'Nếu tài khoản đang chờ xác thực, hãy kiểm tra hộp thư để lấy mã mới.': 'メール確認待ちのアカウントの場合は、受信トレイで新しいコードをご確認ください。',
   'Nếu tài khoản đang chờ xác thực, hãy kiểm tra hộp thư.': 'メール確認待ちのアカウントの場合は、受信トレイをご確認ください。',
   'Đã tiếp nhận yêu cầu': 'リクエストを受け付けました',
@@ -53,6 +70,9 @@ export const jaAppCore = {
   'Không có kết quả phù hợp.': '一致する結果はありません。',
   'Dùng vị trí hiện tại': '現在地を使う',
   'Bạn đã từ chối quyền vị trí. Hãy tìm thành phố thủ công.': '位置情報の利用が許可されていません。都市名で検索してください。',
+  'Đã cập nhật vị trí hiện tại.': '現在地を更新しました。',
+  'Trình duyệt đang chặn quyền GPS — đã dùng vị trí ước tính theo mạng.': 'ブラウザで位置情報がブロックされているため、ネットワークからおおよその地域を設定しました。',
+  'Đã xác định vị trí gần đúng theo kết nối mạng.': 'ネットワーク接続からおおよその現在地を設定しました。',
   'Không xác định được vị trí. Hãy tìm thành phố thủ công.': '現在地を取得できませんでした。都市名で検索してください。',
   'Trình duyệt không hỗ trợ định vị.': 'このブラウザは位置情報に対応していません。',
   'Chỉ lưu vị trí đã làm tròn (~10 km); không lưu tọa độ GPS chính xác.': '約10kmに丸めた位置のみ保存し、正確なGPS座標は保存しません。',
@@ -336,7 +356,7 @@ export const jaAppCore = {
 
   // Learner dashboard
   'Học nhóm cùng Mentor': 'メンターとグループレッスン',
-  'Lớp 1–4 học viên · 10 tuần · 90 phút/buổi': '1クラス1〜4名・10週間・1回90分',
+  'Lớp nhóm nhỏ · Lịch học linh hoạt · Tương tác trực tiếp': '少人数グループ・柔軟な日程・リアルタイム指導',
   'Tìm Mentor': 'メンターを探す',
   'Xem tất cả': 'すべて見る',
   'Đặt mục tiêu JLPT để RikiPath gợi ý lộ trình và bài luyện phù hợp với trình độ.': 'JLPTの目標を設定すると、RikiPathがレベルに合ったロードマップと練習を提案します。',
@@ -469,7 +489,28 @@ export const jaAppCore = {
   'Điểm danh: Chưa tải được trạng thái': '出欠確認：状態を読み込めませんでした',
   'Chưa tải được danh sách điểm danh.': '出欠一覧を読み込めませんでした。',
 
-  // UnifiedToolbar
+  // UnifiedToolbar & Filter Dropdowns
   'Điều hướng danh mục': 'カテゴリ切替',
   'Tìm kiếm': '検索',
+  'Số sao': '評価',
+  'Quyền giảng dạy': '指導権限',
+
+  // Standardized Confirmation Dialogs
+  'Đề xuất sẽ bị hủy và không thể mở tuyển sinh. Bạn có thể gửi đăng ký mới bất cứ lúc nào.': '提案はキャンセルされ、受講募集を開始できなくなります。いつでも新しく登録申請を送信できます。',
+  'Đề xuất sẽ bị hủy và không được tiếp tục xét duyệt. Bạn có thể gửi đăng ký mới bất cứ lúc nào.': '提案はキャンセルされ、審査は継続されません。いつでも新しく登録申請を送信できます。',
+  'Đề xuất bị từ chối sẽ bị xóa khỏi danh sách đăng ký cá nhân và không hiển thị lại.': '却下された提案は個人の登録一覧から削除され、再表示されなくなります。',
+  'Bản nháp đề thi sẽ bị xóa khỏi danh sách và không thể khôi phục.': '試験の下書きは一覧から削除され、復元できません。',
+  'Bản nháp câu hỏi sẽ bị xóa khỏi ngân hàng và không thể khôi phục.': '問題の下書きは問題バンクから削除され、復元できません。',
+  'Bản nháp “{0}” sẽ bị xóa khỏi danh sách biên soạn và không thể khôi phục.': '下書き「{0}」は作成一覧から削除され、復元できません。',
+  'Thư mục trống “{0}” sẽ bị xóa khỏi sổ tay cá nhân của bạn.': '空のフォルダ「{0}」は個人ノートから削除されます。',
+  'Tệp “{0}” sẽ bị xóa khỏi sổ tay cá nhân của bạn.': 'ファイル「{0}」は個人ノートから削除されます。',
+  'Bản nháp "{0}" sẽ bị xóa khỏi danh sách và không thể khôi phục.': '下書き「{0}」は一覧から削除され、復元できません。',
+  'Bản nháp "{0}" sẽ bị xóa khỏi danh sách chưa gửi duyệt và không thể khôi phục.': '下書き「{0}」は未申請一覧から削除され、復元できません。',
+  'Sau khi phê duyệt, Giáo viên có thể chủ động chọn hạn tuyển sinh để mở lớp.': '承認後、教師は募集締切を設定してクラスを開講できるようになります。',
+  'Đề xuất sẽ trả về trạng thái Cần bổ sung kèm góp ý để Giáo viên cập nhật.': '提案はフィードバックとともに「補足待ち」ステータスへ差し戻されます。',
+  'Đề xuất sẽ bị từ chối và không thể mở lớp từ bản đăng ký này.': '提案は却下され、この申請からクラスを開講することはできません。',
+  'Kiểm tra thông tin lớp và lịch học trước khi xác nhận đăng ký.': '申込を確定する前に、クラス情報とスケジュールをご確認ください。',
+  'Hồ sơ sẽ bị từ chối và Giáo viên sẽ nhận được lý do phản hồi.': '申請は却下され、教師に却下理由が通知されます。',
+  'Giáo viên sẽ nhận được yêu cầu bổ sung tài liệu trước khi xét duyệt lại.': '再審査の前に、教師へ書類補足の依頼が送信されます。',
+  'Thẻ mẫu bị từ chối sẽ được trả về cho Biên soạn viên chỉnh sửa kèm lý do.': '却下されたテンプレートカードは理由とともに作成者へ差し戻されます。',
 };

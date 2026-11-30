@@ -70,7 +70,8 @@ function formatRealProgressSummary(stats = {}) {
 
   const actions = [];
   if ((stats.dueCards || 0) > 0) actions.push({ label: `Ôn ${stats.dueCards} thẻ SRS`, to: '/daily-srs/' });
-  if (!stats.hasPlacementCompleted) actions.push({ label: 'Đánh giá năng lực', to: '/app/placement-test/' });
+  if (!stats.targetLevel) actions.push({ label: 'Đặt mục tiêu JLPT', to: '/onboarding/' });
+  else if (!stats.hasPlacementCompleted) actions.push({ label: 'Đánh giá năng lực', to: '/app/placement-test/' });
   else if (!stats.hasActiveAiPath) actions.push({ label: 'Tạo lộ trình AI', to: '/roadmap/?generateAi=1' });
   else actions.push({ label: 'Xem Lộ trình của tôi', to: '/roadmap/' });
 

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowDownUp,
   Calendar as CalendarIcon,
   Clock,
   GraduationCap,
@@ -9,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { Popover } from '@/components/ui/overlay.jsx';
-import { CustomSelect, TimeInput } from '@/components/ui/core.jsx';
+import { CustomSelect, SearchInput, TimeInput } from '@/components/ui/core.jsx';
 import { DatePicker } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import {
@@ -22,6 +21,7 @@ import {
   clockFromMinutes,
 } from '@/features/scheduling/utils/slotPlannerModel.js';
 import { formatShortDateVn } from '@/features/scheduling/utils/calendarGeometry.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 
 /**
  * Accessible Custom Listbox for Status Filter with semantic color dots, checkmark,
@@ -33,6 +33,7 @@ export function StatusDotListbox({
   onChange,
   options = SCHEDULE_STATUS_OPTIONS,
   countsByStatus = null,
+  label = 'Trạng thái',
 }) {
   const { tr } = useLocale();
 
@@ -53,7 +54,7 @@ export function StatusDotListbox({
       value={value}
       onChange={(nextVal) => onChange?.(nextVal)}
       options={formattedOptions}
-      label={tr('Lọc theo trạng thái')}
+      label={tr(label)}
       size="sm"
       align="end"
       dataTestId="status-filter-listbox-trigger"
@@ -77,7 +78,6 @@ export function ScheduleMoreFiltersPopover({
   displayMode = 'calendar',
   statusFilter = 'ALL',
   statusOptions = null,
-  countsByStatus = null,
   onStatusChange = null,
   eventTypeOptions = null,
   jlptLevelFilter = 'ALL',
@@ -109,10 +109,6 @@ export function ScheduleMoreFiltersPopover({
     () => eventTypeOptions || SCHEDULE_EVENT_TYPE_OPTIONS,
     [eventTypeOptions],
   );
-  const resolvedStatusOptions = useMemo(
-    () => statusOptions || (displayMode === 'list' ? LIST_REGISTRATION_STATUS_OPTIONS : SCHEDULE_STATUS_OPTIONS),
-    [displayMode, statusOptions],
-  );
   const useSyncedStatusSection = Boolean(onStatusChange && (proposalMode || statusOptions));
   const hasAnyResettable = activeFilterCount > 0 || (useSyncedStatusSection && statusFilter !== 'ALL');
 
@@ -138,7 +134,7 @@ export function ScheduleMoreFiltersPopover({
           type="button"
           data-testid="more-filters-trigger"
           onClick={toggle}
-          className={`inline-flex h-8.5 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold transition-colors ${
+          className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold transition-colors ${
             activeFilterCount > 0
               ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
               : 'border-rp-line bg-white text-rp-text-2 hover:border-rp-brand-border hover:bg-rp-brand-tint/45 hover:text-rp-brand-strong'
@@ -147,8 +143,8 @@ export function ScheduleMoreFiltersPopover({
           <SlidersHorizontal className="h-3.5 w-3.5" />
           <span>{tr('Bộ lọc')}</span>
           {activeFilterCount > 0 && (
-            <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rp-brand-pressed px-1 text-[10px] font-bold text-white">
-              {activeFilterCount}
+            <span className="text-[11.5px] font-semibold tabular-nums text-rp-brand-strong">
+              ({activeFilterCount})
             </span>
           )}
         </button>
@@ -175,74 +171,20 @@ export function ScheduleMoreFiltersPopover({
         {/* 0. Tìm kiếm tên lớp (List / Proposal mode) */}
         {onSearchChange && (
           <div>
-            <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-              <Search className="h-3 w-3" />
-              <span>{tr('Tìm kiếm lớp học')}</span>
-            </label>
-            <div className="relative">
-              <input
-                type="search"
-                data-testid="schedule-search-input"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder={tr('Nhập tên lớp, cấp độ JLPT (VD: N4)…')}
-                className="rp-focus h-8.5 w-full rounded-xl border border-rp-line bg-white pr-7 pl-3 text-[12px] text-rp-text placeholder:text-rp-text-muted"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label={tr('Xóa từ khóa tìm kiếm')}
-                  onClick={() => onSearchChange('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-rp-text-muted hover:text-rp-brand-strong"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            <SearchInput
+              size="sm"
+              data-testid="schedule-search-input"
+              label={tr('Tìm kiếm lớp học')}
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              onClear={() => onSearchChange('')}
+              placeholder={tr('Nhập tên lớp, cấp độ JLPT (VD: N4)…')}
+            />
           </div>
         )}
 
-        {/* 1. Trạng thái (synced 1-to-1 with toolbar StatusDotListbox) OR Loại lịch (legacy mode) */}
-        {useSyncedStatusSection ? (
-          <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-              {tr('Trạng thái')}
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {resolvedStatusOptions.map((opt) => {
-                const active = statusFilter === opt.id;
-                const labelText = opt.id === 'ALL' ? tr('Tất cả') : tr(opt.label);
-                const countVal = countsByStatus && countsByStatus[opt.id] != null ? countsByStatus[opt.id] : null;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`popover-status-filter-${opt.id}`}
-                    aria-pressed={active}
-                    onClick={() => onStatusChange(opt.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-left text-[11.5px] font-semibold transition-colors ${
-                      active
-                        ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                        : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                    }`}
-                  >
-                    {opt.dotClass && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${opt.dotClass}`} />}
-                    <span>{labelText}</span>
-                    {countVal != null && (
-                      <span
-                        className={`rounded-full px-1.5 py-px text-[10.5px] font-semibold tabular-nums ${
-                          active ? 'bg-white/80 text-rp-brand-strong' : 'bg-rp-bg-2 text-rp-text-muted'
-                        }`}
-                      >
-                        {countVal}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
+        {/* 1. Loại lịch (legacy mode only; when synced with toolbar StatusDotListbox, status lives outside) */}
+        {!useSyncedStatusSection && (
           <div>
             <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
               {tr('Loại lịch')}
@@ -381,7 +323,7 @@ export function ScheduleMoreFiltersPopover({
           <div>
             <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
               <Clock className="h-3 w-3" />
-              <span>{tr('Khung giờ trong ngày (GMT+7)')}</span>
+              <span>{tr('Khung giờ trong ngày')}</span>
             </label>
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -433,27 +375,21 @@ export function ScheduleMoreFiltersPopover({
               </button>
             </div>
             {timeFilterCode === 'CUSTOM' && (
-              <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl border border-rp-line bg-rp-bg-2/60 p-2">
-                <label className="block text-[11px] font-medium text-rp-text-2">
-                  {tr('Từ giờ')}
-                  <TimeInput
-                    data-testid="custom-time-start"
-                    size="sm"
-                    value={customStartTime}
-                    onChange={(e) => onTimeFilterChange?.({ code: 'CUSTOM', start: e.target.value, end: customEndTime })}
-                    className="mt-0.5"
-                  />
-                </label>
-                <label className="block text-[11px] font-medium text-rp-text-2">
-                  {tr('Đến giờ')}
-                  <TimeInput
-                    data-testid="custom-time-end"
-                    size="sm"
-                    value={customEndTime}
-                    onChange={(e) => onTimeFilterChange?.({ code: 'CUSTOM', start: customStartTime, end: e.target.value })}
-                    className="mt-0.5"
-                  />
-                </label>
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5 rounded-xl border border-rp-line bg-rp-bg-2/60 p-2.5">
+                <TimeInput
+                  data-testid="custom-time-start"
+                  size="sm"
+                  label={tr('Từ giờ')}
+                  value={customStartTime}
+                  onChange={(e) => onTimeFilterChange?.({ code: 'CUSTOM', start: e.target.value, end: customEndTime })}
+                />
+                <TimeInput
+                  data-testid="custom-time-end"
+                  size="sm"
+                  label={tr('Đến giờ')}
+                  value={customEndTime}
+                  onChange={(e) => onTimeFilterChange?.({ code: 'CUSTOM', start: customStartTime, end: e.target.value })}
+                />
               </div>
             )}
           </div>
@@ -461,11 +397,7 @@ export function ScheduleMoreFiltersPopover({
 
         {/* 4. Sắp xếp thông minh (Smart Sorting) */}
         {onSortChange && (
-          <div>
-            <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-              <ArrowDownUp className="h-3 w-3" />
-              <span>{tr('Thứ tự sắp xếp (Danh sách)')}</span>
-            </label>
+          <div className="pt-0.5">
             <div className="flex items-center gap-1.5">
               <CustomSelect
                 size="sm"
@@ -481,7 +413,7 @@ export function ScheduleMoreFiltersPopover({
                   type="button"
                   data-testid="schedule-sort-dir-btn"
                   onClick={() => onSortChange({ sortBy, sortDirection: sortDirection === 'asc' ? 'desc' : 'asc' })}
-                  className="inline-flex h-8.5 items-center rounded-xl border border-rp-line bg-white px-2.5 text-[11.5px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
+                  className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-white px-2.5 text-[11.5px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
                 >
                   {sortDirection === 'asc' ? tr('Tăng dần ↑') : tr('Giảm dần ↓')}
                 </button>
@@ -590,7 +522,7 @@ export function ActiveScheduleFilterBar({
         )}
         {jlptLevelFilter !== 'ALL' && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            <span>JLPT {jlptLevelFilter}</span>
+            <span>{formatJlptLevel(jlptLevelFilter)}</span>
             <button type="button" onClick={onClearJlptLevel} aria-label={tr('Bỏ lọc cấp độ JLPT')} className="text-rp-text-muted hover:text-rp-brand-strong">
               <X className="h-3 w-3" />
             </button>

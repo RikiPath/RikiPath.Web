@@ -31,20 +31,28 @@ export const jaErrors = {
   'Học viên vừa cập nhật bài nộp. Vui lòng tải lại trước khi chấm.': '受講生が提出物を更新しました。採点の前に再読み込みしてください。',
   'Khung giờ này trùng với lịch dạy đã có. Vui lòng chọn khung giờ khác.': 'この時間帯は既存の授業と重なっています。別の時間帯を選んでください。',
   'Khung giờ không đảm bảo thời gian nghỉ tối thiểu giữa hai buổi dạy. Vui lòng chọn khung giờ khác.': '授業間の最低休憩時間を確保できません。別の時間帯を選んでください。',
-  'Vượt quá số buổi dạy tối đa trong một ngày theo chính sách. Vui lòng chọn ngày khác.': '1日の授業数の上限を超えています。別の日を選んでください。',
-  'Vượt quá số buổi dạy tối đa trong một tuần theo chính sách. Vui lòng chọn tuần khác.': '1週間の授業数の上限を超えています。別の週を選んでください。',
+  'Khung giờ đăng ký trong ngày đã đạt giới hạn xếp lịch. Vui lòng chọn ngày khác.': '1日のスケジュール配置上限に達しました。別の日を選んでください。',
+  'Lịch đăng ký trong tuần đã đạt giới hạn xếp lịch. Vui lòng điều chỉnh lại khung giờ.': '1週間のスケジュール配置上限に達しました。時間帯を調整してください。',
   'Lịch lớp có các buổi trùng thời gian. Vui lòng kiểm tra lại khung giờ đã chọn.': 'クラスの授業日程に重複があります。選んだ時間帯を確認してください。',
   'Lịch lớp vừa được cập nhật ở nơi khác. Vui lòng tải lại và thử lại.': 'クラスのスケジュールが別の場所で更新されました。再読み込みしてからもう一度お試しください。',
   'Lịch lớp đã được công bố nên không thể sửa trực tiếp. Vui lòng gửi yêu cầu dời/hủy lớp.': '公開済みのスケジュールは直接編集できません。日程変更または中止の申請を送ってください。',
-  'Lịch lớp chưa đủ số buổi theo gói học. Vui lòng chọn thêm khung giờ.': 'プランの授業回数に足りていません。時間帯を追加で選んでください。',
+  'Lịch lớp chưa đủ số buổi theo khóa học. Vui lòng chọn thêm khung giờ.': 'コースの授業回数に足りていません。時間帯を追加で選してください。',
+  'Lịch học lặp theo tuần không hợp lệ. Vui lòng kiểm tra lại các khung giờ đã chọn.': '週間繰り返しスケジュールが無効です。選択した時間帯を確認してください。',
+  'Số tuần giảng dạy phải là số nguyên dương từ 1 đến 104 tuần.': '指導週数は1〜104の正の整数で指定してください。',
+  'Tổng số buổi của một lớp không vượt quá 1.000 buổi. Vui lòng điều chỉnh số buổi mỗi tuần hoặc số tuần giảng dạy.': '1クラスの総授業数は1,000回を超えることはできません。週回数または指導週数を調整してください。',
+  'Không tìm thấy khung thời gian phù hợp để mở lớp trong phạm vi công bố lịch hiện tại.': '現在のスケジュール公開期間内に開講可能な時間帯が見つかりませんでした。',
+  'Lịch dự kiến đã thay đổi do có lịch mới hoặc chính sách vừa cập nhật. Vui lòng kiểm tra lại lịch mới nhất trước khi phê duyệt.': '新しい予定や規定の更新により見込みスケジュールが変更されました。承認前に最新スケジュールを確認してください。',
+  'Chưa được cấp quyền giảng dạy cấp độ này.': 'このレベルの指導権限がまだ付与されていません。',
+  'Bạn đã có đề xuất hoặc lớp đang hoạt động ở cấp độ này.': 'このレベルにはすでに申請中の提案または稼働中クラスがあります。',
+  'Thông tin cấp độ giảng dạy vừa thay đổi. Vui lòng tải lại trang và kiểm tra lại.': '指導レベル情報が更新されました。ページを再読み込みしてご確認ください。',
 
   // Course plans
   'Sĩ số lớp không hợp lệ theo chính sách lớp nhóm hiện hành.': '現在のグループレッスン規定では、この定員は設定できません。',
-  'Cường độ học không hợp lệ. Vui lòng chọn số buổi/tuần được chính sách cho phép.': '受講ペースが無効です。規定で認められている週あたりの回数を選んでください。',
-  'Thời lượng khóa học không hợp lệ theo chính sách (số tuần, tổng số buổi hoặc phút/buổi).': 'コースの期間が規定に合っていません（週数、総授業数、または1回の時間）。',
+  'Số buổi học mỗi tuần không hợp lệ. Vui lòng chọn ít nhất 1 buổi mỗi tuần.': '週あたりの授業回数が無効です。週1回以上選択してください。',
+  'Thời lượng khóa học chưa hợp lệ (số tuần, tổng số buổi hoặc phút mỗi buổi).': 'コース期間（週数・総授業数・1回の時間）が無効です。',
 
   // Enrollment & payment
-  'Lớp đã đủ 4 học viên. Vui lòng chọn lớp khác.': 'このクラスは定員（4名）に達しました。別のクラスを選んでください。',
+  'Lớp học đã đủ sĩ số. Vui lòng chọn lớp khác.': 'このクラスは定員に達しました。別のクラスを選んでください。',
   'Lớp đã đóng ghi danh. Vui lòng chọn lớp khác.': 'このクラスの申込受付は終了しました。別のクラスを選んでください。',
   'Bạn đã ghi danh lớp này. Vui lòng xem mục "Lớp đang học của tôi".': 'このクラスにはすでに申し込み済みです。「受講中のクラス」をご確認ください。',
   'Lịch lớp này trùng với lịch học khác của bạn. Vui lòng chọn lớp khác.': 'このクラスの日程はほかの授業と重なっています。別のクラスを選んでください。',
@@ -64,6 +72,7 @@ export const jaErrors = {
   'Lớp đang có giao dịch thanh toán chờ xác minh. Vui lòng thử lại sau.': '確認待ちのお支払いがあります。しばらくしてからもう一度お試しください。',
   'Lớp đang có giao dịch cần Admin xem xét. Vui lòng xử lý giao dịch đó trước.': '管理者の確認が必要な取引があります。先にその取引を処理してください。',
   'Lớp đã khai giảng nên không thể dời hoặc hủy.': '開講済みのため、日程変更や中止はできません。',
+  'Lớp học đã được hủy vì không có học viên ghi danh khi đóng tuyển sinh.': '募集締切時点で受講登録者がいなかったため、このクラスは中止されました。',
   'Vui lòng nhập lý do cho yêu cầu.': '申請の理由を入力してください。',
 
   // Mentor reviews
@@ -90,4 +99,29 @@ export const jaErrors = {
   'Chưa tạo được liên kết thanh toán. Vui lòng thử lại.': '支払いリンクを作成できませんでした。もう一度お試しください。',
   // Shared states (SmartDataBoundary presets & offline)
   'Bạn đang ngoại tuyến. Một số dữ liệu có thể chưa được cập nhật.': 'オフラインです。一部のデータが最新でない可能性があります。',
+
+  // Learner onboarding, placement & roadmap validation
+  'Vui lòng chọn chứng chỉ và mục tiêu JLPT (N5–N2) trước khi xem lộ trình học.': '学習ロードマップを表示する前に、資格とJLPT目標（N5〜N2）を設定してください。',
+  'Lộ trình hiện hỗ trợ các cấp độ JLPT từ N5 đến N2.': '現在の学習ロードマップはJLPT N5〜N2に対応しています。',
+  'Vui lòng thiết lập mục tiêu JLPT (N5–N2) trước khi thực hiện bước tiếp theo.': '次のステップに進む前に、JLPT目標（N5〜N2）を設定してください。',
+  'Vui lòng hoàn thành bài đánh giá năng lực hoặc chủ động chọn bỏ qua để mở lộ trình tiêu chuẩn.': '標準ロードマップを開くには、レベル診断を完了するかスキップを選択してください。',
+  'Bạn đang có bài đánh giá năng lực chưa hoàn tất. Hãy tiếp tục làm bài để hoàn thiện thiết lập.': '未完了のレベル診断があります。受験を続けて設定を完了してください。',
+  'Bạn có lượt đánh giá năng lực đã hết giờ cần nộp để nhận kết quả.': '時間切れのレベル診断があります。提出して結果を受け取ってください。',
+  'Vui lòng lưu mục tiêu JLPT hợp lệ trước khi bắt đầu bài đánh giá năng lực.': 'レベル診断を始める前に、有効なJLPT目標を保存してください。',
+  'Vui lòng thiết lập mục tiêu JLPT (N5–N2) trước khi tạo lộ trình học AI.': 'AI学習ロードマップを作成する前に、JLPT目標（N5〜N2）を設定してください。',
+  'Cần hoàn thành bài đánh giá năng lực hợp lệ trước khi mở khóa lộ trình cá nhân hóa AI.': 'AIパーソナライズロードマップを利用するには、有効なレベル診断の完了が必要です。',
+  'Bạn đã có lộ trình AI đang hoạt động. Hãy xem trước và xác nhận để cập nhật.': '有効なAIロードマップがすでにあります。プレビューを確認してから更新してください。',
+  'Chế độ lộ trình không hợp lệ. Vui lòng chọn Lộ trình tiêu chuẩn hoặc Lộ trình cá nhân hóa AI.': 'ロードマップのモードが無効です。標準ロードマップまたはAIパーソナライズロードマップを選んでください。',
+  'Kết quả đánh giá hiện tại chưa bao phủ đủ cấp độ mục tiêu. Hãy làm bài đánh giá bổ sung hoặc chọn Lộ trình tiêu chuẩn.': '現在のレベル診断結果では目標レベルの範囲を十分にカバーできていません。追加の診断を受けるか、標準ロードマップをお選びください。',
+  'Bạn đã sử dụng hết số lượt đánh giá cho phạm vi này theo chính sách hiện hành.': '現行ポリシーにより、この範囲の診断受験回数の上限に達しました。',
+  'Hãy mở kết quả đánh giá hiện tại hoặc chọn Đánh giá lại để làm lượt mới.': '現在の診断結果を開くか、「再受験」を選択して新しい受験を開始してください。',
+  'Bạn đã dùng hết lượt tạo lộ trình cá nhân hóa AI. Vui lòng mua thêm lượt hoặc sử dụng Lộ trình tiêu chuẩn.': 'AIパーソナライズロードマップの作成回数が上限に達しました。追加回数を購入するか、標準ロードマップをご利用ください。',
+  // Practice Sets, Mock Tests & Attempt Lifecycle
+  'Đề thi thử JLPT không cho phép xem trước danh sách câu hỏi.': 'JLPT模擬試験では問題一覧の事前プレビューはできません。',
+  'Bộ đề luyện tập hiện chưa khả dụng hoặc đang được cập nhật.': 'この練習セットは現在利用できないか、更新中です。',
+  'Bạn đang có một lượt thi thử JLPT chưa hoàn thành. Vui lòng tiếp tục hoặc nộp lượt hiện tại.': '未完了のJLPT模擬試験があります。現在の受験を再開するか提出してください。',
+  'Lượt làm bài này đã kết thúc do bạn chọn bắt đầu lượt mới.': '新しい受験を開始したため、この受験セッションは終了しました。',
+  'Bạn cần hoàn thành ít nhất một lượt thi thử trước khi tải bản PDF của đề thi này.': 'PDFをダウンロードするには、この模擬試験を少なくとも1回完了する必要があります。',
+  'Lượt làm bài đã hết thời gian theo đồng hồ máy chủ.': 'サーバー時計の制限時間に達しました。',
+  'Lượt làm bài này đã được nộp và chấm điểm.': 'この受験はすでに提出・採点されています。',
 };

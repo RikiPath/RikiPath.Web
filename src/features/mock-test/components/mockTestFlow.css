@@ -1,0 +1,45 @@
+/* Shared card elevation and subtle state transitions for Practice Sets, Mock Tests & History.
+ * Respects prefers-reduced-motion; filter controls inherit UnifiedToolbar sizing directly. */
+
+.rp-exam-card {
+  background-color: var(--color-rp-surface);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.rp-exam-card:hover {
+  background-color: var(--color-rp-surface);
+  border-color: var(--color-rp-brand-border);
+  box-shadow: var(--rp-elev-2);
+}
+
+.rp-exam-card:active {
+  box-shadow: var(--rp-elev-1);
+}
+
+.rp-resume-strip {
+  animation: rp-exam-fade-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rp-exam-fade-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-exam-card {
+    transition: none;
+  }
+  .rp-exam-card:hover,
+  .rp-exam-card:active {
+    transform: none;
+  }
+  .rp-resume-strip {
+    animation: none;
+  }
+}

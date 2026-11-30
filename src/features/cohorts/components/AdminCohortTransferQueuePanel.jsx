@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors';
 import {
@@ -11,6 +12,7 @@ import {
   Drawer,
   Field,
   Input,
+  OverlayCard,
   SmartDataBoundary,
   Textarea,
 } from '@/components/ui';
@@ -22,6 +24,7 @@ import {
   AdminToolbar,
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import { useAsyncResource } from '@/hooks/useAsyncResource.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   approveTransfer,
   getTransferEligibility,
@@ -31,6 +34,7 @@ import {
   rejectTransfer,
 } from '@/features/cohorts/api/cohortApi';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import { formatAuditActionLabel, formatRoleLabel } from '@/utils/terminology.js';
 import { useLocale } from '@/locales/locale.js';
 
 const STATUS_META = {
@@ -65,7 +69,7 @@ function CohortCard({ cohort, selected, onSelect }) {
       </div>
       <p className="font-semibold text-rp-text">{cohort.name}</p>
       <p className="text-xs text-rp-text-muted">
-        {trf('Giáo viên: {0} · Khai giảng {1}', { 0: cohort.mentorName, 1: date(cohort.startsAt) })}
+        {trf('Giáo viên: {0} · Bắt đầu {1}', { 0: cohort.mentorName, 1: date(cohort.startsAt) })}
       </p>
       {onSelect && (
         <Button size="sm" variant={selected ? 'primary' : 'outline'} onClick={onSelect}>
@@ -85,6 +89,7 @@ export default function AdminCohortTransferQueuePanel({
   onRun,
 }) {
   const { tr, trf } = useLocale();
+  const queryClient = useQueryClient();
   const initialIdNum = initialTransferId ? Number(initialTransferId) : null;
   const [status, setStatus] = useState(initialIdNum ? '' : 'Pending');
   const [selectedId, setSelectedId] = useState(initialIdNum);
@@ -134,35 +139,34 @@ export default function AdminCohortTransferQueuePanel({
 
   const columns = [
     {
-      key: 'id',
-      header: '#',
-      compact: true,
-      render: (r) => <span className="font-mono text-xs text-rp-text-muted">#{r.id}</span>,
-    },
-    {
       key: 'learnerName',
       header: tr('Học viên'),
+      align: 'left',
       render: (r) => <span className="font-semibold text-rp-text">{r.learnerName}</span>,
     },
     {
       key: 'sourceCohortName',
       header: tr('Lớp nguồn'),
+      align: 'left',
       render: (r) => <span className="text-sm text-rp-text-2">{r.sourceCohortName}</span>,
     },
     {
       key: 'requestedTargetCohortName',
       header: tr('Lớp đề xuất'),
-      render: (r) => <span className="text-xs text-rp-text-muted">{r.requestedTargetCohortName || tr('Admin chọn')}</span>,
+      align: 'left',
+      render: (r) => <span className="text-xs text-rp-text-muted">{r.requestedTargetCohortName || tr('Quản trị viên chọn')}</span>,
     },
     {
       key: 'createdAtUtc',
       header: tr('Gửi lúc'),
+      align: 'center',
       compact: true,
       render: (r) => <span className="whitespace-nowrap text-xs text-rp-text-2">{date(r.createdAtUtc)}</span>,
     },
     {
       key: 'status',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (r) => {
         const meta = STATUS_META[r.status] || { label: r.status, tone: 'neutral' };
@@ -186,14 +190,14 @@ export default function AdminCohortTransferQueuePanel({
             <CustomSelect
               fitContent
               value={status}
-              aria-label={tr('Lọc trạng thái chuyển lớp')}
+              aria-label={tr('Trạng thái')}
               onChange={setStatus}
               options={[
                 { value: 'Pending', label: tr('Chờ duyệt'), dotClass: 'bg-[#f59e0b]' },
                 { value: 'Approved', label: tr('Đã duyệt'), dotClass: 'bg-[#22c55e]' },
                 { value: 'Rejected', label: tr('Từ chối'), dotClass: 'bg-[#ef4444]' },
                 { value: 'Withdrawn', label: tr('Đã rút'), dotClass: 'bg-[#94a3b8]' },
-                { value: '', label: tr('Tất cả trạng thái') },
+                { value: '', label: tr('Tất cả') },
               ]}
             />
           )}
@@ -258,32 +262,31 @@ export default function AdminCohortTransferQueuePanel({
       <Drawer
         open={drawerOpen}
         onClose={() => setSelectedId(null)}
-        title={request ? `${tr('Yêu cầu chuyển lớp')} #${request.id}` : tr('Chi tiết yêu cầu chuyển lớp')}
+        title={request ? `${tr('Yêu cầu chuyển lớp')} · ${request.learnerName}` : tr('Chi tiết yêu cầu chuyển lớp')}
         width="w-[min(560px,100vw)]"
       >
         {request && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={(STATUS_META[request.status] || { tone: 'neutral' }).tone} size="sm" icon={false}>
-                {tr((STATUS_META[request.status] || { label: request.status }).label)}
-              </Badge>
-              {request.hasEvidence && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  icon={FileText}
-                  disabled={busy}
-                  onClick={() => onRun(() => openTransferEvidence(request.id), 'Đã mở minh chứng riêng tư.')}
-                >
-                  {tr('Xem minh chứng')}
-                </Button>
-              )}
-            </div>
-
-            <Card className="space-y-2 bg-rp-bg-2/40 p-4 text-sm">
-              <p><strong>{tr('Lý do học viên')}:</strong> {tr(request.reason)}</p>
+            <OverlayCard className="space-y-2.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge tone={(STATUS_META[request.status] || { tone: 'neutral' }).tone} size="sm" icon={false}>
+                  {tr((STATUS_META[request.status] || { label: request.status }).label)}
+                </Badge>
+                {request.hasEvidence && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={FileText}
+                    disabled={busy}
+                    onClick={() => onRun(() => openTransferEvidence(request.id), 'Đã mở minh chứng riêng tư.')}
+                  >
+                    {tr('Xem minh chứng')}
+                  </Button>
+                )}
+              </div>
+              <p className="m-0"><strong>{tr('Lý do học viên')}:</strong> {request.reason}</p>
               {detail.sourceEnrollment && (
-                <p className="text-xs text-rp-text-muted">
+                <p className="m-0 text-xs text-rp-text-muted">
                   {trf('Ghi danh ({1}) · Có mặt {2}/{3} · Vắng {4} · Còn {5} buổi · Bài tập {6}/{7}', {
                     1: tr(ENROLLMENT_STATUS[detail.sourceEnrollment.status] || 'Khác'),
                     2: detail.sourceEnrollment.progress.attended,
@@ -295,19 +298,19 @@ export default function AdminCohortTransferQueuePanel({
                   })}
                 </p>
               )}
-            </Card>
+            </OverlayCard>
 
             {detail.sourceCohort && (
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-rp-text-muted">{tr('Lớp nguồn')}</p>
+              <OverlayCard className="space-y-2.5">
+                <p className="m-0 text-xs font-bold uppercase tracking-[0.04em] text-rp-text-2">{tr('Lớp nguồn')}</p>
                 <CohortCard cohort={detail.sourceCohort} />
-              </div>
+              </OverlayCard>
             )}
 
             {request.status === 'Pending' && (
               <>
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-rp-text-muted">{tr('Chọn lớp đích phù hợp')}</p>
+                <OverlayCard className="space-y-2.5">
+                  <p className="m-0 text-xs font-bold uppercase tracking-[0.04em] text-rp-text-2">{tr('Chọn lớp đích phù hợp')}</p>
                   {detail.candidateCohorts.length === 0 ? (
                     <Banner tone="warning">{tr('Không có lớp đích phù hợp.')}</Banner>
                   ) : (
@@ -317,7 +320,7 @@ export default function AdminCohortTransferQueuePanel({
                       ))}
                     </div>
                   )}
-                </div>
+                </OverlayCard>
 
                 {eligibility && (
                   <Banner tone={eligibility.eligible ? 'success' : 'danger'} title={eligibility.eligible ? tr('Đủ điều kiện chuyển') : tr('Chưa đủ điều kiện chuyển')}>
@@ -331,7 +334,7 @@ export default function AdminCohortTransferQueuePanel({
                   </Banner>
                 )}
 
-                <Card className="space-y-3 p-4">
+                <OverlayCard className="space-y-3">
                   <Field label={tr('Ghi chú duyệt (không bắt buộc)')}>
                     <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
                   </Field>
@@ -341,6 +344,7 @@ export default function AdminCohortTransferQueuePanel({
                     onClick={() =>
                       onRun(async () => {
                         await approveTransfer(request.id, { targetCohortId: targetId, note, expectedRevision: request.revision });
+                        await invalidateSidebarCounters(queryClient);
                         await loadList();
                         await loadDetail(request.id);
                       }, 'Đã duyệt chuyển lớp; ghi danh được cập nhật và thông báo sẽ gửi sau khi lưu.')
@@ -348,9 +352,9 @@ export default function AdminCohortTransferQueuePanel({
                   >
                     {tr('Duyệt chuyển lớp')}
                   </Button>
-                </Card>
+                </OverlayCard>
 
-                <Card className="space-y-3 p-4">
+                <OverlayCard className="space-y-3">
                   <Field label={tr('Lý do từ chối (bắt buộc)')}>
                     <Textarea rows={3} maxLength={1000} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
                   </Field>
@@ -360,6 +364,7 @@ export default function AdminCohortTransferQueuePanel({
                     onClick={() =>
                       onRun(async () => {
                         await rejectTransfer(request.id, rejectReason, request.revision);
+                        await invalidateSidebarCounters(queryClient);
                         await loadList();
                         await loadDetail(request.id);
                       }, 'Đã từ chối yêu cầu và gửi lý do cho học viên.')
@@ -367,7 +372,7 @@ export default function AdminCohortTransferQueuePanel({
                   >
                     {tr('Từ chối yêu cầu')}
                   </Button>
-                </Card>
+                </OverlayCard>
               </>
             )}
 
@@ -382,7 +387,7 @@ export default function AdminCohortTransferQueuePanel({
                 <p className="text-xs font-semibold text-rp-text-muted">{tr('Lịch sử xử lý')}</p>
                 <ul className="space-y-1 text-xs text-rp-text-2">
                   {request.history.map((h, i) => (
-                    <li key={i}>{date(h.atUtc)} · {h.actorRole} · {h.action}: {h.detail}</li>
+                    <li key={i}>{date(h.atUtc)} · {formatRoleLabel(h.actorRole, tr)} · {formatAuditActionLabel(h.action, tr)}: {h.detail}</li>
                   ))}
                 </ul>
               </div>

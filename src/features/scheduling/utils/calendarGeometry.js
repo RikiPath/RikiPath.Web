@@ -64,12 +64,27 @@ export const CALENDAR_CATEGORIES = Object.freeze({
   },
 });
 
-export const CALENDAR_CATEGORY_ORDER = Object.freeze(['session', 'homework', 'srs', 'reminder']);
+export const CALENDAR_CATEGORY_ORDER = Object.freeze(['session', 'workLive', 'workUpcoming', 'workCompleted', 'homework', 'srs', 'reminder']);
+
+// A scheduled class is an event category, not a success/approval state.
+const CALENDAR_SESSION_TONE = Object.freeze({
+  ...CALENDAR_CATEGORIES.class,
+  category: 'session',
+  label: 'Đã xếp lớp',
+  shortLabel: 'Lớp học',
+  hex: '#CE476D',
+  bgHex: '#FFF5F7',
+  card: 'border-l-[3.5px] border-l-rp-brand-strong border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong shadow-2xs',
+  hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-rp-brand-strong hover:bg-rp-brand-soft hover:shadow-rp-xs active:scale-[0.99]',
+  arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand/15 text-rp-brand-strong transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-rp-brand-strong group-hover:text-white group-hover:shadow-rp-xs',
+  pill: 'border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+  dot: 'bg-rp-brand-strong',
+  iconText: 'text-rp-brand-strong',
+});
 
 export const CALENDAR_TONES = Object.freeze({
   session: {
-    ...CALENDAR_CATEGORIES.class,
-    label: 'Đã xếp lớp',
+    ...CALENDAR_SESSION_TONE,
   },
   class: {
     ...CALENDAR_CATEGORIES.class,
@@ -78,6 +93,105 @@ export const CALENDAR_TONES = Object.freeze({
   present: {
     ...CALENDAR_CATEGORIES.class,
     label: 'Đã hoàn thành',
+  },
+  tentative: {
+    id: 'tentative',
+    category: 'tentative',
+    label: 'Lịch dự kiến',
+    shortLabel: 'Lịch dự kiến',
+    hex: '#64748B',
+    bgHex: '#FAFAFB',
+    card: 'border border-dashed border-[#CBD5E1] bg-[#FAFAFB] text-[#4B5563] shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#94A3B8] hover:bg-[#F3F4F6] hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#94A3B8]/15 text-[#4B5563] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#64748B] group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-dashed border-[#CBD5E1] bg-[#FAFAFB] text-[#4B5563]',
+    dot: 'bg-[#94A3B8]',
+    iconText: 'text-[#64748B]',
+  },
+  notStarted: {
+    id: 'notStarted',
+    category: 'notStarted',
+    label: 'Chưa đến lịch',
+    shortLabel: 'Chưa đến lịch',
+    hex: '#6B7280',
+    bgHex: '#F3F4F6',
+    card: 'border-l-[3.5px] border-l-[#6B7280] border border-[#D1D5DB] bg-[#F3F4F6] text-[#374151] shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#4B5563] hover:bg-[#E5E7EB] hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6B7280]/15 text-[#374151] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#4B5563] group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-[#D1D5DB] bg-[#F3F4F6] text-[#374151]',
+    dot: 'bg-[#6B7280]',
+    iconText: 'text-[#4B5563]',
+  },
+  workUpcoming: {
+    id: 'workUpcoming',
+    category: 'workUpcoming',
+    label: 'Sắp diễn ra',
+    shortLabel: 'Sắp diễn ra',
+    hex: '#E05A7A',
+    bgHex: '#FFF4F7',
+    card: 'border-l-[3.5px] border-l-rp-brand border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-rp-brand hover:bg-rp-brand-soft hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand/15 text-rp-brand-strong transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-rp-brand group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+    dot: 'bg-rp-brand',
+    iconText: 'text-rp-brand-strong',
+  },
+  // Group class session "Đang mở" (opened by the Backend lifecycle): Sakura, Meeting Room joinable.
+  workLive: {
+    id: 'workLive',
+    category: 'workLive',
+    label: 'Đang mở',
+    shortLabel: 'Đang mở',
+    hex: '#E05A7A',
+    bgHex: '#FFF4F7',
+    card: 'border-l-[3.5px] border-l-rp-brand border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-rp-brand hover:bg-rp-brand-soft hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rp-brand/15 text-rp-brand-strong transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-rp-brand group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+    dot: 'bg-rp-brand',
+    iconText: 'text-rp-brand-strong',
+  },
+  workCompleted: {
+    id: 'workCompleted',
+    category: 'workCompleted',
+    label: 'Đã hoàn thành',
+    shortLabel: 'Đã hoàn thành',
+    hex: '#16A34A',
+    bgHex: '#F0FDF4',
+    card: 'border-l-[3.5px] border-l-[#16A34A] border border-[#86EFAC] bg-[#F0FDF4] text-[#14532D] shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#15803D] hover:bg-[#DCFCE7] hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#16A34A]/15 text-[#14532D] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#16A34A] group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-[#86EFAC] bg-[#DCFCE7] text-[#15803D]',
+    dot: 'bg-[#16A34A]',
+    iconText: 'text-[#15803D]',
+  },
+  workCancelled: {
+    id: 'workCancelled',
+    category: 'workCancelled',
+    label: 'Đã hủy',
+    shortLabel: 'Đã hủy',
+    hex: '#DC2626',
+    bgHex: '#FEF2F2',
+    card: 'border-l-[3.5px] border-l-[#DC2626] border border-[#FCA5A5] bg-[#FEF2F2] text-[#7F1D1D] shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#B91C1C] hover:bg-[#FEE2E2] hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#DC2626]/15 text-[#7F1D1D] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#DC2626] group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-[#FCA5A5] bg-[#FEE2E2] text-[#B91C1C]',
+    dot: 'bg-[#DC2626]',
+    iconText: 'text-[#B91C1C]',
+  },
+  workRescheduled: {
+    id: 'workRescheduled',
+    category: 'workRescheduled',
+    label: 'Đã đổi lịch',
+    shortLabel: 'Đã đổi lịch',
+    hex: '#2563EB',
+    bgHex: '#EFF6FF',
+    card: 'border-l-[3.5px] border-l-[#2563EB] border border-dashed border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] shadow-2xs',
+    hoverCard: 'transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-[#1D4ED8] hover:bg-[#DBEAFE] hover:shadow-rp-xs active:scale-[0.99]',
+    arrowChip: 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[#1E3A8A] transition-[background-color,color,transform,box-shadow] duration-150 group-hover:scale-105 group-hover:bg-[#2563EB] group-hover:text-white group-hover:shadow-rp-xs',
+    pill: 'border border-dashed border-[#93C5FD] bg-[#DBEAFE] text-[#1D4ED8]',
+    dot: 'bg-[#2563EB]',
+    iconText: 'text-[#1D4ED8]',
   },
   approved: {
     label: 'Đã duyệt',
@@ -95,8 +209,7 @@ export const CALENDAR_TONES = Object.freeze({
     dot: 'bg-[#16A34A]',
   },
   booked: {
-    ...CALENDAR_CATEGORIES.class,
-    label: 'Đã xếp lớp',
+    ...CALENDAR_SESSION_TONE,
   },
   pending: {
     label: 'Chờ duyệt',
@@ -104,6 +217,13 @@ export const CALENDAR_TONES = Object.freeze({
     card: 'border-l-[3.5px] border-l-[#E4A020] border border-[#F3D7A4] bg-[#FFFBF2] text-[#784506]',
     pill: 'bg-[#FFF5E2] text-[#8E5306] border border-[#F3D7A4]',
     dot: 'bg-[#E4A020]',
+  },
+  needsRevision: {
+    label: 'Cần bổ sung',
+    hex: '#EA580C',
+    card: 'border-l-[3.5px] border-l-[#EA580C] border border-[#FDBA74] bg-[#FFF7ED] text-[#9A3412]',
+    pill: 'bg-[#FFEDD5] text-[#C2410C] border border-[#FDBA74]',
+    dot: 'bg-[#EA580C]',
   },
   rejected: {
     label: 'Bị từ chối',
@@ -123,11 +243,11 @@ export const CALENDAR_TONES = Object.freeze({
     category: 'session',
     label: 'Đã hủy',
     hex: '#8B8B97',
-    bgHex: '#EAF8F0',
-    card: 'border-l-[3.5px] border-l-rp-cal-class border border-rp-cal-class-border bg-rp-cal-class-bg/65 text-rp-cal-class-text opacity-80',
+    bgHex: '#F8F8FA',
+    card: 'border-l-[3.5px] border-l-[#8B8B97] border border-[#E2E2E8] bg-[#F8F8FA] text-[#5E5E6A] opacity-80',
     pill: 'bg-[#F1F1F4] text-[#5E5E6A] border border-[#E2E2E8]',
-    dot: 'bg-rp-cal-class',
-    iconText: 'text-rp-cal-class',
+    dot: 'bg-[#8B8B97]',
+    iconText: 'text-[#5E5E6A]',
   },
   selected: {
     label: 'Đã chọn (chưa gửi)',
@@ -145,8 +265,16 @@ export const CALENDAR_TONES = Object.freeze({
     label: 'Hạn nộp bài tập',
   },
   rescheduled: {
-    ...CALENDAR_CATEGORIES.class,
-    label: 'Đã dời lịch',
+    id: 'rescheduled',
+    category: 'workRescheduled',
+    label: 'Đã đổi lịch',
+    shortLabel: 'Đã đổi lịch',
+    hex: '#2563EB',
+    bgHex: '#EFF6FF',
+    card: 'border-l-[3.5px] border-l-[#2563EB] border border-dashed border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] shadow-2xs',
+    pill: 'border border-dashed border-[#93C5FD] bg-[#DBEAFE] text-[#1D4ED8]',
+    dot: 'bg-[#2563EB]',
+    iconText: 'text-[#1D4ED8]',
   },
   srs: {
     ...CALENDAR_CATEGORIES.srs,
@@ -190,10 +318,30 @@ export function getToneMeta(tone) {
  * Resolves the unified 4-category visual identity (SRS, Homework, Class, Reminder)
  * from an event object or category/eventType string.
  */
+const SESSION_TONE_KEYS = new Set([
+  'tentative',
+  'notStarted',
+  'workUpcoming',
+  'workLive',
+  'workCompleted',
+  'workCancelled',
+  'workRescheduled',
+  'rescheduled',
+]);
+
 export function getCalendarCategoryMeta(eventOrType) {
+  if (eventOrType && typeof eventOrType === 'object') {
+    const toneKey = eventOrType.tone;
+    if (SESSION_TONE_KEYS.has(toneKey)) {
+      return CALENDAR_TONES[toneKey];
+    }
+  }
   const key = typeof eventOrType === 'string'
     ? eventOrType
     : (eventOrType?.category || eventOrType?.eventType || eventOrType?.tone || 'session');
+  if (SESSION_TONE_KEYS.has(key)) {
+    return CALENDAR_TONES[key];
+  }
   if (key === 'srs') return CALENDAR_CATEGORIES.srs;
   if (key === 'homework') return CALENDAR_CATEGORIES.homework;
   if (key === 'reminder' || key === 'notification') return CALENDAR_CATEGORIES.reminder;
@@ -345,8 +493,8 @@ export function getViewDateRange(anchorKey, view, audience = 'mentor') {
     return {
       startKey: anchorKey,
       endKey: anchorKey,
-      title: formatFullDayVn(anchorKey),
-      subtitle: 'Hiển thị theo ngày · GMT+7',
+      title: formatFullDayWithYearVn(anchorKey),
+      subtitle: 'Hiển thị theo ngày',
     };
   }
   if (view === 'month') {
@@ -361,10 +509,13 @@ export function getViewDateRange(anchorKey, view, audience = 'mentor') {
   if (view === 'agenda') {
     const startKey = anchorKey;
     const endKey = shiftDateKey(anchorKey, 29);
+    const crossYear = startKey.slice(0, 4) !== endKey.slice(0, 4);
     return {
       startKey,
       endKey,
-      title: `${formatShortDateVn(startKey)} – ${formatShortDateVn(endKey)}`,
+      title: crossYear
+        ? `${formatShortDateVn(startKey)}/${startKey.slice(0, 4)} – ${formatShortDateVn(endKey)}/${endKey.slice(0, 4)}`
+        : `${formatShortDateVn(startKey)} – ${formatShortDateVn(endKey)}`,
       subtitle: 'Lịch trình 30 ngày tới',
     };
   }
@@ -376,11 +527,14 @@ export function getViewDateRange(anchorKey, view, audience = 'mentor') {
     : first.month === last.month
       ? `Tháng ${first.month}, ${first.year}`
       : `Tháng ${first.month} – ${last.month}, ${last.year}`;
+  const subtitle = first.year !== last.year
+    ? `${formatShortDateVn(first.key)}/${first.year} – ${formatShortDateVn(last.key)}/${last.year}`
+    : `${formatShortDateVn(first.key)} – ${formatShortDateVn(last.key)}`;
   return {
     startKey: first.key,
     endKey: last.key,
     title,
-    subtitle: `${formatShortDateVn(first.key)} – ${formatShortDateVn(last.key)}`,
+    subtitle,
   };
 }
 

@@ -20,7 +20,7 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
 - Hỗ trợ cấu trúc cha–con 2 cấp (tối đa 2 cấp) trong `src/layouts/appNav.js` (`item.children`) cho cả 4 vai trò (**Learner**, **Mentor**, **Content Author**, **Admin**):
   - **Learner**: Thứ tự hành trình từ trên xuống dưới gồm `Tổng quan`, **`Học cùng Giáo viên`** (đặt ngay dưới Tổng quan: `Tổng quan lớp học` `/group-learning`, `Tìm Giáo viên` `/mentors`, `Khám phá lớp học` `/cohorts`, `Lớp của tôi` `/my-courses`, `Lịch học` `/calendar`, `Bài tập về nhà` `/homework`, `Tiến độ học nhóm` `/group-learning/progress`), tiếp theo là `Lộ trình học JLPT`, `Thư viện tiếng Nhật`, `Góc học tập của tôi`, `Luyện tập & Thi thử`, và `Tiện ích & Tài khoản`.
   - **Mentor**: 3 nhóm chính (`Tổng quan`, `Giảng dạy`, `Chất lượng & Hồ sơ`). Riêng phần lịch của Giáo viên **chỉ giữ 2 trang trực tiếp** để tránh trùng lặp chức năng:
-    1. **Lịch làm việc (`/work-schedule`)** — *"Tôi phải dạy buổi nào?"*: chỉ hiển thị buổi dạy chính thức đã xếp lớp (`Sắp diễn ra` / `Đã hoàn thành`), không trộn khung giờ mới đăng ký/chờ duyệt/từ chối và không cho kéo thả.
+    1. **Lịch làm việc (`/work-schedule`)** — *"Tôi phải dạy buổi nào?"*: chỉ hiển thị buổi dạy chính thức đã xếp lớp (`Chưa đến lịch` / `Đang mở` / `Đã hoàn thành`), không trộn khung giờ mới đăng ký/chờ duyệt/từ chối và không cho kéo thả.
     2. **Đăng ký lịch dạy (`/mentor-shift-schedule`)** — *"Tôi có thể dạy vào lúc nào?"*: hợp nhất toàn bộ thao tác chọn nhiều khung 90 phút, kéo thả Draft, Điền nhanh theo ca mẫu, xem trạng thái phê duyệt (`Chờ duyệt`, `Đã duyệt`, `Đã xếp lớp`, `Đã hoàn thành`, `Bị từ chối`, `Đã hủy`) và gửi yêu cầu điều chỉnh/hủy. Mọi liên kết cũ tới `/mentor-availability` tự động chuyển hướng về `/mentor-shift-schedule`. Tuyệt đối không tạo thêm trang lịch thứ 3 cho Giáo viên.
   - **Content Author**: `Studio` (`/cms`), `Biên soạn & Kho học liệu` (Soạn thủ công, Soạn với AI, Kho đã duyệt), `Luyện thi` (Đề thi thử, Ngân hàng câu hỏi), `Nhập liệu` (Import Excel, Lịch sử lô nhập).
   - **Admin**: `Bảng điều khiển`, `Học viên & Gói tự học`, `Điều phối lớp học` (Lớp nhóm & Ghi danh, Ngoại lệ & Khiếu nại), `Đội ngũ Mentor` (Hồ sơ Mentor, Xét duyệt hồ sơ, Lịch dạy & chất lượng), `Nội dung & Hệ thống` (Duyệt nội dung, Cấu hình JLPT, Phần thi).
@@ -124,3 +124,26 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
   - `NotificationPreferencesSection`: công tắc kênh (Email / In-App), danh mục thông báo riêng từng vai trò (`NotificationCategories`), khóa bắt buộc `securityAlerts`, thực thi thật khi phát sinh thông báo/email ở Backend.
   - `PreferencesSection`: ngôn ngữ VI/JA và khung giờ học ưu tiên (`studyTimePreference`, Learner).
 - **Learner Extension (`LearningGoalsSection`)**: đồng bộ cấp độ động `N5`–`N1` từ API chứng chỉ (tuyệt đối không hard-code danh sách tĩnh `1..4`), phân tách rõ Mục tiêu đang chọn, Trình độ đánh giá đầu vào, Chứng chỉ tự khai báo và Cấp độ đang học.
+
+## Class session lifecycle (Backend source of truth, decision 2026-11-29)
+
+Learner enrolls & pays → Mentor closes enrollment → the class opens **and the first valid required session opens
+automatically** (`Đang mở`) → Mentor and enrolled Learners join the same Meeting Room and the Mentor can mark
+attendance immediately (no manual start, no waiting for the planned date/time, no prior room join) → the Mentor ends
+the session from inside the Meeting Room (the only place with this action) → the Backend, in one transaction under the class lock, completes
+the session, records the actual end, locks saved attendance (unmarked learners stay `Chưa điểm danh`), revokes room
+access and opens the next required session in order → connected members receive `SessionEnded`, stop media and see
+the in-room completion screen → after the last session the class completes automatically (no Admin step).
+
+- Opening a session never records teaching: `ActualStartedAtUtc` is set only when the Mentor really connects.
+- One open session per class; never skips order; rescheduled/cancelled slots are excluded; ending is idempotent.
+- A teaching conflict is a Mentor actually teaching another class right now, not merely having another open class.
+- Single lifecycle source: `ClassSessionLifecycleService` + `ClassSessionOpening` (no parallel lifecycle for the room).
+- **Attend-then-end (Meeting Room):** when the Mentor ends with missing results and chooses `Điểm danh ngay`, the
+  workspace opens in a new named tab (`?section=learners&attendance=1&sessionId=<classSessionId>`, never the session
+  number) while the room shows a Mentor-only, non-blocking `Đang chờ hoàn tất điểm danh` panel. Each successful save
+  publishes a same-origin signal (`attendanceSync.js`: BroadcastChannel, `storage` fallback); the room re-reads the
+  official counts from the Backend and calls the existing end API only when its in-memory intent is still valid, the
+  session is still open and no valid learner is unmarked. Partial saves keep waiting; cancel, leaving the room or a
+  30-minute expiry drop the intent. Signals are never trusted as data, and normal attendance never ends a session.
+

@@ -97,7 +97,10 @@ function broadcastInvalidation() {
 export function invalidateSidebarCounters(queryClient, { broadcast = true } = {}) {
   if (broadcast) broadcastInvalidation();
   if (!queryClient) return Promise.resolve();
-  return queryClient.invalidateQueries({ queryKey: SIDEBAR_COUNTERS_ROOT_KEY });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: SIDEBAR_COUNTERS_ROOT_KEY }),
+    queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  ]);
 }
 
 let debounceTimer = null;

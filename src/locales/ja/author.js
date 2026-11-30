@@ -945,4 +945,8 @@ export const jaAuthor = {
   'Mở Ngân hàng câu hỏi': '問題バンクを開く',
   'Mở Trình tạo đề thi': '試験ビルダーを開く',
   'Câu hỏi gốc: {0} · Đọc lại: {1} · Thiếu: {2}': '元の設問数: {0} · 再解析: {1} · 欠落: {2}',
+  'Loại dữ liệu': 'データ種別',
+  'Nội dung này đã xuất bản. Khi lưu, hệ thống tạo một bản nháp chỉnh sửa mới để Quản trị viên phê duyệt mà không làm gián đoạn dữ liệu học viên đang học.': 'このコンテンツは公開済みです。保存すると、受講中の学習データに影響を与えずに管理者が審査できる新しい編集ドラフトが作成されます。',
+  'Biên soạn thẻ Từ vựng và Kanji, xem trước như Học viên và gửi Quản trị viên phê duyệt.': '語彙・漢字カードを作成し、受講生画面でプレビューしてから管理者に審査を申請します。',
+  'Nhấn “Tạo thẻ mẫu SRS” để biên soạn thẻ mới, xem trước và gửi Quản trị viên phê duyệt.': '「SRSカードテンプレートを作成」を押して、新しいカードを作成・プレビューし、管理者に審査を申請してください。',
 };

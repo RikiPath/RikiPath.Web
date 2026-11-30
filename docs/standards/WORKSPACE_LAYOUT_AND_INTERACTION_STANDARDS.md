@@ -1,5 +1,7 @@
 # RikiPath.Web — Workspace Layout & Contextual Interaction Standards
 
+> Master Governance: [`RIKIPATH_UI_GOVERNANCE.md`](./RIKIPATH_UI_GOVERNANCE.md) · [`COMPONENT_REGISTRY.md`](./COMPONENT_REGISTRY.md) · [`UI_REVIEW_CHECKLIST.md`](./UI_REVIEW_CHECKLIST.md)
+
 Bộ quy chuẩn bắt buộc về bố cục không gian làm việc, tương tác theo ngữ cảnh và trải nghiệm người dùng cho toàn bộ **RikiPath.Web** (Learner, Giáo viên, Admin, Content Author). Mọi coding agent và developer phải đọc và tuân thủ tài liệu này trước khi triển khai bất kỳ thay đổi UI nào.
 
 ---
@@ -78,6 +80,17 @@ Mọi cải tiến về bố cục và thao tác phải bảo toàn 100% quy t�
 - Khi gửi nhiều khung giờ, phản ánh chính xác kết quả từng khung giờ từ máy chủ; giữ lại các khung giờ chưa gửi được để người dùng điều chỉnh mà không tạo bản ghi trùng.
 
 ---
+
+### Class Learners & Attendance Workspace Contract
+
+- **Mentor** workspace tabs: Tổng quan · Học viên · Lịch học · Bài tập · Hỗ trợ. There is **no separate Điểm danh tab**; legacy `?section=attendance[&session=N]` links land on Học viên with Attendance Mode open on that session. The sidebar "Điểm danh & KPI" area is unchanged.
+- **Default Mode** (Học viên): `Danh sách học viên` + neutral learner count + `Điểm danh ⌄` toggle (`ClipboardCheck` + `ChevronDown`) + one shared table (Học viên · Ngày ghi danh · Số buổi tham gia · Năng lực). Session picker, session date/time/status, the attendance column, choice controls and Hủy/Lưu are fully hidden and take no space. No KPI cards, attendance score, notes or extra statistics.
+- **Attendance Mode** (toggle open): a `Collapsible` toolbar above the same table (session `CustomSelect` with floating label, date, time window, `SessionStatusBadge`, short "x/y học viên đã điểm danh" text, contextual hint, `Điểm danh bổ sung` when allowed). The same table gains the `Điểm danh` column before `Năng lực` through the shared expandable-column pattern (`.rp-expand-col`, see `INTERACTION_AND_MOTION.md`) — never a second table, a modal, or a page change. Default selection: deep link → in-progress → completed needing supplement → next upcoming → latest.
+- Editing follows Backend capabilities only (never the device clock): `canMarkAttendance` (in progress) → Có mặt/Vắng mặt on every learner, partial and repeated saves; `canSupplementAttendance` (completed, missing results) → after `Điểm danh bổ sung`, controls only for learners without a result. Not-started, cancelled and replaced sessions are view-only (`—` for results not yet due).
+- A `Collapsible` footer (Hủy · Lưu điểm danh) appears only while editing; Lưu is enabled only with real changes. Saving re-syncs from the Backend and collapses back to Default Mode; Hủy discards unsaved choices and collapses. Unsaved choices are protected by `useUnsavedGuard` (browser unload, in-app navigation, session switch, toggle close); a failed save keeps every choice for retry.
+- `Kết thúc buổi học` exists **only inside Phòng học RikiPath** (Mentor leave menu → confirmation; amber `Chưa hoàn tất điểm danh` reminder with `Điểm danh ngay` opening this tab's Attendance Mode in a new tab). The Mentor workspace header never shows an end button. Ending locks saved results; supplements lock immediately; corrections to locked results go through the existing complaint/support flow.
+- The Học viên tab's red count = completed sessions needing `Điểm danh bổ sung` (actionable only).
+- **Learner** keeps its own Điểm danh tab: `Lịch sử điểm danh` + own participation text/progress + per-session table (Buổi học · Ngày học · Khung giờ · Trạng thái điểm danh). Own data only, no edit controls, no KPI cards. **Admin** monitoring/reconciliation is unchanged; Attendance Mode is not applied to admin screens.
 
 ## 2. 12 Quy chuẩn bắt buộc cho Calendar, Bảng dữ liệu & Hiệu năng (Mandatory Scheduling & Performance Rules)
 

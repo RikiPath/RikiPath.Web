@@ -24,10 +24,15 @@
   /* Motion */
   --rp-dur-fast: 140ms;        /* hover colour, press feedback */
   --rp-dur-standard: 200ms;    /* control state changes (check, focus, underline) */
-  --rp-dur-overlay: 260ms;     /* popovers, dialogs, drawers, toasts */
+  --rp-dur-overlay: 260ms;     /* popovers, dialogs, toasts */
+  --rp-dur-drawer-in: 260ms;   /* drawer / slide-over enter (220–300ms) */
+  --rp-dur-drawer-out: 220ms;  /* drawer / slide-over exit (180–250ms) */
   --rp-dur-expand: 240ms;      /* disclosure open: accordion, conditional form section */
   --rp-dur-collapse: 200ms;    /* disclosure close (slightly quicker than open) */
   --rp-dur-overlay-out: 160ms; /* dialog / sheet exit */
+  --rp-dur-column: 270ms;      /* expandable table column open (attendance mode) */
+  --rp-dur-column-out: 230ms;  /* expandable table column close */
+  --rp-dur-reveal: 170ms;      /* inline control reveal inside an opening column */
   --rp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --rp-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --rp-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -60,9 +65,14 @@
     --rp-dur-fast: 0ms;
     --rp-dur-standard: 0ms;
     --rp-dur-overlay: 0ms;
+    --rp-dur-drawer-in: 0ms;
+    --rp-dur-drawer-out: 0ms;
     --rp-dur-expand: 0ms;
     --rp-dur-collapse: 0ms;
     --rp-dur-overlay-out: 0ms;
+    --rp-dur-column: 0ms;
+    --rp-dur-column-out: 0ms;
+    --rp-dur-reveal: 0ms;
     --rp-hover-lift: none;
     --rp-press-scale: none;
   }
@@ -163,11 +173,14 @@
    Borderless fields (chat composers, inline editors) opt out by having no border class. */
 :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, textarea)[class*="border"]:not([class*="border-0"], [class*="border-none"], [class*="border-transparent"]):focus {
   outline: none;
-  border-color: var(--rp-accent);
-  box-shadow: var(--rp-focus-ring);
+  border-color: var(--color-rp-brand, #E05A7A);
+  box-shadow: inset 0 0 0 0.5px var(--color-rp-brand, #E05A7A);
 }
 :is(input, select, textarea)[aria-invalid="true"][class*="border"]:not([class*="border-0"]) { border-color: var(--color-rp-danger, #C62828); }
-:is(input, select, textarea)[aria-invalid="true"][class*="border"]:not([class*="border-0"]):focus { box-shadow: var(--rp-focus-ring-danger); }
+:is(input, select, textarea)[aria-invalid="true"][class*="border"]:not([class*="border-0"]):focus {
+  border-color: var(--color-rp-danger, #C62828);
+  box-shadow: inset 0 0 0 0.5px var(--color-rp-danger, #C62828);
+}
 /* Suppress Chrome 135+ customizable-select native picker triangle whenever custom SVG chevron is used. */
 :is(select).appearance-none {
   appearance: none;
@@ -188,6 +201,24 @@
 }
 :is(input[type="date"], input[type="time"], input[type="datetime-local"]).rp-control::-webkit-datetime-edit {
   padding: 0;
+}
+
+/* Outlined Floating Label & true <fieldset>/<legend> Notched Outline */
+.rp-outlined-fieldset {
+  top: -5.5px;
+}
+.rp-outlined-legend {
+  max-width: 0.01px;
+  transition: max-width var(--rp-dur-fast, 140ms) var(--rp-ease-standard);
+}
+.rp-outlined-legend[data-floated="true"] {
+  max-width: calc(100% - 28px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-outlined-label,
+  .rp-outlined-legend {
+    transition: none;
+  }
 }
 
 /* ------------------------------------------------------------------ Links */
@@ -258,12 +289,181 @@
 }
 .rp-collapsible[data-open='true'][data-settled='true'] > .rp-collapsible-inner { overflow: visible; }
 .rp-collapsible[data-open='false'] { pointer-events: none; }
+/* Subtle variant for toolbars/footers that slide in next to a table: 5px drop instead of 8px. */
+.rp-collapsible--subtle > .rp-collapsible-inner { transform: translateY(-5px); }
+.rp-collapsible--subtle[data-open='true'] > .rp-collapsible-inner { transform: none; }
+
+/* ------------------------------------------------------------------ Expandable table column
+ * A column that stays in the table (stable structure, no remount) but reveals/hides its content. Its <col> is 0%
+ * and its cells drop their own padding; this wrapper owns padding + max-width, so animating it lets the browser
+ * redistribute the other columns smoothly. Only max-width / padding-inline / opacity transition — never
+ * transition-all, never scaling the table. Collapsed content is `inert` + aria-hidden. */
+.rp-expand-col {
+  box-sizing: border-box;
+  max-width: 0;
+  padding-inline: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition:
+    max-width var(--rp-dur-column-out) var(--rp-ease-standard),
+    padding-inline var(--rp-dur-column-out) var(--rp-ease-standard),
+    opacity var(--rp-dur-collapse) var(--rp-ease-standard);
+}
+.rp-expand-col[data-open='true'] {
+  max-width: var(--rp-expand-col-max, 320px);
+  padding-inline: var(--rp-table-cell-x);
+  opacity: 1;
+  transition:
+    max-width var(--rp-dur-column) var(--rp-ease-out),
+    padding-inline var(--rp-dur-column) var(--rp-ease-out),
+    opacity var(--rp-dur-column) var(--rp-ease-out) 40ms;
+}
+
+/* Inline control reveal (mounts once when a row becomes editable; selecting an option never replays it). */
+@keyframes rp-inline-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rp-attendance-reveal { animation: rp-inline-reveal var(--rp-dur-reveal) var(--rp-ease-out) 80ms both; }
+/* Attendance segmented control: one sliding semantic indicator (transform only, no layout), synced text/icon. */
+.rp-attendance-indicator {
+  opacity: 0;
+  transform-origin: center;
+  transition:
+    transform var(--rp-dur-standard) var(--rp-ease-out),
+    opacity var(--rp-dur-fast) var(--rp-ease-out),
+    background-color var(--rp-dur-fast) var(--rp-ease-out),
+    border-color var(--rp-dur-fast) var(--rp-ease-out);
+}
+.rp-attendance-indicator[data-selected='true'] { opacity: 1; }
+.rp-attendance-option {
+  transition:
+    color var(--rp-dur-fast) var(--rp-ease-out),
+    transform var(--rp-dur-fast) var(--rp-ease-out);
+}
+.rp-attendance-option:active:not(:disabled) { transform: scale(0.96); }
+.rp-attendance-option-icon {
+  opacity: 0.4;
+  transform: scale(0.85);
+  transition:
+    opacity var(--rp-dur-fast) var(--rp-ease-out),
+    transform var(--rp-dur-standard) var(--rp-ease-spring);
+}
+.rp-attendance-option-icon[data-active='true'] { opacity: 1; transform: scale(1); }
+
+/* Disclosure toggle button (e.g. "Điểm danh ⌄"): active Sakura tint + 180° chevron. */
+.rp-disclosure-toggle {
+  transition:
+    background-color var(--rp-dur-standard) var(--rp-ease-out),
+    border-color var(--rp-dur-standard) var(--rp-ease-out),
+    color var(--rp-dur-standard) var(--rp-ease-out);
+}
+.rp-disclosure-toggle--active {
+  background-color: var(--color-rp-tab-active-bg);
+  border-color: var(--color-rp-brand-border);
+  color: var(--color-rp-brand-strong);
+}
+/* Chevron rotation reuses the shared `.rp-disclosure-chevron` rule (Disclosure section below). */
+
+/* Meeting Room leave/end menu (dark theme): fade + 4px slide, stays mounted (inert) when closed. */
+.rp-meeting-menu {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.99);
+  transform-origin: top right;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity var(--rp-dur-collapse) var(--rp-ease-standard),
+    transform var(--rp-dur-collapse) var(--rp-ease-standard),
+    visibility 0s linear var(--rp-dur-collapse);
+}
+.rp-meeting-menu[data-open='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    opacity var(--rp-dur-standard) var(--rp-ease-out),
+    transform var(--rp-dur-standard) var(--rp-ease-out),
+    visibility 0s;
+}
 
 /* Dialog exit: mirror of rp-sheet-in / rp-fade-in, shorter. */
 @keyframes rp-sheet-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(12px) scale(0.985); } }
 @keyframes rp-fade-out { from { opacity: 1; } to { opacity: 0; } }
 .rp-anim-modal-out { animation: rp-sheet-out var(--rp-dur-overlay-out) var(--rp-ease-standard) both; pointer-events: none; }
 .rp-anim-fade-out { animation: rp-fade-out var(--rp-dur-overlay-out) var(--rp-ease-standard) both; pointer-events: none; }
+
+/* Global Drawer / SlideOver enter & exit (GPU-composited transform + opacity, never on Modals). */
+@keyframes rp-drawer-in-right {
+  from { opacity: 0.72; transform: translate3d(100%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes rp-drawer-out-right {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(100%, 0, 0); }
+}
+@keyframes rp-drawer-in-left {
+  from { opacity: 0.72; transform: translate3d(-100%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes rp-drawer-out-left {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(-100%, 0, 0); }
+}
+@keyframes rp-drawer-in-bottom {
+  from { opacity: 0.72; transform: translate3d(0, 100%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes rp-drawer-out-bottom {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 100%, 0); }
+}
+.rp-drawer-backdrop-in {
+  animation: rp-fade-in var(--rp-dur-drawer-in) var(--rp-ease-out) both;
+}
+.rp-drawer-backdrop-out {
+  animation: rp-fade-out var(--rp-dur-drawer-out) var(--rp-ease-standard) both;
+  pointer-events: none;
+}
+.rp-drawer-in-right {
+  animation: rp-drawer-in-right var(--rp-dur-drawer-in) var(--rp-ease-out) both;
+  will-change: transform, opacity;
+}
+.rp-drawer-out-right {
+  animation: rp-drawer-out-right var(--rp-dur-drawer-out) var(--rp-ease-standard) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+.rp-drawer-in-left {
+  animation: rp-drawer-in-left var(--rp-dur-drawer-in) var(--rp-ease-out) both;
+  will-change: transform, opacity;
+}
+.rp-drawer-out-left {
+  animation: rp-drawer-out-left var(--rp-dur-drawer-out) var(--rp-ease-standard) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+.rp-drawer-in-bottom {
+  animation: rp-drawer-in-bottom var(--rp-dur-drawer-in) var(--rp-ease-out) both;
+  will-change: transform, opacity;
+}
+.rp-drawer-out-bottom {
+  animation: rp-drawer-out-bottom var(--rp-dur-drawer-out) var(--rp-ease-standard) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-drawer-backdrop-in,
+  .rp-drawer-backdrop-out,
+  .rp-drawer-in-right,
+  .rp-drawer-out-right,
+  .rp-drawer-in-left,
+  .rp-drawer-out-left,
+  .rp-drawer-in-bottom,
+  .rp-drawer-out-bottom {
+    animation: none;
+    will-change: auto;
+  }
+}
 
 /* Chevron of a disclosure trigger: rotates with the same timing as the panel. */
 .rp-disclosure-chevron { transition: transform var(--rp-dur-expand) var(--rp-ease-out); }

@@ -140,7 +140,7 @@ export default function ContentPlanStudio() {
       setResults(data.results || []);
       setBatchId('');
       setNotice(tr('Nội dung đã được tạo. Kiểm tra chi tiết rồi lưu bản nháp.'));
-      notify.success(tr('Đã tạo xong bản xem trước nội dung.'), tr('Hãy kiểm tra lại trước khi lưu bản nháp.'), {
+      notify.success(tr('Đã tạo bản xem trước nội dung.'), '', {
         key: 'author-plan-run',
         replace: true,
       });
@@ -322,7 +322,7 @@ export default function ContentPlanStudio() {
                       active ? 'bg-white/20 text-white' : done ? 'bg-white text-rp-brand-strong' : 'bg-white text-rp-text-muted'
                     }`}
                   >
-                    {done ? <Check className="h-3.5 w-3.5" /> : number}
+                    {done ? <Check className="h-3.5 w-3.5" /> : <span className="rp-num-center leading-none">{number}</span>}
                   </span>
                   <span>{tr(label)}</span>
                 </li>
@@ -505,7 +505,7 @@ export default function ContentPlanStudio() {
                 <li key={task.taskId || index} className="rounded-2xl border border-rp-line bg-rp-bg-2/40 p-4">
                   <div className="mb-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold text-rp-brand-strong">
+                      <span className="rp-num-center flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold leading-none text-rp-brand-strong">
                         {index + 1}
                       </span>
                       <Badge tone="brand" size="sm" icon={false}>{task.type}</Badge>
@@ -650,22 +650,21 @@ export default function ContentPlanStudio() {
                       .join(' · ') || tr('Chưa có âm đọc')}
                   </p>
                   <div className="mt-3 flex items-center justify-between gap-2">
-                    <label className="flex items-center gap-2 text-xs text-rp-text-2">
-                      <span>{tr('Số nét')}</span>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={40}
-                        value={item.strokeCount || 1}
-                        onChange={(e) => {
-                          const val = Math.max(1, Number(e.target.value) || 1);
-                          setKanjiItems((prev) =>
-                            prev.map((row, idx) => (idx === index ? { ...row, strokeCount: val } : row)),
-                          );
-                        }}
-                        className="w-20"
-                      />
-                    </label>
+                    <Input
+                      size="sm"
+                      type="number"
+                      min={1}
+                      max={40}
+                      label={tr('Số nét')}
+                      value={item.strokeCount || 1}
+                      onChange={(e) => {
+                        const val = Math.max(1, Number(e.target.value) || 1);
+                        setKanjiItems((prev) =>
+                          prev.map((row, idx) => (idx === index ? { ...row, strokeCount: val } : row)),
+                        );
+                      }}
+                      className="w-24"
+                    />
                     {item.isDuplicate && (
                       <Badge tone="warning" size="sm" icon={false}>{tr('Đã có trong kho')}</Badge>
                     )}
@@ -681,7 +680,7 @@ export default function ContentPlanStudio() {
           <div>
             <p className="text-sm font-semibold text-rp-text">{tr('Kiểm tra độ chính xác bản nháp')}</p>
             <p className="mt-0.5 text-xs text-rp-text-muted">
-              {tr('Quét các bản nháp vừa tạo và chỉ ra điểm cần rà soát trước khi gửi Admin duyệt.')}
+              {tr('Quét các bản nháp vừa tạo và chỉ ra điểm cần rà soát trước khi gửi Quản trị viên duyệt.')}
             </p>
           </div>
           <Button

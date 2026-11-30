@@ -1,6 +1,10 @@
 // RikiPath shared UI kit. Import everything from 'src/ui' — do not hand-roll
 // buttons, dialogs, toasts or loaders in pages.
 export * from './core.jsx';
+export * from './FloatingField.jsx';
+export * from './floatingFieldLogic.js';
+export { default as CountBadge } from './CountBadge.jsx';
+export * from './CountBadge.jsx';
 export { default as SidebarBadge } from './SidebarBadge.jsx';
 export * from './sidebarBadgeLogic.js';
 export { default as UserAvatar } from './UserAvatar.jsx';
@@ -19,10 +23,16 @@ export * from './celebrationLogic.js';
 export * from './SmartDataBoundary.jsx';
 export * from './dataStateLogic.js';
 export * from './data.jsx';
+export * from './tableLayout.js';
 export { default as Pagination } from './Pagination.jsx';
+export { default as RatingStars } from './RatingStars.jsx';
 export { default as RefreshButton } from './RefreshButton.jsx';
 export { default as UnifiedToolbar, UnifiedToolbar as FilterToolbar } from './UnifiedToolbar.jsx';
 export { notify, pushToast, dismissToast, clearToasts, confirmAction, consumeFlashToast } from './feedbackStore.js';
 export * from './hooks.js';
 export * from './logic.js';
+export * from './navigation.jsx';
+export { default as RichQuestionText } from '../RichQuestionText.jsx';
+export { AttachmentItemRow, AttachmentPreviewModal } from './AttachmentPreviewModal.jsx';
+export { useAttachmentPreview } from './useAttachmentPreview.js';
 export { cx } from './cx.js';

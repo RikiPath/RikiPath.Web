@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
+  CalendarCheck,
   Check,
+  ChevronDown,
+  ClipboardCheck,
   Copy,
   FileText,
   Hand,
   Layers,
+  Loader2,
+  LogOut,
   Maximize2,
   MessageSquare,
   Mic,
@@ -30,7 +35,11 @@ import { useLocale } from '@/locales/locale.js';
 import { useWebRtcMeeting } from '@/features/meetings/hooks/useWebRtcMeeting.js';
 import { checkRoomAccess, getRoomAttendance, getRoomPresence } from '@/features/mentor/api/mentorProfileApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
-import { Button, ContextualErrorState, SakuraLoader, notify } from '@/components/ui';
+import { Button, ContextualErrorState, Modal, ProgressBar, SakuraLoader, notify } from '@/components/ui';
+import { coursePost, getCohorts } from '@/features/cohorts/api/cohortApi.js';
+import { publishAttendanceSignal, subscribeAttendanceSignals } from '@/features/cohorts/utils/attendanceSync.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import { queryClient } from '@/api/queryClient.js';
 import { SpotArt } from '@/assets/illustrations/SpotArt.jsx';
 import BrandMark from '@/components/brand/BrandMark.jsx';
 
@@ -38,8 +47,10 @@ const ROOM_GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 const ROLE_LABELS = {
   mentor: 'Giáo viên',
+  consultant: 'Giáo viên',
   learner: 'Học viên',
   admin: 'Quản trị viên',
+  contentauthor: 'Quản lý nội dung',
 };
 
 function roleLabel(role, tr) {
@@ -154,12 +165,231 @@ function ParticipantTile({
   );
 }
 
+/**
+ * Mentor-only leave control (dark meeting theme): "Rời phòng" (personal disconnect, session continues) and
+ * "Kết thúc buổi học" (ends the session for the whole class — always behind a confirmation dialog).
+ */
+function MentorLeaveMenu({ onLeave, onEnd }) {
+  const { tr } = useLocale();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rp-brand to-rp-brand-strong px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#D94B68]/25"
+      >
+        <PhoneOff aria-hidden="true" className="h-3.5 w-3.5" />
+        <span>{tr('Rời phòng')}</span>
+        <ChevronDown aria-hidden="true" className="rp-disclosure-chevron h-3.5 w-3.5" data-open={open ? 'true' : 'false'} />
+      </button>
+      <div
+        role="menu"
+        aria-label={tr('Thao tác rời phòng')}
+        data-open={open ? 'true' : 'false'}
+        inert={!open || undefined}
+        className="rp-meeting-menu absolute top-full right-0 z-40 mt-2 w-72 overflow-hidden rounded-2xl border border-white/10 bg-[#211A1D] p-1.5 text-left shadow-[0_18px_48px_-18px_rgba(0,0,0,0.7)]"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => { setOpen(false); onLeave(); }}
+          className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 hover:bg-white/[0.06] focus-visible:bg-white/[0.06] focus-visible:outline-none"
+        >
+          <LogOut aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-white/70" />
+          <span className="min-w-0">
+            <span className="block text-[13px] font-semibold text-white">{tr('Rời phòng')}</span>
+            <span className="block text-[11.5px] text-white/55">{tr('Buổi học vẫn tiếp tục.')}</span>
+          </span>
+        </button>
+        <div aria-hidden="true" className="mx-2 my-1 h-px bg-white/10" />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => { setOpen(false); onEnd(); }}
+          className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 hover:bg-rp-brand/15 focus-visible:bg-rp-brand/15 focus-visible:outline-none"
+        >
+          <CalendarCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-soft" />
+          <span className="min-w-0">
+            <span className="block text-[13px] font-semibold text-rp-brand-soft">{tr('Kết thúc buổi học')}</span>
+            <span className="block text-[11.5px] text-white/55">{tr('Kết thúc phòng học cho tất cả thành viên.')}</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Confirmation before ending a class session (never ends on the first click). Reads the official attendance
+ * state from the Backend: complete → Sakura confirmation with a short summary; missing results → amber reminder
+ * with "Điểm danh ngay" (opens Attendance Mode in a new tab so the meeting connection survives).
+ */
+function EndSessionDialog({ open, onClose, cohortId, sessionId, sessionNumber, ending, onConfirm, onAttendNow }) {
+  const { tr, trf } = useLocale();
+  const summaryQuery = useQuery({
+    queryKey: ['meeting-end-summary', cohortId, sessionId],
+    queryFn: () => getCohorts(),
+    enabled: Boolean(open && cohortId && sessionId),
+    staleTime: 0,
+    retry: false,
+  });
+  const summary = useMemo(() => {
+    const list = Array.isArray(summaryQuery.data) ? summaryQuery.data : [];
+    const cohort = list.find((c) => Number(c.id) === Number(cohortId));
+    if (!cohort) return null;
+    const sessions = (Array.isArray(cohort.sessions) ? cohort.sessions : [])
+      .filter((s) => !['Cancelled', 'Rescheduled'].includes(String(s.lifecycleStatus ?? s.status ?? '')))
+      .sort((a, b) => Number(a.number) - Number(b.number));
+    const current = sessions.find((s) => Number(s.id) === Number(sessionId));
+    if (!current) return null;
+    const roster = Number(cohort.confirmedEnrolledCount) || 0;
+    const pending = Math.max(0, Number(current.pendingAttendanceCount) || 0);
+    const completedAfter = sessions.filter((s) => s.status === 'Completed').length + 1;
+    const next = sessions.find((s) => Number(s.number) > Number(current.number)
+      && (s.status == null || s.status === 'Scheduled'));
+    return {
+      roster,
+      pending,
+      marked: Math.max(0, roster - pending),
+      completedAfter: Math.min(completedAfter, sessions.length),
+      total: sessions.length,
+      nextNumber: next ? Number(next.number) : null,
+      isLast: !next,
+    };
+  }, [summaryQuery.data, cohortId, sessionId]);
+
+  const hasPending = Boolean(summary && summary.pending > 0);
+  const title = hasPending
+    ? tr('Chưa hoàn tất điểm danh')
+    : trf('Kết thúc buổi học {0}?', { 0: sessionNumber ?? '' }).trim();
+  const TitleIcon = hasPending ? ClipboardCheck : CalendarCheck;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      surface="white"
+      title={(
+        <span className="inline-flex items-center gap-2">
+          <TitleIcon aria-hidden="true" className={hasPending ? 'h-4 w-4 text-rp-warning' : 'h-4 w-4 text-rp-brand'} />
+          {title}
+        </span>
+      )}
+      footer={hasPending ? (
+        <>
+          <Button variant="secondary" disabled={ending} onClick={onAttendNow}>{tr('Điểm danh ngay')}</Button>
+          <Button variant="primary" loading={ending} onClick={onConfirm}>{tr('Kết thúc buổi học')}</Button>
+        </>
+      ) : (
+        <>
+          <Button variant="secondary" disabled={ending} onClick={onClose}>{tr('Hủy')}</Button>
+          <Button variant="primary" loading={ending} disabled={summaryQuery.isFetching && !summary} onClick={onConfirm}>
+            {tr('Kết thúc buổi học')}
+          </Button>
+        </>
+      )}
+    >
+      {summaryQuery.isFetching && !summary ? (
+        <p className="m-0 text-sm text-rp-text-muted">{tr('Đang tải thông tin buổi học…')}</p>
+      ) : hasPending ? (
+        <p className="m-0 text-sm leading-relaxed text-rp-text-2">
+          {trf('Buổi học còn {0} học viên chưa được điểm danh. Bạn có thể điểm danh ngay hoặc bổ sung kết quả sau khi kết thúc buổi học.', { 0: summary.pending })}
+          <span className="mt-2 block text-[12.5px] text-rp-text-muted">
+            {tr('Chọn Điểm danh ngay: danh sách điểm danh mở trong tab mới và buổi học sẽ tự động kết thúc sau khi bạn hoàn tất điểm danh.')}
+          </span>
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <p className="m-0 text-sm leading-relaxed text-rp-text-2">
+            {summary?.isLast
+              ? tr('Phòng học sẽ đóng đối với tất cả thành viên. Kết quả điểm danh sẽ được chốt và khóa học sẽ được hoàn thành.')
+              : tr('Phòng học sẽ đóng đối với tất cả thành viên. Kết quả điểm danh sẽ được chốt và buổi học tiếp theo sẽ tự động mở.')}
+          </p>
+          {summary && (
+            <dl className="m-0 space-y-1.5 text-[13px]">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-rp-text-muted">{tr('Đã điểm danh')}</dt>
+                <dd className="m-0 font-semibold tabular-nums text-rp-text">{trf('{0}/{1} học viên', { 0: summary.marked, 1: summary.roster })}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-rp-text-muted">{tr('Tiến trình khóa học')}</dt>
+                <dd className="m-0 font-semibold tabular-nums text-rp-text">{trf('{0}/{1} buổi', { 0: summary.completedAfter, 1: summary.total })}</dd>
+              </div>
+              {summary.nextNumber != null && (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-rp-text-muted">{tr('Buổi học tiếp theo')}</dt>
+                  <dd className="m-0 font-semibold tabular-nums text-rp-text">{trf('Buổi {0}', { 0: summary.nextNumber })}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** In-room completion screen after the session officially ended (no disconnect error, no retry, no re-join). */
+function SessionEndedScreen({ info, onBack }) {
+  const { tr, trf } = useLocale();
+  const total = Number(info?.totalSessions) || 0;
+  const done = Math.min(total, Number(info?.completedSessions) || 0);
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      <div className="rp-anim-pop w-full max-w-md rounded-2xl border border-white/10 bg-[#1E171A] p-7 text-center shadow-[0_24px_60px_-24px_rgba(0,0,0,0.65)]">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 ring-1 ring-emerald-400/30">
+          <CalendarCheck aria-hidden="true" className="h-7 w-7 text-emerald-400" />
+        </div>
+        <h2 className="mt-4 text-lg font-bold text-white">{tr('Buổi học đã kết thúc')}</h2>
+        <p className="mt-1.5 text-sm text-white/65">{tr('Cảm ơn bạn đã tham gia buổi học cùng RikiPath.')}</p>
+        {info?.cohortCompleted && (
+          <p className="mt-3 text-sm font-semibold text-emerald-300">{tr('Khóa học đã hoàn thành.')}</p>
+        )}
+        {total > 0 && (
+          <div className="mt-5 space-y-1.5 text-left">
+            <div className="flex items-center justify-between text-xs text-white/70">
+              <span>{tr('Tiến trình khóa học')}</span>
+              <span className="font-semibold tabular-nums text-white">{trf('{0}/{1} buổi', { 0: done, 1: total })}</span>
+            </div>
+            <ProgressBar value={percent} max={100} size="sm" tone={done >= total ? 'success' : 'brand'} label={tr('Tiến trình khóa học')} />
+          </div>
+        )}
+        <Button variant="primary" className="mt-6 w-full" onClick={onBack}>
+          {tr('Quay lại lớp học')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function ConsultationRoom() {
   const { roomId: pathRoomId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, hasRole } = useAuth();
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
 
   const uid = user?.userId ?? user?.id ?? 'anon';
   const requestedRoomId = pathRoomId || searchParams.get('roomId') || '';
@@ -185,6 +415,11 @@ export default function ConsultationRoom() {
     retry: false,
   });
   const checkingRoomAccess = Boolean(roomGuid && accessQuery.isPending);
+  // 410 SESSION_ENDED carries the class context of a room whose session has officially ended.
+  const accessErrorResult = accessQuery.error?.data?.result ?? accessQuery.error?.response?.data?.result ?? null;
+  const [endDialogOpen, setEndDialogOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const endingRef = useRef(false);
   const accessMessage = !roomGuid
     ? 'Liên kết phòng học không hợp lệ. Vui lòng mở lại từ lớp học của bạn.'
     : accessQuery.isPending
@@ -210,6 +445,9 @@ export default function ConsultationRoom() {
     isHandRaised,
     chatMessages,
     error,
+    roomInfo,
+    sessionEnded,
+    closeForSessionEnd,
     toggleMic,
     toggleCam,
     toggleScreenShare,
@@ -294,18 +532,230 @@ export default function ConsultationRoom() {
   const isUserMentor = String(currentUser.role || '').toLowerCase() === 'mentor';
   const totalParticipantsCount = peers.length + 1;
 
-  const roomTitle = accessQuery.data?.roomTitle || accessQuery.data?.cohortName || 'Phòng học trực tuyến cùng Giáo viên';
+  // Class context: live join response first, then the access response of an ended room (direct visit / refresh).
+  const endedAccess = accessErrorResult?.sessionEnded ? accessErrorResult : null;
+  const classLabel = roomInfo?.className || endedAccess?.className || '';
+  const sessionNumber = roomInfo?.sessionNumber ?? endedAccess?.sessionNumber ?? null;
+  const classContext = classLabel
+    ? `${classLabel}${sessionNumber != null ? ` · ${trf('Buổi {0}', { 0: sessionNumber })}` : ''}`
+    : '';
+  const returnPath = roomInfo?.returnPath || endedAccess?.returnPath || leaveDestination;
+  const isClassSession = Boolean(roomInfo?.cohortId && roomInfo?.sessionId);
+  const canEndSession = isUserMentor && isClassSession && !sessionEnded;
+  // Completion screen is Learner-only (official end). Mentors are sent back to the class overview instead.
+  const showEndedScreen = !isUserMentor && Boolean(sessionEnded || endedAccess);
+  const endedInfo = sessionEnded
+    ? {
+      completedSessions: sessionEnded.completedSessions ?? roomInfo?.completedSessions,
+      totalSessions: sessionEnded.totalSessions ?? roomInfo?.totalSessions,
+      cohortCompleted: Boolean(sessionEnded.cohortCompleted),
+    }
+    : endedAccess;
+
+  useEffect(() => {
+    const previous = document.title;
+    document.title = tr('Phòng học RikiPath');
+    return () => { document.title = previous; };
+  }, [tr]);
 
   const statusMap = {
-    connected: { icon: Wifi, color: 'text-emerald-400', label: 'Đã kết nối trực tiếp' },
+    connected: { icon: Wifi, color: 'text-emerald-400', label: 'Đã kết nối' },
     connecting: { icon: Radio, color: 'text-amber-400 animate-pulse', label: 'Đang kết nối…' },
+    reconnecting: { icon: Radio, color: 'text-amber-400 animate-pulse', label: 'Đang kết nối lại…' },
     error: { icon: Wifi, color: 'text-rose-400', label: 'Không vào được phòng' },
     disconnected: { icon: Wifi, color: 'text-rose-400', label: 'Mất kết nối' },
+    ended: { icon: CalendarCheck, color: 'text-emerald-400', label: 'Buổi học đã kết thúc' },
   };
-  const status = statusMap[connectionStatus] || statusMap.connecting;
+  const status = showEndedScreen ? statusMap.ended : (statusMap[connectionStatus] || statusMap.connecting);
   const StatusIcon = status.icon;
 
-  const isBlocked = !checkingRoomAccess && Boolean(accessMessage);
+  const isBlocked = !checkingRoomAccess && Boolean(accessMessage) && !endedAccess;
+
+  // ---------------------------------------------------------------- Leave / exit navigation
+  // "Rời phòng" (both roles): personal disconnect only. Media + hub are cleaned up on unmount. Go back to the page the
+  // user came from when it is an in-app history entry; direct URL / new tab falls back to the class overview by role.
+  function leaveRoom() {
+    const idx = typeof window !== 'undefined' ? window.history.state?.idx : null;
+    if (typeof idx === 'number' && idx > 0) navigate(-1);
+    else navigate(returnPath, { replace: true });
+  }
+
+  const mentorExitRef = useRef(false);
+  // Mentor never sees the completion screen: after the Backend confirmed the end, go straight to the class overview
+  // (replace, so Back cannot return to the closed room) and refresh dependent data in every open tab.
+  function exitMentorToOverview(message, sessionRef) {
+    if (mentorExitRef.current) return;
+    mentorExitRef.current = true;
+    const cohortId = sessionRef?.cohortId ?? roomInfo?.cohortId;
+    const sessionId = sessionRef?.sessionId ?? roomInfo?.sessionId;
+    if (cohortId && sessionId) publishAttendanceSignal({ type: 'session-ended', cohortId, sessionId });
+    void queryClient.invalidateQueries();
+    void invalidateSidebarCounters(queryClient);
+    if (message) notify.success(message, '', { key: 'class-session-ended' });
+    navigate(cohortId ? `/mentor-study-courses/${cohortId}/?section=overview` : returnPath, { replace: true });
+  }
+
+  function endedMessage(result) {
+    const ended = result?.sessionNumber ?? sessionNumber;
+    if (result?.cohortCompleted) return tr('Khóa học đã hoàn thành.');
+    if (result?.nextSessionNumber != null) {
+      return trf('Buổi học {0} đã kết thúc. Buổi học {1} đã được mở.', { 0: ended, 1: result.nextSessionNumber });
+    }
+    return trf('Đã kết thúc buổi học {0}.', { 0: ended });
+  }
+
+  // Session ended elsewhere (broadcast while the mentor is in the room) → overview, never the completion screen.
+  useEffect(() => {
+    if (!isUserMentor || !sessionEnded || mentorExitRef.current) return;
+    exitMentorToOverview(tr('Buổi học đã kết thúc.'));
+  });
+  // Mentor opening the URL of an already-finished session → short notice and back to the class.
+  useEffect(() => {
+    if (!isUserMentor || !endedAccess || mentorExitRef.current) return;
+    mentorExitRef.current = true;
+    notify.info(tr('Buổi học này đã kết thúc.'), '', { key: 'class-session-ended' });
+    navigate(endedAccess.returnPath || leaveDestination, { replace: true });
+  });
+  // Learner received the official end: refresh workspace / calendar / progress data behind the completion screen.
+  const learnerRefreshRef = useRef(false);
+  useEffect(() => {
+    if (isUserMentor || !sessionEnded || learnerRefreshRef.current) return;
+    learnerRefreshRef.current = true;
+    void queryClient.invalidateQueries();
+  });
+
+  // ---------------------------------------------------------------- End session
+  async function confirmEndSession({ fromIntent = false } = {}) {
+    if (endingRef.current || !roomInfo?.cohortId || !roomInfo?.sessionId) return;
+    endingRef.current = true;
+    setEnding(true);
+    const ref = { cohortId: roomInfo.cohortId, sessionId: roomInfo.sessionId };
+    try {
+      const result = await coursePost(`/cohorts/${ref.cohortId}/sessions/${ref.sessionId}/end`);
+      setEndDialogOpen(false);
+      setEndIntent(null);
+      // Stop media/peers first (same teardown as the SessionEnded broadcast), then leave for the overview.
+      closeForSessionEnd({
+        completedSessions: result?.completedSessions,
+        totalSessions: result?.totalSessions,
+        cohortCompleted: result?.cohortCompleted,
+        nextSessionNumber: result?.nextSessionNumber,
+      });
+      exitMentorToOverview(endedMessage(result), ref);
+    } catch (err) {
+      // No success toast and no navigation unless the Backend confirmed the end.
+      notify.apiError(err, tr('Chưa kết thúc được buổi học.'));
+      if (fromIntent) setEndIntent((cur) => (cur ? { ...cur, error: true } : cur));
+    } finally {
+      endingRef.current = false;
+      setEnding(false);
+    }
+  }
+
+  // ---------------------------------------------------------------- "Điểm danh ngay" → end after attendance
+  // In-memory only (never localStorage): the intent dies with this tab, on cancel, or after 30 minutes.
+  const [endIntent, setEndIntent] = useState(null);
+  const endIntentRef = useRef(null);
+  useEffect(() => { endIntentRef.current = endIntent; }, [endIntent]);
+  const verifyingRef = useRef(false);
+
+  function attendanceTabUrl() {
+    return `/mentor-study-courses/${roomInfo.cohortId}/?section=learners&attendance=1&sessionId=${roomInfo.sessionId}`;
+  }
+
+  function openAttendanceTab() {
+    if (!roomInfo?.cohortId || !roomInfo?.sessionId) return null;
+    // Named target: repeated clicks reuse the same tab instead of opening duplicates. Opened from the click itself.
+    const win = window.open(attendanceTabUrl(), `rikipath-attendance-${roomInfo.sessionId}`);
+    if (!win) {
+      notify.warning(
+        tr('Trình duyệt đã chặn mở tab mới.'),
+        tr('Hãy cho phép cửa sổ bật lên, sau đó chọn "Mở lại danh sách điểm danh".'),
+        { key: 'attendance-tab-blocked' },
+      );
+    }
+    return win;
+  }
+
+  function startAttendThenEnd() {
+    if (!roomInfo?.cohortId || !roomInfo?.sessionId) return;
+    const win = openAttendanceTab();
+    setEndDialogOpen(false);
+    setEndIntent({
+      cohortId: Number(roomInfo.cohortId),
+      sessionId: Number(roomInfo.sessionId),
+      startedAt: Date.now(),
+      blocked: !win,
+      checking: false,
+      error: false,
+    });
+  }
+
+  function cancelEndIntent() {
+    setEndIntent(null);
+    notify.info(tr('Đã hủy kết thúc buổi học. Buổi học vẫn đang mở.'), '', { key: 'end-intent-cancelled' });
+  }
+
+  // Re-verify with the Backend (never trust the other tab's counts). Finalize only when the intent is still valid,
+  // the session is still open and no valid learner is left unmarked.
+  async function verifyAndFinalize() {
+    const intent = endIntentRef.current;
+    if (!intent || verifyingRef.current || endingRef.current) return;
+    verifyingRef.current = true;
+    setEndIntent((cur) => (cur ? { ...cur, checking: true, error: false } : cur));
+    try {
+      const list = await getCohorts();
+      // Cancelled (or replaced) while verifying → do nothing.
+      if (!endIntentRef.current || endIntentRef.current.sessionId !== intent.sessionId) return;
+      const cohort = (Array.isArray(list) ? list : []).find((c) => Number(c.id) === intent.cohortId);
+      const session = cohort?.sessions?.find((s) => Number(s.id) === intent.sessionId);
+      if (!session) return;
+      const status = session.lifecycleStatus ?? session.status;
+      if (status === 'Completed') {
+        setEndIntent(null);
+        closeForSessionEnd({});
+        exitMentorToOverview(tr('Buổi học đã kết thúc.'), intent);
+        return;
+      }
+      if (status !== 'InProgress') return;
+      if ((Number(session.pendingAttendanceCount) || 0) > 0) return; // partial save → keep waiting
+      verifyingRef.current = false;
+      await confirmEndSession({ fromIntent: true });
+    } catch {
+      setEndIntent((cur) => (cur ? { ...cur, error: true } : cur));
+    } finally {
+      verifyingRef.current = false;
+      setEndIntent((cur) => (cur ? { ...cur, checking: false } : cur));
+    }
+  }
+  const verifyRef = useRef(verifyAndFinalize);
+  useEffect(() => { verifyRef.current = verifyAndFinalize; });
+
+  const intentSessionId = endIntent?.sessionId ?? null;
+  const intentCohortId = endIntent?.cohortId ?? null;
+  useEffect(() => {
+    if (!intentSessionId) return undefined;
+    const unsubscribe = subscribeAttendanceSignals((msg) => {
+      if (msg.cohortId !== intentCohortId || msg.sessionId !== intentSessionId) return;
+      void verifyRef.current();
+    });
+    const onFocus = () => void verifyRef.current();
+    window.addEventListener('focus', onFocus);
+    const expiry = setTimeout(() => {
+      setEndIntent(null);
+      notify.info(tr('Đã hết thời gian chờ; buổi học vẫn đang mở.'), '', { key: 'end-intent-expired' });
+    }, 30 * 60_000);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+      clearTimeout(expiry);
+    };
+  }, [intentSessionId, intentCohortId, tr]);
+
+  // Leaving the room (or the session ending) always drops the intent: nothing finalizes silently in the background.
+  useEffect(() => {
+    if (sessionEnded && endIntentRef.current) setEndIntent(null);
+  }, [sessionEnded]);
 
   return (
     <div
@@ -316,70 +766,84 @@ export default function ConsultationRoom() {
         <div className="flex min-w-0 items-center gap-3">
           <BrandMark className="h-12 w-[4.25rem]" />
           <div className="flex min-w-0 flex-col">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-sm font-bold text-white">{tr(roomTitle)}</span>
-              {roomId && (
-                <span className="rounded-full border border-rp-brand/40 bg-rp-brand/20 px-2 py-0.5 text-[10px] font-bold text-rp-brand-soft">
-                  {totalParticipantsCount} {tr('Người')}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 text-[11px] text-white/70">
-              <span className="flex items-center gap-1">
-                <StatusIcon className={`h-3 w-3 ${status.color}`} />
-                <span className={status.color}>{tr(status.label)}</span>
-              </span>
-              {presenceQuery.data?.totalOnlineParticipants != null && (
+            <span className="truncate text-sm font-bold text-white">{tr('Phòng học RikiPath')}</span>
+            {classContext && (
+              <span className="truncate text-[11.5px] font-medium text-white/80">{classContext}</span>
+            )}
+            <div className="flex items-center gap-1.5 text-[11px] text-white/70">
+              <StatusIcon className={`h-3 w-3 shrink-0 ${status.color}`} />
+              <span className={status.color}>{tr(status.label)}</span>
+              {roomId && !showEndedScreen && connectionStatus === 'connected' && (
                 <>
-                  <span>·</span>
-                  <span>{presenceQuery.data.totalOnlineParticipants} {tr('đang trực tuyến')}</span>
+                  <span aria-hidden="true">·</span>
+                  {/* One source for the member count: everyone actually connected in this room (peers + you). */}
+                  <span className="tabular-nums">{trf('{0} người trong phòng', { 0: totalParticipantsCount })}</span>
                 </>
               )}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          {roomId && (
+        {!showEndedScreen && (
+          <div className="flex items-center gap-2 sm:gap-3">
+            {roomId && isUserMentor && (
+              <button
+                onClick={handleCopyInviteLink}
+                type="button"
+                className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20 sm:flex"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="text-emerald-300">{tr('Đã chép link')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-white/80" />
+                    <span>{tr('Sao chép link mời')}</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
-              onClick={handleCopyInviteLink}
+              onClick={toggleFullScreen}
               type="button"
-              className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20 sm:flex"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white hover:bg-white/20"
+              title={tr('Toàn màn hình')}
             >
-              {copiedLink ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">{tr('Đã chép link')}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5 text-white/80" />
-                  <span>{tr('Sao chép link mời')}</span>
-                </>
-              )}
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
-          )}
 
-          <button
-            onClick={toggleFullScreen}
-            type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white hover:bg-white/20"
-            title={tr('Toàn màn hình')}
-          >
-            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
-
-          <button
-            onClick={() => navigate(leaveDestination)}
-            type="button"
-            className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rp-brand to-rp-brand-strong px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#D94B68]/25"
-          >
-            <PhoneOff className="h-3.5 w-3.5" />
-            <span>{tr('Rời phòng')}</span>
-          </button>
-        </div>
+            {canEndSession ? (
+              <MentorLeaveMenu
+                onLeave={leaveRoom}
+                onEnd={() => setEndDialogOpen(true)}
+              />
+            ) : (
+              <button
+                onClick={leaveRoom}
+                type="button"
+                className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rp-brand to-rp-brand-strong px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#D94B68]/25"
+              >
+                <PhoneOff className="h-3.5 w-3.5" />
+                <span>{tr('Rời phòng')}</span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
+      <EndSessionDialog
+        open={endDialogOpen}
+        onClose={() => !ending && setEndDialogOpen(false)}
+        cohortId={roomInfo?.cohortId}
+        sessionId={roomInfo?.sessionId}
+        sessionNumber={sessionNumber}
+        ending={ending}
+        onConfirm={() => void confirmEndSession()}
+        onAttendNow={startAttendThenEnd}
+      />
       {checkingRoomAccess ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <SakuraLoader
@@ -390,6 +854,8 @@ export default function ConsultationRoom() {
             delay={120}
           />
         </div>
+      ) : showEndedScreen ? (
+        <SessionEndedScreen info={endedInfo} onBack={() => navigate(returnPath, { replace: true })} />
       ) : isBlocked ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <div className="w-full max-w-md rounded-2xl border border-rp-line bg-rp-surface p-6 text-rp-text shadow-rp-pop">
@@ -411,6 +877,66 @@ export default function ConsultationRoom() {
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_360px] lg:overflow-hidden">
           {/* KHU VỰC VIDEO */}
           <section className="relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-[#161013] p-3 sm:p-4 lg:min-h-0">
+            {isUserMentor && endIntent && (
+              // Mentor-only, non-blocking: the room keeps running (media, learners) while attendance is completed in
+              // the other tab. Finalization happens only after the Backend confirms every valid learner is marked.
+              <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-4">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rp-anim-pop pointer-events-auto w-full max-w-[460px] rounded-2xl border border-white/10 bg-[#211A1D]/95 p-4 text-left shadow-[0_18px_48px_-18px_rgba(0,0,0,0.7)] backdrop-blur-md"
+                >
+                  <div className="flex items-start gap-3">
+                    <Loader2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-rp-brand-soft motion-reduce:animate-none" />
+                    <div className="min-w-0">
+                      <p className="m-0 text-[13.5px] font-semibold text-white">{tr('Đang chờ hoàn tất điểm danh')}</p>
+                      <p className="m-0 mt-1 text-[12px] leading-relaxed text-white/65">
+                        {tr('Danh sách điểm danh đã được mở trong tab mới. Buổi học sẽ tự động kết thúc sau khi bạn hoàn tất điểm danh.')}
+                      </p>
+                      <p className={`m-0 mt-1.5 text-[11.5px] ${endIntent.error ? 'text-amber-300' : 'text-white/45'}`}>
+                        {endIntent.error
+                          ? tr('Chưa đồng bộ được với hệ thống. Hãy thử lại.')
+                          : endIntent.checking || ending
+                            ? tr('Đang đồng bộ…')
+                            : endIntent.blocked
+                              ? tr('Tab điểm danh chưa mở được — chọn "Mở lại danh sách điểm danh".')
+                              : tr('Đang chờ đồng bộ')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    {endIntent.error && (
+                      <button
+                        type="button"
+                        onClick={() => void verifyAndFinalize()}
+                        className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-white/20"
+                      >
+                        {tr('Thử lại')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const win = openAttendanceTab();
+                        if (win) setEndIntent((cur) => (cur ? { ...cur, blocked: false } : cur));
+                      }}
+                      className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-white/20"
+                    >
+                      {tr('Mở lại danh sách điểm danh')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ending}
+                      onClick={cancelEndIntent}
+                      className="rounded-full border border-rp-brand/40 bg-rp-brand/15 px-3 py-1.5 text-[12px] font-semibold text-rp-brand-soft hover:bg-rp-brand/25 disabled:opacity-50"
+                    >
+                      {tr('Hủy kết thúc buổi học')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {roomId && error && (
               <div className="absolute top-4 right-4 left-4 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/20 p-3 text-xs font-medium text-amber-200 backdrop-blur-md">
                 <span>{error}</span>
@@ -716,7 +1242,8 @@ export default function ConsultationRoom() {
                     </>
                   ) : (
                     <>
-                      {tr('Điểm danh:')} {presenceQuery.data?.totalOnlineParticipants ?? '—'} {tr('người đang online trong phòng')}
+                      {/* Same single source as the header: members actually connected in this room. This is presence, not attendance. */}
+                      {trf('{0} người trong phòng', { 0: totalParticipantsCount })}
                     </>
                   )}
                 </p>

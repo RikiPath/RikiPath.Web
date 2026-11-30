@@ -13,6 +13,7 @@ import {
   ContextualErrorState,
   CustomSelect,
   Modal,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   StaleDataBar,
@@ -21,20 +22,13 @@ import {
 import { useAuth } from '@/app/auth/authContext.js';
 import { getMentorCohortReviewSummary } from '@/features/cohorts/api/cohortApi.js';
 import { parseUtcDate } from '@/utils/vnDateTime.js';
-import { useLocale, currentIntlTag } from '@/locales/locale.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { useLocale } from '@/locales/locale.js';
+
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
 
 function when(value) {
-  if (!value) return '';
-  const date = parseUtcDate(value);
-  if (!date || Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(currentIntlTag(), {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTime(value, '');
 }
 
 function StarRow({ rating, label }) {
@@ -56,14 +50,14 @@ function CohortReviewCard({ review, onOpenDetail }) {
   const { trf, tr } = useLocale();
   const hasComment = Boolean(String(review.comment || '').trim());
   return (
-    <Card interactive className="flex flex-col justify-between gap-3">
+    <Card className="flex flex-col justify-between gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[15px] font-bold text-rp-text">
               {review.cohortName || tr('Học viên lớp nhóm')}
             </p>
-            {review.level && <Badge size="sm" tone="brand" icon={false}>JLPT {review.level}</Badge>}
+            {review.level && <Badge size="sm" tone="brand" icon={false}>{formatJlptLevel(review.level)}</Badge>}
           </div>
           <p className="mt-1 text-xs text-rp-text-muted">
             {when(review.updatedAtUtc || review.createdAtUtc)}
@@ -233,7 +227,7 @@ export default function MentorReviews() {
                   value: ratingFilter,
                   onChange: setRatingFilter,
                   tabs: [
-                    { value: 'all', label: 'Tất cả', count: rows.length },
+                    { value: 'all', label: 'Tất cả' },
                     { value: 'commented', label: 'Có nhận xét' },
                     { value: '5', label: '5 sao' },
                     { value: '4', label: '4 sao' },
@@ -317,10 +311,10 @@ export default function MentorReviews() {
           size="md"
         >
           {selectedReview && (
-            <div className="space-y-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-bg-2/70 p-3">
+            <OverlayCard className="space-y-3.5 text-sm">
+              <div className="rp-overlay-inset flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  {selectedReview.level && <Badge size="sm" tone="brand" icon={false}>JLPT {selectedReview.level}</Badge>}
+                  {selectedReview.level && <Badge size="sm" tone="brand" icon={false}>{formatJlptLevel(selectedReview.level)}</Badge>}
                   <span className="text-xs text-rp-text-muted">{when(selectedReview.updatedAtUtc || selectedReview.createdAtUtc)}</span>
                 </div>
                 <StarRow rating={selectedReview.rating} label={`${selectedReview.rating}/5`} />
@@ -331,7 +325,7 @@ export default function MentorReviews() {
               <p className="text-xs text-rp-text-muted">
                 {tr('Nhận xét được ẩn danh thông tin học viên để đảm bảo đánh giá khách quan.')}
               </p>
-            </div>
+            </OverlayCard>
           )}
         </Modal>
       </div>

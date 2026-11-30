@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Award, Check, Clock, Compass, Flag, GraduationCap } from 'lucide-react';
 import { AlertDialog, Button, SakuraLoader, cx, notify } from '@/components/ui';
+import { invalidateLearnerSetupQueries } from '@/features/learning-path/useLearningPathAccess.js';
 import { useCertificateLevelsQuery, useCertificateTypesQuery } from '@/features/learning-path/hooks/useCertificates.js';
 import { useLocale } from '@/locales/locale.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { setStudyLevel } from '../api/profileApi.js';
 
 export default function LearningGoalsSection({ profile, onProfileUpdated }) {
   const { tr, trf, locale } = useLocale();
+  const qc = useQueryClient();
   const { data: certificateTypes = [], isPending: loadingTypes } = useCertificateTypesQuery();
 
   const targetCertId = useMemo(() => {
@@ -34,6 +37,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
     mutationFn: setStudyLevel,
     onSuccess: (updated) => {
       setConfirmSwitchOpen(false);
+      invalidateLearnerSetupQueries(qc);
       onProfileUpdated?.(updated);
       notify.success(tr('Đã cập nhật cấp độ đang học trên lộ trình.'), '', { key: 'goal-level-ok' });
     },
@@ -82,7 +86,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             {tr('Mục tiêu đang chọn')}
           </div>
           <p className="mt-2 text-[22px] font-semibold text-rp-brand">
-            {targetLevelLabel ? `JLPT ${targetLevelLabel}` : tr('Chưa thiết lập')}
+            {targetLevelLabel ? formatJlptLevel(targetLevelLabel) : tr('Chưa thiết lập')}
           </p>
           <p className="mt-1 text-[11.5px] text-rp-text-muted">
             {profile?.targetExamDate
@@ -99,7 +103,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             {tr('Trình độ đánh giá đầu vào')}
           </div>
           <p className="mt-2 text-[22px] font-semibold text-rp-text">
-            {profile?.assessedJlptLevelName ? `JLPT ${profile.assessedJlptLevelName}` : tr('Chưa làm bài')}
+            {profile?.assessedJlptLevelName ? formatJlptLevel(profile.assessedJlptLevelName) : tr('Chưa làm bài')}
           </p>
           <Link to="/app/placement-test" className="rp-focus rp-link mt-1 inline-flex items-center gap-1 text-[11.5px]">
             {profile?.assessedJlptLevelName ? tr('Xem lại đánh giá') : tr('Làm đánh giá năng lực')}
@@ -114,7 +118,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
           </div>
           <p className="mt-2 text-[18px] font-semibold text-rp-text">
             {profile?.declaredJlptCertificateCode && profile.declaredJlptCertificateCode !== 'NONE'
-              ? `JLPT ${profile.declaredJlptCertificateCode}`
+              ? formatJlptLevel(profile.declaredJlptCertificateCode)
               : tr('Chưa khai báo')}
           </p>
           <p className="mt-1 text-[11.5px] text-rp-text-muted">
@@ -212,7 +216,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
         onCancel={() => !saveLevelMutation.isPending && setConfirmSwitchOpen(false)}
         onConfirm={() => saveLevelMutation.mutate({ currentStudyLevelId: activeSelectionId })}
         busy={saveLevelMutation.isPending}
-        tone="info"
+        tone="success"
         title="Chuyển cấp độ đang học?"
         description={`Lộ trình hiển thị trên bảng học tập sẽ ưu tiên cấp độ ${selectedLevelObj?.code || ''}. Tiến độ bài đã học trước đó vẫn được bảo toàn.`}
         confirmLabel="Xác nhận chuyển"

@@ -131,7 +131,7 @@ export default function WeekTimeGrid({
           {days.map((day) => (
             <div key={day.key} className="border-l border-rp-line px-2 py-2 text-center">
               <p className="text-[11px] uppercase tracking-wide text-rp-text-muted">{day.name}</p>
-              <p className={`mx-auto mt-1 flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-semibold ${day.today ? 'bg-rp-brand-pressed text-white' : 'text-rp-text'}`}>
+              <p className={`rp-num-center mx-auto mt-1 flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-semibold leading-none ${day.today ? 'bg-rp-brand-pressed text-white' : 'text-rp-text'}`}>
                 {day.date}
               </p>
             </div>

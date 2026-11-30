@@ -33,7 +33,6 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   Checkbox,
   ContextualEmptyState,
   ContextualErrorState,
@@ -41,14 +40,15 @@ import {
   Drawer,
   Field,
   Modal,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
   Textarea,
   notify,
 } from '@/components/ui';
-import { parseUtcDate } from '@/utils/vnDateTime.js';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
+import { useLocale } from '@/locales/locale.js';
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
 
 const TABS = [
   { id: 'proposals', label: 'Đề xuất mở lớp' },
@@ -58,18 +58,7 @@ const TABS = [
 ];
 
 function formatSlotTime(value) {
-  if (!value) return '—';
-  const date = parseUtcDate(value);
-  if (!date || Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString(currentIntlTag(), {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTime(value, '—');
 }
 
 export default function AdminSlotReview({
@@ -129,8 +118,8 @@ export default function AdminSlotReview({
     onSuccess: async (_, vars) => {
       setModalAction(null);
       setReason('');
-      await refreshAll();
       notify.success(vars.approve ? tr('Đã phê duyệt khung giờ.') : tr('Đã từ chối khung giờ.'), '', { key: 'admin-slot-review-one', replace: true });
+      await Promise.allSettled([refreshAll()]);
     },
     onError: (err) => notify.apiError(err, tr('Chưa xử lý được khung giờ'), { key: 'admin-slot-review-one-err', replace: true }),
   });
@@ -140,12 +129,12 @@ export default function AdminSlotReview({
     onSuccess: async (_, vars) => {
       setModalAction(null);
       setReason('');
-      await refreshAll();
       notify.success(
         vars.approve ? tr('Đã phê duyệt các khung giờ đã chọn.') : tr('Đã từ chối các khung giờ đã chọn.'),
         '',
         { key: 'admin-slot-review-batch', replace: true },
       );
+      await Promise.allSettled([refreshAll()]);
     },
     onError: (err) => notify.apiError(err, tr('Chưa xử lý được khung giờ chờ duyệt'), { key: 'admin-slot-review-batch-err', replace: true }),
   });
@@ -155,12 +144,12 @@ export default function AdminSlotReview({
     onSuccess: async (_, vars) => {
       setModalAction(null);
       setReason('');
-      await refreshAll();
       notify.success(
         vars.approve ? tr('Đã chấp thuận yêu cầu hủy khung giờ.') : tr('Đã từ chối yêu cầu hủy khung giờ.'),
         '',
         { key: 'admin-slot-cancel-review', replace: true },
       );
+      await Promise.allSettled([refreshAll()]);
     },
     onError: (err) => notify.apiError(err, tr('Chưa xử lý được yêu cầu hủy'), { key: 'admin-slot-cancel-review-err', replace: true }),
   });
@@ -170,8 +159,8 @@ export default function AdminSlotReview({
     onSuccess: async () => {
       setModalAction(null);
       setReason('');
-      await refreshAll();
       notify.success(tr('Đã phản hồi yêu cầu đổi tiết.'), '', { key: 'admin-slot-change-review', replace: true });
+      await Promise.allSettled([refreshAll()]);
     },
     onError: (err) => notify.apiError(err, tr('Chưa xử lý được yêu cầu đổi tiết'), { key: 'admin-slot-change-review-err', replace: true }),
   });
@@ -268,6 +257,7 @@ export default function AdminSlotReview({
     {
       key: 'mentorName',
       header: tr('Giáo viên'),
+      align: 'left',
       render: (row) => (
         <span className="font-semibold text-rp-text">
           {row.mentorName || trf('Giáo viên #{0}', { 0: row.mentorId })}
@@ -276,7 +266,8 @@ export default function AdminSlotReview({
     },
     {
       key: 'startTime',
-      header: tr('Thời gian (GMT+7)'),
+      header: tr('Thời gian'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <span className="whitespace-nowrap text-xs font-medium text-rp-text-2">
@@ -287,6 +278,7 @@ export default function AdminSlotReview({
     {
       key: 'kind',
       header: tr('Loại yêu cầu'),
+      align: 'center',
       compact: true,
       render: () => (
         <Badge tone={tab === 'cancel' ? 'danger' : tab === 'change' ? 'warning' : 'brand'} size="sm" icon={false}>
@@ -297,10 +289,11 @@ export default function AdminSlotReview({
     {
       key: 'reason',
       header: tr('Lý do / Ghi chú'),
+      align: 'left',
       render: (row) => {
         const text = row.cancelReason || row.changeReason || tr('Đăng ký lịch mới');
         return (
-          <span title={text} className="mx-auto line-clamp-2 max-w-[360px] text-xs text-rp-text-muted">
+          <span title={text} className="line-clamp-2 max-w-[360px] text-xs text-rp-text-muted">
             {text}
           </span>
         );
@@ -418,9 +411,9 @@ export default function AdminSlotReview({
                   <CustomSelect
                     fitContent
                     value={mentorFilter}
-                    aria-label={tr('Lọc theo Giáo viên')}
+                    aria-label={tr('Giáo viên')}
                     onChange={setMentorFilter}
-                    options={[{ value: 'ALL', label: tr('Tất cả Giáo viên') }, ...mentorOptions]}
+                    options={[{ value: 'ALL', label: tr('Tất cả') }, ...mentorOptions]}
                   />
 
                   {hasFilters && (
@@ -545,12 +538,12 @@ export default function AdminSlotReview({
         >
           {detailSlot && (
             <div className="space-y-4 text-sm">
-              <Card className="space-y-2 bg-rp-bg-2/40 p-4">
+              <OverlayCard className="space-y-2">
                 <p><strong>{tr('Giáo viên')}:</strong> {detailSlot.mentorName || `#${detailSlot.mentorId}`}</p>
                 <p><strong>{tr('Bắt đầu')}:</strong> {formatSlotTime(detailSlot.startTime)}</p>
                 <p><strong>{tr('Kết thúc')}:</strong> {formatSlotTime(detailSlot.endTime)}</p>
                 {detailSlot.cohortName && <p><strong>{tr('Lớp gắn kèm')}:</strong> {detailSlot.cohortName}</p>}
-              </Card>
+              </OverlayCard>
               {(detailSlot.cancelReason || detailSlot.changeReason) && (
                 <Banner tone="warning" title={tr('Lý do Giáo viên gửi')}>
                   {detailSlot.cancelReason || detailSlot.changeReason}
@@ -584,16 +577,18 @@ export default function AdminSlotReview({
           }
         >
           <form onSubmit={submitModalReason}>
-            <Field label={tr('Lý do / ghi chú gửi Giáo viên')} required error={reasonError}>
-              <Textarea
-                rows={4}
-                maxLength={1000}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder={tr('Nhập lý do rõ ràng để Giáo viên điều chỉnh lại lịch…')}
-                invalid={Boolean(reasonError)}
-              />
-            </Field>
+            <OverlayCard>
+              <Field label={tr('Lý do / ghi chú gửi Giáo viên')} required error={reasonError}>
+                <Textarea
+                  rows={4}
+                  maxLength={1000}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder={tr('Nhập lý do rõ ràng để Giáo viên điều chỉnh lại lịch…')}
+                  invalid={Boolean(reasonError)}
+                />
+              </Field>
+            </OverlayCard>
           </form>
         </Modal>
     </div>

@@ -1,8 +1,9 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Toaster as HotToaster, toast as hotToast } from 'react-hot-toast';
-import { CircleAlert, Info, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
 import { Button } from './core.jsx';
+import CountBadge from './CountBadge.jsx';
 import { cx } from './cx.js';
 import { useFocusTrap } from './hooks.js';
 import SakuraToast from './SakuraToast.jsx';
@@ -10,6 +11,7 @@ import {
   consumeFlashToast,
   dismissToast,
   registerToastEngine,
+  releaseToast,
   setConfirmHandler,
   unregisterToastEngine,
 } from './feedbackStore.js';
@@ -24,6 +26,11 @@ function Portal({ children }) {
 
 /** Exit window (ms) for dialogs closed through `open={false}`; matches --rp-dur-overlay-out + one frame. */
 const DIALOG_EXIT_MS = 180;
+const DRAWER_EXIT_MS = 230;
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
 
 /**
  * True for a short moment after `open` turns false, so a dialog can play its exit animation before it unmounts.
@@ -34,20 +41,22 @@ function useExitPresence(open, ms = DIALOG_EXIT_MS) {
   const [prevOpen, setPrevOpen] = useState(open);
   if (prevOpen !== open) {
     setPrevOpen(open);
-    setClosing(!open);
+    setClosing(!open && !prefersReducedMotion());
   }
   useEffect(() => {
     if (!closing) return undefined;
-    const timer = setTimeout(() => setClosing(false), ms);
+    const timer = setTimeout(() => setClosing(false), prefersReducedMotion() ? 0 : ms);
     return () => clearTimeout(timer);
   }, [closing, ms]);
   return closing;
 }
 
-const MODAL_SIZES = { sm: 'max-w-[420px]', md: 'max-w-lg', lg: 'max-w-2xl', wizard: 'max-w-[840px]', xl: 'max-w-4xl', '2xl': 'max-w-[1080px]' };
+const MODAL_SIZES = { sm: 'max-w-[420px]', md: 'max-w-lg', lg: 'max-w-2xl', wizard: 'max-w-[840px]', xl: 'max-w-4xl', '2xl': 'max-w-[1080px]', '3xl': 'max-w-[1160px]' };
 
 export function Modal(props) {
-  const { open, onClose, size = 'md', dismissible = true, initialFocusRef, className, describedBy } = props;
+  // `bare`: no header bar — a floating close button and the body owns its own heading (guides, illustrations).
+  // `surface`: 'clean' (default: White Header + Soft Neutral Gray Body + White Footer) or 'white' (flat pure white body).
+  const { open, onClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, describedBy, bare = false, labelledBy, surface = 'clean' } = props;
   const { tr } = useLocale();
   // While the exit animation plays, keep showing what was on screen: parents often clear the data that fed
   // the dialog (selected item, unlock target) in the same tick they close it.
@@ -60,6 +69,7 @@ export function Modal(props) {
   useFocusTrap(ref, { open, onEscape: dismissible ? onClose : undefined, initialFocusRef });
   const closing = useExitPresence(open);
   if (!open && !closing) return null;
+  const useNeutralBody = !bare && surface !== 'white';
   return (
     <Portal>
       <div inert={closing || undefined} className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4">
@@ -72,22 +82,27 @@ export function Modal(props) {
           ref={ref}
           role="dialog"
           aria-modal="true"
-          aria-labelledby={title ? titleId : undefined}
+          aria-labelledby={title && !bare ? titleId : labelledBy}
           aria-describedby={description ? descId : describedBy}
           tabIndex={-1}
           className={cx(
             closing ? 'rp-anim-modal-out' : 'rp-anim-modal',
-            'relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-rp-card-lg bg-rp-surface shadow-[0_30px_70px_-28px_rgba(20,24,35,0.45),0_2px_8px_rgba(20,24,35,0.06)] ring-1 ring-black/[0.06] outline-none sm:rounded-rp-card-lg',
+            'relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-rp-card-lg bg-[var(--rp-popup-bg)] text-rp-text shadow-[var(--rp-popup-shadow)] ring-1 ring-[var(--rp-popup-border)] outline-none sm:rounded-rp-card-lg',
             MODAL_SIZES[size] || MODAL_SIZES.md,
             className,
           )}
         >
-          {(title || dismissible) && (
-            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-rp-line px-5 py-3.5">
+          {bare && dismissible && (
+            <button type="button" onClick={onClose} aria-label={tr('Đóng')} className="rp-focus absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">
+              <X aria-hidden="true" className="h-[18px] w-[18px]" />
+            </button>
+          )}
+          {!bare && (title || dismissible) && (
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-3.5 sm:px-6">
               <div className="min-w-0">
                 {title && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 id={titleId} className="text-base font-bold leading-6 text-rp-text">
+                    <h2 id={titleId} className="text-base font-bold leading-6 tracking-[-0.015em] text-[color:var(--rp-heading,var(--color-rp-text))] sm:text-[17px]">
                       {typeof title === 'string' ? tr(title) : title}
                     </h2>
                     {titleBadge}
@@ -96,16 +111,16 @@ export function Modal(props) {
                 {description && <p id={descId} className="mt-0.5 text-[13px] leading-5 text-rp-text-muted">{tr(description)}</p>}
               </div>
               {dismissible && (
-                <button type="button" onClick={onClose} aria-label={tr('Đóng')} className="rp-focus -mr-1 rounded-full p-1.5 text-rp-text-muted hover:bg-rp-muted hover:text-rp-text">
+                <button type="button" onClick={onClose} aria-label={tr('Đóng')} className="rp-focus -mr-1 inline-flex h-8 w-8 shrink-0 self-center items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">
                   <X aria-hidden="true" className="h-[18px] w-[18px]" />
                 </button>
               )}
             </div>
           )}
           {/* Non-scrolling band under the header (wizard steppers, filters): the body scrolls below it, never under it. */}
-          {subheader && <div className="shrink-0 border-b border-rp-line bg-rp-surface px-5 py-3">{subheader}</div>}
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-          {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-rp-line bg-rp-bg-2 px-5 py-3">{footer}</div>}
+          {subheader && <div className="shrink-0 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-3 sm:px-6">{subheader}</div>}
+          <div className={cx('rp-neutral-scroll min-h-0 flex-1 overflow-y-auto', useNeutralBody && 'bg-[var(--rp-overlay-body-bg)]', surface === 'white' && 'bg-[var(--rp-popup-header-bg)]', bare ? 'px-6 pb-6 pt-7' : 'px-5 py-4 sm:px-6', bodyClassName)}>{children}</div>
+          {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--rp-popup-divider)] bg-[var(--rp-popup-footer-bg)] px-5 py-3.5 sm:px-6">{footer}</div>}
         </div>
       </div>
     </Portal>
@@ -122,19 +137,24 @@ const DRAWER_SIZES = {
   '2xl': 'w-full md:w-[min(880px,92vw)] lg:w-[clamp(720px,62vw,920px)]',
 };
 
-export function DrawerHeader({ title, subtitle, description, onClose, closeLabel = 'Đóng', titleId, descId, className }) {
+export function DrawerHeader({ title, titleBadge, subtitle, description, onClose, closeLabel = 'Đóng', titleId, descId, className }) {
   const { tr } = useLocale();
   const sub = subtitle ?? description;
   return (
-    <div className={cx('flex shrink-0 items-center justify-between gap-3 border-b border-rp-line bg-rp-surface px-5 py-3.5', className)}>
+    <div className={cx('flex shrink-0 items-start justify-between gap-3 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-3.5 sm:px-6', className)}>
       <div className="min-w-0 flex-1">
-        {title && (
-          <h2 id={titleId} className="truncate text-base font-bold text-rp-text">
-            {typeof title === 'string' ? tr(title) : title}
-          </h2>
+        {(title || titleBadge) && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            {title && (
+              <h2 id={titleId} className="min-w-0 max-w-full break-words text-base font-bold leading-6 tracking-[-0.015em] text-[color:var(--rp-drawer-title,var(--color-rp-text))] sm:text-[18px]">
+                {typeof title === 'string' ? tr(title) : title}
+              </h2>
+            )}
+            {titleBadge && <div className="flex flex-wrap items-center gap-1.5">{titleBadge}</div>}
+          </div>
         )}
         {sub && (
-          <p id={descId} className="mt-0.5 truncate text-[12.5px] leading-5 text-rp-text-muted">
+          <p id={descId} className="mt-1 break-words text-[12.5px] leading-5 text-rp-text-muted">
             {typeof sub === 'string' ? tr(sub) : sub}
           </p>
         )}
@@ -144,7 +164,7 @@ export function DrawerHeader({ title, subtitle, description, onClose, closeLabel
           type="button"
           onClick={onClose}
           aria-label={tr(closeLabel)}
-          className="rp-focus -mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-rp-muted hover:text-rp-text"
+          className="rp-focus -mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong"
         >
           <X aria-hidden="true" className="h-[18px] w-[18px]" />
         </button>
@@ -153,9 +173,58 @@ export function DrawerHeader({ title, subtitle, description, onClose, closeLabel
   );
 }
 
-export function DrawerBody({ padded = true, className, children }) {
+export function OverlayCard({ as: Tag = 'section', padded = true, className, children, ...rest }) {
   return (
-    <div className={cx('min-h-0 flex-1 overflow-y-auto', padded && 'px-5 py-4', className)}>
+    <Tag
+      data-rp-surface="true"
+      className={cx('rp-overlay-card min-w-0', padded && 'p-4 sm:p-5', className)}
+      {...rest}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+export function OverlayCardHeader({ icon: Icon, title, description, badge, actions, className }) {
+  const { tr } = useLocale();
+  const rightContent = actions || badge;
+  return (
+    <div className={cx('flex flex-wrap items-start justify-between gap-2.5', className)}>
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+        {Icon && (
+          isValidElement(Icon)
+            ? Icon
+            : <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand" />
+        )}
+        <div className="min-w-0 flex-1">
+          {title && (
+            <h3 className="m-0 text-[14.5px] font-bold leading-5 text-[color:var(--rp-drawer-title,var(--color-rp-heading,var(--color-rp-text)))]">
+              {typeof title === 'string' ? tr(title) : title}
+            </h3>
+          )}
+          {description && (
+            <p className="m-0 mt-0.5 text-[12.5px] leading-5 text-rp-text-muted">
+              {typeof description === 'string' ? tr(description) : description}
+            </p>
+          )}
+        </div>
+      </div>
+      {rightContent && <div className="flex shrink-0 flex-wrap items-center gap-2">{rightContent}</div>}
+    </div>
+  );
+}
+
+export function DrawerBody({ padded = true, neutralScroll = true, surface = 'clean', className, children }) {
+  return (
+    <div
+      className={cx(
+        'min-h-0 flex-1 overflow-y-auto overflow-x-hidden',
+        surface === 'white' ? 'bg-[var(--rp-popup-header-bg)]' : 'bg-[var(--rp-overlay-body-bg)]',
+        neutralScroll && 'rp-neutral-scroll',
+        padded && 'px-5 py-4 sm:px-6',
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -163,51 +232,77 @@ export function DrawerBody({ padded = true, className, children }) {
 
 export function DrawerFooter({ className, children }) {
   return (
-    <div className={cx('shrink-0 border-t border-rp-line bg-rp-bg-2 px-5 py-3', className)}>
+    <div className={cx('shrink-0 border-t border-[var(--rp-popup-divider)] bg-[var(--rp-popup-footer-bg)] px-5 py-3.5 sm:px-6', className)}>
       {children}
     </div>
   );
 }
 
-export function SideDrawer({
-  open,
-  onClose,
-  title,
-  description,
-  side = 'right',
-  size = '2xl',
-  width,
-  labelledBy,
-  dismissible = true,
-  className,
-  children,
-}) {
+export function SideDrawer(props) {
+  const {
+    open,
+    onClose,
+    initialFocusRef,
+    dismissible = true,
+    zIndexClass = 'z-[95]',
+  } = props;
+  // Keep snapshot of drawer content while exit slide/fade animation plays so closing transitions never blank or crash.
+  const [shown, setShown] = useState(props);
+  if (open && shown !== props) setShown(props);
+  const active = open ? props : shown;
+  const {
+    title,
+    subtitle,
+    description,
+    side = 'right',
+    size = '2xl',
+    width,
+    surface = 'default',
+    labelledBy,
+    className,
+    children,
+  } = active;
+
   const ref = useRef(null);
   const titleId = useId();
   const descId = useId();
-  useFocusTrap(ref, { open, onEscape: dismissible ? onClose : undefined });
-  if (!open) return null;
+  const closing = useExitPresence(open, DRAWER_EXIT_MS);
+  useFocusTrap(ref, { open, onEscape: dismissible ? onClose : undefined, initialFocusRef });
+  if (!open && !closing) return null;
+
+  const sub = subtitle ?? description;
   const resolvedWidth = side === 'bottom'
     ? 'inset-x-0 bottom-0 max-h-[85dvh] w-full rounded-t-rp-card-lg'
     : cx('inset-y-0', width || DRAWER_SIZES[size] || DRAWER_SIZES.md);
-  const motionCls = side === 'bottom' ? 'rp-anim-modal' : side === 'left' ? 'rp-anim-left left-0' : 'rp-anim-right right-0';
+  const sidePos = side === 'bottom' ? '' : side === 'left' ? 'left-0' : 'right-0';
+  const motionCls = side === 'bottom'
+    ? (closing ? 'rp-drawer-out-bottom' : 'rp-drawer-in-bottom')
+    : side === 'left'
+      ? (closing ? 'rp-drawer-out-left' : 'rp-drawer-in-left')
+      : (closing ? 'rp-drawer-out-right' : 'rp-drawer-in-right');
+
   return (
     <Portal>
-      <div className="fixed inset-0 z-[95]">
+      <div inert={closing || undefined} className={cx('fixed inset-0 overflow-hidden', zIndexClass)}>
         <div
           aria-hidden="true"
-          className="rp-anim-fade rp-backdrop absolute inset-0"
-          onClick={dismissible ? onClose : undefined}
+          className={cx(
+            'rp-backdrop absolute inset-0',
+            closing ? 'rp-drawer-backdrop-out' : 'rp-drawer-backdrop-in',
+          )}
+          onClick={dismissible && !closing ? onClose : undefined}
         />
         <aside
           ref={ref}
           role="dialog"
           aria-modal="true"
           aria-labelledby={labelledBy || (title ? titleId : undefined)}
-          aria-describedby={description ? descId : undefined}
+          aria-describedby={sub ? descId : undefined}
+          data-drawer-surface={surface !== 'default' ? surface : undefined}
           tabIndex={-1}
           className={cx(
-            'absolute flex flex-col bg-rp-surface shadow-rp-pop outline-none motion-reduce:animate-none',
+            'absolute flex flex-col bg-[var(--rp-popup-bg)] text-rp-text shadow-[var(--rp-popup-shadow)] ring-1 ring-[var(--rp-popup-border)] outline-none',
+            sidePos,
             motionCls,
             resolvedWidth,
             className,
@@ -220,42 +315,72 @@ export function SideDrawer({
   );
 }
 
-export function Drawer({
-  open,
-  onClose,
-  title,
-  description,
-  side = 'right',
-  size,
-  width,
-  padded = true,
-  children,
-  footer,
-  labelledBy,
-}) {
+export function Drawer(props) {
+  const { open } = props;
+  const [shown, setShown] = useState(props);
+  if (open && shown !== props) setShown(props);
+  const active = open ? props : shown;
+  const {
+    onClose,
+    title,
+    titleBadge,
+    subtitle,
+    description,
+    side = 'right',
+    size,
+    width,
+    surface = 'clean',
+    padded = true,
+    dismissible = true,
+    initialFocusRef,
+    zIndexClass,
+    className,
+    headerClassName,
+    bodyClassName,
+    children,
+    footer,
+    labelledBy,
+  } = active;
+
   return (
     <SideDrawer
       open={open}
       onClose={onClose}
       title={title}
+      subtitle={subtitle}
       description={description}
       side={side}
       size={size || 'md'}
       width={width}
+      surface={surface}
       labelledBy={labelledBy}
+      dismissible={dismissible}
+      initialFocusRef={initialFocusRef}
+      zIndexClass={zIndexClass}
+      className={className}
     >
       {({ titleId, descId }) => (
         <>
-          {title && (
+          {(title || titleBadge || subtitle || description) && (
             <DrawerHeader
               title={title}
+              titleBadge={titleBadge}
+              subtitle={subtitle}
               description={description}
-              onClose={onClose}
+              onClose={dismissible ? onClose : undefined}
               titleId={titleId}
               descId={descId}
+              className={headerClassName}
             />
           )}
-          <DrawerBody padded={padded}>{children}</DrawerBody>
+          <DrawerBody
+            padded={padded}
+            neutralScroll
+            surface={surface}
+            className={cx(surface === 'clean' && padded && 'py-5 sm:py-6', bodyClassName)}
+          >
+            {children}
+          </DrawerBody>
           {footer && <DrawerFooter>{footer}</DrawerFooter>}
         </>
       )}
@@ -271,12 +396,15 @@ export function AlertDialog({
   open,
   title,
   description,
+  message,
   confirmLabel = 'Xác nhận',
   cancelLabel = 'Hủy',
   tone = 'danger',
+  cancelVariant = 'neutral',
   onConfirm,
   onCancel,
   onClose,
+  dismissible = true,
   busy = false,
   loading = false,
   children,
@@ -287,38 +415,74 @@ export function AlertDialog({
   const titleId = useId();
   const descId = useId();
   const resolvedCancel = onCancel || onClose;
+  const resolvedDescription = description ?? message;
   const isBusy = Boolean(busy || loading);
+  const canDismiss = Boolean(dismissible && !isBusy && typeof resolvedCancel === 'function');
   // Destructive dialogs focus "Hủy" first so Enter never confirms by accident.
-  useFocusTrap(ref, { open, onEscape: isBusy ? undefined : resolvedCancel, initialFocusRef: cancelRef });
+  useFocusTrap(ref, { open, onEscape: canDismiss ? resolvedCancel : undefined, initialFocusRef: cancelRef });
   if (!open) return null;
-  const Icon = tone === 'danger' ? TriangleAlert : tone === 'warning' ? CircleAlert : Info;
-  const iconCls = tone === 'danger' ? 'bg-rp-danger-bg text-rp-danger' : tone === 'warning' ? 'bg-rp-warning-bg text-rp-warning' : 'bg-rp-brand-tint text-rp-brand-strong';
+  const resolvedTone = tone === 'confirm' ? 'success' : tone;
+  const Icon = resolvedTone === 'danger'
+    ? TriangleAlert
+    : resolvedTone === 'warning'
+      ? CircleAlert
+      : resolvedTone === 'success'
+        ? CircleCheck
+        : Info;
+  const iconCls = resolvedTone === 'danger'
+    ? 'bg-rp-danger-bg text-rp-danger'
+    : resolvedTone === 'warning'
+      ? 'bg-amber-50 text-amber-600'
+      : resolvedTone === 'brand'
+        ? 'bg-rp-brand-tint text-rp-brand-strong'
+        : resolvedTone === 'info'
+          ? 'bg-sky-50 text-sky-600'
+          : 'bg-emerald-50 text-emerald-600';
+  const confirmVariant = resolvedTone === 'danger'
+    ? 'danger'
+    : resolvedTone === 'warning'
+      ? 'warning'
+      : resolvedTone === 'brand' || resolvedTone === 'info'
+        ? 'primary'
+        : 'confirm';
   return (
     <Portal>
       <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-        <div aria-hidden="true" className="rp-anim-fade rp-backdrop absolute inset-0" />
+        <div
+          aria-hidden="true"
+          className="rp-anim-fade rp-backdrop absolute inset-0"
+          onClick={canDismiss ? resolvedCancel : undefined}
+        />
         <div
           ref={ref}
           role="alertdialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          aria-describedby={description ? descId : undefined}
+          aria-describedby={resolvedDescription ? descId : undefined}
           tabIndex={-1}
-          className="rp-anim-pop relative w-full max-w-[420px] rounded-rp-card-lg bg-rp-surface p-5 shadow-rp-pop outline-none"
+          className="rp-anim-pop relative w-full max-w-[440px] rounded-2xl border border-[var(--rp-popup-border)] bg-[var(--rp-popup-bg)] p-5 text-rp-text shadow-[var(--rp-popup-shadow)] outline-none sm:p-6"
         >
-          <div className="flex items-start gap-3.5">
+          <div className="flex items-center gap-3">
             <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', iconCls)}>
               <Icon aria-hidden="true" className="h-5 w-5" />
             </span>
-            <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="text-base font-bold leading-6 text-rp-text">{tr(title)}</h2>
-              {description && <p id={descId} className="mt-1 text-sm leading-6 text-rp-text-2">{tr(description)}</p>}
-              {children && <div className="mt-3">{children}</div>}
-            </div>
+            <h2 id={titleId} className="min-w-0 flex-1 text-[16px] font-bold leading-snug tracking-[-0.015em] text-[color:var(--rp-heading,var(--color-rp-text))] [overflow-wrap:break-word]">
+              {typeof title === 'string' ? tr(title) : title}
+            </h2>
           </div>
-          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button ref={cancelRef} variant="secondary" onClick={resolvedCancel} disabled={isBusy}>{tr(cancelLabel)}</Button>
-            <Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={onConfirm} loading={isBusy}>{tr(confirmLabel)}</Button>
+          {resolvedDescription && (
+            <p id={descId} className="mt-3 text-[13.5px] leading-[1.6] text-rp-text-2 [overflow-wrap:break-word]">
+              {typeof resolvedDescription === 'string' ? tr(resolvedDescription) : resolvedDescription}
+            </p>
+          )}
+          {children && <div className="mt-3.5">{children}</div>}
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <Button ref={cancelRef} variant={cancelVariant} onClick={resolvedCancel} disabled={isBusy}>
+              {typeof cancelLabel === 'string' ? tr(cancelLabel) : cancelLabel}
+            </Button>
+            <Button variant={confirmVariant} onClick={onConfirm} loading={isBusy}>
+              {typeof confirmLabel === 'string' ? tr(confirmLabel) : confirmLabel}
+            </Button>
           </div>
         </div>
       </div>
@@ -347,10 +511,11 @@ function ConfirmHost() {
     <AlertDialog
       open={Boolean(state)}
       title={state?.title || tr('Bạn chắc chắn chứ?')}
-      description={state?.description}
-      confirmLabel={state?.confirmLabel}
-      cancelLabel={state?.cancelLabel}
-      tone={state?.tone || 'danger'}
+      description={state?.description ?? state?.message}
+      confirmLabel={state?.confirmLabel ?? state?.confirmText}
+      cancelLabel={state?.cancelLabel ?? state?.cancelText}
+      tone={state?.tone || (state?.danger ? 'danger' : 'danger')}
+      cancelVariant={state?.cancelVariant || 'neutral'}
       onConfirm={() => settle(true)}
       onCancel={() => settle(false)}
     />
@@ -381,7 +546,7 @@ export function FeedbackProvider({ children }) {
     registerToastEngine({
       show: (item) => {
         hotToast.custom(
-          (t) => <SakuraToast t={t} item={item} onDismiss={dismissToast} />,
+          (t) => <SakuraToast t={t} item={item} onDismiss={dismissToast} onExpire={releaseToast} />,
           {
             id: item.id,
             duration: item.duration,
@@ -402,13 +567,15 @@ export function FeedbackProvider({ children }) {
   return (
     <>
       {children}
-      {/* Single global viewport, rendered at the app root (outside AppShell's overflow/transform containers). */}
-      <HotToaster
-        position={narrow ? 'top-center' : 'top-right'}
-        gutter={10}
-        containerClassName="rp-toaster-root"
-        containerStyle={narrow ? { top: 12, left: 16, right: 16, zIndex: TOAST_Z } : { top: 20, right: 20, left: 20, zIndex: TOAST_Z }}
-      />
+      {/* Single global viewport mounted via Portal directly on document.body so no Drawer/Modal/AppShell stacking context can ever obscure toasts. */}
+      <Portal>
+        <HotToaster
+          position={narrow ? 'top-center' : 'top-right'}
+          gutter={10}
+          containerClassName="rp-toaster-root"
+          containerStyle={narrow ? { top: 12, left: 16, right: 16, zIndex: TOAST_Z } : { top: 20, right: 20, left: 20, zIndex: TOAST_Z }}
+        />
+      </Portal>
       <ConfirmHost />
     </>
   );
@@ -524,7 +691,7 @@ export function Popover({ trigger, children, align = 'end', className, panelClas
             aria-label={label}
             style={panelStyle || { position: 'fixed', left: 12, top: 64, zIndex: 130, visibility: 'hidden' }}
             className={cx(
-              'rp-anim-pop max-w-[calc(100vw-24px)] rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-pop',
+              'rp-anim-pop max-w-[calc(100vw-24px)] rounded-rp-card border border-[var(--rp-popup-border)] bg-[var(--rp-popup-bg)] text-rp-text shadow-rp-pop',
               panelClassName,
             )}
           >
@@ -563,8 +730,8 @@ export function FilterPopover({
         >
           <span>{tr(label)}</span>
           {activeCount > 0 && (
-            <span className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rp-brand-pressed px-1.5 text-[11px] font-bold text-white">
-              {activeCount}
+            <span className="ml-0.5 text-xs font-semibold tabular-nums text-rp-brand-strong">
+              ({activeCount})
             </span>
           )}
         </Button>
@@ -572,8 +739,8 @@ export function FilterPopover({
     >
       {({ close }) => (
         <div className="space-y-3">
-          <div className="flex items-center justify-between border-b border-rp-line pb-2">
-            <p className="text-xs font-bold uppercase tracking-[0.06em] text-rp-text-muted">{tr(label)}</p>
+          <div className="flex items-center justify-between border-b border-[var(--rp-popup-divider)] pb-2">
+            <p className="text-xs font-bold uppercase tracking-[0.06em] text-rp-brand-strong">{tr(label)}</p>
             {onReset && activeCount > 0 && (
               <button
                 type="button"
@@ -592,17 +759,38 @@ export function FilterPopover({
 }
 
 /** Accessible SegmentedControl backed by sliding-pill Tabs for compact view/filter switchers. */
-export function SegmentedControl({ options = [], value, onChange, label, size = 'md', className }) {
+export function SegmentedControl({
+  options = [],
+  value,
+  onChange,
+  label,
+  size = 'md',
+  fullWidth = false,
+  fullWidthOnMobile = false,
+  className,
+}) {
   const mapped = options.map((opt) =>
     typeof opt === 'object' ? opt : { value: String(opt), label: String(opt) },
   );
-  return <Tabs variant="pill" size={size} tabs={mapped} value={value} onChange={onChange} label={label} className={className} />;
+  return (
+    <Tabs
+      variant="pill"
+      size={size}
+      fullWidth={fullWidth}
+      fullWidthOnMobile={fullWidthOnMobile}
+      tabs={mapped}
+      value={value}
+      onChange={onChange}
+      label={label}
+      className={className}
+    />
+  );
 }
 
 /** Floating tooltip rendered via Portal so scroll containers (sidebar) never overflow horizontally. */
 const NO_FIT = Object.freeze({ dx: 0, dy: 0, flipped: false });
 
-export function Tooltip({ content, children, side = 'top', fullWidth = false }) {
+export function Tooltip({ content, children, side = 'top', fullWidth = false, block = false, className }) {
   const id = useId();
   const triggerRef = useRef(null);
   const tipRef = useRef(null);
@@ -721,7 +909,10 @@ export function Tooltip({ content, children, side = 'top', fullWidth = false }) 
       onFocus={onFocus}
       onBlur={hide}
       aria-describedby={coords ? id : undefined}
-      className={fullWidth ? 'flex w-full justify-center' : 'inline-flex'}
+      className={cx(
+        block ? 'block w-full min-w-0 max-w-full' : fullWidth ? 'flex w-full justify-center' : 'inline-flex',
+        className,
+      )}
     >
       {children}
       {coords && (
@@ -732,7 +923,7 @@ export function Tooltip({ content, children, side = 'top', fullWidth = false }) 
             role="tooltip"
             style={{ left: `${coords.left + fit.dx}px`, top: `${coords.top + fit.dy}px` }}
             className={cx(
-              'rp-anim-fade pointer-events-none fixed z-[140] w-max max-w-[240px] rounded-lg bg-rp-text px-2.5 py-1.5 text-xs font-medium leading-4 text-white shadow-rp-pop',
+              'rp-anim-fade pointer-events-none fixed z-[140] w-max max-w-[240px] rounded-lg bg-[var(--rp-tooltip-bg)] px-2.5 py-1.5 text-xs font-medium leading-4 text-[var(--rp-tooltip-fg)] shadow-[var(--rp-popup-shadow)]',
               posClass,
             )}
           >
@@ -741,7 +932,7 @@ export function Tooltip({ content, children, side = 'top', fullWidth = false }) 
               style={fit.dy || (fit.dx && (side === 'top' || side === 'bottom'))
                 ? { marginTop: side === 'left' || side === 'right' ? `${-fit.dy}px` : undefined, marginLeft: side === 'top' || side === 'bottom' ? `${-fit.dx}px` : undefined }
                 : undefined}
-              className={cx('absolute h-2 w-2 rotate-45 rounded-[1px] bg-rp-text', arrowClass)}
+              className={cx('absolute h-2 w-2 rotate-45 rounded-[1px] bg-[var(--rp-tooltip-bg)]', arrowClass)}
             />
             <span className="relative block">{content}</span>
           </span>
@@ -777,6 +968,7 @@ export function Tabs({
   tone = 'default',
   size = 'md',
   fullWidth = false,
+  fullWidthOnMobile = false,
 }) {
   const { tr } = useLocale();
   const listRef = useRef(null);
@@ -910,6 +1102,7 @@ export function Tabs({
               ? 'w-fit h-12 rounded-2xl border border-rp-line bg-rp-surface p-1'
               : 'w-fit h-10 rounded-2xl border border-rp-line bg-rp-surface p-[3px]',
         fullWidth && variant !== 'line' && 'w-full!',
+        fullWidthOnMobile && variant !== 'line' && 'max-sm:w-full!',
         className,
       )}
     >
@@ -961,7 +1154,11 @@ export function Tabs({
             onClick={() => onChange(tabValue)}
             className={cx(
               'rp-focus relative z-10 inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-colors duration-200 disabled:pointer-events-none disabled:opacity-45',
-              fullWidth && variant !== 'line' ? 'min-w-0 flex-1' : 'shrink-0',
+              fullWidth && variant !== 'line'
+                ? 'min-w-0 flex-1'
+                : fullWidthOnMobile && variant !== 'line'
+                  ? 'max-sm:min-w-0 max-sm:flex-1 sm:shrink-0'
+                  : 'shrink-0',
               isSmall ? 'text-xs' : isLarge ? 'text-[15px]' : 'text-sm',
               variant === 'line'
                 ? cx('-mb-px border-b-2 px-3 py-2.5', active ? 'border-rp-brand text-rp-brand-strong' : 'border-transparent text-rp-text-muted hover:text-rp-text')
@@ -978,14 +1175,12 @@ export function Tabs({
             {tab.icon && <tab.icon aria-hidden="true" className={isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4'} />}
             {tr(tab.label)}
             {tab.count != null && (
-              <span
-                className={cx(
-                  'inline-flex items-center justify-center rounded-full px-1.5 text-[11px] tabular-nums transition-colors duration-150',
-                  active ? 'bg-rp-surface text-rp-brand-strong shadow-[0_1px_1px_rgba(45,40,42,0.05)]' : 'bg-rp-muted text-rp-text-muted',
-                )}
-              >
-                {tab.count}
-              </span>
+              <CountBadge
+                count={tab.count}
+                size="sm"
+                showZero={tab.showZero ?? false}
+                tone="danger"
+              />
             )}
           </button>
         );

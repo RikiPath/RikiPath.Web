@@ -113,4 +113,5 @@ export const jaSrsV5 = {
   'Đếm ngược cho lượt luyện.': '練習ラウンドのカウントダウン。',
   'Đảo thứ tự các thẻ được chọn cho phiên này.': '選ばれたカードの順番をこのセッション内でシャッフルします。',
   'Đếm ngược cho phiên này. Thẻ chưa trả lời khi hết giờ vẫn được giữ đến hạn.': 'このセッションのカウントダウンです。時間切れで未回答のカードは期限のまま残ります。',
+  'Chưa có thẻ mẫu nào được xuất bản': '公開済みのカードテンプレートはまだありません',
 };

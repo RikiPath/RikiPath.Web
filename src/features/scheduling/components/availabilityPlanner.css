@@ -102,7 +102,7 @@
 .av-dot-pending { background: #d59b41; }.av-dot-approved { background: #5b9b76; }.av-dot-booked { background: #9a6aaf; }.av-dot-rejected { background: #b6a8b0; }
 .av-calendar-zone { font-size: 10px; color: #b09ba7; }
 .av-calendar-empty { display: flex; align-items: center; gap: 8px; padding: 10px 20px; color: #ad92a1; font-size: 11px; border-top: 1px solid #f3ebef; background: #fdfafc; }
-.av-calendar-scroll > div { border: 0; border-top: 1px solid var(--av-line); border-radius: 0; max-height: 530px; overflow: auto; scrollbar-width: thin; scrollbar-color: #e0cbd5 #fcf9fb; }
+.av-calendar-scroll > div { border: 0; border-top: 1px solid var(--av-line); border-radius: 0; max-height: 530px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rp-scrollbar-thumb, rgba(180, 165, 170, 0.35)) var(--rp-scrollbar-track, transparent); }
 .av-calendar-scroll > div > div > div:first-child { position: sticky; top: 0; z-index: 40; background: white; }
 .av-calendar-scroll button { font-family: inherit; }
 .av-alert { display: flex; align-items: flex-start; gap: 9px; border: 1px solid; border-radius: 11px; padding: 12px 15px; font-size: 12px; }

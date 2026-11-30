@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   ClipboardCheck,
   Download,
   ExternalLink,
+  Eye,
   Plus,
-  Sparkles,
 } from 'lucide-react';
 import { useNow } from '@/hooks/useNow.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   createCohortHomework,
+  fetchHomeworkScanBlob,
   generateHomeworkAiDraft,
   gradeHomeworkAssignment,
   openHomeworkScan,
@@ -25,21 +28,27 @@ import {
   buildGradePayload,
 } from '@/features/homework/utils/homeworkModel';
 import {
+  AttachmentPreviewModal,
   Badge,
   Banner,
   Button,
   Card,
-  CardHeader,
   Checkbox,
   ContextualEmptyState,
   CustomSelect,
+  DatePicker,
   Drawer,
   Field,
   FileUpload,
   Input,
   Modal,
+  OverlayCard,
+  OverlayCardHeader,
   Radio,
   Textarea,
+  TimeInput,
+  Tooltip,
+  useAttachmentPreview,
 } from '@/components/ui';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
@@ -53,10 +62,10 @@ const scopeLabel = (scope) => (
       : 'Bài tập'
 );
 
-function toIsoWithVnOffset(localVal) {
-  if (!localVal) return null;
-  const isoCandidate = localVal.length === 16 ? `${localVal}:00+07:00` : `${localVal}+07:00`;
-  const parsed = new Date(isoCandidate);
+function toIsoWithVnOffset(dateKey, timeClock = '23:59') {
+  if (!dateKey) return null;
+  const clock = /^\d{2}:\d{2}$/.test(timeClock || '') ? timeClock : '23:59';
+  const parsed = new Date(`${dateKey}T${clock}:00+07:00`);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
@@ -66,14 +75,41 @@ export default function CohortHomeworkPanel({
   cohortMap = null,
   coursesInCohort = [],
   items = [],
+  isFiltered = false,
+  onClearFilter,
   role = 'Learner',
+  canAssign = true,
+  hideDisabledAssign = false,
+  assignBlockedTitle = '',
+  assignBlockedReason = '',
   busy = false,
   onRun,
 }) {
   const { tr, trf } = useLocale();
+  const queryClient = useQueryClient();
   const nowMs = useNow();
   const isMentor = role === 'Mentor';
   const isLearner = role === 'Learner';
+  const attachmentPreview = useAttachmentPreview();
+
+  const handleViewHomeworkScan = (targetItem) => {
+    if (!targetItem?.id) return;
+    void attachmentPreview.openPreview({
+      key: `hw:${targetItem.id}:view`,
+      attachment: {
+        name: targetItem.title ? `Bài nộp - ${targetItem.title}` : `Bài nộp bài tập #${targetItem.id}`,
+      },
+      fetchBlob: () => fetchHomeworkScanBlob(targetItem.id, { download: false }),
+      fetchDownloadBlob: () => fetchHomeworkScanBlob(targetItem.id, { download: true }),
+    });
+  };
+
+  const activeLearners = useMemo(
+    () => (coursesInCohort || []).filter(
+      (c) => (!c.paymentStatus || c.paymentStatus === 'Paid') && (!c.status || c.status === 'Active'),
+    ),
+    [coursesInCohort],
+  );
 
   // Mentor Create Homework Modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -81,7 +117,8 @@ export default function CohortHomeworkPanel({
   const [selectedLearners, setSelectedLearners] = useState([]);
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
-  const [dueAt, setDueAt] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('23:59');
   const [createError, setCreateError] = useState('');
 
   // Learner drafts & active Submission Modal
@@ -105,7 +142,8 @@ export default function CohortHomeworkPanel({
   const resetCreateForm = () => {
     setTitle('');
     setInstructions('');
-    setDueAt('');
+    setDueDate('');
+    setDueTime('23:59');
     setSelectedLearners([]);
     setCreateError('');
     setScopeMode('common');
@@ -113,6 +151,10 @@ export default function CohortHomeworkPanel({
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!canAssign) {
+      setCreateError(assignBlockedReason || 'Chưa đủ điều kiện giao bài tập cho lớp hiện tại.');
+      return;
+    }
     const cleanTitle = title.trim();
     const cleanInstructions = instructions.trim();
     if (!cleanTitle || !cleanInstructions) {
@@ -123,8 +165,8 @@ export default function CohortHomeworkPanel({
       setCreateError('Chọn ít nhất một học viên để giao bài riêng.');
       return;
     }
-    const isoDue = toIsoWithVnOffset(dueAt);
-    if (dueAt && (!isoDue || new Date(isoDue).getTime() <= Date.now())) {
+    const isoDue = toIsoWithVnOffset(dueDate, dueTime);
+    if (dueDate && (!isoDue || new Date(isoDue).getTime() <= Date.now())) {
       setCreateError('Hạn nộp phải là thời điểm trong tương lai (giờ Việt Nam UTC+7).');
       return;
     }
@@ -137,9 +179,10 @@ export default function CohortHomeworkPanel({
         dueAt: isoDue,
         targetLearnerIds: scopeMode === 'individual' ? selectedLearners : null,
       });
+      await invalidateSidebarCounters(queryClient);
       resetCreateForm();
       setCreateOpen(false);
-    }, 'Đã giao bài tập cho lớp nhóm.');
+    }, 'Đã giao bài tập cho lớp.');
   };
 
   const openGradingDrawer = (item) => {
@@ -167,6 +210,7 @@ export default function CohortHomeworkPanel({
     setGradeError('');
     await onRun(async () => {
       await gradeHomeworkAssignment(gradingItem.id, gradeCheck.payload);
+      await invalidateSidebarCounters(queryClient);
       setGradingItemId(null);
     }, 'Đã chấm và công bố nhận xét cho học viên.');
   };
@@ -208,6 +252,7 @@ export default function CohortHomeworkPanel({
       } else {
         await submitHomeworkText(targetItem.id, { textContent: trimmedText, fileUrl: null });
       }
+      await invalidateSidebarCounters(queryClient);
       setSubmitModalItem(null);
     }, targetItem.submission ? 'Đã cập nhật bài nộp.' : 'Đã nộp bài thành công.');
   };
@@ -222,32 +267,69 @@ export default function CohortHomeworkPanel({
 
   return (
     <Card className="space-y-4">
-      <CardHeader
-        title="Bài tập lớp nhóm (chung & cá nhân)"
-        description="Phân tách rõ bài giao chung cả lớp và bài giao riêng cho từng học viên. Học viên có thể nộp chữ viết hoặc ảnh/PDF bài làm."
-        actions={isMentor && Boolean(cohortId) && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={Plus}
-            disabled={busy}
-            onClick={() => {
-              resetCreateForm();
-              setCreateOpen(true);
-            }}
-          >
-            {tr('Giao bài tập')}
-          </Button>
-        )}
-      />
+      {isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign) && (
+        <div className="flex justify-end">
+          {canAssign ? (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={Plus}
+              disabled={busy}
+              onClick={() => {
+                resetCreateForm();
+                setCreateOpen(true);
+              }}
+            >
+              {tr('Giao bài tập')}
+            </Button>
+          ) : (
+            <Tooltip content={tr(assignBlockedReason || 'Bạn có thể giao bài tập khi lớp bắt đầu.')}>
+              <span className="inline-flex">
+                <Button variant="primary" size="sm" icon={Plus} disabled>
+                  {tr('Giao bài tập')}
+                </Button>
+              </span>
+            </Tooltip>
+          )}
+        </div>
+      )}
+
+      {isMentor && !canAssign && !hideDisabledAssign && Boolean(cohortId) && items.length > 0 && (
+        <Banner tone="info" title={tr(assignBlockedTitle || 'Chưa thể giao bài tập')}>
+          {tr(assignBlockedReason || 'Bạn có thể giao bài tập khi lớp bắt đầu.')}
+        </Banner>
+      )}
 
       {items.length === 0 ? (
         <ContextualEmptyState
-          variant="compact"
+          variant={isFiltered ? 'search' : 'compact'}
           context="homework"
-          illustration="homework"
-          title="Chưa có bài tập nhóm nào được giao"
-          description={isMentor ? 'Bấm "Giao bài tập" để giao bài luyện tập hoặc viết cho lớp.' : 'Khi Giáo viên giao bài, danh sách sẽ hiển thị tại đây.'}
+          illustration={isFiltered ? 'search' : 'homework'}
+          title={
+            isFiltered
+              ? 'Không tìm thấy kết quả phù hợp'
+              : isMentor && !canAssign && !hideDisabledAssign
+                ? (assignBlockedTitle || 'Khóa học chưa bắt đầu')
+                : 'Chưa có bài tập nào được giao'
+          }
+          description={
+            isFiltered
+              ? 'Thử chọn trạng thái khác hoặc xóa bộ lọc để xem toàn bộ bài tập.'
+              : isMentor
+                ? (canAssign
+                    ? 'Nhấn "Giao bài tập" để tạo bài mới cho lớp.'
+                    : (!hideDisabledAssign
+                        ? (assignBlockedReason || 'Bạn có thể giao bài tập khi lớp bắt đầu.')
+                        : ''))
+                : 'Khi Giáo viên giao bài, danh sách sẽ hiển thị tại đây.'
+          }
+          action={
+            isFiltered && onClearFilter ? (
+              <Button type="button" variant="outline" size="sm" onClick={onClearFilter}>
+                {tr('Xóa bộ lọc')}
+              </Button>
+            ) : null
+          }
         />
       ) : (
         <div className="space-y-3">
@@ -404,15 +486,27 @@ export default function CohortHomeworkPanel({
                         {item.submission.lastRevisedAtUtc ? trf(' (chỉnh sửa: {0})', { 0: fmtDate(item.submission.lastRevisedAtUtc) }) : ''}
                       </span>
                       {item.submission.hasScan && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={Download}
-                          disabled={busy}
-                          onClick={() => onRun(() => openHomeworkScan(item.id), 'Đã tải tệp bài làm.')}
-                        >
-                          {tr('Tải tệp ảnh/PDF bài làm')}
-                        </Button>
+                        <div className="inline-flex flex-wrap items-center gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={Eye}
+                            loading={attachmentPreview.busyKey === `hw:${item.id}:view`}
+                            disabled={busy || Boolean(attachmentPreview.busyKey)}
+                            onClick={() => handleViewHomeworkScan(item)}
+                          >
+                            {tr('Xem bài nộp')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={Download}
+                            disabled={busy || Boolean(attachmentPreview.busyKey)}
+                            onClick={() => onRun(() => openHomeworkScan(item.id, { download: true }), 'Đã tải tệp bài làm.')}
+                          >
+                            {tr('Tải tệp')}
+                          </Button>
+                        </div>
                       )}
                     </div>
                     {item.submission.textContent && (
@@ -441,7 +535,8 @@ export default function CohortHomeworkPanel({
       <Modal
         open={createOpen}
         onClose={() => !busy && setCreateOpen(false)}
-        title={cohortName ? trf('Giao bài tập cho lớp {0}', { 0: cohortName }) : tr('Giao bài tập cho lớp')}
+        title="Giao bài tập"
+        description={cohortName || ''}
         size="md"
         footer={(
           <>
@@ -453,52 +548,56 @@ export default function CohortHomeworkPanel({
               form="mentor-create-homework-form"
               variant="primary"
               loading={busy}
-              disabled={!title.trim() || !instructions.trim() || (scopeMode === 'individual' && selectedLearners.length === 0)}
+              disabled={!canAssign || !title.trim() || !instructions.trim() || (scopeMode === 'individual' && selectedLearners.length === 0)}
             >
               {tr('Giao bài tập')}
             </Button>
           </>
         )}
       >
-        <form id="mentor-create-homework-form" onSubmit={handleCreate} className="space-y-4">
-          {createError && <Banner tone="danger">{tr(createError)}</Banner>}
+        <form id="mentor-create-homework-form" onSubmit={handleCreate}>
+          <OverlayCard className="space-y-4">
+            <p className="m-0 text-xs leading-5 text-rp-text-muted">
+              {tr('Phân tách rõ bài giao chung cả lớp và bài giao riêng cho từng học viên. Học viên có thể nộp văn bản hoặc ảnh/PDF bài làm.')}
+            </p>
+            {createError && <Banner tone="danger">{tr(createError)}</Banner>}
 
-          <div className="flex flex-wrap gap-4">
-            <Radio
-              name="homework-scope"
-              checked={scopeMode === 'common'}
-              onChange={() => setScopeMode('common')}
-              label="Giao chung cả lớp"
-            />
-            <Radio
-              name="homework-scope"
-              checked={scopeMode === 'individual'}
-              onChange={() => setScopeMode('individual')}
-              label="Giao riêng học viên"
-            />
-          </div>
-
-          {scopeMode === 'individual' && (
-            <div className="space-y-2 rounded-xl border border-rp-line bg-rp-bg-2 p-3">
-              <p className="text-xs font-semibold text-rp-text-2">{tr('Chọn học viên nhận bài:')}</p>
-              {coursesInCohort.length === 0 ? (
-                <p className="text-xs text-rp-text-muted">{tr('Chưa có học viên nào trong lớp.')}</p>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {coursesInCohort.map((c) => (
-                    <Checkbox
-                      key={c.learnerId}
-                      checked={selectedLearners.includes(c.learnerId)}
-                      onChange={() => toggleLearner(c.learnerId)}
-                      label={c.learnerName || tr('Học viên')}
-                    />
-                  ))}
-                </div>
-              )}
+            <div className="flex flex-wrap gap-4">
+              <Radio
+                name="homework-scope"
+                checked={scopeMode === 'common'}
+                onChange={() => setScopeMode('common')}
+                label="Giao chung cả lớp"
+              />
+              <Radio
+                name="homework-scope"
+                checked={scopeMode === 'individual'}
+                disabled={activeLearners.length === 0}
+                onChange={() => setScopeMode('individual')}
+                label="Giao riêng học viên"
+              />
             </div>
-          )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+            {scopeMode === 'individual' && (
+              <div className="rp-overlay-inset space-y-2 p-3">
+                <p className="text-xs font-semibold text-rp-text-2">{tr('Chọn học viên nhận bài:')}</p>
+                {activeLearners.length === 0 ? (
+                  <p className="text-xs text-rp-text-muted">{tr('Lớp chưa có học viên đang theo học.')}</p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {activeLearners.map((c) => (
+                      <Checkbox
+                        key={c.learnerId}
+                        checked={selectedLearners.includes(c.learnerId)}
+                        onChange={() => toggleLearner(c.learnerId)}
+                        label={c.learnerName || tr('Học viên')}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <Field label="Tiêu đề bài tập" required>
               <Input
                 required
@@ -509,27 +608,41 @@ export default function CohortHomeworkPanel({
                 placeholder={tr('Ví dụ: Luyện viết Kanji bài 5')}
               />
             </Field>
-            <Field label="Hạn nộp (giờ Việt Nam, tùy chọn)">
-              <Input
-                type="datetime-local"
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Ngày hết hạn (tùy chọn)">
+                <DatePicker
+                  value={dueDate}
+                  onChange={setDueDate}
+                  disabled={busy}
+                  placeholder={tr('Chọn ngày hạn nộp')}
+                  aria-label={tr('Ngày hết hạn bài tập')}
+                  fullWidth
+                />
+              </Field>
+              <Field label="Giờ hết hạn (24h)">
+                <TimeInput
+                  value={dueTime}
+                  onChange={(e) => setDueTime(e.target.value)}
+                  disabled={busy || !dueDate}
+                  step={900}
+                  aria-label={tr('Giờ hết hạn bài tập')}
+                />
+              </Field>
+            </div>
+
+            <Field label="Hướng dẫn chi tiết" required counter={`${instructions.trim().length} / 10000`}>
+              <Textarea
+                required
+                rows={5}
                 disabled={busy}
-                value={dueAt}
-                onChange={(e) => setDueAt(e.target.value)}
+                maxLength={10000}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                placeholder={tr('Nêu rõ yêu cầu, cấu trúc cần luyện và hình thức nộp bài…')}
               />
             </Field>
-          </div>
-
-          <Field label="Hướng dẫn chi tiết" required counter={`${instructions.trim().length} / 10000`}>
-            <Textarea
-              required
-              rows={5}
-              disabled={busy}
-              maxLength={10000}
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              placeholder={tr('Nêu rõ yêu cầu, cấu trúc cần luyện và hình thức nộp bài…')}
-            />
-          </Field>
+          </OverlayCard>
         </form>
       </Modal>
 
@@ -558,50 +671,52 @@ export default function CohortHomeworkPanel({
         )}
       >
         {submitModalItem && (
-          <form id="learner-submit-homework-form" onSubmit={handleLearnerSubmit} className="space-y-4">
-            {modalBlockedByExercises && (
-              <Banner tone="warning">
-                {trf('Cần hoàn thành {0}/{1} bài luyện tập đính kèm trước khi nộp bài.', {
-                  0: modalUnfinishedExercises.length,
-                  1: attachedModalExercises.length,
-                })}
-              </Banner>
-            )}
+          <form id="learner-submit-homework-form" onSubmit={handleLearnerSubmit}>
+            <OverlayCard className="space-y-4">
+              {modalBlockedByExercises && (
+                <Banner tone="warning">
+                  {trf('Cần hoàn thành {0}/{1} bài luyện tập đính kèm trước khi nộp bài.', {
+                    0: modalUnfinishedExercises.length,
+                    1: attachedModalExercises.length,
+                  })}
+                </Banner>
+              )}
 
-            <Field
-              label={submitModalItem.submission ? 'Chỉnh sửa câu trả lời (trước khi Giáo viên chấm)' : 'Nội dung bài làm'}
-              counter={`${submitItemDraft.text.length} / 20000`}
-            >
-              <Textarea
-                rows={5}
-                disabled={busy}
-                maxLength={20000}
-                value={submitItemDraft.text}
-                onChange={(e) =>
-                  setDrafts((cur) => ({
-                    ...cur,
-                    [submitModalItem.id]: { ...cur[submitModalItem.id], text: e.target.value },
-                  }))
-                }
-                placeholder={tr('Nhập đáp án tiếng Nhật, giải thích hoặc ghi chú bài viết…')}
-              />
-            </Field>
+              <Field
+                label={submitModalItem.submission ? 'Chỉnh sửa câu trả lời (trước khi Giáo viên chấm)' : 'Nội dung bài làm'}
+                counter={`${submitItemDraft.text.length} / 20000`}
+              >
+                <Textarea
+                  rows={5}
+                  disabled={busy}
+                  maxLength={20000}
+                  value={submitItemDraft.text}
+                  onChange={(e) =>
+                    setDrafts((cur) => ({
+                      ...cur,
+                      [submitModalItem.id]: { ...cur[submitModalItem.id], text: e.target.value },
+                    }))
+                  }
+                  placeholder={tr('Nhập đáp án tiếng Nhật, giải thích hoặc ghi chú bài viết…')}
+                />
+              </Field>
 
-            <Field label="Ảnh / PDF bài viết tay (không bắt buộc)" hint="PNG, JPG hoặc PDF · tối đa 10 MB.">
-              <FileUpload
-                label="Chọn ảnh hoặc PDF bài làm"
-                accept={HOMEWORK_SCAN_TYPES}
-                maxBytes={HOMEWORK_SCAN_MAX_BYTES}
-                files={submitItemDraft.files}
-                disabled={busy}
-                onChange={(nextFiles) =>
-                  setDrafts((cur) => ({
-                    ...cur,
-                    [submitModalItem.id]: { ...cur[submitModalItem.id], files: nextFiles },
-                  }))
-                }
-              />
-            </Field>
+              <Field label="Ảnh / PDF bài viết tay (không bắt buộc)" hint="PNG, JPG hoặc PDF · tối đa 10 MB.">
+                <FileUpload
+                  label="Chọn ảnh hoặc PDF bài làm"
+                  accept={HOMEWORK_SCAN_TYPES}
+                  maxBytes={HOMEWORK_SCAN_MAX_BYTES}
+                  files={submitItemDraft.files}
+                  disabled={busy}
+                  onChange={(nextFiles) =>
+                    setDrafts((cur) => ({
+                      ...cur,
+                      [submitModalItem.id]: { ...cur[submitModalItem.id], files: nextFiles },
+                    }))
+                  }
+                />
+              </Field>
+            </OverlayCard>
           </form>
         )}
       </Modal>
@@ -615,7 +730,7 @@ export default function CohortHomeworkPanel({
       >
         {gradingItem && activeGradeDraft && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3.5 space-y-2 text-xs">
+            <OverlayCard className="space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="text-sm text-rp-text">{gradingItem.title}</strong>
                 {gradingItem.learnerName && <Badge tone="brand" icon={false} size="sm">{gradingItem.learnerName}</Badge>}
@@ -624,40 +739,52 @@ export default function CohortHomeworkPanel({
                 <p className="whitespace-pre-wrap text-rp-text-2 leading-relaxed">{gradingItem.instructions}</p>
               )}
               {gradingItem.submission && (
-                <div className="border-t border-rp-line pt-2 space-y-2">
+                <div className="border-t border-[var(--rp-drawer-inset-border)] pt-2.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-rp-text-muted">
                     <span>
                       {tr('Nộp lần')} {gradingItem.submission.revisionCount} {tr('lúc')} {fmtDate(gradingItem.submission.submittedAt)}
                     </span>
                     {gradingItem.submission.hasScan && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={Download}
-                        disabled={busy}
-                        onClick={() => onRun(() => openHomeworkScan(gradingItem.id), 'Đã tải tệp bài làm.')}
-                      >
-                        {tr('Tải tệp ảnh/PDF bài làm')}
-                      </Button>
+                      <div className="inline-flex flex-wrap items-center gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={Eye}
+                          loading={attachmentPreview.busyKey === `hw:${gradingItem.id}:view`}
+                          disabled={busy || Boolean(attachmentPreview.busyKey)}
+                          onClick={() => handleViewHomeworkScan(gradingItem)}
+                        >
+                          {tr('Xem bài nộp')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={Download}
+                          disabled={busy || Boolean(attachmentPreview.busyKey)}
+                          onClick={() => onRun(() => openHomeworkScan(gradingItem.id, { download: true }), 'Đã tải tệp bài làm.')}
+                        >
+                          {tr('Tải tệp')}
+                        </Button>
+                      </div>
                     )}
                   </div>
                   {gradingItem.submission.textContent && (
-                    <p className="whitespace-pre-wrap rounded-lg bg-rp-surface p-2.5 text-[13px] text-rp-text">
+                    <p className="rp-overlay-inset whitespace-pre-wrap p-2.5 text-[13px] text-rp-text">
                       {gradingItem.submission.textContent}
                     </p>
                   )}
                 </div>
               )}
-            </div>
+            </OverlayCard>
 
             {/* Trợ lý chấm bài AI */}
-            <div className="space-y-2 rounded-xl border border-rp-line bg-rp-surface p-3.5">
+            <OverlayCard className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-rp-text">{tr('Gợi ý chấm bài AI (chỉ Giáo viên xem)')}</span>
                 <Button
                   variant="soft"
                   size="sm"
-                  icon={Sparkles}
+                  icon={ClipboardCheck}
                   disabled={busy}
                   onClick={() => onRun(() => generateHomeworkAiDraft(gradingItem.id), aiDraftNotice)}
                 >
@@ -668,7 +795,7 @@ export default function CohortHomeworkPanel({
                 <Banner tone="warning">{gradingItem.aiDraft.unavailableReason}</Banner>
               )}
               {gradingItem.aiDraft?.feedback && (
-                <div className="rounded-lg bg-rp-bg-2 p-2.5 text-xs text-rp-text-2 space-y-1">
+                <div className="rp-overlay-inset p-2.5 text-xs text-rp-text-2 space-y-1">
                   {gradingItem.aiDraft.suggestedScore != null && (
                     <p className="font-semibold text-rp-brand-strong">
                       {tr('Điểm gợi ý:')} {gradingItem.aiDraft.suggestedScore}/100
@@ -677,75 +804,89 @@ export default function CohortHomeworkPanel({
                   <p className="whitespace-pre-wrap leading-relaxed">{gradingItem.aiDraft.feedback}</p>
                 </div>
               )}
-            </div>
+            </OverlayCard>
 
             {gradeError && <Banner tone="danger">{gradeError}</Banner>}
 
-            <form onSubmit={handleGradeSubmit} className="space-y-4 border-t border-rp-line pt-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Kết quả" required>
-                  <CustomSelect
-                    disabled={busy}
-                    value={String(Boolean(activeGradeDraft.passed))}
-                    onChange={(val) => setGradeInputs((cur) => ({
-                      ...cur,
-                      [gradingItem.id]: { ...activeGradeDraft, passed: val === 'true' },
-                    }))}
-                    options={[
-                      { value: 'true', label: tr('Đạt') },
-                      { value: 'false', label: tr('Chưa đạt') },
-                    ]}
-                  />
-                </Field>
+            <OverlayCard>
+              <form onSubmit={handleGradeSubmit} className="space-y-4">
+                <OverlayCardHeader icon={ClipboardCheck} title="Kết quả & nhận xét" />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Kết quả" required>
+                    <CustomSelect
+                      disabled={busy}
+                      value={String(Boolean(activeGradeDraft.passed))}
+                      onChange={(val) => setGradeInputs((cur) => ({
+                        ...cur,
+                        [gradingItem.id]: { ...activeGradeDraft, passed: val === 'true' },
+                      }))}
+                      options={[
+                        { value: 'true', label: tr('Đạt') },
+                        { value: 'false', label: tr('Chưa đạt') },
+                      ]}
+                    />
+                  </Field>
 
-                <Field label="Điểm (0–100)" required>
-                  <Input
+                  <Field label="Điểm (0–100)" required>
+                    <Input
+                      required
+                      type="number"
+                      disabled={busy}
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={activeGradeDraft.score}
+                      onChange={(e) => setGradeInputs((cur) => ({
+                        ...cur,
+                        [gradingItem.id]: { ...activeGradeDraft, score: e.target.value },
+                      }))}
+                    />
+                  </Field>
+                </div>
+
+                <Field
+                  label="Nhận xét chính thức gửi học viên"
+                  required
+                  counter={`${(activeGradeDraft.feedback || '').trim().length} / ${HOMEWORK_FEEDBACK_MAX}`}
+                >
+                  <Textarea
                     required
-                    type="number"
+                    rows={5}
                     disabled={busy}
-                    min={0}
-                    max={100}
-                    step="0.5"
-                    value={activeGradeDraft.score}
+                    maxLength={HOMEWORK_FEEDBACK_MAX}
+                    value={activeGradeDraft.feedback}
                     onChange={(e) => setGradeInputs((cur) => ({
                       ...cur,
-                      [gradingItem.id]: { ...activeGradeDraft, score: e.target.value },
+                      [gradingItem.id]: { ...activeGradeDraft, feedback: e.target.value },
                     }))}
+                    placeholder={tr('Nhận xét chi tiết điểm mạnh, lỗi cần sửa và hướng ôn luyện tiếp theo…')}
                   />
                 </Field>
-              </div>
 
-              <Field
-                label="Nhận xét chính thức gửi học viên"
-                required
-                counter={`${(activeGradeDraft.feedback || '').trim().length} / ${HOMEWORK_FEEDBACK_MAX}`}
-              >
-                <Textarea
-                  required
-                  rows={5}
-                  disabled={busy}
-                  maxLength={HOMEWORK_FEEDBACK_MAX}
-                  value={activeGradeDraft.feedback}
-                  onChange={(e) => setGradeInputs((cur) => ({
-                    ...cur,
-                    [gradingItem.id]: { ...activeGradeDraft, feedback: e.target.value },
-                  }))}
-                  placeholder={tr('Nhận xét chi tiết điểm mạnh, lỗi cần sửa và hướng ôn luyện tiếp theo…')}
-                />
-              </Field>
-
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="secondary" onClick={() => setGradingItemId(null)} disabled={busy}>
-                  {tr('Đóng')}
-                </Button>
-                <Button type="submit" variant="primary" loading={busy}>
-                  {tr('Lưu & công bố kết quả')}
-                </Button>
-              </div>
-            </form>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" onClick={() => setGradingItemId(null)} disabled={busy}>
+                    {tr('Đóng')}
+                  </Button>
+                  <Button type="submit" variant="primary" loading={busy}>
+                    {tr('Lưu & công bố kết quả')}
+                  </Button>
+                </div>
+              </form>
+            </OverlayCard>
           </div>
         )}
       </Drawer>
+
+      <AttachmentPreviewModal
+        open={attachmentPreview.modalOpen}
+        onClose={attachmentPreview.closePreview}
+        attachment={attachmentPreview.activeAttachment}
+        loading={attachmentPreview.previewLoading}
+        error={attachmentPreview.previewError}
+        preview={attachmentPreview.previewData}
+        onDownload={attachmentPreview.handleDownloadActive}
+        downloading={Boolean(attachmentPreview.busyKey && attachmentPreview.busyKey.endsWith('-modal-dl'))}
+      />
     </Card>
   );
 }

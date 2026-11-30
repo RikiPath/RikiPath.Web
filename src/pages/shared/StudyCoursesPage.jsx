@@ -1,24 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AdminShell, MentorShell, LearnerShell } from '@/layouts';
-import { ContextualEmptyState, ContextualErrorState, FeatureIcon, RefreshButton, RefreshingIndicator, SakuraLoader, notify } from '@/components/ui';
+import { ContextualEmptyState, ContextualErrorState, CustomSelect, DateInput, FeatureIcon, Input, RefreshButton, RefreshingIndicator, SakuraLoader, Select, Textarea, notify } from '@/components/ui';
 import { IllustratedPageHeader } from '@/features/learner-ui';
 import { recordDiagnostic } from '@/api/diagnostics.js';
 import HoldCountdown from '@/features/checkout/components/HoldCountdown.jsx';
 import {
-  cancelCohortEnrollment,
   courseGet,
   coursePost,
-  getAdminAvailabilitySlots,
   getCohortHomework,
   getCohorts,
   getCourseCompletionSummary,
   getMentorLearnerSkillProfile,
   getMyEntitlements,
-  INTENSITY_OPTIONS,
   openRetakeEvidence,
   reconcileCoursePayment,
-  saveCoursePlan,
   saveRetakeSupportPlan,
   uploadRetakeEvidence,
 } from '@/features/cohorts/api/cohortApi';
@@ -37,10 +33,10 @@ import CohortComplaintPanel from '@/features/complaints/components/CohortComplai
 import CohortScheduleRequestPanel from '@/features/scheduling/components/CohortScheduleRequestPanel';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
 import LearnerCohortDiscoveryPanel from '@/features/cohorts/components/LearnerCohortDiscoveryPanel';
-import { courseHasStarted } from '@/features/cohorts/utils/completionHelpers';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import './studyCourses.css';
-import { useLocale, currentIntlTag, translateText } from '@/locales/locale.js';
+import { useLocale, translateText } from '@/locales/locale.js';
 
 const labels = {
   PendingPayment: 'Chờ thanh toán',
@@ -50,7 +46,7 @@ const labels = {
   Cancelled: 'Đã hủy',
   PaymentFailed: 'Thanh toán không thành công',
   PaymentExpired: 'Thanh toán hết hạn',
-  PaymentReview: 'Đã nhận thanh toán – chờ Admin xử lý',
+  PaymentReview: 'Đã nhận thanh toán – chờ Quản trị viên xử lý',
   Scheduled: 'Chờ học',
   Present: 'Có mặt',
   Absent: 'Vắng',
@@ -66,25 +62,7 @@ const labels = {
 const show = (value) => translateText(labels[value] || value);
 const date = (value) => (value ? formatVnDateTime(value, '—') : '—');
 const utc = (value) => new Date(value).toISOString();
-const money = (value) => `${Number(value || 0).toLocaleString(currentIntlTag())} ₫`;
-const DEFAULT_COURSE_WEEKS = 10;
-const DEFAULT_SESSION_MINUTES = 90;
 const errText = (e) => describeApiError(e).message;
-const blankPlan = {
-  name: '',
-  certificateLevelId: '',
-  durationMonths: 3,
-  intensity: 'Standard',
-  sessionsPerWeek: 3,
-  sessionMinutes: DEFAULT_SESSION_MINUTES,
-  totalSessions: DEFAULT_COURSE_WEEKS * 3,
-  retakeClaimDays: '',
-  price: '',
-  isPublished: false,
-  revision: 1,
-  sessionType: 'Group',
-  capacity: 4,
-};
 
 function Field({ title, children }) {
   const { tr } = useLocale();
@@ -151,12 +129,9 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
 
   const [tab, setTab] = useState(learner ? (initialPayOsReturn.hasCallback ? 'my-courses' : 'cohorts') : 'manage');
   const [courses, setCourses] = useState([]);
-  const [plans, setPlans] = useState([]);
-  const [levels, setLevels] = useState([]);
   const [mentors, setMentors] = useState([]);
   const [cohorts, setCohorts] = useState([]);
   const [myEntitlements, setMyEntitlements] = useState([]);
-  const [adminSlots, setAdminSlots] = useState([]);
   const [cohortHomework, setCohortHomework] = useState([]);
   const [homeworkLoading, setHomeworkLoading] = useState(false);
   const [homeworkError, setHomeworkError] = useState(null);
@@ -164,8 +139,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   const [skillProfile, setSkillProfile] = useState(null);
   const [skillProfileError, setSkillProfileError] = useState(null);
   const [selected, setSelected] = useState(() => (initialPayOsReturn.courseId > 0 ? initialPayOsReturn.courseId : null));
-  const [plan, setPlan] = useState(blankPlan);
-  const [cancelReason, setCancelReason] = useState('');
   const [supportDrafts, setSupportDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -178,19 +151,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   const [groupPolicy, setGroupPolicy] = useState(null);
   const [policyError, setPolicyError] = useState(null);
   const [completion, setCompletion] = useState(null); // { courseId, data, error }
-  const [nowMs, setNowMs] = useState(0);
   const [sessionUserId] = useState(() => getSession()?.userId ?? null);
-
-  // Đồng hồ cập nhật ngoài render (tránh Date.now() trong render).
-  useEffect(() => {
-    const tick = () => setNowMs(Date.now());
-    const first = setTimeout(tick, 0);
-    const timer = setInterval(tick, 60000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
-  }, []);
 
   useEffect(() => {
     if (!admin) return undefined;
@@ -215,30 +176,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
     };
   }, [admin]);
 
-  const courseWeeks = Number(groupPolicy?.courseDurationWeeks) || DEFAULT_COURSE_WEEKS;
-  const policySessionMinutes = Number(groupPolicy?.sessionMinutes) || DEFAULT_SESSION_MINUTES;
-  const allowedSpw = useMemo(() => {
-    const parsed = String(groupPolicy?.allowedSessionsPerWeekCsv || '')
-      .split(',')
-      .map((x) => Number(x.trim()))
-      .filter((n) => Number.isInteger(n) && n > 0);
-    return parsed.length ? parsed : [2, 3, 4];
-  }, [groupPolicy]);
-  const intensityOptions = INTENSITY_OPTIONS.filter((o) => allowedSpw.includes(o.sessionsPerWeek));
-  const recommendedSpw = Number(groupPolicy?.defaultSessionsPerWeek) || 3;
-  const applyIntensity = (intensity) =>
-    setPlan((p) => {
-      const opt = INTENSITY_OPTIONS.find((o) => o.value === intensity);
-      if (!opt) return { ...p, intensity };
-      return {
-        ...p,
-        intensity,
-        sessionsPerWeek: opt.sessionsPerWeek,
-        totalSessions: courseWeeks * opt.sessionsPerWeek,
-        sessionMinutes: policySessionMinutes,
-      };
-    });
-
   const current = courses.find((c) => c.id === selected) || courses[0] || null;
   const currentCohort = useMemo(
     () => (current?.cohortId ? cohorts.find((g) => g.id === current.cohortId) || null : null),
@@ -250,26 +187,20 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   );
 
   async function fetchSnapshot() {
-    const [c, p, l, ch, m, ent, slots] = await Promise.all([
+    const [c, ch, m, ent] = await Promise.all([
       courseGet(),
-      courseGet('/plans'),
-      courseGet('/catalog'),
       getCohorts(),
       admin ? courseGet('/mentors') : Promise.resolve([]),
       learner ? getMyEntitlements() : Promise.resolve([]),
-      admin ? getAdminAvailabilitySlots() : Promise.resolve([]),
     ]);
-    return { c, p, l, ch, m, ent, slots };
+    return { c, ch, m, ent };
   }
 
-  function applySnapshot({ c, p, l, ch, m, ent, slots }) {
+  function applySnapshot({ c, ch, m, ent }) {
     setCourses(c);
-    setPlans(p);
-    setLevels(l);
     setCohorts(ch);
     setMentors(m);
     setMyEntitlements(ent);
-    setAdminSlots(slots);
     setSelected((cur) => (cur && c.some((x) => x.id === cur) ? cur : c[0]?.id || null));
   }
 
@@ -282,23 +213,17 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
     let alive = true;
     Promise.all([
       courseGet(),
-      courseGet('/plans'),
-      courseGet('/catalog'),
       getCohorts(),
       admin ? courseGet('/mentors') : Promise.resolve([]),
       learner ? getMyEntitlements() : Promise.resolve([]),
-      admin ? getAdminAvailabilitySlots() : Promise.resolve([]),
     ])
-      .then(([c, p, l, ch, m, ent, slots]) => {
+      .then(([c, ch, m, ent]) => {
         if (!alive) return;
         setLoadError(null);
         setCourses(c);
-        setPlans(p);
-        setLevels(l);
         setCohorts(ch);
         setMentors(m);
         setMyEntitlements(ent);
-        setAdminSlots(slots);
         setSelected((cur) => (cur && c.some((x) => x.id === cur) ? cur : c[0]?.id || null));
       })
       .catch((e) => {
@@ -369,8 +294,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   }, [learner, current?.id, current?.cohortId, current?.status]);
 
   const activeCompletion = completion && current && completion.courseId === current.id ? completion : null;
-  const completionMentors = activeCompletion?.data?.mentors || (current?.mentorId ? [{ mentorId: current.mentorId, mentorName: current.mentorName }] : []);
-  const currentStarted = courseHasStarted(current, nowMs);
   const mentorCohorts = useMemo(() => {
     if (!mentor) return [];
     const ids = new Set(courses.map((c) => c.cohortId).filter(Boolean));
@@ -521,12 +444,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   }
 
   const post = (path, body, message) => action(() => coursePost(`/${current.id}${path}`, body), message);
-  const changePlan = (key, value) =>
-    setPlan((p) => {
-      if (key !== 'sessionsPerWeek') return { ...p, [key]: value };
-      const match = INTENSITY_OPTIONS.find((o) => o.sessionsPerWeek === Number(value));
-      return { ...p, sessionsPerWeek: value, intensity: match ? match.value : 'Custom' };
-    });
 
   return (
     <Shell breadcrumb={learner ? tr('Lớp học nhóm') : mentor ? tr('Quản lý lớp nhóm') : tr('Gói học, lớp & ghi danh')}>
@@ -536,7 +453,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
             icon="group"
             tone="sky"
             className="mb-3"
-            eyebrow={tr('Học nhóm · 10 tuần · 90 phút/buổi · 1–4 học viên')}
+            eyebrow={tr('Lớp học nhóm cố định theo chính sách hiện hành')}
             title={tr('Lớp ôn JLPT & Khóa học của tôi')}
             description={tr('Học theo lớp nhóm cố định · Điểm danh, bài tập chung và bài tập cá nhân, hỗ trợ ôn lại JLPT minh bạch.')}
             actions={
@@ -556,7 +473,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
             <div className="flex items-start gap-3">
               <FeatureIcon feature="mentor" size="lg" />
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-rp-brand">{tr('Học nhóm · 10 tuần · 90 phút/buổi · 1–4 học viên')}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-rp-brand">{tr('Lớp học nhóm cố định theo chính sách hiện hành')}</p>
                 <h1>{admin ? tr('Quản lý Lớp nhóm, Quyền & Khóa JLPT') : tr('Lớp phụ trách & bài tập về nhà')}</h1>
                 <p className="course-meta">{tr('Học theo lớp nhóm cố định · Điểm danh, bài tập chung và bài tập cá nhân, hỗ trợ ôn lại JLPT minh bạch.')}</p>
               </div>
@@ -636,131 +553,16 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
             {admin && (
               <>
                 <AdminCohortConsolePanel
-                  plans={plans}
                   cohorts={cohorts}
-                  mentors={mentors}
-                  adminSlots={adminSlots}
+                  courses={courses}
+                  groupPolicy={groupPolicy}
                   busy={busy}
-                  onRun={action}
                 />
                 <AdminCohortScheduleRequestsPanel busy={busy} onRun={action} />
                 <AdminCohortTransferQueuePanel busy={busy} onRun={action} />
                 <AdminCohortComplaintsPanel busy={busy} onRun={action} />
                 <AdminMentorReplacementPanel cohorts={cohorts} mentors={mentors} busy={busy} onRun={action} />
-                <section className="course-box">
-                  <h2>{tr('Cấu hình gói khóa học')}</h2>
-                  <Form
-                    title={plan.id ? trf('Sửa gói #{0}', { 0: plan.id }) : tr('Tạo gói mới')}
-                    busy={busy}
-                    submit={() =>
-                      action(async () => {
-                        await saveCoursePlan({
-                          ...plan,
-                          intensity: plan.intensity || 'Custom',
-                          certificateLevelId: Number(plan.certificateLevelId),
-                          durationMonths: Number(plan.durationMonths),
-                          sessionsPerWeek: Number(plan.sessionsPerWeek),
-                          sessionMinutes: plan.sessionMinutes === '' ? null : Number(plan.sessionMinutes),
-                          totalSessions: plan.totalSessions === '' ? null : Number(plan.totalSessions),
-                          retakeClaimDays: plan.retakeClaimDays === '' ? null : Number(plan.retakeClaimDays),
-                          price: Number(plan.price || 0),
-                          capacity: Number(plan.capacity || 1),
-                        });
-                        setPlan({ ...blankPlan });
-                      })
-                    }
-                  >
-                    <Field title={tr('Tên gói')}><input required maxLength={200} value={plan.name} onChange={(e) => changePlan('name', e.target.value)} /></Field>
-                    <Field title={tr('Loại lớp')}>
-                      <select value="Group" onChange={() => changePlan('sessionType', 'Group')}>
-                        <option value="Group">{tr('Lớp nhóm')}</option>
-                      </select>
-                    </Field>
-                    <Field title={tr('Cường độ học')}>
-                      <select value={plan.intensity || 'Custom'} onChange={(e) => applyIntensity(e.target.value)}>
-                        {intensityOptions.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {tr(o.label)} · {o.sessionsPerWeek}{' '}{tr('buổi/tuần')}{o.sessionsPerWeek === recommendedSpw ? tr(' (khuyến nghị)') : ''}
-                          </option>
-                        ))}
-                        <option value="Custom">{tr('Tùy chỉnh')}</option>
-                      </select>
-                    </Field>
-                    <p className="course-meta" style={{ flexBasis: '100%' }}>
-                      {tr('Khóa')}{' '}{courseWeeks}{' '}{tr('tuần ·')}{' '}{plan.sessionsPerWeek || '—'}{' '}{tr('buổi/tuần ·')}{' '}{plan.totalSessions || '—'}{' '}{tr('buổi ·')}{' '}
-                      {plan.sessionMinutes || '—'}{' '}{tr('phút/buổi')}
-                      {plan.totalSessions && plan.sessionMinutes ? trf(' · tổng {0} giờ', { 0: Math.round((Number(plan.totalSessions) * Number(plan.sessionMinutes)) / 6) / 10 }) : ''}
-                      {' '}{tr('(máy chủ kiểm tra lại theo chính sách hiện hành)')}
-                    </p>
-                    <Field title={tr('Sĩ số tối đa')}>
-                      <input type="number" min={1} max={20} value={plan.capacity ?? 1} onChange={(e) => changePlan('capacity', e.target.value)} />
-                    </Field>
-                    <Field title={tr('Cấp độ JLPT')}>
-                      <select required value={plan.certificateLevelId} onChange={(e) => changePlan('certificateLevelId', e.target.value)}>
-                        <option value="">{tr('Chọn cấp độ')}</option>
-                        {levels.map((l) => <option key={l.id} value={l.id}>{l.certificateType} · {l.code}</option>)}
-                      </select>
-                    </Field>
-                    {[
-                      ['durationMonths', 'Số tháng', 1, 36],
-                      ['sessionsPerWeek', 'Buổi/tuần', 1, 7],
-                      ['sessionMinutes', 'Phút/buổi', 15, 240],
-                      ['totalSessions', 'Tổng buổi', 1, 500],
-                      ['retakeClaimDays', 'Hạn yêu cầu JLPT (ngày)', 1, 730],
-                      ['price', 'Học phí (VND)', 0, 2147483647],
-                    ].map(([key, title, min, max]) => (
-                      <Field key={key} title={title}>
-                        <input
-                          type="number"
-                          min={min}
-                          max={max}
-                          required={key === 'durationMonths' || key === 'sessionsPerWeek'}
-                          value={plan[key] ?? ''}
-                          onChange={(e) => changePlan(key, e.target.value)}
-                        />
-                      </Field>
-                    ))}
-                    <label><input type="checkbox" checked={plan.isPublished} onChange={(e) => changePlan('isPublished', e.target.checked)} />{' '}{tr('Mở bán')}</label>
-                  </Form>
-                </section>
               </>
-            )}
-
-            {admin && (
-              <section className="course-box">
-                <h2>{tr('Danh sách gói đã cấu hình')}</h2>
-                <div className="course-grid">
-                  {plans.map((p) => (
-                    <article className="course-box" key={p.id}>
-                      <span className="course-badge">{p.sessionType === 'Group' ? tr('Học nhóm') : p.sessionType} · {p.level}</span>{' '}
-                      {p.intensityLabel && <span className="course-badge">{p.intensityLabel}</span>}{' '}
-                      {p.isRecommendedIntensity && <span className="course-badge ok">{tr('Khuyến nghị')}</span>}
-                      <h3 style={{ marginTop: 8 }}>{p.name}</h3>
-                      <p>
-                        {p.durationMonths}{' '}{tr('tháng ·')}{' '}{p.sessionsPerWeek}{' '}{tr('buổi/tuần ·')}{' '}{p.totalSessions ?? '—'}{' '}{tr('buổi')}
-                        {p.totalTeachingHours != null ? trf(' · {0} giờ học', { 0: p.totalTeachingHours }) : ''}{' '}{tr('· sĩ số')}{' '}{p.capacity}
-                      </p>
-                      <strong>{money(p.price)}</strong>
-                      <div style={{ marginTop: 10 }}>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            setPlan({
-                              ...p,
-                              intensity: p.intensity || 'Custom',
-                              sessionMinutes: p.sessionMinutes ?? '',
-                              totalSessions: p.totalSessions ?? '',
-                              retakeClaimDays: p.retakeClaimDays ?? '',
-                            })
-                          }
-                        >
-                          {p.isPublished ? tr('Đang mở') : tr('Nháp')}{' '}{tr('· Sửa')}
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
             )}
 
             {(!learner || tab === 'my-courses') && (
@@ -789,16 +591,17 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                       action={learner && <button type="button" className="course-primary" onClick={() => setTab('cohorts')}>{tr('Xem lớp ôn JLPT')}</button>}
                     />
                   ) : (
-                    <label className="course-field" style={{ maxWidth: 520 }}>
-                      <span>{tr('Chọn hồ sơ khóa / lớp')}</span>
-                      <select value={current?.id ?? ''} onChange={(e) => setSelected(Number(e.target.value) || null)}>
-                        {courses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.level}) · {c.learnerName} · {show(c.status)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="max-w-[520px] pt-1">
+                      <CustomSelect
+                        label={tr('Chọn hồ sơ khóa / lớp')}
+                        value={current?.id != null ? String(current.id) : ''}
+                        onChange={(val) => setSelected(Number(val) || null)}
+                        options={courses.map((c) => ({
+                          value: String(c.id),
+                          label: `${c.name} (${c.level}) · ${c.learnerName} · ${show(c.status)}`,
+                        }))}
+                      />
+                    </div>
                   )}
                 </section>
 
@@ -887,37 +690,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                         </p>
                       )}
 
-                      {learner && current.cohortId && current.status === 'Active' && currentStarted && (
-                        <p className="course-meta">
-                          {tr('Khóa học đã bắt đầu nên không thể tự hủy ghi danh. Nếu gặp vấn đề, vui lòng gửi khiếu nại ở mục bên dưới.')}
-                        </p>
-                      )}
-                      {learner && current.cohortId && current.status === 'Active' && nowMs > 0 && !currentStarted && (
-                        <div className="course-form">
-                          <div className="course-buttons">
-                            <input
-                              value={cancelReason}
-                              onChange={(e) => setCancelReason(e.target.value)}
-                              maxLength={1000}
-                              placeholder={tr('Lý do xin rời lớp trước giờ khóa (chỉ hủy cho cá nhân bạn)')}
-                              style={{ maxWidth: 380 }}
-                            />
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                action(
-                                  () => cancelCohortEnrollment(current.id, cancelReason),
-                                  'Đã hủy ghi danh cá nhân và giải phóng 1 chỗ trong lớp.'
-                                )
-                              }
-                            >
-                              {tr('Hủy ghi danh cá nhân')}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
                       {mentor && current.status === 'Transferred' && (
                         <p className="course-notice">{tr('Học viên đã chuyển sang lớp khác; buổi đã học và bài tập cũ vẫn được lưu trong hồ sơ này.')}</p>
                       )}
@@ -928,7 +700,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                       </p>
                       <p className="course-meta">
                         {current.eligibility.canClaim
-                          ? tr('Đủ điều kiện nộp minh chứng trượt JLPT chính thức để Admin xem xét hỗ trợ.')
+                          ? tr('Đủ điều kiện nộp minh chứng trượt JLPT chính thức để Quản trị viên xem xét hỗ trợ.')
                           : current.eligibility.reasons.join(' ')}
                       </p>
 
@@ -948,18 +720,11 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                       <LearnerCohortTransferPanel course={current} cohorts={cohorts} busy={busy} onRun={action} />
                     )}
 
-                    {learner && current.cohortId && (
+                    {learner && current.cohortId && (activeCompletion?.data?.isClassCompleted || current.status === 'Completed') && (
                       <CohortCompletionSummary
-                        courseId={current.id}
                         summary={activeCompletion?.data || null}
                         error={activeCompletion?.error || ''}
-                        busy={busy}
-                        onRun={action}
                       />
-                    )}
-
-                    {learner && (
-                      <CohortComplaintPanel role="Learner" course={current} mentors={completionMentors} busy={busy} onRun={action} />
                     )}
 
                     {mentor && skillProfileError && (
@@ -983,7 +748,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                         <div className="course-buttons">
                           {(visibleSkillProfile.skills || []).map((sk) => (
                             <span className="course-badge" key={sk.skill}>
-                              {sk.skill}: {sk.averageScorePercent != null ? `${sk.averageScorePercent}%` : tr('Chưa có mẫu')}
+                              {sk.skillLabel || tr(sk.skill)}: {sk.averageScorePercent != null ? `${sk.averageScorePercent}%` : tr('Chưa có mẫu')}
                             </span>
                           ))}
                         </div>
@@ -1017,20 +782,19 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                                 )}
                               </div>
                               {s.note && <p className="course-meta">{tr(s.note)}</p>}
-                              {(admin || mentor) && current.status === 'Active' && s.status === 'Scheduled' && (
+                              {/* Class (cohort) attendance runs per session in the class workspace; this legacy form is individual-course only. */}
+                              {(admin || mentor) && !current.cohortId && current.status === 'Active' && s.status === 'Scheduled' && (
                                 <Form
                                   title={tr('Điểm danh buổi học')}
                                   busy={busy}
                                   submit={(f) => post(`/sessions/${s.id}/attendance`, { status: f.get('status'), note: f.get('note') })}
                                 >
-                                  <Field title={tr('Trạng thái')}>
-                                    <select name="status">
-                                      {['Present', 'Absent', 'ExcusedAbsent', 'CancelledByMentor'].map((x) => (
-                                        <option value={x} key={x}>{show(x)}</option>
-                                      ))}
-                                    </select>
-                                  </Field>
-                                  <Field title={tr('Ghi chú điểm danh')}><input required name="note" maxLength={1000} /></Field>
+                                  <Select native name="status" label={tr('Trạng thái')}>
+                                    {['Present', 'Absent', 'ExcusedAbsent', 'CancelledByMentor'].map((x) => (
+                                      <option value={x} key={x}>{show(x)}</option>
+                                    ))}
+                                  </Select>
+                                  <Input required name="note" maxLength={1000} label={tr('Ghi chú điểm danh')} />
                                 </Form>
                               )}
                             </article>
@@ -1070,13 +834,13 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                     <section className="course-box">
                       <h2>{tr('Hỗ trợ ôn lại khi trượt JLPT chính thức')}</h2>
                       <p className="course-meta">
-                        {tr('Admin duyệt minh chứng và điều kiện nộp bài tập. Sau khi Admin duyệt, Giáo viên lập kế hoạch hỗ trợ ôn lại (không tự cấp buổi học miễn phí).')}
+                        {tr('Quản trị viên duyệt minh chứng và điều kiện nộp bài tập. Sau khi Quản trị viên duyệt, Giáo viên lập kế hoạch hỗ trợ ôn lại (không tự cấp buổi học miễn phí).')}
                       </p>
                       {learner && current.status === 'Completed' && !current.requests.some((r) => r.status === 'Pending') && (
                         <Form
                           title={tr('Gửi yêu cầu hỗ trợ & minh chứng trượt JLPT chính thức')}
                           busy={busy}
-                          button={tr('Gửi Admin xét duyệt')}
+                          button={tr('Gửi Quản trị viên xét duyệt')}
                           submit={(f, formEl) =>
                             action(async () => {
                               const form = new FormData();
@@ -1087,14 +851,18 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                               if (file && file.size > 0) form.append('evidence', file);
                               await uploadRetakeEvidence(current.id, form);
                               formEl.reset();
-                            }, 'Đã gửi yêu cầu hỗ trợ JLPT lên Admin.')
+                            }, 'Đã gửi yêu cầu hỗ trợ JLPT lên Quản trị viên.')
                           }
                         >
-                          <Field title={tr('Ngày thi JLPT')}><input name="examDate" type="date" required /></Field>
-                          <Field title={tr('Ngày công bố kết quả')}><input name="resultPublishedAt" type="date" required /></Field>
-                          <Field title={tr('Lý do / Tường trình kết quả thi (bắt buộc với lớp nhóm)')}>
-                            <textarea name="reason" required maxLength={1000} placeholder={tr('Nêu rõ điểm các kỹ năng hoặc phần cần Giáo viên hỗ trợ ôn lại...')} />
-                          </Field>
+                          <DateInput name="examDate" label={tr('Ngày thi JLPT')} required />
+                          <DateInput name="resultPublishedAt" label={tr('Ngày công bố kết quả')} required />
+                          <Textarea
+                            name="reason"
+                            label={tr('Lý do / Tường trình kết quả thi (bắt buộc với lớp nhóm)')}
+                            required
+                            maxLength={1000}
+                            placeholder={tr('Nêu rõ điểm các kỹ năng hoặc phần cần Giáo viên hỗ trợ ôn lại...')}
+                          />
                           <Field title={tr('Minh chứng chính thức (PDF/PNG/JPG ≤ 10 MB)')}>
                             <input name="evidence" type="file" accept="application/pdf,image/png,image/jpeg" />
                           </Field>
@@ -1118,7 +886,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                               <span className="course-meta">{trf('Thi: {0} · Công bố: {1}', { 0: date(r.examDate), 1: date(r.resultPublishedAt) })}</span>
                             </div>
                             {r.reason && <p className="course-pre"><strong>{tr('Lý do học viên:')}</strong> {tr(r.reason)}</p>}
-                            {r.response && <p className="course-pre"><strong>{tr('Quyết định của Admin:')}</strong> {r.response}</p>}
+                            {r.response && <p className="course-pre"><strong>{tr('Quyết định của Quản trị viên:')}</strong> {r.response}</p>}
                             {r.mentorSupportPlan && (
                               <div className="course-notice" style={{ marginTop: 8 }}>
                                 <strong>{trf('Lộ trình hỗ trợ từ Giáo viên ({0}):', { 0: date(r.mentorSupportPlanAtUtc) })}</strong>
@@ -1136,7 +904,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                             )}
                             {admin && r.status === 'Pending' && (
                               <Form
-                                title={tr('Quyết định của Admin')}
+                                title={tr('Quyết định của Quản trị viên')}
                                 busy={busy}
                                 button={tr('Xác nhận')}
                                 submit={(f) =>
@@ -1149,24 +917,25 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                                   })
                                 }
                               >
-                                <Field title={tr('Quyết định')}>
-                                  <select name="decision">
-                                    <option value="reject">{tr('Từ chối')}</option>
-                                    <option value="approve" disabled={!current.eligibility.canClaim}>{tr('Duyệt hỗ trợ ôn lại')}</option>
-                                  </select>
-                                </Field>
+                                <Select native name="decision" label={tr('Quyết định')}>
+                                  <option value="reject">{tr('Từ chối')}</option>
+                                  <option value="approve" disabled={!current.eligibility.canClaim}>{tr('Duyệt hỗ trợ ôn lại')}</option>
+                                </Select>
                                 {current.sessionType === 'Group' && (
-                                  <Field title={tr('Lớp nhóm kế tiếp (nếu duyệt)')}>
-                                    <select name="nextCohortId">
-                                      <option value="">{tr('Chọn lớp kế tiếp')}</option>
-                                      {cohorts.filter((x) => x.id !== current.cohortId).map((x) => (
-                                        <option key={x.id} value={x.id}>{x.name} ({x.level})</option>
-                                      ))}
-                                    </select>
-                                  </Field>
+                                  <Select
+                                    name="nextCohortId"
+                                    label={tr('Lớp nhóm kế tiếp (nếu duyệt)')}
+                                    clearable
+                                    options={cohorts
+                                      .filter((x) => x.id !== current.cohortId)
+                                      .map((x) => ({
+                                        value: String(x.id),
+                                        label: `${x.name} (${formatJlptLevel(x.level)})`,
+                                      }))}
+                                  />
                                 )}
                                 <label><input type="checkbox" name="verified" />{' '}{tr('Đã xác minh minh chứng trượt JLPT chính thức')}</label>
-                                <Field title={tr('Lý do quyết định')}><textarea name="response" required maxLength={2000} /></Field>
+                                <Textarea name="response" label={tr('Lý do quyết định')} required maxLength={2000} />
                               </Form>
                             )}
                             {mentor && r.status === 'Approved' && (
@@ -1179,15 +948,14 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                                 }}
                               >
                                 <h3>{tr('Lộ trình hỗ trợ ôn lại JLPT của Giáo viên')}</h3>
-                                <fieldset disabled={busy}>
-                                  <Field title={tr('Kế hoạch ôn luyện (chỉ mở sau khi Admin đã duyệt)')}>
-                                    <textarea
-                                      required
-                                      maxLength={2000}
-                                      value={supportDrafts[r.id] ?? r.mentorSupportPlan ?? ''}
-                                      onChange={(e) => setSupportDrafts((cur) => ({ ...cur, [r.id]: e.target.value }))}
-                                    />
-                                  </Field>
+                                <fieldset disabled={busy} className="space-y-3">
+                                  <Textarea
+                                    label={tr('Kế hoạch ôn luyện (chỉ mở sau khi Quản trị viên đã duyệt)')}
+                                    required
+                                    maxLength={2000}
+                                    value={supportDrafts[r.id] ?? r.mentorSupportPlan ?? ''}
+                                    onChange={(e) => setSupportDrafts((cur) => ({ ...cur, [r.id]: e.target.value }))}
+                                  />
                                   <button className="course-primary" type="submit" disabled={busy}>
                                     {tr('Lưu lộ trình hỗ trợ')}
                                   </button>

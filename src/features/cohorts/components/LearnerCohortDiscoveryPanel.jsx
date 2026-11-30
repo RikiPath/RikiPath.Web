@@ -1,45 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { enrollCohort, getCohorts, getMentorCohortReviewSummary, INTENSITY_OPTIONS } from '@/features/cohorts/api/cohortApi';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { getCohorts, reconcileCoursePayment } from '@/features/cohorts/api/cohortApi';
 import { describeApiError } from '@/api/apiErrors';
 import {
-  Badge,
-  Banner,
   Button,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
-  Modal,
+  Pagination,
+  RefreshButton,
   SakuraLoader,
   SearchInput,
-  TimeInput,
 } from '@/components/ui';
-import CohortSummaryCard, { IntensityBadge } from './CohortSummaryCard';
-import { money, schedulePatternText } from '@/features/cohorts/utils/cohortCardModel';
-import { formatVnDateTime, parseUtcDate } from '@/utils/vnDateTime.js';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
+import CohortDetailModal from './CohortDetailModal';
+import CohortConfirmEnrollModal from './CohortConfirmEnrollModal';
+import CohortDiscoveryCard from './CohortDiscoveryCard';
+import { useCohortEnrollmentFlow } from '@/features/cohorts/hooks/useCohortEnrollmentFlow';
+import {
+  cohortDiscoveryStatusOf,
+} from '@/features/cohorts/utils/cohortCardModel';
+import { parseBusinessDate } from '@/utils/dateTimeFormat.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import {
+  captureMainScrollTop,
+  captureNavigationOrigin,
+  consumePendingScrollRestore,
+  patchListViewState,
+  readListViewState,
+  saveListViewState,
+} from '@/utils/navigationContext.js';
+import { useLocale } from '@/locales/locale.js';
 
-const FILTER_DEBOUNCE_MS = 350;
-const fmtDate = (v) => (v ? formatVnDateTime(v, '—') : '—');
-const ENTITLEMENT_SOURCE_LABELS = {
-  AdminManualGrant: 'Admin cấp quyền',
-  ScholarshipGrant: 'Học bổng / Tài trợ',
-  RemediationApproved: 'Quyền ôn lại JLPT',
-  PartnerSponsor: 'Đối tác tài trợ',
-};
-const ENTITLEMENT_STATUS_LABELS = {
-  Active: 'Còn hiệu lực',
-  Consumed: 'Đã sử dụng',
-  Revoked: 'Đã thu hồi',
-  Expired: 'Đã hết hạn',
-};
-const COURSE_STATUS_LABELS = {
-  Active: 'Đang học',
-  Ready: 'Chờ khai giảng',
-  Completed: 'Đã hoàn thành',
-  PendingPayment: 'Chờ thanh toán',
-  Cancelled: 'Đã hủy',
-};
+const FILTER_DEBOUNCE_MS = 320;
+const PAGE_SIZE = 8;
+
 const WEEKDAYS = [
   { value: '1', label: 'Thứ 2' },
   { value: '2', label: 'Thứ 3' },
@@ -49,84 +43,154 @@ const WEEKDAYS = [
   { value: '6', label: 'Thứ 7' },
   { value: '0', label: 'Chủ nhật' },
 ];
-const EMPTY_FILTERS = { mentorId: '', level: '', intensity: '', weekday: '', fromTime: '', toTime: '' };
 
-function ReviewSummary({ state }) {
-  const { tr } = useLocale();
-  if (state === undefined) {
-    return <SakuraLoader variant="inline" size={14} context="cohort" label={tr('Đang tải đánh giá Giáo viên')} delay={160} />;
-  }
-  if (state?.error) return <p className="course-meta">{tr('Đánh giá Giáo viên: Tạm chưa tải được')}</p>;
-  const summary = state?.summary ?? null;
-  if (!summary || !summary.reviewCount) return <p className="course-meta">{tr('Đánh giá Giáo viên: Chưa có đánh giá')}</p>;
-  const latest = (summary.comments || []).filter((c) => c.comment).slice(0, 2);
-  return (
-    <div className="course-meta">
-      {tr('Đánh giá Giáo viên:')}{' '}
-      <strong>★ {Number(summary.averageRating).toFixed(1)}/5</strong>{' '}
-      ({summary.reviewCount}{' '}{tr('đánh giá từ học viên lớp nhóm)')}
-      {latest.length > 0 && (
-        <details>
-          <summary>{tr('Nhận xét gần đây')}</summary>
-          <ul>
-            {latest.map((c, i) => (
-              <li key={`${c.createdAtUtc}-${i}`}>{'★'.repeat(c.rating)} · “{c.comment}”</li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
-  );
-}
+const DISCOVERY_STATUS_OPTIONS = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'RECRUITING', label: 'Lớp đang tuyển sinh', dotClass: 'bg-rp-info' },
+  { value: 'FULL', label: 'Đã đủ sĩ số', dotClass: 'bg-[#D97706]' },
+];
+
+const SORT_OPTIONS = [
+  { value: 'starts_asc', label: 'Ngày bắt đầu gần nhất' },
+  { value: 'price_asc', label: 'Học phí thấp đến cao' },
+  { value: 'price_desc', label: 'Học phí cao đến thấp' },
+  { value: 'newest', label: 'Lớp mới nhất' },
+];
+
+const LEVEL_SORT_ORDER = { N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
+
+const EMPTY_FILTERS = {
+  mentorId: '',
+  level: '',
+  sessionsPerWeek: '',
+  weekday: '',
+};
 
 export default function LearnerCohortDiscoveryPanel({
   cohorts = [],
   enrolledCourses = [],
-  myEntitlements = [],
   busy = false,
+  refreshing = false,
+  onRefresh,
   onRun,
   onEnrolled,
   initialMentorId = '',
+  initialCohortId = '',
+  onVisibleCountChange,
 }) {
   const { tr, trf } = useLocale();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [searchParams] = useSearchParams();
+  const targetCohortId = Number(initialCohortId || searchParams.get('cohortId') || 0);
+  const urlMentorId = /^\d+$/.test(String(initialMentorId || searchParams.get('mentorId') || ''))
+    ? String(initialMentorId || searchParams.get('mentorId'))
+    : '';
+  const hasExplicitUrlFilter = Boolean(targetCohortId || urlMentorId);
+  const shouldRestoreOnMount = !hasExplicitUrlFilter && (navigationType === 'POP' || Boolean(location.state?.restoredFromDetail));
+
+  const [initialRestoreSnapshot] = useState(() => (
+    shouldRestoreOnMount ? readListViewState('/cohorts') : null
+  ));
+
   const [filters, setFilters] = useState(() => ({
     ...EMPTY_FILTERS,
-    mentorId: /^\d+$/.test(String(initialMentorId)) ? String(initialMentorId) : '',
+    mentorId: urlMentorId || String(initialRestoreSnapshot?.filters?.mentorId || ''),
+    level: String(initialRestoreSnapshot?.filters?.level || ''),
+    sessionsPerWeek: String(initialRestoreSnapshot?.filters?.sessionsPerWeek || ''),
+    weekday: String(initialRestoreSnapshot?.filters?.weekday || ''),
   }));
-  const [searchTerm, setSearchTerm] = useState('');
-  const [confirmCohort, setConfirmCohort] = useState(null);
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const saved = String(initialRestoreSnapshot?.statusFilter || 'ALL');
+    return saved === 'RECRUITING' || saved === 'FULL' ? saved : 'ALL';
+  });
+  const [searchTerm, setSearchTerm] = useState(() => String(initialRestoreSnapshot?.searchTerm || ''));
+  const [sortBy, setSortBy] = useState(() => String(initialRestoreSnapshot?.sortBy || 'starts_asc'));
+  const [currentPage, setCurrentPage] = useState(() => {
+    const savedPage = Number(initialRestoreSnapshot?.currentPage);
+    return Number.isInteger(savedPage) && savedPage >= 1 ? savedPage : 1;
+  });
+
   const [filtered, setFiltered] = useState(null);
-  const [reviewSummaries, setReviewSummaries] = useState({});
   const [refreshTick, setRefreshTick] = useState(0);
-  const idempotencyKeys = useRef({});
-  const inFlight = useRef(false);
-  const requestedSummaries = useRef(new Set());
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const activeEntitlements = useMemo(() => myEntitlements.filter((e) => e.isUsable), [myEntitlements]);
-  const mentorOptions = useMemo(() => {
-    const map = new Map();
-    cohorts.forEach((c) => c.mentorId && map.set(c.mentorId, c.mentorName || tr('Giáo viên lớp nhóm')));
-    const tag = currentIntlTag();
-    return [...map.entries()]
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name, tag));
-  }, [cohorts, tr]);
+  const enrolledCourseById = useMemo(
+    () => new Map((enrolledCourses || []).map((course) => [Number(course.id), course])),
+    [enrolledCourses],
+  );
 
+  const pendingScrollRef = useRef(initialRestoreSnapshot?.scrollTop ?? null);
+  const autoOpenedCohortRef = useRef(0);
+  const reconciledExpiredHoldIdsRef = useRef(new Set());
+
+  // Tiêu thụ cờ khôi phục modal một lần duy nhất khi quay lại từ trang Giáo viên để tránh tự mở lại khi đóng hoặc reload.
+  useEffect(() => {
+    if (initialRestoreSnapshot?.restoreCohortModalId) {
+      patchListViewState('/cohorts', { restoreCohortModalId: null });
+    }
+  }, [initialRestoreSnapshot]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Cập nhật đúng thời điểm giữ chỗ của người học kết thúc để giải phóng UI và cho phép đăng ký lại không cần reload.
+  useEffect(() => {
+    const now = Date.now();
+    const expiredPendingCohorts = [];
+    let earliestExpiryMs = Infinity;
+
+    for (const c of cohorts) {
+      if (c?.myEnrollmentPaymentState !== 'AwaitingPayment' || !c?.myEnrollmentPaymentExpiresAtUtc) continue;
+      const expMs = parseBusinessDate(c.myEnrollmentPaymentExpiresAtUtc)?.getTime();
+      if (!Number.isFinite(expMs)) continue;
+      if (expMs <= now) {
+        if (c.myEnrollmentCourseId && !reconciledExpiredHoldIdsRef.current.has(c.myEnrollmentCourseId)) {
+          expiredPendingCohorts.push(c.myEnrollmentCourseId);
+        }
+      } else if (expMs < earliestExpiryMs) {
+        earliestExpiryMs = expMs;
+      }
+    }
+
+    if (expiredPendingCohorts.length > 0) {
+      expiredPendingCohorts.forEach((id) => reconciledExpiredHoldIdsRef.current.add(id));
+      Promise.all(expiredPendingCohorts.map((id) => reconcileCoursePayment(id).catch(() => null)))
+        .finally(() => onRefresh?.());
+    }
+
+    if (!Number.isFinite(earliestExpiryMs)) return undefined;
+    const delayMs = Math.max(150, earliestExpiryMs - now + 150);
+    const timeoutId = setTimeout(() => setNowMs(Date.now()), delayMs);
+    return () => clearTimeout(timeoutId);
+  }, [cohorts, nowMs, onRefresh]);
+
+  // Tùy chọn bộ lọc động hoàn toàn từ dữ liệu lớp đang tuyển sinh
   const levelOptions = useMemo(() => {
-    const set = new Set(['N5', 'N4', 'N3', 'N2']);
+    const set = new Set();
     cohorts.forEach((c) => {
       const code = String(c.level || '').toUpperCase().trim();
-      if (['N5', 'N4', 'N3', 'N2'].includes(code)) set.add(code);
+      if (code) set.add(code);
     });
-    return [...set];
+    return [...set].sort((a, b) => (LEVEL_SORT_ORDER[a] ?? 99) - (LEVEL_SORT_ORDER[b] ?? 99) || a.localeCompare(b));
+  }, [cohorts]);
+
+  const frequencyOptions = useMemo(() => {
+    const set = new Set();
+    cohorts.forEach((c) => {
+      const n = Number(c.sessionsPerWeek || 0);
+      if (n > 0) set.add(n);
+    });
+    return [...set].sort((a, b) => a - b);
   }, [cohorts]);
 
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
   const hasServerFilter = Object.values(filters).some((v) => v !== '');
-  const timeRangeInvalid = Boolean(filters.fromTime && filters.toTime && filters.fromTime >= filters.toTime);
 
   useEffect(() => {
-    if (!hasServerFilter || timeRangeInvalid) return undefined;
+    if (!hasServerFilter) return undefined;
     let alive = true;
     const key = `${filterKey}#${refreshTick}`;
     const timer = setTimeout(() => {
@@ -138,273 +202,278 @@ export default function LearnerCohortDiscoveryPanel({
       alive = false;
       clearTimeout(timer);
     };
-  }, [filterKey, hasServerFilter, timeRangeInvalid, refreshTick]);
+  }, [filterKey, hasServerFilter, refreshTick]);
 
   const activeFiltered = hasServerFilter && filtered?.key === `${filterKey}#${refreshTick}` ? filtered : null;
-  const loadingFiltered = hasServerFilter && !timeRangeInvalid && !activeFiltered;
+  const loadingFiltered = hasServerFilter && !activeFiltered;
+
   const baseRows = useMemo(
-    () => (hasServerFilter ? (timeRangeInvalid ? [] : activeFiltered?.rows || []) : cohorts),
-    [hasServerFilter, timeRangeInvalid, activeFiltered, cohorts],
+    () => (hasServerFilter ? activeFiltered?.rows || [] : cohorts),
+    [hasServerFilter, activeFiltered, cohorts],
   );
+
+  const handleRefreshAll = () => {
+    setRefreshTick((t) => t + 1);
+    return onRefresh?.();
+  };
+
+  const {
+    statusByCohortId,
+    detailCohortId,
+    detailCohort,
+    detailStatusInfo,
+    confirmCohort,
+    setConfirmCohort,
+    checkingCohortId,
+    handleOpenDetail,
+    handleCloseDetail,
+    handleRequestEnroll,
+    handleConfirmEnroll,
+  } = useCohortEnrollmentFlow({
+    cohorts,
+    baseRows,
+    enrolledCourses,
+    initialDetailCohortId: initialRestoreSnapshot?.restoreCohortModalId || null,
+    nowMs,
+    onRefresh: handleRefreshAll,
+    onRun,
+    onEnrolled,
+  });
 
   const visibleCohorts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return baseRows;
-    return baseRows.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        (c.mentorName || '').toLowerCase().includes(q) ||
-        schedulePatternText(c.schedulePattern, c.sessions).toLowerCase().includes(q),
-    );
-  }, [baseRows, searchTerm]);
+    const matched = baseRows.filter((c) => {
+      const st = statusByCohortId.get(Number(c.id));
+      if (st?.isExpiredOrHidden) return false;
+      if (statusFilter === 'RECRUITING') {
+        if (st?.isFull || st?.isAllHeld || st?.key === 'Enrolled' || st?.key === 'PendingPayment') return false;
+      } else if (statusFilter === 'FULL') {
+        if (!st?.isFull) return false;
+      }
+      if (!q) return true;
+      return (
+        (c.name || '').toLowerCase().includes(q)
+        || (c.mentorName || '').toLowerCase().includes(q)
+      );
+    });
 
-  const visibleMentorIds = useMemo(
-    () => [...new Set(visibleCohorts.map((c) => c.mentorId).filter(Boolean))].join(','),
-    [visibleCohorts],
-  );
+    matched.sort((a, b) => {
+      const aSt = statusByCohortId.get(Number(a.id));
+      const bSt = statusByCohortId.get(Number(b.id));
+      const aGroup = aSt?.isFull ? 2 : (aSt?.isAllHeld ? 1 : 0);
+      const bGroup = bSt?.isFull ? 2 : (bSt?.isAllHeld ? 1 : 0);
+      if (aGroup !== bGroup) return aGroup - bGroup;
+
+      if (sortBy === 'price_asc') {
+        const diff = Number(a.price || 0) - Number(b.price || 0);
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'price_desc') {
+        const diff = Number(b.price || 0) - Number(a.price || 0);
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'newest') {
+        const bCreated = parseBusinessDate(b.createdAtUtc)?.getTime() || 0;
+        const aCreated = parseBusinessDate(a.createdAtUtc)?.getTime() || 0;
+        if (bCreated !== aCreated) return bCreated - aCreated;
+        return Number(b.id || 0) - Number(a.id || 0);
+      }
+      const aStart = parseBusinessDate(a.startsAt)?.getTime() || Number.MAX_SAFE_INTEGER;
+      const bStart = parseBusinessDate(b.startsAt)?.getTime() || Number.MAX_SAFE_INTEGER;
+      if (aStart !== bStart) return aStart - bStart;
+      return Number(a.id || 0) - Number(b.id || 0);
+    });
+
+    return matched;
+  }, [baseRows, searchTerm, sortBy, statusByCohortId, statusFilter]);
+
   useEffect(() => {
-    if (!visibleMentorIds) return;
-    visibleMentorIds
-      .split(',')
-      .map(Number)
-      .forEach((id) => {
-        if (requestedSummaries.current.has(id)) return;
-        requestedSummaries.current.add(id);
-        getMentorCohortReviewSummary(id)
-          .then((s) => setReviewSummaries((cur) => ({ ...cur, [id]: { error: false, summary: s || null } })))
-          .catch(() => setReviewSummaries((cur) => ({ ...cur, [id]: { error: true, summary: null } })));
-      });
-  }, [visibleMentorIds]);
+    onVisibleCountChange?.(visibleCohorts.length);
+  }, [visibleCohorts.length, onVisibleCountChange]);
 
-  const activeEnrolledWindows = useMemo(() => {
-    const out = [];
-    const fallbackName = tr('Lớp hiện tại');
-    for (const c of enrolledCourses || []) {
-      if (!c || c.status === 'Cancelled' || c.status === 'TransferredOut') continue;
-      if (c.paymentStatus !== 'Paid' && c.paymentState !== 'AwaitingPayment' && c.paymentStatus !== 'Pending') continue;
-      const mins = Number(c.sessionMinutes) || 90;
-      for (const s of c.sessions || []) {
-        if (s.status && s.status !== 'Scheduled' && s.status !== 'Confirmed' && s.status !== 'Assigned') continue;
-        const start = parseUtcDate(s.scheduledAt || s.startTime);
-        if (!start) continue;
-        const end = parseUtcDate(s.endTime) || new Date(start.getTime() + mins * 60000);
-        out.push({ cohortId: c.cohortId, name: c.cohortName || c.name || fallbackName, startMs: start.getTime(), endMs: end.getTime() });
-      }
-    }
-    return out;
-  }, [enrolledCourses, tr]);
+  // Reset trang về 1 khi thay đổi điều kiện tìm kiếm, lọc hoặc sắp xếp
+  const filterSignature = `${filterKey}|${statusFilter}|${searchTerm}|${sortBy}`;
+  const [prevSig, setPrevSig] = useState(filterSignature);
+  if (filterSignature !== prevSig) {
+    setPrevSig(filterSignature);
+    setCurrentPage(1);
+  }
 
-  const scheduleConflictByCohortId = useMemo(() => {
-    const map = new Map();
-    if (!activeEnrolledWindows.length) return map;
-    const fallbackName = tr('lớp học hiện tại');
-    for (const cohort of visibleCohorts) {
-      if (!cohort?.sessions?.length || cohort.myEnrollmentCourseId) continue;
-      const mins = Number(cohort.sessionMinutes) || 90;
-      const conflict = cohort.sessions.find((s) => {
-        const sStart = parseUtcDate(s.startTime || s.scheduledAt)?.getTime();
-        const sEnd = parseUtcDate(s.endTime)?.getTime() || (sStart ? sStart + mins * 60000 : 0);
-        if (!sStart || !sEnd) return false;
-        return activeEnrolledWindows.some((w) => w.cohortId !== cohort.id && w.startMs < sEnd && sStart < w.endMs);
-      });
-      if (conflict) {
-        const sStart = parseUtcDate(conflict.startTime || conflict.scheduledAt)?.getTime() || 0;
-        const sEnd = parseUtcDate(conflict.endTime)?.getTime() || sStart + mins * 60000;
-        const hit = activeEnrolledWindows.find((w) => w.cohortId !== cohort.id && w.startMs < sEnd && sStart < w.endMs);
-        map.set(cohort.id, hit?.name || fallbackName);
-      }
+  const totalPages = Math.max(1, Math.ceil(visibleCohorts.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedCohorts = useMemo(() => {
+    const startIdx = (safePage - 1) * PAGE_SIZE;
+    return visibleCohorts.slice(startIdx, startIdx + PAGE_SIZE);
+  }, [visibleCohorts, safePage]);
+
+  // Khôi phục vị trí cuộn sau khi danh sách lớp và lọc đã tải xong
+  useEffect(() => {
+    if (loadingFiltered) return;
+    const fromPending = consumePendingScrollRestore(location.pathname, location.search);
+    const targetTop = fromPending != null ? fromPending : pendingScrollRef.current;
+    pendingScrollRef.current = null;
+    if (targetTop == null) return;
+    const id = requestAnimationFrame(() => {
+      const main = document.getElementById('rp-main');
+      if (main) main.scrollTop = targetTop;
+      else window.scrollTo(0, targetTop);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [loadingFiltered, location.pathname, location.search]);
+
+  // Deep-link highlight & auto-scroll khi đi từ /mentors/:id?cohortId=...
+  useEffect(() => {
+    if (!targetCohortId || autoOpenedCohortRef.current === targetCohortId) return;
+    if (!visibleCohorts.some((c) => Number(c.id) === targetCohortId)) return;
+    autoOpenedCohortRef.current = targetCohortId;
+    const el = document.getElementById(`cohort-discovery-card-${targetCohortId}`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-    return map;
-  }, [visibleCohorts, activeEnrolledWindows, tr]);
+  }, [targetCohortId, visibleCohorts]);
 
   const setFilter = (key, value) => setFilters((cur) => ({ ...cur, [key]: value }));
 
-  const handleConfirmEnroll = () => {
-    if (!confirmCohort || inFlight.current) return;
-    const cohort = confirmCohort;
-    inFlight.current = true;
-    const key = (idempotencyKeys.current[cohort.id] ||= crypto.randomUUID());
-    const body = { idempotencyKey: key };
-    if (cohort.hasApprovedEntitlement && cohort.entitlementReference) {
-      body.entitlementReference = cohort.entitlementReference;
-    }
-    Promise.resolve(
-      onRun(
-        async () => {
-          let res;
-          try {
-            res = await enrollCohort(cohort.id, body);
-          } catch (err) {
-            const status = err?.status ?? err?.response?.status;
-            if (err?.errorCode || err?.response?.data?.errorCode || (status >= 400 && status < 500)) {
-              delete idempotencyKeys.current[cohort.id];
-            }
-            if (['COHORT_FULL', 'COHORT_ENROLLMENT_CLOSED', 'COHORT_SCHEDULE_CONFLICT'].includes(err?.errorCode)) {
-              setConfirmCohort(null);
-            }
-            throw err;
-          }
-          setConfirmCohort(null);
-          if (res?.paymentState === 'Confirmed' || res?.paymentStatus === 'Paid') {
-            delete idempotencyKeys.current[cohort.id];
-            if (onEnrolled) onEnrolled(res.id);
-          } else if (typeof res?.checkoutUrl === 'string' && res.checkoutUrl.startsWith('https://')) {
-            window.location.assign(res.checkoutUrl);
-          } else if (onEnrolled) {
-            onEnrolled(res?.id);
-          }
-          return res;
-        },
-        (res) =>
-          res?.paymentState === 'Confirmed' || res?.paymentStatus === 'Paid'
-            ? 'Ghi danh lớp học nhóm thành công!'
-            : 'Đã giữ chỗ và chuyển đến trang thanh toán. Ghi danh chỉ hoàn tất khi hệ thống xác nhận thanh toán.',
-      ),
-    ).finally(() => {
-      inFlight.current = false;
-      setRefreshTick((t) => t + 1);
+  const saveDiscoveryContextBeforeMentorNav = (modalCohortId = null) => {
+    saveListViewState('/cohorts', {
+      filters,
+      statusFilter,
+      searchTerm,
+      sortBy,
+      currentPage: safePage,
+      search: location.search || '',
+      scrollTop: captureMainScrollTop(),
+      restoreCohortModalId: modalCohortId ? Number(modalCohortId) : null,
     });
   };
 
-  const mentorSelectOptions = [
-    { value: '', label: 'Tất cả Giáo viên' },
-    ...mentorOptions.map((m) => ({ value: String(m.id), label: m.name })),
-  ];
   const levelSelectOptions = [
-    { value: '', label: 'Tất cả cấp độ' },
-    ...levelOptions.map((lvl) => ({ value: lvl, label: lvl })),
+    { value: '', label: 'Tất cả' },
+    ...levelOptions.map((lvl) => ({ value: lvl, label: formatJlptLevel(lvl) })),
   ];
-  const intensitySelectOptions = [
-    { value: '', label: 'Tất cả cường độ' },
-    ...INTENSITY_OPTIONS.map((o) => ({
-      value: o.value,
-      label: trf('{0} ({1} buổi/tuần)', { 0: tr(o.label), 1: o.sessionsPerWeek }),
+  const frequencySelectOptions = [
+    { value: '', label: 'Tất cả' },
+    ...frequencyOptions.map((n) => ({
+      value: String(n),
+      label: trf('{0} buổi/tuần', { 0: n }),
     })),
   ];
   const weekdaySelectOptions = [
-    { value: '', label: 'Bất kỳ' },
-    ...WEEKDAYS.map((w) => ({ value: w.value, label: w.label })),
+    { value: '', label: 'Tất cả' },
+    ...WEEKDAYS,
   ];
-  const isSourceEmpty = cohorts.length === 0 && !hasServerFilter && !searchTerm.trim();
+  const statusSelectOptions = DISCOVERY_STATUS_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: tr(opt.label),
+    dotClass: opt.dotClass,
+  }));
+  const hasDiscoverableSource = useMemo(
+    () => cohorts.some((c) => !statusByCohortId.get(Number(c.id))?.isExpiredOrHidden),
+    [cohorts, statusByCohortId],
+  );
+  const hasAnyFilter = hasServerFilter || statusFilter !== 'ALL' || Boolean(searchTerm.trim());
+  const isSourceEmpty = !hasDiscoverableSource && !hasAnyFilter;
+
+  const resetAllFilters = () => {
+    setFilters(EMPTY_FILTERS);
+    setStatusFilter('ALL');
+    setSearchTerm('');
+  };
 
   return (
-    <section className="course-box space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-rp-text">{tr('Lớp ôn JLPT cố định theo nhóm')}</h2>
-          <p className="mt-1 text-xs text-rp-text-muted">
-            {tr('Sĩ số tối đa (1–4 học viên), lịch 10 tuần (90 phút/buổi) và quyền ghi danh được kiểm soát chặt từ máy chủ.')}
-          </p>
-        </div>
-        {activeEntitlements.length > 0 && (
-          <Badge tone="success" size="sm">
-            {trf('Bạn có {0} quyền ghi danh chưa sử dụng', { 0: activeEntitlements.length })}
-          </Badge>
-        )}
-      </div>
-
-      {myEntitlements.length > 0 && (
-        <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 p-3.5 text-xs">
-          <strong className="text-rp-text">{tr('Quyền ghi danh lớp nhóm của bạn')}</strong>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-rp-text-2">
-            {myEntitlements.map((e) => (
-              <li key={e.id}>
-                {trf('{0} ({1}) · {2} · {3}', {
-                  0: e.cohortName || tr('Lớp học nhóm'),
-                  1: e.level,
-                  2: tr(ENTITLEMENT_SOURCE_LABELS[e.sourceType] || 'Khác'),
-                  3: tr(ENTITLEMENT_STATUS_LABELS[e.status] || e.status),
-                })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
+    <div className="space-y-2">
+      {/* Toolbar tìm kiếm, lọc và sắp xếp (ẩn hoàn toàn khi không có lớp học nào mở đăng ký) */}
       {!isSourceEmpty && (
-        <div className="flex flex-wrap items-end gap-2.5">
-          <div className="min-w-0 max-w-full space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Tìm theo tên lớp')}</span>
-            <SearchInput
-              fitContent
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onClear={() => setSearchTerm('')}
-              placeholder="Ví dụ: N3 tối…"
-            />
-          </div>
-          <div className="min-w-0 max-w-full space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Giáo viên')}</span>
-            <CustomSelect
-              fitContent
+      <div className="rounded-rp-card border border-rp-line bg-rp-surface p-3.5 shadow-rp-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <SearchInput
+            size="md"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            onClear={() => setSearchTerm('')}
+            placeholder={tr('Tìm tên lớp hoặc Giáo viên…')}
+            aria-label={tr('Tìm tên lớp hoặc Giáo viên')}
+            className="min-w-[200px] flex-1 basis-[210px]"
+          />
+
+          <CustomSelect
+            fitContent
+            size="md"
+            label={tr('Cấp độ')}
+            value={filters.level}
+            onChange={(val) => setFilter('level', val)}
+            options={levelSelectOptions}
+            aria-label={tr('Cấp độ')}
+          />
+
+          <CustomSelect
+            fitContent
+            size="md"
+            label={tr('Tần suất')}
+            value={filters.sessionsPerWeek}
+            onChange={(val) => setFilter('sessionsPerWeek', val)}
+            options={frequencySelectOptions}
+            aria-label={tr('Tần suất')}
+          />
+
+          <CustomSelect
+            fitContent
+            size="md"
+            label={tr('Thứ trong tuần')}
+            value={filters.weekday}
+            onChange={(val) => setFilter('weekday', val)}
+            options={weekdaySelectOptions}
+            aria-label={tr('Thứ trong tuần')}
+          />
+
+          <CustomSelect
+            fitContent
+            floatingLabel
+            size="md"
+            label={tr('Trạng thái lớp')}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={statusSelectOptions}
+            aria-label={tr('Trạng thái lớp')}
+          />
+
+          <CustomSelect
+            fitContent
+            size="md"
+            label={tr('Sắp xếp')}
+            value={sortBy}
+            onChange={setSortBy}
+            options={SORT_OPTIONS}
+            aria-label={tr('Sắp xếp')}
+          />
+
+          <div className="ml-auto shrink-0">
+            <RefreshButton
               size="md"
-              value={filters.mentorId}
-              onChange={(val) => setFilter('mentorId', val)}
-              options={mentorSelectOptions}
-              aria-label={tr('Giáo viên')}
+              onRefresh={handleRefreshAll}
+              refreshing={Boolean(refreshing || loadingFiltered)}
             />
-          </div>
-          <div className="min-w-0 max-w-full space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Cấp độ JLPT')}</span>
-            <CustomSelect
-              fitContent
-              size="md"
-              value={filters.level}
-              onChange={(val) => setFilter('level', val)}
-              options={levelSelectOptions}
-              aria-label={tr('Cấp độ JLPT')}
-            />
-          </div>
-          <div className="min-w-0 max-w-full space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Cường độ')}</span>
-            <CustomSelect
-              fitContent
-              size="md"
-              value={filters.intensity}
-              onChange={(val) => setFilter('intensity', val)}
-              options={intensitySelectOptions}
-              aria-label={tr('Cường độ')}
-            />
-          </div>
-          <div className="min-w-0 max-w-full space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Thứ trong tuần')}</span>
-            <CustomSelect
-              fitContent
-              size="md"
-              value={filters.weekday}
-              onChange={(val) => setFilter('weekday', val)}
-              options={weekdaySelectOptions}
-              aria-label={tr('Thứ trong tuần')}
-            />
-          </div>
-          <div className="space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Từ giờ')}</span>
-            <TimeInput fitContent value={filters.fromTime} onChange={(e) => setFilter('fromTime', e.target.value)} aria-label={tr('Từ giờ')} />
-          </div>
-          <div className="space-y-1">
-            <span className="block text-xs font-semibold text-rp-text-muted">{tr('Đến giờ')}</span>
-            <TimeInput fitContent value={filters.toTime} onChange={(e) => setFilter('toTime', e.target.value)} aria-label={tr('Đến giờ')} />
           </div>
         </div>
+      </div>
       )}
 
-      {(hasServerFilter || searchTerm) && (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setFilters(EMPTY_FILTERS);
-              setSearchTerm('');
-            }}
-          >
-            {tr('Xóa bộ lọc')}
-          </Button>
+      {/* Số lượng kết quả & nút xóa bộ lọc */}
+      {!loadingFiltered && !activeFiltered?.errorObj && (visibleCohorts.length > 0 || hasAnyFilter) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <p className="m-0 text-sm font-semibold text-rp-text">
+            {trf('Có {0} lớp học phù hợp', { 0: visibleCohorts.length })}
+          </p>
+          {hasAnyFilter && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={resetAllFilters}
+            >
+              {tr('Xóa bộ lọc')}
+            </Button>
+          )}
         </div>
       )}
-
-      {timeRangeInvalid && <Banner tone="warning">{tr('Giờ bắt đầu phải sớm hơn giờ kết thúc.')}</Banner>}
 
       {loadingFiltered ? (
         <SakuraLoader
@@ -412,7 +481,7 @@ export default function LearnerCohortDiscoveryPanel({
           size={32}
           context="cohort"
           label={tr('Đang tìm lớp phù hợp')}
-          className="min-h-[120px] py-4"
+          className="min-h-[140px] py-4"
           delay={160}
         />
       ) : activeFiltered?.errorObj ? (
@@ -420,10 +489,10 @@ export default function LearnerCohortDiscoveryPanel({
           compact
           error={activeFiltered.errorObj}
           title={tr('Chưa lọc được danh sách lớp')}
-          onRetry={() => setRefreshTick((t) => t + 1)}
+          onRetry={handleRefreshAll}
         />
       ) : visibleCohorts.length === 0 ? (
-        <div className="mx-auto max-w-md py-4">
+        <div className="mx-auto max-w-md py-6">
           <ContextualEmptyState
             variant={isSourceEmpty ? 'compact' : 'search'}
             size="md"
@@ -431,140 +500,102 @@ export default function LearnerCohortDiscoveryPanel({
             title={
               isSourceEmpty
                 ? tr('Hiện chưa có lớp học nhóm nào đang mở đăng ký')
-                : tr('Chưa có lớp phù hợp với bộ lọc')
+                : tr('Không tìm thấy lớp học phù hợp')
             }
             description={
               isSourceEmpty
-                ? tr('Các lớp nhóm JLPT mới sẽ hiển thị tại đây ngay khi được công bố.')
-                : tr('Hãy thử thay đổi bộ lọc hoặc chọn Giáo viên khác.')
+                ? tr('Các lớp học mới sẽ hiển thị tại đây ngay khi được công bố.')
+                : tr('Thử thay đổi bộ lọc, trạng thái hoặc từ khóa tìm kiếm.')
             }
-            action={(hasServerFilter || searchTerm) ? (
+            action={hasAnyFilter ? (
               <Button
                 type="button"
                 variant="soft"
                 size="sm"
-                onClick={() => {
-                  setFilters(EMPTY_FILTERS);
-                  setSearchTerm('');
-                }}
+                onClick={resetAllFilters}
               >
                 {tr('Xóa bộ lọc')}
               </Button>
             ) : (
               <Button as={Link} to="/mentors" variant="soft" size="sm">
-                {tr('Tìm Giáo viên')}
+                {tr('Xem danh sách Giáo viên')}
               </Button>
             )}
           />
         </div>
       ) : (
-        <div className="course-grid">
-          {visibleCohorts.map((cohort) => {
-            const conflictCourseName = scheduleConflictByCohortId.get(cohort.id);
-            const canEnroll = cohort.enrollmentOpen === true && !cohort.myEnrollmentCourseId && !conflictCourseName;
-            const awaiting = cohort.myEnrollmentPaymentState === 'AwaitingPayment' && !!cohort.myEnrollmentCourseId;
-            const statusReason = cohort.myEnrollmentCourseId
-              ? trf('Bạn đã ghi danh lớp này ({0})', { 0: tr(COURSE_STATUS_LABELS[cohort.myEnrollmentStatus] || cohort.myEnrollmentStatus) })
-              : conflictCourseName
-                ? trf('Trùng lịch học hiện tại với {0}.', { 0: conflictCourseName })
-                : cohort.seatsAvailable != null && cohort.seatsAvailable <= 0
-                  ? tr('Lớp đã đủ sĩ số.')
-                  : cohort.enrollmentOpen === false
-                    ? cohort.entitlementStatusMessage || tr('Lớp đã đóng ghi danh.')
-                    : cohort.entitlementStatusMessage || tr('Chưa mở ghi danh trực tiếp.');
+        <div className="space-y-4">
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-4 @[940px]:grid-cols-2">
+              {pagedCohorts.map((cohort) => {
+                const statusInfo = statusByCohortId.get(Number(cohort.id)) || cohortDiscoveryStatusOf(cohort, { nowMs });
+                const isHighlighted = targetCohortId > 0 && Number(cohort.id) === targetCohortId;
+                const isCheckingThis = Number(checkingCohortId) === Number(cohort.id);
 
-            return (
-              <CohortSummaryCard
-                key={cohort.id}
-                cohort={cohort}
-                extra={<ReviewSummary state={cohort.mentorId ? reviewSummaries[cohort.mentorId] : null} />}
-              >
-                {cohort.hasApprovedEntitlement ? (
-                  <p className="mt-2 rounded-lg border border-rp-success-line bg-rp-success-bg px-2.5 py-1.5 text-xs font-medium text-rp-success">
-                    {tr('Đã được Admin cấp quyền ghi danh cho lớp này.')}
-                  </p>
-                ) : (
-                  <p className="mt-2 text-xs font-medium text-rp-brand-strong">{statusReason}</p>
-                )}
+                return (
+                  <CohortDiscoveryCard
+                    key={cohort.id}
+                    cohort={cohort}
+                    paymentCourse={enrolledCourseById.get(Number(cohort.myEnrollmentCourseId)) || null}
+                    statusInfo={statusInfo}
+                    busy={busy}
+                    checking={isCheckingThis}
+                    highlighted={isHighlighted}
+                    mentorLinkState={{
+                      navigationOrigin: captureNavigationOrigin(location, {
+                        backLabel: 'Quay lại Khám phá lớp học',
+                      }),
+                    }}
+                    onBeforeMentorNavigate={() => saveDiscoveryContextBeforeMentorNav(null)}
+                    onOpenDetail={handleOpenDetail}
+                    onEnroll={handleRequestEnroll}
+                    onViewCourse={(courseId, actionKind) => onEnrolled?.(courseId, actionKind)}
+                  />
+                );
+              })}
+            </div>
+          </div>
 
-                <div className="mt-3">
-                  <Button
-                    type="button"
-                    variant={canEnroll || awaiting ? 'primary' : 'secondary'}
-                    size="sm"
-                    className="w-full"
-                    disabled={busy || (!awaiting && !canEnroll)}
-                    onClick={() => (awaiting ? onEnrolled?.(cohort.myEnrollmentCourseId) : setConfirmCohort(cohort))}
-                  >
-                    {awaiting
-                      ? tr('Tiếp tục thanh toán')
-                      : cohort.myEnrollmentCourseId
-                        ? tr('Đã tham gia lớp này')
-                        : !canEnroll
-                          ? tr('Chưa thể ghi danh')
-                          : cohort.hasApprovedEntitlement
-                            ? tr('Ghi danh bằng quyền học')
-                            : tr('Đăng ký & thanh toán trọn khóa')}
-                  </Button>
-                </div>
-              </CohortSummaryCard>
-            );
-          })}
+          <Pagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            pageSize={PAGE_SIZE}
+            totalItems={visibleCohorts.length}
+            onPageChange={setCurrentPage}
+            showPageSize={false}
+            itemLabel="lớp học"
+          />
         </div>
       )}
 
-      <Modal
-        open={Boolean(confirmCohort)}
-        onClose={() => { if (!busy) setConfirmCohort(null); }}
-        title={confirmCohort ? trf('Xác nhận ghi danh: {0}', { 0: confirmCohort.name }) : ''}
-        size="sm"
-        footer={confirmCohort ? (
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setConfirmCohort(null)}>
-              {tr('Hủy bỏ')}
-            </Button>
-            <Button type="button" variant="primary" size="sm" disabled={busy} loading={busy} onClick={handleConfirmEnroll}>
-              {confirmCohort.hasApprovedEntitlement ? tr('Xác nhận ghi danh') : tr('Thanh toán ngay')}
-            </Button>
-          </div>
-        ) : undefined}
-      >
-        {confirmCohort && (
-          <div className="space-y-3 text-[13px] text-rp-text-2">
-            <p className="text-rp-text">
-              {tr('Cấp độ:')}{' '}<strong>{confirmCohort.level}</strong> · {tr('Giáo viên:')}{' '}
-              <strong>{confirmCohort.mentorName}</strong>{' '}{tr('· Khai giảng:')}{' '}{fmtDate(confirmCohort.startsAt)}
-            </p>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-rp-text-muted">
-              <IntensityBadge cohort={confirmCohort} />
-              <span>
-                JLPT {confirmCohort.level} · {confirmCohort.sessionMinutes ?? '—'}{' '}
-                {tr('phút/buổi ·')}{' '}
-                {confirmCohort.totalSessions ?? confirmCohort.sessions?.length ?? 0}{' '}
-                {tr('buổi')}
-              </span>
-            </div>
-            <p className="text-xs text-rp-text-muted">
-              {trf('Lịch học: {0}', { 0: schedulePatternText(confirmCohort.schedulePattern, confirmCohort.sessions) })}
-            </p>
-            {confirmCohort.hasApprovedEntitlement ? (
-              <Banner tone="success">
-                {tr('Ghi danh bằng quyền học đã được Admin cấp · Không phát sinh thanh toán.')}
-              </Banner>
-            ) : (
-              <div className="space-y-1.5 rounded-xl border border-rp-line bg-rp-bg-2 p-3">
-                <p className="text-rp-text">
-                  {tr('Tổng học phí trọn khóa:')}{' '}
-                  <strong className="text-rp-brand-strong">{money(confirmCohort.price)}</strong>
-                </p>
-                <p className="text-xs leading-relaxed text-rp-text-muted">
-                  {tr('Chỗ được giữ trong thời gian chờ thanh toán (mặc định 10 phút). Ghi danh chỉ được xác nhận sau khi thanh toán thành công.')}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
-    </section>
+      {/* Modal chi tiết lớp học */}
+      <CohortDetailModal
+        cohort={detailCohort}
+        statusInfo={detailStatusInfo}
+        paymentCourse={enrolledCourseById.get(Number(detailCohort?.myEnrollmentCourseId)) || null}
+        busy={busy}
+        checkingEligibility={Boolean(detailCohort && Number(checkingCohortId) === Number(detailCohort.id))}
+        mentorLinkState={{
+          navigationOrigin: captureNavigationOrigin(location, {
+            backLabel: 'Quay lại chi tiết lớp',
+          }),
+        }}
+        onBeforeMentorNavigate={(c) => saveDiscoveryContextBeforeMentorNav(c?.id || detailCohortId)}
+        onClose={handleCloseDetail}
+        onEnroll={handleRequestEnroll}
+        onViewCourse={(courseId, actionKind) => {
+          handleCloseDetail();
+          onEnrolled?.(courseId, actionKind);
+        }}
+      />
+
+      {/* Modal xác nhận ghi danh & chuyển thanh toán PayOS (dùng chung) */}
+      <CohortConfirmEnrollModal
+        cohort={confirmCohort}
+        busy={busy}
+        onClose={() => setConfirmCohort(null)}
+        onConfirm={handleConfirmEnroll}
+      />
+    </div>
   );
 }

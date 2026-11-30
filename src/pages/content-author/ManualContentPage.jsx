@@ -493,7 +493,6 @@ function LessonTopicField({ data, change, topics }) {
   const missingTopic = data.topicId && !topics.some((topic) => topic.id === data.topicId);
 
   const options = [
-    { value: '', label: tr('Chưa chọn chủ đề') },
     { value: 'new', label: tr('+ Tạo chủ đề mới') },
     ...(missingTopic ? [{ value: String(data.topicId), label: `${data.topicTitle ?? tr('Chủ đề đã chọn')} ${tr('(không còn khả dụng)')}` }] : []),
     ...topics.map((topic) => ({ value: String(topic.id), label: tr(topic.title) })),
@@ -503,6 +502,7 @@ function LessonTopicField({ data, change, topics }) {
     <div className="space-y-2.5">
       <Field label={tr('Chủ đề bài học')}>
         <CustomSelect
+          clearable
           value={String(choice)}
           onChange={(value) => {
             setChoice(value);
@@ -673,7 +673,7 @@ export function ContentForm({
   function validateComplexSections() {
     if (type === 'MockTest') {
       if (levelSections.length === 0) {
-        return tr('Cấp độ này chưa có Phần thi nào được Admin cấu hình. Hãy liên hệ Admin cấu hình Phần thi trước khi tạo đề.');
+        return tr('Cấp độ này chưa có Phần thi nào được Quản trị viên cấu hình. Hãy liên hệ Quản trị viên cấu hình Phần thi trước khi tạo đề.');
       }
       if (!data.sections?.length) {
         return tr('Đề thi thử cần ít nhất 1 phần thi.');
@@ -772,14 +772,14 @@ export function ContentForm({
       </div>
 
       {record?.status === 'Rejected' && record?.reviewNote && (
-        <Banner tone="danger" title={tr('Lý do Admin từ chối')}>
+        <Banner tone="danger" title={tr('Lý do Quản trị viên từ chối')}>
           {record.reviewNote}
         </Banner>
       )}
 
       {published && !staleStatusConflict && (
         <Banner tone="info" title={tr('Tạo bản chỉnh sửa mới')}>
-          {tr('Nội dung này đã xuất bản. Khi lưu, hệ thống tạo một bản nháp chỉnh sửa mới để Admin phê duyệt mà không làm gián đoạn dữ liệu học viên đang học.')}
+          {tr('Nội dung này đã xuất bản. Khi lưu, hệ thống tạo một bản nháp chỉnh sửa mới để Quản trị viên phê duyệt mà không làm gián đoạn dữ liệu học viên đang học.')}
         </Banner>
       )}
 
@@ -876,7 +876,6 @@ export function ContentForm({
                           lessonTitle: lesson?.title ?? previous.lessonTitle,
                         }));
                       }}
-                      placeholder={tr('Chọn bài học đã duyệt')}
                       options={[
                         { value: '', label: tr('Nhập tên bài học đang chờ duyệt') },
                         ...(lessons.data || []).map((l) => ({ value: String(l.id), label: tr(l.title) })),
@@ -940,14 +939,14 @@ export function ContentForm({
                 </h3>
                 {levelSections.length > 0 && (
                   <span className="text-xs text-rp-text-muted">
-                    {tr('Cấu hình Admin')}: {levelSections.map((s) => `${s.name}${s.durationMinutes ? ` (${s.durationMinutes}p)` : ''}`).join(' · ')}
+                    {tr('Cấu hình Quản trị viên')}: {levelSections.map((s) => `${s.name}${s.durationMinutes ? ` (${s.durationMinutes}p)` : ''}`).join(' · ')}
                   </span>
                 )}
               </div>
 
               {data.certificateLevelId && levelSections.length === 0 && (
                 <Banner tone="warning" title={tr('Chưa có phần thi cho cấp độ này')}>
-                  {tr('Admin chưa cấu hình Phần thi cho cấp độ đã chọn. Vui lòng chọn cấp độ khác hoặc nhờ Admin bổ sung Phần thi.')}
+                  {tr('Quản trị viên chưa cấu hình Phần thi cho cấp độ đã chọn. Vui lòng chọn cấp độ khác hoặc nhờ Quản trị viên bổ sung Phần thi.')}
                 </Banner>
               )}
 
@@ -1167,7 +1166,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
     },
     onSuccess: async (saved) => {
       setEditor(null);
-      notify.success('Đã lưu bản nháp.', 'Bạn có thể xem trước hoặc gửi duyệt từ danh sách.', {
+      notify.success('Đã lưu bản nháp.', '', {
         key: 'manual-content-save',
         replace: true,
       });
@@ -1188,7 +1187,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
     },
     onSuccess: async (saved) => {
       setEditor(null);
-      notify.success('Đã lưu và gửi Admin xét duyệt.', '', { key: 'manual-content-save', replace: true });
+      notify.success('Đã lưu và gửi Quản trị viên xét duyệt.', '', { key: 'manual-content-save', replace: true });
       await invalidateAll(saved.id);
     },
     onError: (err) => notify.apiError(err, 'Chưa gửi được nội dung để duyệt', { key: 'manual-content-save', replace: true }),
@@ -1200,7 +1199,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
       return id;
     },
     onSuccess: async (id) => {
-      notify.success('Đã gửi nội dung để Admin xét duyệt.', '', { key: `manual-content-submit-${id}` });
+      notify.success('Đã gửi nội dung để Quản trị viên xét duyệt.', '', { key: `manual-content-submit-${id}` });
       await invalidateAll(id);
     },
     onError: (err) => notify.apiError(err, 'Không gửi được nội dung để duyệt', { key: 'manual-content-submit-err' }),
@@ -1274,7 +1273,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
               {row.sourceFileName && <span>· {row.sourceFileName}</span>}
             </div>
             {row.reviewNote && (
-              <p className="mt-1 text-xs font-medium text-rp-danger">{trf('Phản hồi Admin: {0}', { 0: row.reviewNote })}</p>
+              <p className="mt-1 text-xs font-medium text-rp-danger">{trf('Phản hồi Quản trị viên: {0}', { 0: row.reviewNote })}</p>
             )}
           </div>
         );
@@ -1283,6 +1282,8 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
     {
       key: 'certificateLevelId',
       header: tr('Cấp độ'),
+      align: 'center',
+      compact: true,
       render: (row) => (
         <Badge tone="neutral" size="sm" icon={false}>
           {row.certificateLevelCode || lookupsQuery.levelById.get(Number(row.certificateLevelId))?.code || '—'}
@@ -1292,6 +1293,8 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
     {
       key: 'status',
       header: tr('Trạng thái'),
+      align: 'center',
+      compact: true,
       render: (row) => (
         <Badge tone={STATUS_BADGE_TONES[row.status] || 'neutral'} size="sm" icon={false}>
           {tr(statuses[row.status]?.label ?? row.status)}
@@ -1301,6 +1304,8 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
     {
       key: 'updatedAt',
       header: tr('Cập nhật'),
+      align: 'center',
+      compact: true,
       render: (row) => (
         <span className="text-xs text-rp-text-2">
           {row.updatedAt ? formatVnDateTime(row.updatedAt) : '—'}
@@ -1333,7 +1338,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         }
         description={
           examOnly
-            ? tr('Soạn đề thi thử theo từng phần thi Admin đã cấu hình, xem trước và gửi duyệt.')
+            ? tr('Soạn đề thi thử theo từng phần thi Quản trị viên đã cấu hình, xem trước và gửi duyệt.')
             : fixedType === 'Lesson'
               ? tr('Tạo, chỉnh sửa bài học theo từng chứng chỉ và cấp độ (N5–N1), gắn chủ đề và tệp âm thanh.')
               : tr('Soạn thảo bài học, từ vựng, Hán tự, ngữ pháp, bài tập và đề thi; lưu bản nháp hoặc gửi duyệt.')
@@ -1398,10 +1403,14 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
 
       {!examOnly && !fixedType && authoringMode === 'skill-studio' ? (
         <SkillQuestionEditor
-          onSaved={() => queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] })}
+          onSaved={() => {
+            queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] });
+            invalidateSidebarCounters(queryClient);
+          }}
           onSubmitted={() => {
             queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] });
             queryClient.invalidateQueries({ queryKey: ['my-content-approvals'] });
+            invalidateSidebarCounters(queryClient);
           }}
         />
       ) : (
@@ -1448,16 +1457,16 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
                     fitContent
                     size="sm"
                     value={String(activeLevel)}
-                    aria-label={tr('Lọc theo cấp độ')}
+                    aria-label={tr('Cấp độ')}
                     onChange={(val) => {
                       setActiveLevel(val);
                       openEditor(null);
                     }}
                     options={[
-                      { value: 'ALL', label: tr('Tất cả cấp độ') },
+                      { value: 'ALL', label: tr('Tất cả') },
                       ...levels.map((lvl) => ({
                         value: String(lvl.id),
-                        label: `${lvl.certificate} · ${lvl.code}`,
+                        label: lvl.code,
                       })),
                     ]}
                   />
@@ -1466,10 +1475,10 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
                     fitContent
                     size="sm"
                     value={approvalFilter}
-                    aria-label={tr('Lọc theo trạng thái duyệt')}
+                    aria-label={tr('Trạng thái')}
                     onChange={setApprovalFilter}
                     options={[
-                      { value: '', label: tr('Tất cả trạng thái') },
+                      { value: '', label: tr('Tất cả') },
                       ...Object.entries(statuses).map(([value, s]) => ({ value, label: tr(s.label) })),
                     ]}
                   />
@@ -1478,7 +1487,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
                     fitContent
                     size="sm"
                     value={sortBy}
-                    aria-label={tr('Sắp xếp danh sách')}
+                    aria-label={tr('Sắp xếp')}
                     onChange={setSortBy}
                     options={[
                       { value: 'updated_desc', label: tr('Mới cập nhật') },
@@ -1574,7 +1583,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
             />
           }
           rowActions={(row) => (
-            <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+            <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
               <Button size="sm" variant="ghost" icon={Eye} onClick={() => setPreviewItem(row)}>
                 {tr('Xem trước')}
               </Button>
@@ -1685,8 +1694,9 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         loading={del.isPending}
         tone="danger"
         title={tr('Xóa bản nháp này?')}
-        description={deleteTarget ? trf('Bản nháp "{0}" sẽ bị xóa khỏi danh sách chưa gửi duyệt.', { 0: deleteTarget.rowKey }) : ''}
+        description={deleteTarget ? trf('Bản nháp "{0}" sẽ bị xóa khỏi danh sách chưa gửi duyệt và không thể khôi phục.', { 0: deleteTarget.rowKey }) : ''}
         confirmLabel={tr('Xóa bản nháp')}
+        cancelLabel={tr('Giữ lại')}
       />
         </>
       )}

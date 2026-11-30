@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ShieldCheck, TicketCheck } from 'lucide-react';
 
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { getSession } from '@/app/auth/session.js';
-import { Banner, Button, Modal, notify } from '@/components/ui';
+import { Banner, Button, Modal, OverlayCard, notify } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import { getStudyPlans, purchaseStudyPlan } from '../api/subscriptionApi.js';
 import {
@@ -34,15 +34,17 @@ function featureLabel(feature) {
  * existing purchase API with the plan id only — the Backend prices the order and creates the PayOS link.
  * Rendered only while open (the parent mounts it per checkout), so state starts fresh each time.
  */
-export default function StudyCheckoutModal({ plan, onClose }) {
+export default function StudyCheckoutModal({ open = true, plan, onClose }) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState('idle'); // idle | verifying | creating | redirecting
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [confirmed, setConfirmed] = useState(() => planCommercialSnapshot(plan));
+  const [confirmed, setConfirmed] = useState(() => (plan ? planCommercialSnapshot(plan) : null));
   const busy = phase !== 'idle';
+
+  if (!open || !plan) return null;
 
   const kind = planKind(plan);
   const meta = PLAN_GROUP_META[kind];
@@ -106,10 +108,8 @@ export default function StudyCheckoutModal({ plan, onClose }) {
       // Stay busy while the browser leaves for PayOS, so the button cannot be pressed twice.
       setPhase('redirecting');
       notify.info(
-        tr('Đang chuyển đến trang thanh toán'),
-        result.resumed
-          ? tr('Bạn đang tiếp tục đơn hàng chưa thanh toán của gói này.')
-          : tr('Quyền sử dụng gói chỉ được kích hoạt sau khi máy chủ xác nhận thanh toán.'),
+        tr('Đang chuyển đến trang thanh toán…'),
+        '',
         { key: 'study-payment-create', replace: true },
       );
       window.location.assign(result.checkoutUrl);
@@ -148,58 +148,61 @@ export default function StudyCheckoutModal({ plan, onClose }) {
       }
     >
       <div className="space-y-4" data-checkout-plan={plan.id}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rp-text-muted">
-              {meta ? tr(meta.title) : tr('Gói học')}
+        <OverlayCard className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rp-text-muted">
+                {meta ? tr(meta.title) : tr('Gói học')}
+              </p>
+              <p className="mt-0.5 break-words text-lg font-bold leading-6 text-rp-navy">{plan.name}</p>
+            </div>
+            <p className="shrink-0 text-[28px] font-extrabold leading-8 tabular-nums text-rp-brand-strong">
+              {formatVnd(plan.price)}
             </p>
-            <p className="mt-0.5 break-words text-lg font-bold leading-6 text-rp-navy">{plan.name}</p>
           </div>
-          <p className="shrink-0 text-[28px] font-extrabold leading-8 tabular-nums text-rp-brand-strong">
-            {formatVnd(plan.price)}
+
+          <dl className="grid grid-cols-1 gap-2.5 text-sm min-[420px]:grid-cols-3" aria-label={tr('Thông số gói')}>
+            <div className="rp-overlay-inset px-3 py-2.5">
+              <dt className="text-xs text-rp-text-muted">{tr('Thời hạn')}</dt>
+              <dd className="mt-0.5 font-bold text-rp-text">{variantDurationLabel(plan, { tr, trf })}</dd>
+            </div>
+            <div className="rp-overlay-inset px-3 py-2.5">
+              <dt className="text-xs text-rp-text-muted">{tr('Số ngày truy cập')}</dt>
+              <dd className="mt-0.5 font-bold text-rp-text">
+                {usageBased ? tr('Không giới hạn ngày') : trf('{0} ngày', { 0: plan.durationDays })}
+              </dd>
+            </div>
+            <div className="rp-overlay-inset px-3 py-2.5">
+              <dt className="text-xs text-rp-text-muted">{tr('Lượt AI được cấp')}</dt>
+              <dd className="mt-0.5 inline-flex items-center gap-1.5 font-bold text-rp-text">
+                {plan.aiUses > 0 && <TicketCheck aria-hidden="true" className="h-4 w-4 text-rp-brand-strong" />}
+                <span>{plan.aiUses > 0 ? trf('{0} lượt', { 0: plan.aiUses }) : tr('Không kèm lượt AI')}</span>
+              </dd>
+            </div>
+          </dl>
+
+          {(plan.description || features.length > 0) && (
+            <div className="border-t border-[var(--rp-drawer-inset-border)] pt-3.5">
+              <p className="text-xs font-bold uppercase tracking-[0.04em] text-rp-text-2">{tr('Quyền lợi chính')}</p>
+              {plan.description && <p className="mt-1 text-[13px] leading-5 text-rp-text-2">{tr(plan.description)}</p>}
+              {features.length > 0 && (
+                <ul className="mt-2 grid gap-1.5 text-[13px] text-rp-text-2 sm:grid-cols-2">
+                  {features.map((feature, index) => (
+                    <li key={typeof feature === 'object' ? (feature.id ?? feature.code ?? index) : feature} className="flex items-start gap-2">
+                      <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
+                      <span>{tr(featureLabel(feature))}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <p className="rp-overlay-inset flex items-start gap-2 px-3 py-2.5 text-xs leading-5 text-rp-text-2">
+            <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-text-muted" />
+            <span>{activation}</span>
           </p>
-        </div>
-
-        <dl className="grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-3" aria-label={tr('Thông số gói')}>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 px-3 py-2.5">
-            <dt className="text-xs text-rp-text-muted">{tr('Thời hạn')}</dt>
-            <dd className="mt-0.5 font-bold text-rp-text">{variantDurationLabel(plan, { tr, trf })}</dd>
-          </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 px-3 py-2.5">
-            <dt className="text-xs text-rp-text-muted">{tr('Số ngày truy cập')}</dt>
-            <dd className="mt-0.5 font-bold text-rp-text">
-              {usageBased ? tr('Không giới hạn ngày') : trf('{0} ngày', { 0: plan.durationDays })}
-            </dd>
-          </div>
-          <div className="rounded-xl border border-rp-line bg-rp-bg-2/70 px-3 py-2.5">
-            <dt className="text-xs text-rp-text-muted">{tr('Lượt AI được cấp')}</dt>
-            <dd className="mt-0.5 font-bold text-rp-text">
-              {plan.aiUses > 0 ? trf('{0} lượt', { 0: plan.aiUses }) : tr('Không kèm lượt AI')}
-            </dd>
-          </div>
-        </dl>
-
-        {(plan.description || features.length > 0) && (
-          <div>
-            <p className="text-xs font-semibold text-rp-text-2">{tr('Quyền lợi chính')}</p>
-            {plan.description && <p className="mt-1 text-[13px] leading-5 text-rp-text-2">{tr(plan.description)}</p>}
-            {features.length > 0 && (
-              <ul className="mt-2 grid gap-1.5 text-[13px] text-rp-text-2 sm:grid-cols-2">
-                {features.map((feature, index) => (
-                  <li key={typeof feature === 'object' ? (feature.id ?? feature.code ?? index) : feature} className="flex items-start gap-2">
-                    <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
-                    <span>{tr(featureLabel(feature))}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
-        <p className="flex items-start gap-2 rounded-xl bg-rp-bg-2 px-3 py-2.5 text-xs leading-5 text-rp-text-2 ring-1 ring-inset ring-rp-line/70">
-          <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-text-muted" />
-          <span>{activation}</span>
-        </p>
+        </OverlayCard>
 
         {notice && <Banner tone="warning">{notice}</Banner>}
         {error && (

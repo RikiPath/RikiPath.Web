@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   approveCohortScheduleRequest,
   getAdminCohortScheduleRequests,
@@ -12,12 +13,12 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   ContextualEmptyState,
   CustomSelect,
   Drawer,
   Field,
   Input,
+  OverlayCard,
   SmartDataBoundary,
   Textarea,
 } from '@/components/ui';
@@ -29,7 +30,10 @@ import {
   AdminToolbar,
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import { useAsyncResource } from '@/hooks/useAsyncResource.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import { formatDate, formatTimeRange } from '@/utils/dateTimeFormat.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import { formatAuditActionLabel, formatRoleLabel } from '@/utils/terminology.js';
 import ScheduleConflictList from './ScheduleConflictList';
 import { useLocale } from '@/locales/locale.js';
 
@@ -37,7 +41,7 @@ const date = (v) => (v ? formatVnDateTime(v, '—') : '—');
 const STATUS_TONE = { Pending: 'warning', Approved: 'success', Rejected: 'danger', Withdrawn: 'neutral' };
 
 export function ScheduleRequestHistory({ history = [] }) {
-  const { trf } = useLocale();
+  const { tr, trf } = useLocale();
   if (!history.length) return null;
   return (
     <div className="space-y-1.5 border-t border-rp-line pt-3">
@@ -45,7 +49,7 @@ export function ScheduleRequestHistory({ history = [] }) {
       <ul className="space-y-1 text-xs text-rp-text-2">
         {history.map((h, i) => (
           <li key={`${h.atUtc}-${i}`}>
-            {date(h.atUtc)} · {h.actorRole} · {h.action}{h.detail ? `: ${h.detail}` : ''}
+            {date(h.atUtc)} · {formatRoleLabel(h.actorRole, tr)} · {formatAuditActionLabel(h.action, tr)}{h.detail ? `: ${h.detail}` : ''}
           </li>
         ))}
       </ul>
@@ -96,7 +100,7 @@ export function ShiftPreviewDetails({ preview }) {
             </summary>
             <ul className="mt-1 space-y-0.5">
               {validProposed.map((s) => (
-                <li key={s.number}>{trf('Buổi {0}: {1} – {2}', { 0: s.number, 1: date(s.startTime), 2: date(s.endTime) })}</li>
+                <li key={s.number}>{trf('Buổi {0}: {1} · {2}', { 0: s.number, 1: formatDate(s.startTime, '—'), 2: formatTimeRange(s.startTime, s.endTime, '—') })}</li>
               ))}
             </ul>
           </details>
@@ -115,6 +119,7 @@ export default function AdminCohortScheduleRequestsPanel({
   onRun,
 }) {
   const { trf, tr } = useLocale();
+  const queryClient = useQueryClient();
   const initialIdNum = initialRequestId ? Number(initialRequestId) : null;
   const [status, setStatus] = useState(initialIdNum ? '' : 'Pending');
   const [selectedId, setSelectedId] = useState(initialIdNum);
@@ -156,11 +161,11 @@ export default function AdminCohortScheduleRequestsPanel({
   const blocked = selected?.kind === 'ShiftWeeks' && preview && !preview.eligible;
 
   const columns = [
-    { key: 'id', header: '#', compact: true, render: (r) => <span className="font-mono text-xs text-rp-text-muted">#{r.id}</span> },
-    { key: 'cohortName', header: tr('Lớp'), render: (r) => <span className="font-semibold text-rp-text">{r.cohortName || `#${r.cohortId}`}</span> },
+    { key: 'cohortName', header: tr('Lớp'), align: 'left', render: (r) => <span className="font-semibold text-rp-text">{r.cohortName || tr('Lớp học nhóm')}</span> },
     {
       key: 'kind',
       header: tr('Loại yêu cầu'),
+      align: 'left',
       render: (r) => (
         <span className="text-sm text-rp-text-2">
           {tr(SCHEDULE_REQUEST_KIND[r.kind] || r.kind)}
@@ -168,11 +173,12 @@ export default function AdminCohortScheduleRequestsPanel({
         </span>
       ),
     },
-    { key: 'requestedByRole', header: tr('Người gửi'), compact: true, render: (r) => <span className="text-xs text-rp-text-muted">{r.requestedByRole}</span> },
-    { key: 'createdAtUtc', header: tr('Gửi lúc'), compact: true, render: (r) => <span className="whitespace-nowrap text-xs text-rp-text-2">{date(r.createdAtUtc)}</span> },
+    { key: 'requestedByRole', header: tr('Người gửi'), align: 'center', compact: true, render: (r) => <span className="text-xs text-rp-text-muted">{formatRoleLabel(r.requestedByRole, tr)}</span> },
+    { key: 'createdAtUtc', header: tr('Gửi lúc'), align: 'center', compact: true, render: (r) => <span className="whitespace-nowrap text-xs text-rp-text-2">{date(r.createdAtUtc)}</span> },
     {
       key: 'status',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (r) => (
         <AdminStatusBadge
@@ -198,11 +204,11 @@ export default function AdminCohortScheduleRequestsPanel({
             <CustomSelect
               fitContent
               value={status}
-              aria-label={tr('Lọc trạng thái yêu cầu dời/hủy')}
+              aria-label={tr('Trạng thái')}
               onChange={setStatus}
               options={[
                 ...Object.entries(SCHEDULE_REQUEST_STATUS).map(([v, l]) => ({ value: v, label: tr(l) })),
-                { value: '', label: tr('Tất cả trạng thái') },
+                { value: '', label: tr('Tất cả') },
               ]}
             />
           )}
@@ -255,19 +261,20 @@ export default function AdminCohortScheduleRequestsPanel({
       <Drawer
         open={Boolean(selected)}
         onClose={() => setSelectedId(null)}
-        title={selected ? `${tr('Yêu cầu')} #${selected.id} · ${selected.cohortName || trf('Lớp #{0}', { 0: selected.cohortId })}` : ''}
+        title={selected ? `${tr('Yêu cầu điều chỉnh lịch')} · ${selected.cohortName || tr('Lớp học nhóm')}` : ''}
         width="w-[min(560px,100vw)]"
       >
         {selected && (
           <div className="space-y-4">
-            <Badge tone={STATUS_TONE[selected.status] || 'neutral'} size="sm" icon={false}>
-              {tr(SCHEDULE_REQUEST_STATUS[selected.status] || selected.status)}
-            </Badge>
-
-            <Card className="space-y-2 bg-rp-bg-2/40 p-4 text-sm">
-              <p><strong>{tr('Loại')}:</strong> {tr(SCHEDULE_REQUEST_KIND[selected.kind] || selected.kind)}</p>
-              <p><strong>{tr('Lý do')}:</strong> {tr(selected.reason)}</p>
-            </Card>
+            <OverlayCard className="space-y-2.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-rp-text">{tr(SCHEDULE_REQUEST_KIND[selected.kind] || selected.kind)}</span>
+                <Badge tone={STATUS_TONE[selected.status] || 'neutral'} size="sm" icon={false}>
+                  {tr(SCHEDULE_REQUEST_STATUS[selected.status] || selected.status)}
+                </Badge>
+              </div>
+              <p className="m-0 text-rp-text-2"><strong>{tr('Lý do')}:</strong> {selected.reason}</p>
+            </OverlayCard>
 
             {previewError && <Banner tone="danger">{previewError}</Banner>}
             <ShiftPreviewDetails preview={preview} />
@@ -275,8 +282,8 @@ export default function AdminCohortScheduleRequestsPanel({
 
             {selected.status === 'Pending' && (
               <>
-                <Card className="space-y-3 p-4">
-                  <Field label={tr('Ghi chú duyệt (không bắt buộc)')}>
+                <OverlayCard className="space-y-3">
+                  <Field label={tr('Ghi chú duyệt (nếu có)')}>
                     <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
                   </Field>
                   <Button
@@ -285,15 +292,16 @@ export default function AdminCohortScheduleRequestsPanel({
                     onClick={() =>
                       onRun(async () => {
                         await approveCohortScheduleRequest(selected.id, { note, expectedRevision: selected.revision });
+                        await invalidateSidebarCounters(queryClient);
                         query.refetch();
                       }, selected.kind === 'ShiftWeeks' ? 'Đã duyệt dời lịch lớp; học viên sẽ được thông báo.' : 'Đã duyệt hủy lớp chưa có học viên.')
                     }
                   >
                     {tr('Duyệt yêu cầu')}
                   </Button>
-                </Card>
+                </OverlayCard>
 
-                <Card className="space-y-3 p-4">
+                <OverlayCard className="space-y-3">
                   <Field label={tr('Lý do từ chối (bắt buộc)')}>
                     <Textarea rows={3} maxLength={1000} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
                   </Field>
@@ -303,13 +311,14 @@ export default function AdminCohortScheduleRequestsPanel({
                     onClick={() =>
                       onRun(async () => {
                         await rejectCohortScheduleRequest(selected.id, rejectReason);
+                        await invalidateSidebarCounters(queryClient);
                         query.refetch();
                       }, 'Đã từ chối yêu cầu và gửi lý do cho người gửi.')
                     }
                   >
                     {tr('Từ chối yêu cầu')}
                   </Button>
-                </Card>
+                </OverlayCard>
               </>
             )}
 

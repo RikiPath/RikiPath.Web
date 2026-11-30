@@ -1,4 +1,6 @@
+import ComplaintWorkflowControls from './ComplaintWorkflowControls.jsx';
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
 import {
   COMPLAINT_CATEGORIES,
@@ -13,11 +15,12 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   ContextualEmptyState,
   CustomSelect,
   Drawer,
   Field,
+  OverlayCard,
+  OverlayCardHeader,
   SmartDataBoundary,
   Textarea,
 } from '@/components/ui';
@@ -29,13 +32,14 @@ import {
   AdminToolbar,
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import { useAsyncResource } from '@/hooks/useAsyncResource.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { ComplaintHistory } from './CohortComplaintPanel';
 import { useLocale } from '@/locales/locale.js';
 
 const date = (v) => (v ? formatVnDateTime(v, '—') : '—');
 const categoryLabel = (v) => COMPLAINT_CATEGORIES.find((c) => c.value === v)?.label || v;
-const STATUS_TONE = { Open: 'warning', UnderReview: 'info', Resolved: 'success', Rejected: 'danger' };
+const STATUS_TONE = { Open: 'warning', UnderReview: 'info', NeedsInformation: 'orange', Withdrawn: 'neutral', Resolved: 'success', Rejected: 'danger' };
 
 export default function AdminCohortComplaintsPanel({
   busy = false,
@@ -46,6 +50,7 @@ export default function AdminCohortComplaintsPanel({
   onRun,
 }) {
   const { tr, trf } = useLocale();
+  const queryClient = useQueryClient();
   const initialIdNum = initialComplaintId ? Number(initialComplaintId) : null;
   const [status, setStatus] = useState(initialIdNum ? '' : 'Open');
   const [selectedId, setSelectedId] = useState(initialIdNum);
@@ -84,30 +89,32 @@ export default function AdminCohortComplaintsPanel({
   };
 
   const item = detail && detail.id === selectedId ? detail : null;
-  const decidable = item && (item.status === 'Open' || item.status === 'UnderReview');
+  const decidable = item && ['Open', 'UnderReview', 'NeedsInformation'].includes(item.status);
 
   const columns = [
-    { key: 'id', header: '#', compact: true, render: (r) => <span className="font-mono text-xs text-rp-text-muted">#{r.id}</span> },
     {
       key: 'cohortName',
       header: tr('Lớp / Khóa'),
-      render: (r) => <span className="font-semibold text-rp-text">{r.cohortName || (r.cohortId ? `#${r.cohortId}` : trf('Khóa #{0}', { 0: r.courseId }))}</span>,
+      align: 'left',
+      render: (r) => <span className="font-semibold text-rp-text">{r.cohortName || tr('Lớp học nhóm')}</span>,
     },
     {
       key: 'category',
       header: tr('Loại khiếu nại'),
+      align: 'left',
       render: (r) => (
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-start gap-1.5">
           <span>{tr(categoryLabel(r.category))}</span>
           {r.refundReviewRequested && <Badge tone="warning" size="sm" icon={false}>{tr('Xin xem xét hoàn tiền')}</Badge>}
         </div>
       ),
     },
-    { key: 'mentorName', header: tr('Giáo viên'), render: (r) => <span className="text-sm text-rp-text-2">{r.mentorName || '—'}</span> },
-    { key: 'createdAtUtc', header: tr('Gửi lúc'), compact: true, render: (r) => <span className="whitespace-nowrap text-xs text-rp-text-2">{date(r.createdAtUtc)}</span> },
+    { key: 'mentorName', header: tr('Giáo viên'), align: 'left', render: (r) => <span className="text-sm text-rp-text-2">{r.mentorName || '—'}</span> },
+    { key: 'createdAtUtc', header: tr('Gửi lúc'), align: 'center', compact: true, render: (r) => <span className="whitespace-nowrap text-xs text-rp-text-2">{date(r.createdAtUtc)}</span> },
     {
       key: 'status',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (r) => (
         <AdminStatusBadge
@@ -133,11 +140,11 @@ export default function AdminCohortComplaintsPanel({
             <CustomSelect
               fitContent
               value={status}
-              aria-label={tr('Lọc trạng thái khiếu nại')}
+              aria-label={tr('Trạng thái')}
               onChange={setStatus}
               options={[
                 ...Object.entries(COMPLAINT_STATUS_LABELS).map(([v, l]) => ({ value: v, label: tr(l) })),
-                { value: '', label: tr('Tất cả trạng thái') },
+                { value: '', label: tr('Tất cả') },
               ]}
             />
           )}
@@ -192,27 +199,37 @@ export default function AdminCohortComplaintsPanel({
       <Drawer
         open={Boolean(selectedId)}
         onClose={() => setSelectedId(null)}
-        title={item ? `${tr('Khiếu nại')} #${item.id} · ${tr(categoryLabel(item.category))}` : tr('Chi tiết khiếu nại')}
+        title={item ? `${tr('Khiếu nại')} · ${tr(categoryLabel(item.category))}` : tr('Chi tiết khiếu nại')}
         width="w-[min(560px,100vw)]"
       >
         {item && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={STATUS_TONE[item.status] || 'neutral'} size="sm" icon={false}>
-                {tr(COMPLAINT_STATUS_LABELS[item.status] || item.status)}
-              </Badge>
-              {item.hasEvidence && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  icon={FileText}
-                  disabled={busy}
-                  onClick={() => onRun(() => openCohortComplaintEvidence(item.id), 'Đã mở minh chứng riêng tư.')}
-                >
-                  {tr('Xem minh chứng')}
-                </Button>
+            <OverlayCard className="space-y-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge tone={STATUS_TONE[item.status] || 'neutral'} size="sm" icon={false}>
+                  {tr(COMPLAINT_STATUS_LABELS[item.status] || item.status)}
+                </Badge>
+                {item.hasEvidence && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={FileText}
+                    disabled={busy}
+                    onClick={() => onRun(() => openCohortComplaintEvidence(item.id), 'Đã mở minh chứng riêng tư.')}
+                  >
+                    {tr('Xem minh chứng')}
+                  </Button>
+                )}
+              </div>
+              {item.title && <h3 className="font-semibold text-rp-text">{item.title}</h3>}
+              <p className="m-0"><strong>{tr('Nội dung khiếu nại')}:</strong> {item.message}</p>
+              {item.mentorResponse && (
+                <p className="m-0"><strong>{tr('Giải trình của Giáo viên')}:</strong> {item.mentorResponse}</p>
               )}
-            </div>
+              {item.decision && (
+                <p className="m-0"><strong>{trf('Quyết định ({0})', { 0: date(item.decidedAtUtc) })}:</strong> {item.decision}</p>
+              )}
+            </OverlayCard>
 
             {item.refundReviewRequested && (
               <Banner tone="warning">
@@ -220,19 +237,12 @@ export default function AdminCohortComplaintsPanel({
               </Banner>
             )}
 
-            <Card className="space-y-2.5 bg-rp-bg-2/40 p-4 text-sm">
-              <p><strong>{tr('Nội dung khiếu nại')}:</strong> {tr(item.message)}</p>
-              {item.mentorResponse && (
-                <p><strong>{tr('Phản hồi của Giáo viên')}:</strong> {item.mentorResponse}</p>
-              )}
-              {item.decision && (
-                <p><strong>{trf('Quyết định ({0})', { 0: date(item.decidedAtUtc) })}:</strong> {item.decision}</p>
-              )}
-            </Card>
-
+            <ComplaintWorkflowControls item={item} role="Admin" busy={busy} onRun={onRun} onSaved={async () => {
+              await invalidateSidebarCounters(queryClient); query.refetch(); await loadDetail(item.id);
+            }} />
             {decidable && (
-              <Card className="space-y-3 p-4">
-                <h3 className="text-sm font-bold text-rp-text">{tr('Quyết định của Admin')}</h3>
+              <OverlayCard className="space-y-3">
+                <OverlayCardHeader title="Quyết định của Quản trị viên" />
                 <Field label={tr('Kết quả xử lý')}>
                   <CustomSelect
                     value={decisionStatus}
@@ -260,6 +270,7 @@ export default function AdminCohortComplaintsPanel({
                     onClick={() =>
                       onRun(async () => {
                         await decideCohortComplaint(item.id, { status: decisionStatus, decision, expectedRevision: item.revision });
+                        await invalidateSidebarCounters(queryClient);
                         setDecision('');
                         query.refetch();
                         await loadDetail(item.id);
@@ -269,10 +280,10 @@ export default function AdminCohortComplaintsPanel({
                     {tr('Lưu quyết định')}
                   </Button>
                 </div>
-              </Card>
+              </OverlayCard>
             )}
 
-            <ComplaintHistory history={item.history} />
+            <ComplaintHistory history={item.history} complaintId={item.id} onRun={onRun} />
           </div>
         )}
       </Drawer>

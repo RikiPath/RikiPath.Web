@@ -1,6 +1,22 @@
 export const jlptLevels = ['N5', 'N4', 'N3', 'N2', 'N1'];
+
+// Mandatory Comparison Color Convention:
+// Series 0 (Before / Baseline) = Green (#16A34A)
+// Series 1 (After / Compared)  = Sakura Pink (#E05A7A)
+export const COMPARE_SERIES_COLORS = Object.freeze({
+  before: '#16A34A',
+  after: '#E05A7A',
+});
+
+export function classifyCompareGroupKey(examKind) {
+  const k = String(examKind || '').toLowerCase();
+  if (k === 'placement') return 'PLACEMENT';
+  if (k === 'practiceset' || k === 'mixedpractice') return 'PRACTICE';
+  return 'MOCK';
+}
 export const examSkills = [
   { code: 'vocabulary', label: 'Từ vựng', aliases: /vocab|tu vung|語彙/ },
+  { code: 'kanji', label: 'Kanji', aliases: /kanji|han tu|漢字/ },
   { code: 'grammar', label: 'Ngữ pháp', aliases: /grammar|ngu phap|文法/ },
   { code: 'reading', label: 'Đọc hiểu', aliases: /reading|\bdoc\b|読解/ },
   { code: 'listening', label: 'Nghe hiểu', aliases: /listening|\bnghe\b|聴解/ },
@@ -57,7 +73,8 @@ export function extractUnevaluatedSkillNotes(sections = [], skillAssessments = n
   const assessmentMap = buildAssessmentMap(skillAssessments);
 
   for (const section of sections || []) {
-    const code = classifyExamSkill(section?.languageSkillName?.trim() || section?.sectionTitle || section?.sectionName);
+    const code = classifyExamSkill(section?.languageSkillName?.trim())
+      || classifyExamSkill(section?.sectionTitle || section?.sectionName);
     if (!code) continue;
     if (code === 'listening' && section?.hasAudioEvidence === false) {
       notes[code] = { reason: 'missing_audio' };
@@ -86,7 +103,8 @@ export function summarizeSkills(sections = [], skillAssessments = null) {
       continue;
     }
 
-    const code = classifyExamSkill(section.languageSkillName?.trim() || section.sectionTitle || section.sectionName);
+    const code = classifyExamSkill(section.languageSkillName?.trim())
+      || classifyExamSkill(section.sectionTitle || section.sectionName);
     if (!code) continue;
     if (!hasValidAudioEvidence(section, code, assessmentMap)) continue;
 
@@ -129,6 +147,218 @@ export function splitPlacementScores(result) {
 
 export function getEvaluatedSkills(series = []) {
   return examSkills.filter((skill) => series.some((item) => isValidSkillScore(item?.scores?.[skill.code])));
+}
+
+export function getCommonEvaluatedSkills(series = []) {
+  if (!Array.isArray(series) || series.length < 2) return [];
+  return examSkills.filter((skill) => series.every((item) => isValidSkillScore(item?.scores?.[skill.code])));
+}
+
+export function skillPercentNumber(score) {
+  if (!isValidSkillScore(score)) return null;
+  return (Number(score.correct) * 100) / Number(score.count);
+}
+
+export function formatSkillPercentValue(score, maxFractionDigits = 1) {
+  const pct = skillPercentNumber(score);
+  if (pct == null || !Number.isFinite(pct)) return '—';
+  const factor = 10 ** maxFractionDigits;
+  const rounded = Math.round(pct * factor) / factor;
+  const fixed = rounded.toFixed(maxFractionDigits).replace(/\.?0+$/, '');
+  return fixed.replace('.', ',');
+}
+
+export function formatSkillPercent(score, maxFractionDigits = 1) {
+  const formatted = formatSkillPercentValue(score, maxFractionDigits);
+  return formatted === '—' ? '—' : `${formatted}%`;
+}
+
+export function formatSkillDiffNumber(diff, signed = true, maxFractionDigits = 1) {
+  if (!diff || diff.count == null || BigInt(diff.count) <= 0n) return '—';
+  const raw = (Number(diff.correct) * 100) / Number(diff.count);
+  if (!Number.isFinite(raw)) return '—';
+  const factor = 10 ** maxFractionDigits;
+  const rounded = Math.round(raw * factor) / factor;
+  if (Object.is(rounded, -0) || rounded === 0) return '0';
+  const absText = Math.abs(rounded).toFixed(maxFractionDigits).replace(/\.?0+$/, '').replace('.', ',');
+  return rounded < 0 ? `−${absText}` : signed ? `+${absText}` : absText;
+}
+
+/**
+ * Adaptive chart selector driven strictly by real evaluated skill data:
+ * - compare = true:
+ *   - >= 3 common skills -> 'radar' (single Radar Chart Overlay, green vs Sakura)
+ *   - 2 common skills    -> 'bars-2' (grouped horizontal bars, 2 skills)
+ *   - 1 common skill     -> 'bars-1' (compact grouped horizontal bar, 1 skill)
+ *   - 0 common skills    -> 'no-common' (explicit message, never fake 0% / fake polygon)
+ * - compare = false:
+ *   - >= 3 evaluated     -> 'radar'
+ *   - 1–2 evaluated      -> 'bars-single'
+ *   - 0 evaluated        -> 'empty'
+ */
+export function resolveComparisonChartMode(series = [], compare = false) {
+  if (compare) {
+    const common = getCommonEvaluatedSkills(series);
+    if (common.length >= 3) return 'radar';
+    if (common.length === 2) return 'bars-2';
+    if (common.length === 1) return 'bars-1';
+    return 'no-common';
+  }
+  const evaluated = getEvaluatedSkills(series);
+  if (evaluated.length >= 3) return 'radar';
+  if (evaluated.length > 0) return 'bars-single';
+  return 'empty';
+}
+
+export function buildComparisonInsights({
+  baselineAttempt,
+  comparedAttempt,
+  baseScores,
+  compScores,
+  compatibleScale = false,
+  isSwappedOrder = false,
+  tr = (s) => s,
+  trf = (tpl, vars = {}) => tpl.replace(/\{(\d+)\}/g, (_, k) => String(vars[k] ?? '')),
+}) {
+  if (!baseScores || !compScores) return [];
+
+  const common = getCommonEvaluatedSkills([{ scores: baseScores }, { scores: compScores }]);
+  const missingSkills = examSkills
+    .filter((sk) => {
+      const aOk = isValidSkillScore(baseScores[sk.code]);
+      const bOk = isValidSkillScore(compScores[sk.code]);
+      return (aOk && !bOk) || (!aOk && bOk);
+    })
+    .map((sk) => tr(sk.label));
+
+  if (common.length === 0) {
+    return [
+      {
+        tone: 'warning',
+        kind: 'no-common',
+        text: tr('Hai lượt làm bài không có kỹ năng chung để đối chiếu. Hãy chọn hai lượt có cùng nhóm kỹ năng.'),
+      },
+    ];
+  }
+
+  const sameExam = Boolean(
+    baselineAttempt?.mockTestId
+      && comparedAttempt?.mockTestId
+      && baselineAttempt.mockTestId === comparedAttempt.mockTestId,
+  );
+  const items = common.map((sk) => {
+    const before = baseScores[sk.code];
+    const after = compScores[sk.code];
+    const diff = scoreDifference(before, after);
+    const beforePct = skillPercentNumber(before) ?? 0;
+    const afterPct = skillPercentNumber(after) ?? 0;
+    const delta = Math.round((afterPct - beforePct) * 10) / 10;
+    return {
+      code: sk.code,
+      label: tr(sk.label),
+      beforePct,
+      afterPct,
+      delta,
+      diffText: formatSkillDiffNumber(diff, false, 1),
+      signedDiffText: formatSkillDiffNumber(diff, true, 1),
+    };
+  });
+
+  const higher = items.filter((i) => i.delta > 0);
+  const lower = items.filter((i) => i.delta < 0);
+  const equal = items.filter((i) => i.delta === 0);
+  const subjectLabel = isSwappedOrder ? tr('Lượt so sánh') : tr('Lượt sau');
+  const refLabel = isSwappedOrder ? tr('mốc đối chiếu') : tr('lượt trước');
+  const insights = [];
+
+  if (items.length === 1) {
+    const only = items[0];
+    if (only.delta > 0) {
+      insights.push({
+        tone: 'success',
+        kind: 'up',
+        text: trf('Tỷ lệ trả lời đúng {0} tăng {1} điểm phần trăm so với {2}.', {
+          0: only.label,
+          1: only.diffText,
+          2: refLabel,
+        }),
+      });
+    } else if (only.delta < 0) {
+      insights.push({
+        tone: 'warning',
+        kind: 'down',
+        text: trf('Tỷ lệ trả lời đúng {0} giảm {1} điểm phần trăm so với {2}. Bạn có thể ôn lại các câu chưa đúng ở phần này.', {
+          0: only.label,
+          1: only.diffText.replace(/^−/, ''),
+          2: refLabel,
+        }),
+      });
+    } else {
+      insights.push({
+        tone: 'neutral',
+        kind: 'equal',
+        text: trf('Tỷ lệ trả lời đúng {0} giữ nguyên ở mức {1}% giữa hai lượt làm.', {
+          0: only.label,
+          1: formatSkillPercentValue(compScores[only.code], 1),
+        }),
+      });
+    }
+  } else {
+    if (higher.length > 0 && lower.length > 0) {
+      insights.push({
+        tone: 'success',
+        kind: 'mixed',
+        text: trf('Kết quả {0} cao hơn ở {1}. Bạn có thể dành thêm thời gian ôn {2}.', {
+          0: subjectLabel.toLowerCase(),
+          1: higher.map((i) => i.label).join(', '),
+          2: lower.map((i) => i.label).join(', '),
+        }),
+      });
+    } else if (higher.length > 0) {
+      insights.push({
+        tone: 'success',
+        kind: 'up',
+        text: trf('Kết quả {0} cao hơn ở {1} so với {2}.', {
+          0: subjectLabel.toLowerCase(),
+          1: higher.map((i) => i.label).join(', '),
+          2: refLabel,
+        }),
+      });
+    } else if (lower.length > 0) {
+      insights.push({
+        tone: 'warning',
+        kind: 'down',
+        text: trf('Tỷ lệ trả lời đúng ở {0} thấp hơn so với {1}. Bạn có thể tập trung rà soát lại phần này.', {
+          0: lower.map((i) => i.label).join(', '),
+          1: refLabel,
+        }),
+      });
+    } else if (equal.length > 0) {
+      insights.push({
+        tone: 'neutral',
+        kind: 'equal',
+        text: trf('Tỷ lệ trả lời đúng giữ nguyên ở cả {0} kỹ năng chung.', { 0: equal.length }),
+      });
+    }
+  }
+
+  if (!sameExam || !compatibleScale) {
+    insights.push({
+      tone: 'neutral',
+      kind: 'context',
+      text: tr('Do hai bài khác bộ đề hoặc cấu trúc đánh giá, chênh lệch chỉ mang tính tham khảo và không phản ánh trực tiếp sự thay đổi năng lực tổng thể.'),
+    });
+  }
+
+  if (missingSkills.length > 0) {
+    insights.push({
+      tone: 'neutral',
+      kind: 'missing',
+      text: trf('Chưa đủ dữ liệu ở cả hai lượt cho kỹ năng: {0}.', { 0: missingSkills.join(', ') }),
+    });
+  }
+
+  return insights;
 }
 
 export function computeSkillInsights(result) {

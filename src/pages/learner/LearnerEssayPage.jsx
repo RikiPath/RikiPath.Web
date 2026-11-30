@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Image as ImageIcon, Maximize2, PanelLeftOpen, Plus, ScanText } from 'lucide-react';
+import { Check, Image as ImageIcon, Maximize2, PanelLeftOpen, Plus, ScanText, Ticket } from 'lucide-react';
 
 import { api } from '@/api/client.js';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
@@ -36,8 +36,7 @@ import {
 } from '@/features/writing/api/learnerEssayApi.js';
 import RomajiJapaneseInput from '@/features/writing/components/RomajiJapaneseInput.jsx';
 import { LearnerShell } from '@/layouts';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
-import { parseUtcDate } from '@/utils/vnDateTime.js';
+import { useLocale } from '@/locales/locale.js';
 
 import { writingLessons } from './productionPracticeLessons.js';
 
@@ -49,18 +48,10 @@ const QUOTA_ERROR_CODES = new Set([
   'SELF_STUDY_PACKAGE_REQUIRED',
 ]);
 
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
+
 function formatDate(value) {
-  if (!value) return '—';
-  const date = parseUtcDate(value);
-  if (!date || Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString(currentIntlTag(), {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTime(value, '—');
 }
 
 function validateFile(file) {
@@ -266,7 +257,7 @@ export default function LearnerEssayPage() {
       setGrade(null);
       setScanDrawerOpen(false);
       setNotice(tr('Đã nhận dạng. Kiểm tra nội dung rồi bấm Lưu; bài đã lưu chưa thay đổi.'));
-      notify.success(tr('Đã nhận dạng xong văn bản từ ảnh'), tr('Hãy kiểm tra nội dung rồi bấm Lưu bản nháp.'), {
+      notify.success(tr('Đã nhận dạng xong văn bản từ ảnh.'), '', {
         key: toastKey,
         replace: true,
       });
@@ -377,6 +368,8 @@ export default function LearnerEssayPage() {
         title: `${tr('Xóa')} "${essay.title || tr('bài viết này')}"?`,
         description: tr('Bài viết sẽ bị xóa vĩnh viễn và không thể khôi phục.'),
         confirmLabel: tr('Xóa bài viết'),
+        cancelLabel: tr('Giữ lại'),
+        tone: 'danger',
       }))
     ) {
       return;
@@ -426,7 +419,7 @@ export default function LearnerEssayPage() {
           actions={
             <ControlGroup>
               {writingQuota !== null && (
-                <CounterPill tone={writingQuota > 0 ? 'brand' : 'neutral'}>
+                <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI viết: {0}', { 0: writingQuota })}
                 </CounterPill>
               )}
@@ -483,11 +476,9 @@ export default function LearnerEssayPage() {
 
         <Card className="mb-5 space-y-2.5">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="w-full max-w-md">
-              <label className="mb-1.5 block text-xs font-semibold text-rp-text-muted">
-                {tr('Đề luyện viết')}
-              </label>
+            <div className="w-full max-w-md pt-1">
               <CustomSelect
+                label={tr('Đề luyện viết')}
                 value={lessonLevel}
                 disabled={busy}
                 onChange={(nextLevel) => {

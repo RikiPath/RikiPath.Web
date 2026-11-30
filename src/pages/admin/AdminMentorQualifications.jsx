@@ -10,6 +10,7 @@ import {
   CustomSelect,
   Field,
   Modal,
+  OverlayCard,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
@@ -30,6 +31,7 @@ import {
 import { ADMIN_KEYS, invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { useLocale } from '@/locales/locale.js';
 
 export default function AdminMentorQualifications({ fillHeight = false } = {}) {
@@ -59,12 +61,12 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
         reason: reason || null,
       }),
     onSuccess: async () => {
-      await invalidateAdminDomains(queryClient, ['mentors']);
       setGrantTarget(null);
       setGrantLevelId('');
       setGrantReason('');
       setGrantError('');
       notify.success(tr('Đã cấp quyền giảng dạy JLPT cho Giáo viên.'), '', { key: 'admin-qual-grant', replace: true });
+      await Promise.allSettled([invalidateAdminDomains(queryClient, ['mentors'])]);
     },
     onError: (err) => {
       const msg = describeApiError(err)?.message || tr('Chưa thể cấp quyền giảng dạy.');
@@ -77,14 +79,14 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
     mutationFn: ({ mentorId, certificateLevelId, reason }) =>
       revokeAdminMentorQualification(mentorId, certificateLevelId, { reason }),
     onSuccess: async () => {
-      await invalidateAdminDomains(queryClient, ['mentors']);
       setRevokeTarget(null);
       setRevokeReason('');
       setRevokeError('');
-      notify.success(tr('Đã thu hồi quyền giảng dạy (dữ liệu lớp lịch sử được giữ nguyên).'), '', {
+      notify.success(tr('Đã thu hồi quyền giảng dạy.'), '', {
         key: 'admin-qual-revoke',
         replace: true,
       });
+      await Promise.allSettled([invalidateAdminDomains(queryClient, ['mentors'])]);
     },
     onError: (err) => {
       const msg = describeApiError(err)?.message || tr('Không thu hồi được quyền giảng dạy.');
@@ -151,6 +153,7 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
     {
       key: 'fullName',
       header: tr('Giáo viên'),
+      align: 'left',
       render: (row) => (
         <div className="min-w-0">
           <p className="font-semibold text-rp-text">{row.fullName}</p>
@@ -161,6 +164,7 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
     {
       key: 'verificationStatus',
       header: tr('Hồ sơ & Chứng chỉ'),
+      align: 'center',
       render: (row) => (
         <div className="flex flex-wrap items-center justify-center gap-1.5">
           <Badge tone={row.verificationStatus === 'Approved' ? 'success' : 'warning'} size="sm" icon={false}>
@@ -177,6 +181,7 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
     {
       key: 'activeQualifications',
       header: tr('Quyền giảng dạy hiện tại'),
+      align: 'center',
       render: (row) => (
         <div className="flex flex-wrap items-center justify-center gap-1.5">
           {row.activeQualifications?.length ? (
@@ -235,14 +240,14 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
         <CustomSelect
           fitContent
           value={levelFilter}
-          aria-label={tr('Lọc theo quyền giảng dạy')}
+          aria-label={tr('Quyền giảng dạy')}
           onChange={setLevelFilter}
           options={[
-            { value: 'ALL', label: tr('Mọi cấp độ phân quyền') },
+            { value: 'ALL', label: tr('Tất cả') },
             { value: 'NONE', label: tr('Chưa cấp quyền nào') },
             ...levels.map((lvl) => ({
               value: String(lvl.id),
-              label: `${lvl.certificateCode} · ${lvl.code}`,
+              label: formatJlptLevel(lvl.code || lvl.name),
             })),
           ]}
         />
@@ -337,30 +342,32 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
         }
       >
         {grantTarget && (
-          <form onSubmit={submitGrant} className="space-y-4">
-            {grantError && <Banner tone="danger">{grantError}</Banner>}
-            <p className="text-xs text-rp-text-muted">
-              {tr('Chứng chỉ JLPT đã khai báo')}: <strong>{grantTarget.declaredJlptLevel || tr('Chưa khai báo')}</strong>
-            </p>
-            <Field label={tr('Cấp độ được phép giảng dạy')} required>
-              <CustomSelect
-                value={grantLevelId}
-                aria-label={tr('Chọn cấp độ JLPT')}
-                onChange={setGrantLevelId}
-                options={availableGrantLevels.map((l) => ({
-                  value: String(l.id),
-                  label: `${l.certificateCode} · ${l.code}`,
-                }))}
-              />
-            </Field>
-            <Field label={tr('Ghi chú kiểm duyệt (tùy chọn)')}>
-              <Textarea
-                rows={3}
-                value={grantReason}
-                onChange={(e) => setGrantReason(e.target.value)}
-                placeholder={tr('Ví dụ: Đã đối chiếu chứng chỉ N1 bản gốc…')}
-              />
-            </Field>
+          <form onSubmit={submitGrant}>
+            <OverlayCard className="space-y-4">
+              {grantError && <Banner tone="danger">{grantError}</Banner>}
+              <p className="rp-overlay-inset px-3 py-2 text-xs text-rp-text-muted">
+                {tr('Chứng chỉ JLPT đã khai báo')}: <strong className="text-rp-text">{grantTarget.declaredJlptLevel || tr('Chưa khai báo')}</strong>
+              </p>
+              <Field label={tr('Cấp độ được phép giảng dạy')} required>
+                <CustomSelect
+                  value={grantLevelId}
+                  aria-label={tr('Chọn cấp độ JLPT')}
+                  onChange={setGrantLevelId}
+                  options={availableGrantLevels.map((l) => ({
+                    value: String(l.id),
+                    label: formatJlptLevel(l.code || l.name),
+                  }))}
+                />
+              </Field>
+              <Field label={tr('Ghi chú kiểm duyệt (tùy chọn)')}>
+                <Textarea
+                  rows={3}
+                  value={grantReason}
+                  onChange={(e) => setGrantReason(e.target.value)}
+                  placeholder={tr('Ví dụ: Đã đối chiếu chứng chỉ N1 bản gốc…')}
+                />
+              </Field>
+            </OverlayCard>
           </form>
         )}
       </Modal>
@@ -377,7 +384,7 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
         size="md"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" disabled={revokeMutation.isPending} onClick={() => setRevokeTarget(null)}>
+            <Button variant="neutral" disabled={revokeMutation.isPending} onClick={() => setRevokeTarget(null)}>
               {tr('Hủy')}
             </Button>
             <Button variant="danger" icon={ShieldOff} loading={revokeMutation.isPending} onClick={submitRevoke}>
@@ -391,15 +398,17 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
           <Banner tone="warning">
             {tr('Thu hồi quyền chỉ ngăn mở lớp mới ở cấp độ này. Các lớp và buổi học lịch sử của Giáo viên vẫn được bảo toàn nguyên vẹn.')}
           </Banner>
-          <Field label={tr('Lý do thu hồi')} required error={revokeError}>
-            <Textarea
-              rows={3}
-              value={revokeReason}
-              onChange={(e) => setRevokeReason(e.target.value)}
-              placeholder={tr('Nhập lý do thu hồi quyền giảng dạy…')}
-              invalid={Boolean(revokeError)}
-            />
-          </Field>
+          <OverlayCard>
+            <Field label={tr('Lý do thu hồi')} required error={revokeError}>
+              <Textarea
+                rows={3}
+                value={revokeReason}
+                onChange={(e) => setRevokeReason(e.target.value)}
+                placeholder={tr('Nhập lý do thu hồi quyền giảng dạy…')}
+                invalid={Boolean(revokeError)}
+              />
+            </Field>
+          </OverlayCard>
         </form>
       </Modal>
     </div>

@@ -1,0 +1,159 @@
+# Semantic Status Color Matrix (`RikiPath.Web`)
+
+**Mandatory Rule:** Color MUST be derived from an explicit domain status code / enum — **never** by string-matching display labels, and **never** by substituting one state domain (e.g., payment, entitlement, notification read state) for another.
+
+---
+
+## 1. Six Independent State Dimensions
+
+Never merge or conflate these distinct fields:
+1. **Class presentation (`StudyCohort.Status` + actual enrollment closure / workspace flags); internal phases are separate**
+2. **Mentor Schedule & Teaching Proposal Workflow (`Availability` / `MentorTeachingProposal.Status`)**
+3. **Learner Enrollment & Seat Hold (`StudyCourse.Status`)**
+4. **Payment / Order (`PaymentStatus` / `PaymentState`)**
+5. **Feature Entitlement / Gate (`StudyAccess` / `resolveFeatureLock`)**
+6. **Learning Progress (`Lesson` / `Roadmap` completion & attendance)**
+
+---
+
+## 2. Canonical Status Mapping Tables
+
+### 2.1 Semantic Tone Tokens (`tokens.css` & `AdminPrimitives.jsx`)
+
+| Semantic Tone | `StatusBadge` / `Badge` Meaning | Text Token | Background Token | Border Token | Dot Token |
+|---|---|---|---|---|---|
+| `success` | Approved, Completed, Enrolled, Present, Usable | `--color-rp-success` (`#0D7A42`) | `#ECF8F0` | `#BBE5C8` | `#16A34A` |
+| `warning` | Pending Review, Changes Requested (or Orange), Seat Hold, Live / In Progress | `--color-rp-warning` (`#8C4D0C`) | `#FFF9EB` | `#F5DC9C` | `#D97706` / `#E4A020` |
+| `danger` | Rejected, Cancelled, Conflict, Expired, Failed, Error | `--color-rp-danger` (`#C22A2A`) | `#FEF1F1` | `#F3C4C4` | `#DC2626` / `#DC3545` |
+| `info` | Recruiting / Opened Notice, Rescheduled / Informational | `--color-rp-info` (`#2563A6`) | `#EAF5FF` | `#BFDEFA` | `#2563A6` |
+| `brand` | JLPT Level pill (`N5`–`N1`), Current Roadmap Step, Sakura Highlight | `--color-rp-brand-strong` (`#B53D5C`) | `#FFF4F7` | `#FCEAEF` / `#F2CCD7` | `#E05A7A` |
+| `neutral` | Not Started, Closed Enrollment, Withdrawn, Locked, Disabled | `--color-rp-text-2` (`#5F5559`) | `#F5F2F3` | `#E8E8ED` | `#776C70` / `#8B8B97` |
+
+### 2.2 Class Lifecycle (`teachingLifecycleModel.js` & `ClassStatusBadge.jsx`)
+
+**Decision 2026-11-29 supersedes the previous Upcoming/Teaching/Closed class-badge rules.**
+`resolveClassStatusPresentation` is the single business-state presentation source. Role-specific badge
+visibility is owned by `resolveContextualClassBadge`; hiding a badge never changes lifecycle or access.
+Priority: verified Backend completion → workspace open → recruitment full → recruiting.
+Use `isWorkspaceOpen`, or actual `enrollmentClosedAtUtc` with confirmed enrollment when the workspace flag is absent.
+Never infer this presentation from planned dates, the device clock, attendance or session progress.
+Internal lifecycle phase IDs remain available for existing operations, but filters use `displayId`.
+
+| Lifecycle ID | Label (VI) | `StatusBadge` Tone (Current Code) | Context Rules |
+|---|---|---|---|
+| `Recruiting` | `Lớp đang tuyển sinh` | `info` | Management & Discovery (`teachingLifecycleModel`, `cohortCardModel`: `Available` / `Open -> info`). |
+| `Full` | `Lớp đã đủ sĩ số` | `warning` | Recruitment phase reached `capacity`; still pre-open until enrollment closes. |
+| `Open` | `Lớp đang mở` | `brand` | Open workspace, including before the first session and during teaching. Full capacity never overrides this state. |
+| `Completed` | `Lớp đã hoàn thành` | `success` | Verified Backend course completion. |
+
+**Role-based simplification (latest decision, supersedes the earlier all-role badge rule):**
+
+| Context | Recruiting / Full | Open | Completed |
+|---|---|---|---|
+| Mentor/Admin management tables, drawers, filters and dashboards | Separate Recruiting/info and Full/warning | Open/brand | Completed/success |
+| Learner enrolled class card (`learner-enrolled`) | Both show `Lớp đang tuyển sinh` / info | No class badge or placeholder | `Lớp đã hoàn thành` / success |
+
+Learner `/my-courses/`: before workspace opening, show neutral `Đang chờ chốt lớp` left and `Xem chi tiết`
+right; hide course progress. Once open, show actual teaching progress and `Mở không gian lớp`, with no
+session badges, reminders, or direct meeting shortcut on the outer class card. Sessions remain inside
+the workspace. Completed cards keep `Mở không gian lớp` for review and use a green completion bar;
+teaching completion never implies homework completion or full learner attendance. Preserve current
+white surfaces, shadows and responsive card sizing. Payment/hold badges remain a separate domain.
+
+Cancelled, Draft, Transferred and closed-but-unready records are internal/history cases, not a fifth ordinary
+class status. Preserve their records and workflows; do not map them into the four statuses or a gray fallback.
+Do not show a class badge in the Mentor/Learner workspace header. Management drawers retain the class badge.
+
+Group class session status (decision 2026-11-29, supersedes the former `Sắp diễn ra` / `Đang diễn ra` pair) is
+independent and comes only from the Backend lifecycle: `notStarted` → Chưa đến lịch / neutral; `live` (lifecycle
+`InProgress`, opened by the system) → **Đang mở** / brand (Sakura; calendar tone `workLive`); `completed` → Đã hoàn
+thành / success; `cancelled` → Đã hủy / danger; `rescheduled` → Đã đổi lịch / info. A class session with a known
+lifecycle is never promoted by the device clock (no `Sắp diễn ra`, no overdue state). At most one session per class is
+`Đang mở`. Opening a session never changes the class badge (`Lớp đang mở`). Session cards follow the badge with the
+same emphasis: `Đang mở` → Sakura pastel background + Sakura border + Sakura dot; `Đã hoàn thành` → success pastel
+background + success border + green dot; `Chưa đến lịch` → white card, neutral border, gray badge. Consultation bookings keep their own
+statuses and are not affected.
+
+### 2.3 Mentor Proposals & Calendar Schedule (`proposalValidation.js` & `calendarGeometry.js`)
+
+| Domain State | Code / Key | Canonical Color / Tone | Source Registry |
+|---|---|---|---|
+| Local Unsubmitted Selection | `Draft` / `selected` | Light Green `#22C55E` (`#F3FEF6` dashed `#4ADE80`) | `PROPOSAL_STATUS_META.Draft` / `CALENDAR_TONES.selected` |
+| Waiting Admin Approval | `PendingReview` / `pending` | Amber `#E4A020` (`warning`) | `PROPOSAL_STATUS_META.PendingReview` / `CALENDAR_TONES.pending` |
+| Revision Needed | `ChangesRequested` / `needsRevision` | Orange `#EA580C` (`#FFF7ED` `#FDBA74`) | `PROPOSAL_STATUS_META.ChangesRequested` / `CALENDAR_TONES.needsRevision` |
+| Approved by Admin (Unassigned / Ready) | `Approved` / `approved` | Green `#16A34A` (`success`); distinct from scheduled class events | `PROPOSAL_STATUS_META.Approved` / `CALENDAR_TONES.approved` |
+| Opened Cohort from Proposal | `OpenedClass` | Sky Blue `#2563EB` (`info`) | `PROPOSAL_STATUS_META.OpenedClass` |
+| Assigned Group Session | `session` / `booked` | Sakura `#CE476D` (`session` event category); not an approval or completion signal | `CALENDAR_TONES.session` / `CALENDAR_TONES.booked` |
+| Rejected / Schedule Conflict | `Rejected` / `conflict` | Red `#DC3545` (`danger`) | `PROPOSAL_STATUS_META.Rejected` / `CALENDAR_TONES.conflict` |
+| Withdrawn / Cancelled | `Withdrawn` / `cancelled` | Neutral Slate `#8B8B97` (`neutral`) in Proposal pills; `workCancelled` Red `#DC2626` on work calendar | `proposalValidation.js` / `calendarGeometry.js` |
+
+### 2.4 Enrollment, Payment, Entitlement & Learning Progress
+
+| Domain | Status / State | Tone | UI Copy Example |
+|---|---|---|---|
+| Enrollment (`cohortCardModel`) | `Enrolled` | `success` | `Đã đăng ký` |
+| Payment (`cohortCardModel`) | `PendingPayment` / `AwaitingPayment` | `warning` | `Chờ thanh toán` + `HoldCountdown` |
+| Payment (`AdminPaymentsWorkspace`) | `Paid` / `PaidUnderReview` / `Failed` / `Expired` / `Refunded` | `success` / `warning` / `danger` / `neutral` / `info` | Never show gateway secrets; use explicit localized labels |
+| Entitlement / Lock | `Locked` (`Chưa mở khóa` / `Chưa có gói` / `Hết lượt AI`) | `neutral` (Lock badge/tile) or `warning` | Distinct from `Learning Progress`; always explain what unlocks it |
+| Roadmap / Lesson (`journeyModel.js`, `LessonTimeline.jsx`) | `Completed` / `Current` / `NeedsReview` / `Locked` | `success` (Emerald) / `brand` (Sakura) / `warning` / `neutral` | Progress reflects verified mastery (`LessonProgress`), never UI unlock alone |
+| JLPT Certificate Level | `N5` · `N4` · `N3` · `N2` · `N1` | `brand` (Sakura `Badge tone="brand" icon={false}`) | Always `Trình độ JLPT {level}` or `{level}`; fetched dynamically from API |
+
+#### 2.4.1 Class Attendance Status (`AttendanceStatusBadge.jsx` · `resolveAttendanceDisplay`)
+
+| Status | Tone | VI copy | Rule |
+|---|---|---|---|
+| `Present` | `success` (green) | `Có mặt` | Mentor choice; counts toward participation only after the session is `Completed` (locked). |
+| `Absent` | `danger` (red) | `Vắng mặt` | Mentor choice. |
+| `Unmarked` (system, learner-session `Scheduled` on an `InProgress`/`Completed` class session) | `neutral` (grey) | `Chưa điểm danh` | System state — never a third mentor option, never counted as absent. |
+| `AwaitingSupplement` (learner view of a completed, unmarked session) | `neutral` | `Chờ Giáo viên bổ sung` | Not a learner fault; never equated with `Vắng mặt`. |
+| Upcoming (session not started) | — | `—` | Plain dash, no badge. |
+| Legacy `ExcusedAbsent` / `Late` | `warning` | `Vắng có phép` / `Đi muộn` | Display-only history compatibility; never offered for new records, never auto-converted. |
+
+- The edit control is `AttendanceChoice` (two-option radiogroup: Có mặt green / Vắng mặt red, nothing pre-selected). No dropdown, no note column, no row tinting.
+- Primary actions `Điểm danh` / `Cập nhật điểm danh` / `Điểm danh bổ sung` / `Lưu điểm danh` use Sakura `primary`; `Hủy` is `secondary` (neutral).
+- Participation progress (`ParticipationProgressCell`): Sakura fill, green at 100%; locked `Present` ÷ valid required class sessions (cancelled and rescheduled slots excluded). Never meeting-join counts, homework completion or JLPT competency.
+- The Mentor **Học viên** tab's red `CountBadge` counts only completed sessions still needing `Điểm danh bổ sung` (server `canSupplementAttendance`). Learner totals, session counts and ratios never use red count badges.
+
+### 2.5 Notifications & Role Badges
+
+- **Notifications (`notificationModel.js` `NOTIFICATION_CATEGORY_STYLES`):** 6 dedicated CSS variable categories (`success`, `warning`, `sakura`, `info`, `danger`, `neutral`), decoupled from read/unread state (unread adds semantic row tint + dot indicator; read stays clean white/neutral hover).
+- Structured `CohortOpened` notices and upcoming session/class reminder types use `sakura`, including legacy
+  info/neutral metadata. Missing/unavailable entities and resolved action states keep their existing handling.
+- **Role Badges (`AdminRoleBadge` in `AdminPrimitives.jsx`):** `Admin` (Red), `Learner` (Sakura `#E05A7A`), `ContentAuthor` (Amber/Yellow), `Mentor` / `Giáo viên` (Sky/Blue).
+
+### 2.6 Numeric metric presentation
+
+`src/utils/metricPresentation.js` owns presentation metadata; Backend/domain policy owns the actual value and any custom thresholds. Missing, loading, error, and insufficient data never become `0`.
+
+| Metric | Mapping | Important distinction |
+|---|---|---|
+| Performance, higher is better | `<25%` danger, `<50%` orange, `<70%` warning, `<85%` info, otherwise success | These are default presentation bands, not pass/fail rules. Lower-is-better metrics invert the quality percentage. |
+| Completion | `not-started` neutral, `in-progress` Sakura, `completed` success | Progress is not a test score. |
+| Capacity | Continuous occupancy: green → yellow → orange → red at 100%; semantic capacity metrics use danger at 100% | Independent from the class Full badge (warning) and Open badge (Sakura). Counts and capacity are unchanged. |
+| Remaining quota | More than 20% neutral, 1–20% warning, depleted danger | Remaining credits are not accuracy. |
+
+Orange performance tokens and the progress track are defined only in `src/styles/tokens.css`, including Dark Mode. A score must retain its numeric text so color is never the sole signal.
+
+---
+
+## 3. Count Badge vs Status Badge Separation Rules
+
+| Rule | `CountBadge` / `SidebarBadge` / `HeaderIconBadge` | `Badge` / `StatusBadge` |
+|---|---|---|
+| **Purpose** | Numeric counters (unread notifications, active owned plans, pending review queue, due SRS) | Domain status, role, or JLPT level tag |
+| **Visual Style** | Solid `#D63F30` + crisp white text (`#FFFFFF`), NO white border on light UI; auto-inverts to white bg + strong text inside `[data-solid-surface]`; optical `Ox/Oy` centering via `.rp-count-badge` | Soft pastel fill + semantic dark text + matching hairline border + optional dot/icon |
+| **Zero (`0`) Policy** | Hidden (`return null`) for bell, calendar, and sidebar counters; optional `showZero` renders **neutral** (`--rp-count-badge-neutral-bg`) on filter tabs when appropriate | Always shows explicit semantic label (e.g. `Chưa bắt đầu`, `Không hoạt động`) |
+| **Animation** | Finite 2-beat attention pop (`rp-sidebar-badge[data-attention="pop"]`) ONLY on genuine realtime count increments; zero infinite pulsing | Static unless live session dot |
+
+---
+
+## 4. Reconciled Status Decisions
+
+- Recruiting is informational (`info`); enrollment and verified completion remain success states.
+- Calendar proposal approval (`approved`) remains success; a scheduled class (`session`/`booked`) is a Sakura event category, and verified completion (`present`) remains success. These are distinct domain keys and are never inferred from labels.
+
+### Class quality workflows
+
+`CohortLearningFeedback`: `AwaitingResponse` → warning (yellow), `Responded` → success.
+`CohortComplaint`: `Open` → warning, `UnderReview` → info, `NeedsInformation` → orange, `Resolved` → success, `Rejected` → danger, `Withdrawn` → neutral.
+Feedback is private and independent of official star ratings; complaint states do not automatically change ratings, enrollment or payment. Review controls open only after verified class and enrollment completion. Runtime/browser acceptance is still required for the workflow additions; static review is not visual verification.

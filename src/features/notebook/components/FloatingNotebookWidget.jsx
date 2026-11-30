@@ -267,7 +267,7 @@ export default function FloatingNotebookWidget() {
           tabIndex={-1}
           style={panelStyle}
           className={cx(
-            'pointer-events-auto flex flex-col overflow-hidden border border-rp-brand-border/70 bg-white shadow-[0_24px_64px_-16px_rgba(181,61,92,0.28)] outline-none',
+            'pointer-events-auto flex flex-col overflow-hidden border border-[var(--rp-popup-border)] bg-[var(--rp-popup-bg)] text-rp-text shadow-[var(--rp-popup-shadow)] outline-none',
             isOpen ? 'rp-anim-mini-panel-in' : 'rp-anim-mini-panel-out pointer-events-none',
             panelPlacement
               ? 'rounded-2xl'
@@ -277,7 +277,7 @@ export default function FloatingNotebookWidget() {
           )}
         >
           {/* Header */}
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rp-line px-3">
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-3">
             {view.name !== 'home' ? (
               <IconButton size="sm" icon={ArrowLeft} label={tr('Quay lại')} onClick={goHome} />
             ) : (
@@ -402,7 +402,7 @@ function PageRow({ page, onOpen }) {
       <button
         type="button"
         onClick={() => onOpen(page.id)}
-        className="rp-focus group flex w-full items-start gap-3 rounded-xl border border-rp-line bg-white px-3 py-2.5 text-left transition-colors hover:border-rp-brand-border hover:bg-[#FFF8FA]"
+        className="rp-focus rp-card-hover group flex w-full items-start gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
       >
         <FilePenLine aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
         <span className="min-w-0 flex-1">
@@ -436,8 +436,8 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
 
   const tabs = [
     { id: 'recent', label: tr('Gần đây') },
-    { id: 'favorites', label: tr('Yêu thích'), count: favoritePages.length },
-    ...(highlights.length > 0 ? [{ id: 'highlights', label: tr('Highlight'), count: highlights.length }] : []),
+    { id: 'favorites', label: tr('Yêu thích') },
+    ...(highlights.length > 0 ? [{ id: 'highlights', label: tr('Highlight') }] : []),
   ];
   const tab = tabs.some((t) => t.id === activeTab) ? activeTab : 'recent';
   const treeLoading = nb.treeQuery?.isPending;
@@ -551,7 +551,7 @@ function MiniSearchResults({ query, onOpenPage }) {
                 <button
                   type="button"
                   onClick={() => onOpenPage(it.notebookPageId)}
-                  className="rp-focus flex w-full items-start gap-3 rounded-xl border border-rp-line bg-white px-3 py-2.5 text-left hover:border-rp-brand-border hover:bg-[#FFF8FA]"
+                  className="rp-focus rp-card-hover flex w-full items-start gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
                 >
                   <Bookmark aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
                   <span className="min-w-0 flex-1">

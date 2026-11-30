@@ -1,3 +1,4 @@
+import ComplaintWorkflowControls from './ComplaintWorkflowControls.jsx';
 import { useMemo, useRef, useState } from 'react';
 import {
   COMPLAINT_CATEGORIES,
@@ -5,6 +6,7 @@ import {
   getCohortComplaints,
   respondCohortComplaint,
   submitCohortComplaint,
+  openCohortComplaintEvidence,
 } from '@/features/cohorts/api/cohortApi';
 import { paymentStateMessage } from '@/api/apiErrors';
 import {
@@ -19,6 +21,8 @@ import {
   Field,
   FileUpload,
   Modal,
+  Input,
+  OverlayCard,
   RefreshingIndicator,
   SmartDataBoundary,
   Textarea,
@@ -32,7 +36,8 @@ const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
 const EVIDENCE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 const date = (v) => (v ? formatVnDateTime(v, '—') : '—');
 const categoryLabel = (v) => COMPLAINT_CATEGORIES.find((c) => c.value === v)?.label || v;
-const badgeTone = (s) => (s === 'Resolved' ? 'success' : s === 'Rejected' ? 'neutral' : 'warning');
+const STATUS_TONE = { Open: 'warning', UnderReview: 'info', NeedsInformation: 'orange', Withdrawn: 'neutral', Resolved: 'success', Rejected: 'danger' };
+const badgeTone = (s) => STATUS_TONE[s] || 'neutral';
 
 const ACTOR_ROLE_LABELS = {
   Learner: 'Học viên',
@@ -44,15 +49,16 @@ const ACTOR_ROLE_LABELS = {
 const ACTION_LABELS = {
   Submitted: 'Gửi khiếu nại',
   Created: 'Tạo khiếu nại',
-  MentorResponded: 'Giáo viên phản hồi',
+  MentorResponded: 'Giáo viên giải trình',
   Responded: 'Đã phản hồi',
   UnderReview: 'Đang xem xét',
   Resolved: 'Đã xử lý',
   Rejected: 'Không chấp nhận',
   Decision: 'Quyết định xử lý',
+  Accept: 'Tiếp nhận', RequestInformation: 'Yêu cầu bổ sung', MentorRequested: 'Yêu cầu giải trình', Supplement: 'Bổ sung thông tin', Withdraw: 'Rút khiếu nại',
 };
 
-export function ComplaintHistory({ history = [] }) {
+export function ComplaintHistory({ history = [], complaintId, onRun }) {
   const { tr, trf } = useLocale();
   if (!history?.length) return null;
   return (
@@ -69,6 +75,7 @@ export function ComplaintHistory({ history = [] }) {
             {' · '}
             <span>{tr(ACTION_LABELS[h.action] || h.action)}</span>
             {h.detail ? `: ${h.detail}` : ''}
+            {h.hasEvidence && complaintId && onRun && <Button size="sm" variant="ghost" onClick={() => onRun(() => openCohortComplaintEvidence(complaintId, h.id), 'Đã mở minh chứng riêng tư.')}>{tr('Xem minh chứng')}</Button>}
           </li>
         ))}
       </ul>
@@ -76,7 +83,7 @@ export function ComplaintHistory({ history = [] }) {
   );
 }
 
-function ComplaintRow({ item, highlighted = false, actions, children }) {
+function ComplaintRow({ item, highlighted = false, actions, children, onRun }) {
   const { tr } = useLocale();
   return (
     <Card
@@ -105,11 +112,12 @@ function ComplaintRow({ item, highlighted = false, actions, children }) {
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
 
+      {item.title && <h4 className="mt-2 text-sm font-semibold text-rp-text">{item.title}</h4>}
       <p className="mt-2.5 whitespace-pre-wrap text-[13px] leading-relaxed text-rp-text">{item.message}</p>
 
       {item.mentorResponse && (
         <div className="mt-2.5 rounded-lg border border-rp-line bg-rp-bg-2 px-3 py-2 text-[13px] text-rp-text-2">
-          <strong className="font-semibold text-rp-text">{tr('Phản hồi của Giáo viên:')}</strong>{' '}
+          <strong className="font-semibold text-rp-text">{tr('Giải trình của Giáo viên:')}</strong>{' '}
           <span className="whitespace-pre-wrap">{item.mentorResponse}</span>
         </div>
       )}
@@ -120,7 +128,7 @@ function ComplaintRow({ item, highlighted = false, actions, children }) {
         </div>
       )}
       {children}
-      <ComplaintHistory history={item.history} />
+      <ComplaintHistory history={item.history} complaintId={item.id} onRun={onRun} />
     </Card>
   );
 }
@@ -130,7 +138,7 @@ function isCanRespond(item) {
     item
     && item.category !== 'PaymentEnrollment'
     && !item.mentorResponse
-    && (item.status === 'Open' || item.status === 'UnderReview'),
+    && ['Open', 'UnderReview', 'NeedsInformation'].includes(item.status),
   );
 }
 
@@ -192,7 +200,7 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
     const trimmed = responseDraft.trim();
     if (!activeComplaint || !trimmed) return;
     await onRun(async () => {
-      await respondCohortComplaint(activeComplaint.id, trimmed);
+      await respondCohortComplaint(activeComplaint.id, trimmed, activeComplaint.revision);
       closeDrawer();
       query.refetch();
     }, 'Đã gửi phản hồi của bạn tới Quản trị viên.');
@@ -217,7 +225,7 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
             {query.isSuccess ? ` (${rows.length})` : ''}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-rp-text-muted">
-            {tr('Bạn có thể xem chi tiết và phản hồi khiếu nại về giảng dạy, ứng xử hoặc lịch học. Khiếu nại thanh toán do Quản trị viên xử lý.')}
+            {tr('Bạn chỉ xem nội dung và minh chứng được Quản trị viên cho phép để giải trình.')}
           </p>
         </div>
       </div>
@@ -302,7 +310,7 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
                           setResponseDraft('');
                         }}
                       >
-                        {tr(canRespond ? 'Xem & phản hồi' : 'Xem chi tiết')}
+                        {tr(canRespond ? 'Xem & giải trình' : 'Xem chi tiết')}
                       </Button>
                     )}
                   />
@@ -316,12 +324,12 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
       <Drawer
         open={Boolean(activeComplaint)}
         onClose={closeDrawer}
-        title={tr('Chi tiết & phản hồi khiếu nại')}
+        title={tr('Chi tiết & giải trình khiếu nại')}
         width="w-[min(520px,100vw)]"
       >
         {activeComplaint && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3.5 space-y-2">
+            <OverlayCard className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-rp-text">{tr(categoryLabel(activeComplaint.category))}</h3>
                 <Badge tone={badgeTone(activeComplaint.status)} size="sm">
@@ -335,56 +343,59 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
                 {tr('Gửi lúc')} {date(activeComplaint.createdAtUtc)}
               </p>
               <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-rp-text">{activeComplaint.message}</p>
-            </div>
+            </OverlayCard>
 
             {activeComplaint.mentorResponse && (
-              <div className="rounded-xl border border-rp-line bg-rp-surface p-3.5 text-[13px]">
-                <p className="text-xs font-semibold text-rp-text-muted">{tr('Phản hồi của Giáo viên')}</p>
+              <OverlayCard className="text-[13px]">
+                <p className="text-xs font-semibold text-rp-text-muted">{tr('Giải trình của Giáo viên')}</p>
                 <p className="mt-1 whitespace-pre-wrap text-rp-text">{activeComplaint.mentorResponse}</p>
-              </div>
+              </OverlayCard>
             )}
 
             {activeComplaint.decision && (
-              <div className="rounded-xl border border-rp-brand-border bg-white p-3.5 text-[13px]">
+              <OverlayCard className="border-rp-brand-border text-[13px]">
                 <p className="text-xs font-semibold text-rp-brand-strong">{tr('Quyết định của Quản trị viên')}</p>
                 <p className="mt-1 whitespace-pre-wrap text-rp-text">{activeComplaint.decision}</p>
-              </div>
+              </OverlayCard>
             )}
 
             {isCanRespond(activeComplaint) && (
-              <form onSubmit={handleSubmitResponse} className="space-y-3 border-t border-rp-line pt-4">
-                <Field
-                  label="Phản hồi của Giáo viên"
-                  required
-                  hint="Trình bày khách quan bối cảnh buổi học, trao đổi đã thực hiện và hướng khắc phục."
-                  counter={`${responseDraft.trim().length} / 2000`}
-                >
-                  <Textarea
+              <OverlayCard>
+                <form onSubmit={handleSubmitResponse} className="space-y-3">
+                  <Field
+                    label="Giải trình của Giáo viên"
                     required
-                    rows={5}
-                    maxLength={2000}
-                    disabled={busy}
-                    value={responseDraft}
-                    onChange={(e) => setResponseDraft(e.target.value)}
-                    placeholder={tr('Nhập phản hồi gửi tới Quản trị viên…')}
-                  />
-                </Field>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button variant="secondary" onClick={closeDrawer} disabled={busy}>
-                    {tr('Đóng')}
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    loading={busy}
-                    disabled={!responseDraft.trim()}
+                    hint="Trình bày khách quan bối cảnh buổi học, trao đổi đã thực hiện và hướng khắc phục."
+                    counter={`${responseDraft.trim().length} / 2000`}
                   >
-                    {tr('Gửi phản hồi')}
-                  </Button>
-                </div>
-              </form>
+                    <Textarea
+                      required
+                      rows={5}
+                      maxLength={2000}
+                      disabled={busy}
+                      value={responseDraft}
+                      onChange={(e) => setResponseDraft(e.target.value)}
+                      placeholder={tr('Nhập giải trình gửi tới Quản trị viên…')}
+                    />
+                  </Field>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button variant="secondary" onClick={closeDrawer} disabled={busy}>
+                      {tr('Đóng')}
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      loading={busy}
+                      disabled={!responseDraft.trim()}
+                    >
+                      {tr('Gửi giải trình')}
+                    </Button>
+                  </div>
+                </form>
+              </OverlayCard>
             )}
 
+            {activeComplaint.hasEvidence && <Button variant="secondary" size="sm" onClick={() => onRun(() => openCohortComplaintEvidence(activeComplaint.id), 'Đã mở minh chứng riêng tư.')}>{tr('Xem minh chứng')}</Button>}
             <ComplaintHistory history={activeComplaint.history} />
           </div>
         )}
@@ -395,11 +406,14 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
 
 function LearnerComplaints({ course, mentors = [], busy, onRun }) {
   const { tr } = useLocale();
-  const underReview = course?.paymentState === 'PaidUnderReview';
+  const underReview = course?.paymentState === 'PaidUnderReview' || course?.status === 'PaymentReview';
+  const financialOnly = underReview || course?.cohortIsWorkspaceOpen === false;
   const [modalOpen, setModalOpen] = useState(false);
-  const [category, setCategory] = useState(underReview ? 'PaymentEnrollment' : 'TeachingQuality');
+  const [category, setCategory] = useState(financialOnly ? 'PaymentEnrollment' : 'TeachingQuality');
   const [mentorId, setMentorId] = useState('');
   const [message, setMessage] = useState('');
+  const [title, setTitle] = useState('');
+  const [sessionId, setSessionId] = useState('');
   const [refund, setRefund] = useState(false);
   const [evidenceFiles, setEvidenceFiles] = useState([]);
   const idempotencyKey = useRef(null);
@@ -418,7 +432,7 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
   };
 
   const openModal = (presetRefund = false) => {
-    setCategory(presetRefund || underReview ? 'PaymentEnrollment' : 'TeachingQuality');
+    setCategory(presetRefund || financialOnly ? 'PaymentEnrollment' : 'TeachingQuality');
     setRefund(Boolean(presetRefund));
     resetDraftKey();
     setModalOpen(true);
@@ -433,6 +447,7 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
     await onRun(async () => {
       await submitCohortComplaint(course.id, {
         category,
+        title, courseSessionId: sessionId ? Number(sessionId) : null,
         message: trimmed,
         mentorId: mentorId ? Number(mentorId) : null,
         refundReviewRequested: category === 'PaymentEnrollment' && refund,
@@ -440,13 +455,13 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
         evidence: evidenceFiles[0] || null,
       });
       idempotencyKey.current = null;
-      setMessage('');
+      setMessage(''); setTitle(''); setSessionId('');
       setRefund(false);
       setEvidenceFiles([]);
       setMentorId('');
       setModalOpen(false);
       query.refetch();
-    }, 'Đã gửi khiếu nại. Trạng thái: Đã tiếp nhận.');
+    }, 'Đã gửi khiếu nại, đang chờ Quản trị viên tiếp nhận.');
   };
 
   return (
@@ -516,7 +531,12 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
       >
         {(list) => (
           <div className="space-y-3">
-            {list.map((item) => <ComplaintRow key={item.id} item={item} />)}
+            {list.map((item) => <ComplaintRow key={item.id} item={item} onRun={onRun}>
+              <div className="mt-3 space-y-3">
+                {item.hasEvidence && <Button size="sm" variant="ghost" onClick={() => onRun(() => openCohortComplaintEvidence(item.id), 'Đã mở minh chứng riêng tư.')}>{tr('Xem minh chứng')}</Button>}
+                <ComplaintWorkflowControls item={item} role="Learner" busy={busy} onRun={onRun} onSaved={query.refetch} />
+              </div>
+            </ComplaintRow>)}
           </div>
         )}
       </SmartDataBoundary>
@@ -525,7 +545,7 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
         open={modalOpen}
         onClose={() => !busy && setModalOpen(false)}
         title="Gửi khiếu nại mới"
-        description="Mô tả chi tiết vấn đề bạn gặp phải để Giáo viên hoặc Quản trị viên hỗ trợ kịp thời."
+        description="Nội dung được gửi riêng tới Quản trị viên để xác minh và xử lý."
         size="md"
         footer={(
           <>
@@ -537,78 +557,82 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
               form="learner-complaint-form"
               variant="primary"
               loading={busy}
-              disabled={!message.trim() || !course}
+              disabled={!message.trim() || !title.trim() || !course}
             >
               {tr('Gửi khiếu nại')}
             </Button>
           </>
         )}
       >
-        <form id="learner-complaint-form" onSubmit={submit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Loại khiếu nại" required>
-              <CustomSelect
+        <form id="learner-complaint-form" onSubmit={submit}>
+          <OverlayCard className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Loại khiếu nại" required>
+                <CustomSelect
+                  disabled={busy}
+                  value={category}
+                  onChange={(val) => {
+                    setCategory(val);
+                    if (val !== 'PaymentEnrollment') setRefund(false);
+                    resetDraftKey();
+                  }}
+                  options={COMPLAINT_CATEGORIES.filter((c) => !financialOnly || c.value === 'PaymentEnrollment').map((c) => ({ value: c.value, label: tr(c.label) }))}
+                />
+              </Field>
+              <Field label="Giáo viên liên quan">
+                <CustomSelect
+                  disabled={busy}
+                  value={mentorId}
+                  onChange={(val) => { setMentorId(val); resetDraftKey(); }}
+                  options={[
+                    { value: '', label: tr('Không chỉ định') },
+                    ...mentors.map((m) => ({ value: String(m.mentorId), label: m.mentorName })),
+                  ]}
+                />
+              </Field>
+            </div>
+
+            <Field label={tr('Tiêu đề')} required><Input required maxLength={200} value={title} onChange={(e) => { setTitle(e.target.value); resetDraftKey(); }} /></Field>
+            {(course?.sessions || []).length > 0 && <Field label={tr('Buổi học liên quan')}><CustomSelect value={sessionId} onChange={(val) => { setSessionId(val); resetDraftKey(); }} options={[{ value: '', label: tr('Không chọn') }, ...course.sessions.map((entry) => ({ value: String(entry.id), label: `${tr('Buổi')} ${entry.number}` }))]} /></Field>}
+            <Field
+              label="Nội dung chi tiết"
+              required
+              counter={`${message.trim().length} / 2000`}
+            >
+              <Textarea
+                required
+                rows={4}
+                maxLength={2000}
                 disabled={busy}
-                value={category}
-                onChange={(val) => {
-                  setCategory(val);
-                  if (val !== 'PaymentEnrollment') setRefund(false);
+                value={message}
+                onChange={(e) => { setMessage(e.target.value); resetDraftKey(); }}
+                placeholder={tr('Mô tả rõ sự việc, thời gian và mong muốn của bạn…')}
+              />
+            </Field>
+
+            <Field label="Minh chứng (không bắt buộc)" hint="PDF, PNG hoặc JPG · tối đa 10 MB.">
+              <FileUpload
+                label="Chọn tệp minh chứng"
+                accept={EVIDENCE_TYPES}
+                maxBytes={MAX_EVIDENCE_BYTES}
+                files={evidenceFiles}
+                disabled={busy}
+                onChange={(nextFiles) => {
+                  setEvidenceFiles(nextFiles);
                   resetDraftKey();
                 }}
-                options={COMPLAINT_CATEGORIES.map((c) => ({ value: c.value, label: tr(c.label) }))}
               />
             </Field>
-            <Field label="Giáo viên liên quan">
-              <CustomSelect
+
+            {category === 'PaymentEnrollment' && (
+              <Checkbox
+                checked={refund}
                 disabled={busy}
-                value={mentorId}
-                onChange={(val) => { setMentorId(val); resetDraftKey(); }}
-                options={[
-                  { value: '', label: tr('Không chỉ định') },
-                  ...mentors.map((m) => ({ value: String(m.mentorId), label: m.mentorName })),
-                ]}
+                onChange={(e) => { setRefund(e.target.checked); resetDraftKey(); }}
+                label="Đề nghị Quản trị viên xem xét hoàn tiền / ghi danh"
               />
-            </Field>
-          </div>
-
-          <Field
-            label="Nội dung chi tiết"
-            required
-            counter={`${message.trim().length} / 2000`}
-          >
-            <Textarea
-              required
-              rows={4}
-              maxLength={2000}
-              disabled={busy}
-              value={message}
-              onChange={(e) => { setMessage(e.target.value); resetDraftKey(); }}
-              placeholder={tr('Mô tả rõ sự việc, thời gian và mong muốn của bạn…')}
-            />
-          </Field>
-
-          <Field label="Minh chứng (không bắt buộc)" hint="PDF, PNG hoặc JPG · tối đa 10 MB.">
-            <FileUpload
-              label="Chọn tệp minh chứng"
-              accept={EVIDENCE_TYPES}
-              maxBytes={MAX_EVIDENCE_BYTES}
-              files={evidenceFiles}
-              disabled={busy}
-              onChange={(nextFiles) => {
-                setEvidenceFiles(nextFiles);
-                resetDraftKey();
-              }}
-            />
-          </Field>
-
-          {category === 'PaymentEnrollment' && (
-            <Checkbox
-              checked={refund}
-              disabled={busy}
-              onChange={(e) => { setRefund(e.target.checked); resetDraftKey(); }}
-              label="Đề nghị Quản trị viên xem xét hoàn tiền / ghi danh"
-            />
-          )}
+            )}
+          </OverlayCard>
         </form>
       </Modal>
     </Card>

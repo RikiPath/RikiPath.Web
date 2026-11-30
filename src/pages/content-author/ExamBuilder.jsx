@@ -28,6 +28,7 @@ import {
   ContextualErrorState,
   CustomSelect,
   DataRefreshBoundary,
+  RichQuestionText,
   DataTable,
   FeatureIcon,
   Field,
@@ -63,6 +64,11 @@ import {
   createBlankCanonicalQuestion,
 } from '@/features/content-author/utils/canonicalQuestionTemplates.js';
 import { useLocale } from '@/locales/locale.js';
+import {
+  formatApprovalStatusLabel,
+  formatQuestionTypeLabel,
+  formatSkillNameLabel,
+} from '@/utils/terminology.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
 const EXAM_KIND_LABELS = {
@@ -196,7 +202,7 @@ export default function ExamBuilder() {
     onSuccess: (submitted) => {
       setEditingExam(submitted);
       refreshExams();
-      notify.success(tr('Đã gửi đề thi để Admin kiểm duyệt.'), '', { key: 'exam-sub-ok' });
+      notify.success(tr('Đã gửi đề thi để Quản trị viên kiểm duyệt.'), '', { key: 'exam-sub-ok' });
     },
     onError: (err) => notify.apiError(err, tr('Chưa gửi duyệt được đề thi'), { key: 'exam-sub-err' }),
   });
@@ -208,7 +214,7 @@ export default function ExamBuilder() {
       setValidationResult(null);
       setRoundTripReport(null);
       refreshExams();
-      notify.success(trf('Đã tạo phiên bản nháp v{0} (không làm ảnh hưởng lịch sử học viên).', { 0: created?.version ?? 2 }), '', {
+      notify.success(trf('Đã tạo phiên bản nháp v{0}.', { 0: created?.version ?? 2 }), '', {
         key: 'exam-ver-ok',
       });
     },
@@ -332,7 +338,7 @@ export default function ExamBuilder() {
         };
       }),
     }));
-    notify.success(tr('Đã gắn câu hỏi từ Ngân hàng vào phần thi (không nhân bản).'), '', { key: 'pick-ok' });
+    notify.success(tr('Đã thêm câu hỏi vào phần thi.'), '', { key: 'pick-ok' });
   };
 
   const removeQuestionSlot = (sectionIdx, slotIdx) =>
@@ -350,11 +356,26 @@ export default function ExamBuilder() {
 
   const isLocked = editingExam && ['Published', 'Approved', 'PendingReview'].includes(editingExam.publishStatus);
   const rows = examsQuery.data?.items || [];
+  const hasFilters = filterKind !== 'ALL' || filterStatus !== 'ALL' || keyword.trim() !== '';
+
+  const unfilteredExamsQuery = useQuery({
+    queryKey: ['author-exams-v2', 'unfiltered-check'],
+    queryFn: () => listAuthorExamsV2({ page: 1, pageSize: 1 }),
+    enabled: Boolean(modeTab === 'builder-v2' && hasFilters && examsQuery.isSuccess && rows.length === 0),
+    staleTime: 60_000,
+  });
+
+  const unfilteredExamTotal = unfilteredExamsQuery.data?.totalCount ?? unfilteredExamsQuery.data?.items?.length ?? 0;
+  const hasUnderlyingExams = examsQuery.isSuccess && (
+    rows.length > 0 || (hasFilters && (unfilteredExamsQuery.isPending || unfilteredExamTotal > 0))
+  );
+  const isFilterZero = hasFilters && examsQuery.isSuccess && unfilteredExamTotal > 0;
 
   const examColumns = [
     {
       key: 'title',
       header: tr('Tên đề / Bộ luyện'),
+      align: 'left',
       render: (row) => (
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -362,13 +383,14 @@ export default function ExamBuilder() {
             <Badge tone="neutral" size="sm" icon={false}>v{row.version || 1}</Badge>
           </div>
           <p className="font-semibold text-rp-text">{row.title}</p>
-          {row.reviewNote && <p className="text-xs text-amber-800">{tr('Phản hồi Admin')}: {row.reviewNote}</p>}
+          {row.reviewNote && <p className="text-xs text-amber-800">{tr('Phản hồi Quản trị viên')}: {row.reviewNote}</p>}
         </div>
       ),
     },
     {
       key: 'certificateLevelCode',
       header: tr('Cấp độ & Thời lượng'),
+      align: 'center',
       compact: true,
       render: (row) => (
         <div className="space-y-1 text-xs">
@@ -380,6 +402,7 @@ export default function ExamBuilder() {
     {
       key: 'publishStatus',
       header: tr('Trạng thái'),
+      align: 'center',
       compact: true,
       render: (row) => {
         const meta = PUBLISH_BADGES[row.publishStatus] || { label: row.publishStatus, tone: 'neutral' };
@@ -656,7 +679,7 @@ export default function ExamBuilder() {
                         options={skills.map((sk) => ({ value: String(sk.id), label: sk.name }))}
                       />
                     </Field>
-                    <Field label={tr('Phần Admin cấu hình')}>
+                    <Field label={tr('Phần Quản trị viên cấu hình')}>
                       <CustomSelect
                         value={section.certificateSectionId ? String(section.certificateSectionId) : ''}
                         onChange={(v) => {
@@ -730,7 +753,7 @@ export default function ExamBuilder() {
                                   {q.questionType && <Badge tone="info" size="sm" icon={false}>{q.questionType}</Badge>}
                                 </div>
                                 <p className="rp-jp truncate font-medium text-rp-text">
-                                  {q.questionText || trf('Câu hỏi liên kết Ngân hàng #{0}', { 0: slot.questionBankItemId })}
+                                  {q.questionText ? <RichQuestionText text={q.questionText} /> : trf('Câu hỏi liên kết Ngân hàng #{0}', { 0: slot.questionBankItemId })}
                                 </p>
                               </div>
                               {!isLocked && (
@@ -780,13 +803,14 @@ export default function ExamBuilder() {
                     if (saved?.id) submitMutation.mutate(saved.id);
                   }}
                 >
-                  {tr('Gửi Admin duyệt')}
+                  {tr('Gửi Quản trị viên duyệt')}
                 </Button>
               </div>
             )}
           </div>
         ) : (
           <>
+            {hasUnderlyingExams && (
             <UnifiedToolbar
               search={{
                 value: keyword,
@@ -800,20 +824,22 @@ export default function ExamBuilder() {
                   <CustomSelect
                     fitContent
                     size="sm"
+                    label="Loại đề"
                     value={filterKind}
                     onChange={setFilterKind}
                     options={[
-                      { value: 'ALL', label: tr('Mọi loại đề') },
+                      { value: 'ALL', label: tr('Tất cả') },
                       ...Object.entries(EXAM_KIND_LABELS).map(([k, label]) => ({ value: k, label: tr(label) })),
                     ]}
                   />
                   <CustomSelect
                     fitContent
                     size="sm"
+                    label="Trạng thái"
                     value={filterStatus}
                     onChange={setFilterStatus}
                     options={[
-                      { value: 'ALL', label: tr('Mọi trạng thái') },
+                      { value: 'ALL', label: tr('Tất cả') },
                       ...Object.entries(PUBLISH_BADGES).map(([k, meta]) => ({ value: k, label: tr(meta.label) })),
                     ]}
                   />
@@ -824,6 +850,7 @@ export default function ExamBuilder() {
                 refreshing: examsQuery.isFetching && !examsQuery.isPending,
               }}
             />
+            )}
 
             <DataRefreshBoundary
               query={examsQuery}
@@ -834,13 +861,32 @@ export default function ExamBuilder() {
             >
               {rows.length === 0 ? (
                 <ContextualEmptyState
-                  illustration="certificate"
-                  title={tr('Chưa có đề thi hoặc bộ luyện tập nào')}
-                  description={tr('Hãy tạo Bộ đề luyện tập, Đề hỗn hợp Mixed Practice hoặc Full Mock Test JLPT mới.')}
+                  variant={isFilterZero ? 'search' : 'compact'}
+                  illustration={isFilterZero ? 'search' : 'certificate'}
+                  title={isFilterZero ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có đề thi hoặc bộ luyện tập nào')}
+                  description={
+                    isFilterZero
+                      ? tr('Thử đổi loại đề, trạng thái hoặc từ khóa tìm kiếm khác.')
+                      : tr('Hãy tạo Bộ đề luyện tập, Đề hỗn hợp Mixed Practice hoặc Full Mock Test JLPT mới.')
+                  }
                   action={
-                    <Button variant="primary" icon={Plus} onClick={() => startNewExam('FullMockTest')}>
-                      {tr('Tạo đề thi thử JLPT')}
-                    </Button>
+                    isFilterZero ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setKeyword('');
+                          setFilterKind('ALL');
+                          setFilterStatus('ALL');
+                        }}
+                      >
+                        {tr('Xóa bộ lọc')}
+                      </Button>
+                    ) : (
+                      <Button variant="primary" icon={Plus} onClick={() => startNewExam('FullMockTest')}>
+                        {tr('Tạo đề thi thử JLPT')}
+                      </Button>
+                    )
                   }
                 />
               ) : (
@@ -850,7 +896,7 @@ export default function ExamBuilder() {
                   keyField="id"
                   onRowClick={(row) => openExamDetail(row.id)}
                   rowActions={(row) => (
-                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <Button size="xs" variant="outline" onClick={() => openExamDetail(row.id)}>
                         {tr('Mở')}
                       </Button>
@@ -871,7 +917,9 @@ export default function ExamBuilder() {
                             onClick={async () => {
                               const ok = await confirmAction({
                                 title: tr('Xóa bản nháp đề thi?'),
+                                description: tr('Bản nháp đề thi sẽ bị xóa khỏi danh sách và không thể khôi phục.'),
                                 confirmLabel: tr('Xóa bản nháp'),
+                                cancelLabel: tr('Giữ lại'),
                                 tone: 'danger',
                               });
                               if (ok) deleteMutation.mutate(row.id);
@@ -914,10 +962,10 @@ export default function ExamBuilder() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone="neutral" size="sm" icon={false}>{q.certificateLevelCode}</Badge>
-                      <Badge tone="info" size="sm" icon={false}>{q.skillName}</Badge>
-                      <Badge tone="brand" size="sm" icon={false}>{q.questionType}</Badge>
+                      <Badge tone="info" size="sm" icon={false}>{formatSkillNameLabel(q.skillName, tr)}</Badge>
+                      <Badge tone="brand" size="sm" icon={false}>{formatQuestionTypeLabel(q.questionType, tr)}</Badge>
                       <Badge tone={PUBLISH_BADGES[q.publishStatus]?.tone || 'neutral'} size="sm" icon={false}>
-                        {q.publishStatus}
+                        {formatApprovalStatusLabel(q.publishStatus, tr)}
                       </Badge>
                     </div>
                     <p className="rp-jp text-sm font-medium text-rp-text">{q.questionText}</p>

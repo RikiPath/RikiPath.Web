@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  CalendarPlus,
-  CheckCircle2,
+  ClipboardList,
   CloudOff,
-  RefreshCw,
   RotateCcw,
-  Save,
-  Trash2,
 } from 'lucide-react';
 import { MentorShell } from '@/layouts';
 import {
@@ -17,12 +13,9 @@ import {
   Banner,
   Button,
   ContextualErrorState,
-  Field,
-  Modal,
+  CountBadge,
   PageContainer,
   SakuraLoader,
-  Textarea,
-  formatIsoDateDisplay,
   notify,
 } from '@/components/ui';
 import { useMentorScheduleWorkspace } from '@/features/scheduling/hooks/useMentorScheduleWorkspace.js';
@@ -30,29 +23,28 @@ import {
   deleteTeachingProposalDraft,
   getMyTeachingProposal,
   getTeachingProposalContext,
+  hideRejectedTeachingProposal,
+  resubmitTeachingProposal,
   submitTeachingProposal,
   validateTeachingProposal,
   withdrawTeachingProposal,
 } from '@/features/scheduling/api/teachingProposalApi.js';
 import {
-  buildProposalCommitments,
   buildProposalPreviewCalendarSlots,
   calendarSlotToWeeklySlot,
+  computeMentorRegistrationCapacity,
   dayKeyToWeekday,
   DEFAULT_PROPOSAL_POLICY,
-  expandProposalOccurrences,
-  findEarliestValidStartDate,
+  findNextFutureDayKeyForWeeklyPattern,
+  isFutureWeeklySlotOccurrence,
   normalizeProposalPolicy,
   resolveJlptLevelAvailability,
   resolveStableReferenceWeek,
   sortWeeklySessions,
-  validateCourseStartDate,
   validateProposalState,
   validateWeeklySlotAddition,
-  weekdayLabelVn,
   weeklySlotKey,
 } from '@/features/scheduling/utils/proposalValidation.js';
-import { buildRegistrationRows } from '@/features/scheduling/utils/registrationTableModel.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   buildSubmitIdempotencyKey,
@@ -61,15 +53,11 @@ import {
 } from '@/features/scheduling/utils/proposalDraftStorage.js';
 import { useProposalDraftPersistence } from '@/features/scheduling/hooks/useProposalDraftPersistence.js';
 import {
-  buildOccupiedItems,
-  buildPresetCandidateSlots,
   clockFromMinutes,
-  DEFAULT_DAYPARTS,
   vnLocalToUtcIso,
 } from '@/features/scheduling/utils/slotPlannerModel.js';
-import { mondayOfDateKey, toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
+import { getViewDateRange, mondayOfDateKey, toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
 import InteractiveSlotCalendar from '@/features/scheduling/components/InteractiveSlotCalendar.jsx';
-import SmartQuickRegistrationModal from '@/features/scheduling/components/SmartQuickRegistrationModal.jsx';
 import TeachingProposalCourseInfoDrawer from '@/features/scheduling/components/TeachingProposalCourseInfoDrawer.jsx';
 import TeachingProposalReviewModal from '@/features/scheduling/components/TeachingProposalReviewModal.jsx';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -88,16 +76,6 @@ function hasEnteredClassMetadata(d) {
   );
 }
 
-const QUICK_FILL_WEEKDAYS = [
-  { weekday: 1, short: 'T2', full: 'Thứ 2' },
-  { weekday: 2, short: 'T3', full: 'Thứ 3' },
-  { weekday: 3, short: 'T4', full: 'Thứ 4' },
-  { weekday: 4, short: 'T5', full: 'Thứ 5' },
-  { weekday: 5, short: 'T6', full: 'Thứ 6' },
-  { weekday: 6, short: 'T7', full: 'Thứ 7' },
-  { weekday: 0, short: 'CN', full: 'Chủ nhật' },
-];
-
 function createEmptyDraft(policy) {
   return {
     id: null,
@@ -110,7 +88,8 @@ function createEmptyDraft(policy) {
     courseTitle: '',
     courseObjective: '',
     expectedStartDate: '',
-    courseDurationWeeks: policy?.courseDurationWeeks ?? 10,
+    referenceStartDate: null,
+    courseDurationWeeks: 1,
     sessionDurationMinutes: policy?.sessionDurationMinutes ?? 90,
     weeklySessions: [],
     optionalNotes: '',
@@ -128,32 +107,7 @@ function isBlankProposalDraft(p) {
   );
 }
 
-function reconcileEditableDraft(targetDraft, policy) {
-  if (!targetDraft || (targetDraft.status !== 'Draft' && targetDraft.status !== 'ChangesRequested')) {
-    return targetDraft;
-  }
-  const sessions = targetDraft.weeklySessions || [];
-  if (sessions.length === 0) {
-    return targetDraft.expectedStartDate
-      ? { ...targetDraft, expectedStartDate: '' }
-      : targetDraft;
-  }
-  if (targetDraft.expectedStartDate) {
-    const check = validateCourseStartDate({
-      dayKey: targetDraft.expectedStartDate,
-      weeklySessions: sessions,
-      policy,
-    });
-    if (!check.valid) {
-      const todayKey = toVnDateKey(new Date());
-      const aligned = findEarliestValidStartDate({
-        minDateKey: targetDraft.expectedStartDate >= todayKey ? targetDraft.expectedStartDate : null,
-        weeklySessions: sessions,
-        policy,
-      });
-      return { ...targetDraft, expectedStartDate: aligned || '' };
-    }
-  }
+function reconcileEditableDraft(targetDraft) {
   return targetDraft;
 }
 
@@ -165,12 +119,49 @@ function normalizeServerProposalToDraft(p, policy) {
     coursePlanId: null,
     courseTitle: p.courseTitle || '',
     courseObjective: p.courseObjective || '',
-    expectedStartDate: p.expectedStartDate || '',
+    expectedStartDate: p.status === 'Approved' ? (p.expectedStartDate || '') : '',
+    referenceStartDate: p.status === 'Approved' ? null : (p.referenceStartDate || null),
     optionalNotes: p.optionalNotes || '',
     optionalAttachments: Array.isArray(p.optionalAttachments) ? p.optionalAttachments : [],
     weeklySessions: sortWeeklySessions(p.weeklySessions || []),
-    courseDurationWeeks: p.courseDurationWeeks || policy?.courseDurationWeeks || 10,
+    courseDurationWeeks: Math.max(1, Number(p.courseDurationWeeks || 1)),
     sessionDurationMinutes: p.sessionDurationMinutes || policy?.sessionDurationMinutes || 90,
+  };
+}
+
+function areWeeklySchedulesEqual(a, b, defaultMinutes = 90) {
+  const toCanonical = (list) => sortWeeklySessions(list || [])
+    .map((s) => `${Number(s.weekday)}:${Number(s.startMinute)}:${Number(s.endMinute || Number(s.startMinute) + defaultMinutes)}`)
+    .join('|');
+  return toCanonical(a) === toCanonical(b);
+}
+
+function buildStep1InvalidMaps(validationErrors = []) {
+  const wkMap = new Map();
+  const occMap = new Map();
+  const invalidKeys = new Set();
+  const step1Blocking = (validationErrors || []).filter(
+    (e) => e.step === 1 && e.code !== 'PROPOSAL_MIN_SESSIONS_NOT_MET'
+  );
+  for (const err of step1Blocking) {
+    if (err.slotKey) {
+      invalidKeys.add(err.slotKey);
+      if (!wkMap.has(err.slotKey)) {
+        wkMap.set(err.slotKey, err.message);
+      }
+      if (err.conflictDate) {
+        const parts = String(err.slotKey).split('_');
+        const startMin = Number(parts[1]);
+        if (Number.isFinite(startMin)) {
+          occMap.set(`${err.conflictDate}_${startMin}`, err.message);
+        }
+      }
+    }
+  }
+  return {
+    invalidWeeklyMap: wkMap,
+    invalidOccurrenceMap: occMap,
+    invalidPatternCount: invalidKeys.size > 0 ? invalidKeys.size : step1Blocking.length,
   };
 }
 
@@ -179,6 +170,7 @@ const VALIDATE_DEBOUNCE_MS = 450;
 export default function MentorShiftSchedule() {
   const { tr, trf } = useLocale();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -187,15 +179,11 @@ export default function MentorShiftSchedule() {
     uid,
     slots,
     cohorts,
-    cohortSessions,
-    externalBusyEvents,
     policy: availabilityPolicy,
     scheduleQuery,
     availabilityQuery,
     cohortsQuery,
     invalidateScheduling,
-    createAvailability,
-    createAvailabilityBatch,
     movePendingSlot,
     deletePendingSlot,
     requestCancelSlot,
@@ -228,43 +216,112 @@ export default function MentorShiftSchedule() {
   const mentorVerifiedJlptLevel = ctx?.mentorVerifiedJlptLevel || null;
   const mentorDeclaredJlptLevel = ctx?.mentorDeclaredJlptLevel || null;
 
-  // Calendar View State (strictly isolated from Business Selection State)
-  const [registrationMode, setRegistrationMode] = useState('proposal');
-  const [calendarDisplayMode, setCalendarDisplayMode] = useState('calendar');
-  const [calendarAnchorKey, setCalendarAnchorKey] = useState(() => toVnDateKey(new Date()));
-  const [calendarFocusRequest, setCalendarFocusRequest] = useState(null);
-  const [availSelectedSlots, setAvailSelectedSlots] = useState([]);
+  const mentorLevelAvailability = useMemo(
+    () => resolveJlptLevelAvailability({
+      availableLevels,
+      qualifiedLevels,
+      mentorVerified,
+      mentorVerifiedJlptLevel,
+    }),
+    [availableLevels, mentorVerified, mentorVerifiedJlptLevel, qualifiedLevels]
+  );
 
-  // Stable business reference week when `expectedStartDate` is not yet chosen (never mutated by Calendar navigation)
+  const registrationCapacity = useMemo(
+    () => computeMentorRegistrationCapacity({
+      levelAvailability: mentorLevelAvailability,
+      mentorVerified,
+      loaded: Boolean(ctx) && !contextQuery.isLoading,
+    }),
+    [contextQuery.isLoading, ctx, mentorLevelAvailability, mentorVerified]
+  );
+
+  const isCapacityExhausted = registrationCapacity.isCapacityExhausted;
+  const capacityMessage = tr(registrationCapacity.message || 'Bạn đã đăng ký đủ các cấp độ giảng dạy.');
+  const actionRequiredProposalCount = useMemo(
+    () =>
+      proposals.filter(
+        (p) =>
+          p
+          && !p.isHiddenFromMentorHistory
+          && (p.status === 'ChangesRequested' || (p.status === 'Approved' && !p.linkedCohortId)),
+      ).length,
+    [proposals]
+  );
+
+  // Template Calendar View State: fixed Mon–Sun 1-week pattern (V4 Flexible Teaching)
+  const [calendarDisplayMode, setCalendarDisplayMode] = useState('calendar');
+  const [calendarAnchorKey, setCalendarAnchorKey] = useState(() => mondayOfDateKey(toVnDateKey(new Date())));
+  const [visibleCalendarRange, setVisibleCalendarRange] = useState(() => getViewDateRange(mondayOfDateKey(toVnDateKey(new Date())), 'week'));
+  const handleVisibleRangeChange = useCallback((nextRange) => {
+    if (!nextRange?.startKey || !nextRange?.endKey) return;
+    setVisibleCalendarRange((prev) => (
+      prev?.startKey === nextRange.startKey
+      && prev?.endKey === nextRange.endKey
+      && prev?.view === nextRange.view
+        ? prev
+        : { startKey: nextRange.startKey, endKey: nextRange.endKey, view: nextRange.view }
+    ));
+  }, []);
+  const [calendarFocusRequest, setCalendarFocusRequest] = useState(null);
+
+  // Stable business reference week for weekly slot preview projections
   const [referenceWeekKey, setReferenceWeekKey] = useState(null);
   const [liveNowMs, setLiveNowMs] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setLiveNowMs(Date.now()), 30000);
-    return () => clearInterval(id);
+    const refreshNow = () => setLiveNowMs(Date.now());
+    const id = setInterval(refreshNow, 15000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshNow();
+    };
+    window.addEventListener('focus', refreshNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', refreshNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   const [draft, setDraft] = useState(() => createEmptyDraft(DEFAULT_PROPOSAL_POLICY));
   const [initialized, setInitialized] = useState(false);
 
-  // Step 2 & Step 3 Overlays + Read-Only Detail Modal (List View replaces the duplicate Registration History drawer)
+  // Step 2 & Step 3 Overlays + Isolated Revision Editing Flow + Read-Only Detail Modal + Registration History Drawer
   const [courseDrawerOpen, setCourseDrawerOpen] = useState(false);
   const [showCourseErrors, setShowCourseErrors] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [revisionDraft, setRevisionDraft] = useState(null);
+  const [revisionBaseline, setRevisionBaseline] = useState(null);
+  const [revisionDrawerOpen, setRevisionDrawerOpen] = useState(false);
+  const [revisionShowErrors, setRevisionShowErrors] = useState(false);
+  const [revisionReviewOpen, setRevisionReviewOpen] = useState(false);
+  const [revisionScheduleEditing, setRevisionScheduleEditing] = useState(false);
+  const [revisionScheduleSessions, setRevisionScheduleSessions] = useState([]);
   const [inspectedProposal, setInspectedProposal] = useState(null);
-
-  const [quickFillOpen, setQuickFillOpen] = useState(false);
-  const [availQuickRules, setAvailQuickRules] = useState(() => new Set(['1-Evening', '3-Evening', '5-Evening']));
+  const [listDrawerOpen, setListDrawerOpen] = useState(false);
+  const [highlightedProposalId, setHighlightedProposalId] = useState(null);
 
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   const [withdrawTarget, setWithdrawTarget] = useState(null);
-  const [withdrawReason, setWithdrawReason] = useState('');
+  const [hideRejectedTarget, setHideRejectedTarget] = useState(null);
   const [clearSelectionConfirmOpen, setClearSelectionConfirmOpen] = useState(false);
   const [clearingSelection, setClearingSelection] = useState(false);
   const [reregisterConfirmTarget, setReregisterConfirmTarget] = useState(null);
-  const [lastSubmittedBanner, setLastSubmittedBanner] = useState(null);
 
   const submitKeyRef = useRef(null);
-  const isEditable = draft.status === 'Draft' || draft.status === 'ChangesRequested';
+  const resubmitKeyRef = useRef(null);
+  // Active working draft on the Calendar is strictly for unsent 'Draft' selections.
+  // Official 'ChangesRequested' proposals are NEVER loaded into `draft`; they stay official orange cards
+  // and edit exclusively inside the isolated `revisionDraft` flow.
+  const isEditable = draft.status === 'Draft';
+
+  const [prevCapacityExhausted, setPrevCapacityExhausted] = useState(isCapacityExhausted);
+  if (isCapacityExhausted !== prevCapacityExhausted) {
+    setPrevCapacityExhausted(isCapacityExhausted);
+    if (isCapacityExhausted) {
+      setCourseDrawerOpen(false);
+      setReviewModalOpen(false);
+    }
+  }
 
   const invalidateProposals = useCallback(async () => {
     await Promise.all([
@@ -276,7 +333,7 @@ export default function MentorShiftSchedule() {
   const persistence = useProposalDraftPersistence({
     userId: uid,
     draft,
-    isEditable,
+    isEditable: isEditable && !revisionScheduleEditing && !isCapacityExhausted,
     onServerSynced: (saved) => {
       setDraft((cur) => ({
         ...cur,
@@ -301,80 +358,72 @@ export default function MentorShiftSchedule() {
   });
 
   // Initial load hydration:
-  // - Calendar always stays on the Mentor's single active working draft (or ChangesRequested if targeted by URL)
-  //   so closing/reopening restores their saved draft without duplicate draft conflicts.
-  // - If URL ?proposalId=X points to a submitted/reviewed proposal (PendingReview/Approved/Rejected),
-  //   keep the Calendar on the active working draft and open the read-only Detail Modal directly.
+  // - Calendar ONLY hydrates the Mentor's single unsent 'Draft' working selection.
+  // - Official proposals ('ChangesRequested', 'PendingReview', 'Approved', 'Rejected') are NEVER
+  //   restored into `draft`, preserving both business status and any parallel active selection.
   useEffect(() => {
     if (!ctx || initialized) return undefined;
     let alive = true;
     Promise.resolve().then(() => {
       if (!alive) return;
       setInitialized(true);
-      const paramId = Number(searchParams.get('proposalId') || 0);
-      const fromUrl = paramId ? proposals.find((p) => Number(p.id) === paramId) : null;
-      const fromUrlEditable = fromUrl && (fromUrl.status === 'Draft' || fromUrl.status === 'ChangesRequested')
-        && !isBlankProposalDraft(fromUrl)
-        ? fromUrl
-        : null;
-      const singleDraft = proposals.find((p) => p.status === 'Draft' && !isBlankProposalDraft(p))
-        || proposals.find((p) => p.status === 'ChangesRequested')
-        || null;
-      const workingSession = fromUrlEditable || singleDraft;
+      const singleDraft = proposals.find((p) => p.status === 'Draft' && !isBlankProposalDraft(p)) || null;
 
-      if (workingSession) {
-        const normalized = normalizeServerProposalToDraft(workingSession, proposalPolicy);
+      if (singleDraft) {
+        const normalized = normalizeServerProposalToDraft(singleDraft, proposalPolicy);
         const hydrated = persistence.hydrateFromServer(normalized);
+        const safeHydrated = hydrated && hydrated.status === 'Draft' ? hydrated : normalized;
         const targetDraft = reconcileEditableDraft(
-          normalizeServerProposalToDraft(hydrated || normalized, proposalPolicy),
+          normalizeServerProposalToDraft(safeHydrated, proposalPolicy),
           proposalPolicy
         );
         setDraft(targetDraft);
-        if (targetDraft.expectedStartDate && targetDraft.expectedStartDate >= toVnDateKey(new Date())) {
-          setCalendarAnchorKey(targetDraft.expectedStartDate);
+        if (targetDraft.referenceStartDate) {
+          setReferenceWeekKey(mondayOfDateKey(targetDraft.referenceStartDate));
         }
       } else {
         const blank = createEmptyDraft(proposalPolicy);
         const hydrated = persistence.hydrateFromServer(blank);
+        const safeHydrated = hydrated && hydrated.status === 'Draft' ? hydrated : blank;
         const targetDraft = reconcileEditableDraft(
-          normalizeServerProposalToDraft(hydrated || blank, proposalPolicy),
+          normalizeServerProposalToDraft(safeHydrated, proposalPolicy),
           proposalPolicy
         );
         setDraft(targetDraft);
-        if (targetDraft.expectedStartDate && targetDraft.expectedStartDate >= toVnDateKey(new Date())) {
-          setCalendarAnchorKey(targetDraft.expectedStartDate);
+        if (targetDraft.referenceStartDate) {
+          setReferenceWeekKey(mondayOfDateKey(targetDraft.referenceStartDate));
         }
-      }
-
-      if (fromUrl && !fromUrlEditable) {
-        if (fromUrl.expectedStartDate) {
-          setCalendarAnchorKey(fromUrl.expectedStartDate);
-        }
-        setInspectedProposal(normalizeServerProposalToDraft(fromUrl, proposalPolicy));
       }
     });
     return () => {
       alive = false;
     };
-  }, [ctx, initialized, persistence, proposalPolicy, proposals, searchParams]);
+  }, [ctx, initialized, persistence, proposalPolicy, proposals]);
 
-  // Normalized commitments across existing cohorts, availabilities, PendingReview and ChangesRequested proposals
-  const occupiedItems = useMemo(
-    () => buildOccupiedItems({ slots, cohortSessions, externalBusyEvents }),
-    [slots, cohortSessions, externalBusyEvents]
-  );
+  // Notification & URL Deep Link handler (?proposalId=X): redirect to dedicated History page
+  const urlProposalIdParam = Number(searchParams.get('proposalId') || 0);
+  useEffect(() => {
+    if (!urlProposalIdParam) return;
+    navigate(`/mentor-proposal-history/?proposalId=${urlProposalIdParam}`, { replace: true });
+  }, [navigate, urlProposalIdParam]);
 
-  const commitments = useMemo(
-    () => buildProposalCommitments({
-      occupiedItems,
-      otherProposals: proposals,
-      currentProposalId: draft.id,
-      policy: proposalPolicy,
-    }),
-    [occupiedItems, proposals, draft.id, proposalPolicy]
-  );
+  // Smoothly scroll highlighted deep-linked proposal card into view inside Registration History Drawer
+  useEffect(() => {
+    if (!listDrawerOpen || !highlightedProposalId) return undefined;
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector(`[data-history-proposal-id="${highlightedProposalId}"]`);
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [highlightedProposalId, listDrawerOpen]);
 
-  // Authoritative Business Validation — strictly independent of Calendar View State (`calendarAnchorKey`)
+  // V4 Template Mode: drafting weekly patterns is completely decoupled from existing proposals or official cohorts.
+  const commitments = useMemo(() => [], []);
+  const revisionCommitments = useMemo(() => [], []);
+
+  // Authoritative Business Validation — strictly preserves draft reference week context (never dependent on viewport alone)
   const clientValidation = useMemo(
     () => validateProposalState({
       proposal: draft,
@@ -385,108 +434,151 @@ export default function MentorShiftSchedule() {
       proposals,
       cohorts,
       commitments,
+      referenceWeekKey: draft.referenceStartDate || referenceWeekKey || null,
       viewAnchorKey: null,
       policy: proposalPolicy,
       nowMs: liveNowMs,
     }),
-    [draft, availableLevels, qualifiedLevels, mentorVerified, mentorVerifiedJlptLevel, proposals, cohorts, commitments, proposalPolicy, liveNowMs]
+    [draft, availableLevels, qualifiedLevels, mentorVerified, mentorVerifiedJlptLevel, proposals, cohorts, commitments, referenceWeekKey, proposalPolicy, liveNowMs]
   );
 
-  // Finite 10-week actual occurrences (when start date is valid) OR 1 stable future reference week (when start date unset).
-  // Strictly isolated from `calendarAnchorKey` navigation!
+  const revisionValidation = useMemo(
+    () => (revisionDraft
+      ? validateProposalState({
+        proposal: revisionDraft,
+        availableLevels,
+        qualifiedLevels,
+        mentorVerified,
+        mentorVerifiedJlptLevel,
+        proposals,
+        cohorts,
+        commitments: revisionCommitments,
+        referenceWeekKey: revisionDraft.referenceStartDate || referenceWeekKey || null,
+        viewAnchorKey: null,
+        policy: proposalPolicy,
+        nowMs: liveNowMs,
+      })
+      : clientValidation),
+    [availableLevels, clientValidation, cohorts, liveNowMs, mentorVerified, mentorVerifiedJlptLevel, proposalPolicy, proposals, qualifiedLevels, referenceWeekKey, revisionCommitments, revisionDraft]
+  );
+
+  // Representative weekly projections across visible Mon–Sun template week (includes all 7 weekdays).
   const proposalPreview = useMemo(
     () => buildProposalPreviewCalendarSlots({
       weeklySessions: draft.weeklySessions || [],
-      expectedStartDate: draft.expectedStartDate || null,
-      referenceWeekKey,
+      visibleRange: visibleCalendarRange,
+      referenceWeekKey: calendarAnchorKey,
+      commitments,
       policy: proposalPolicy,
       nowMs: liveNowMs,
+      includeAllWeekDays: true,
     }),
-    [draft.weeklySessions, draft.expectedStartDate, referenceWeekKey, proposalPolicy, liveNowMs]
+    [draft.weeklySessions, visibleCalendarRange, calendarAnchorKey, commitments, proposalPolicy, liveNowMs]
   );
 
-  // Only render green editable selection cards when the proposal is editable (`Draft` / `ChangesRequested`).
+  // Only render green editable selection cards when the proposal is editable (`Draft`).
   // Submitted/locked proposals (`PendingReview`, `Approved`, etc.) render with their real status tone (e.g. amber `Chờ duyệt`).
   const calendarSelectedSlots = useMemo(
     () => (isEditable ? proposalPreview.slots : []),
     [isEditable, proposalPreview.slots]
   );
 
-  const { invalidWeeklyMap, invalidOccurrenceMap, invalidPatternCount } = useMemo(() => {
-    const wkMap = new Map();
-    const occMap = new Map();
-    const invalidKeys = new Set();
-    const step1Blocking = (clientValidation.errors || []).filter(
-      (e) => e.step === 1 && e.code !== 'PROPOSAL_MIN_SESSIONS_NOT_MET'
-    );
-    for (const err of step1Blocking) {
-      if (err.slotKey) {
-        invalidKeys.add(err.slotKey);
-        if (err.conflictDate) {
-          const parts = String(err.slotKey).split('_');
-          const startMin = Number(parts[1]);
-          if (Number.isFinite(startMin)) {
-            occMap.set(`${err.conflictDate}_${startMin}`, err.message);
-          } else if (!wkMap.has(err.slotKey)) {
-            wkMap.set(err.slotKey, err.message);
-          }
-        } else if (!wkMap.has(err.slotKey)) {
-          wkMap.set(err.slotKey, err.message);
-        }
+  // Explicit Schedule Editing Mode for an existing `ChangesRequested` proposal:
+  // Operates purely on temporary working-copy state (`revisionScheduleSessions`), leaving both
+  // the official proposal and the Mentor's unrelated `draft` untouched until Apply/Resubmit.
+  const revisionScheduleWorkingProposal = useMemo(
+    () => (revisionScheduleEditing && revisionDraft
+      ? {
+        ...revisionDraft,
+        weeklySessions: revisionScheduleSessions,
       }
-    }
-    return {
-      invalidWeeklyMap: wkMap,
-      invalidOccurrenceMap: occMap,
-      invalidPatternCount: invalidKeys.size > 0 ? invalidKeys.size : step1Blocking.length,
-    };
-  }, [clientValidation.errors]);
-
-  // Unified Registration Table rows for Expandable List View (replaces both flat occurrence list & duplicate History drawer)
-  const registrationRows = useMemo(
-    () => buildRegistrationRows({
-      draft,
-      proposals,
-      proposalPreview,
-      invalidWeeklyMap,
-      slots,
-      cohorts,
-      availableLevels,
-      policy: proposalPolicy,
-      nowMs: liveNowMs,
-      canProceedSelection: isEditable && clientValidation.step1Valid,
-    }),
-    [
-      availableLevels,
-      clientValidation.step1Valid,
-      cohorts,
-      draft,
-      invalidWeeklyMap,
-      isEditable,
-      liveNowMs,
-      proposalPolicy,
-      proposalPreview,
-      proposals,
-      slots,
-    ]
+      : null),
+    [revisionDraft, revisionScheduleEditing, revisionScheduleSessions]
   );
 
-  // Live debounced backend validation whenever draft has start date + weekly sessions
+  const revisionScheduleValidation = useMemo(
+    () => (revisionScheduleWorkingProposal
+      ? validateProposalState({
+        proposal: revisionScheduleWorkingProposal,
+        availableLevels,
+        qualifiedLevels,
+        mentorVerified,
+        mentorVerifiedJlptLevel,
+        proposals,
+        cohorts,
+        commitments: revisionCommitments,
+        viewAnchorKey: null,
+        policy: proposalPolicy,
+        nowMs: liveNowMs,
+      })
+      : null),
+    [availableLevels, cohorts, liveNowMs, mentorVerified, mentorVerifiedJlptLevel, proposalPolicy, proposals, qualifiedLevels, revisionCommitments, revisionScheduleWorkingProposal]
+  );
+
+  const revisionSchedulePreview = useMemo(
+    () => (revisionScheduleEditing
+      ? buildProposalPreviewCalendarSlots({
+        weeklySessions: revisionScheduleSessions,
+        visibleRange: visibleCalendarRange,
+        referenceWeekKey: calendarAnchorKey,
+        commitments: revisionCommitments,
+        policy: proposalPolicy,
+        nowMs: liveNowMs,
+        includeAllWeekDays: true,
+      })
+      : null),
+    [liveNowMs, proposalPolicy, visibleCalendarRange, calendarAnchorKey, revisionCommitments, revisionScheduleEditing, revisionScheduleSessions]
+  );
+
+  const revisionScheduleChanged = Boolean(
+    revisionDraft
+    && revisionBaseline
+    && (
+      !areWeeklySchedulesEqual(
+        revisionDraft.weeklySessions,
+        revisionBaseline.weeklySessions,
+        proposalPolicy.sessionDurationMinutes
+      )
+      || Number(revisionDraft.courseDurationWeeks || 1) !== Number(revisionBaseline.courseDurationWeeks || 1)
+    )
+  );
+
+  const { invalidWeeklyMap, invalidOccurrenceMap, invalidPatternCount } = useMemo(
+    () => buildStep1InvalidMaps(clientValidation.errors),
+    [clientValidation.errors]
+  );
+
+  const revisionInvalidMaps = useMemo(
+    () => buildStep1InvalidMaps(revisionScheduleValidation?.errors),
+    [revisionScheduleValidation?.errors]
+  );
+
+  // Live debounced backend validation for whichever editable flow is active (new selection OR isolated revision)
+  const isRevisionActive = Boolean(revisionDraft && (revisionDrawerOpen || revisionReviewOpen));
   const [validateNonce, setValidateNonce] = useState(0);
   const [serverValidationState, setServerValidationState] = useState(null);
   const serverValidatePayload = useMemo(() => {
-    if (!isEditable || registrationMode !== 'proposal') return null;
-    if (!draft.expectedStartDate || (draft.weeklySessions || []).length === 0) return null;
+    const target = isRevisionActive ? revisionDraft : (isEditable ? draft : null);
+    const weeksNum = Number(target?.courseDurationWeeks || 0);
+    if (
+      !target
+      || !target.certificateLevelId
+      || (target.weeklySessions || []).length === 0
+      || !Number.isInteger(weeksNum)
+      || weeksNum < 1
+    ) {
+      return null;
+    }
     return {
-      proposalId: draft.id || null,
-      certificateLevelId: draft.certificateLevelId ? Number(draft.certificateLevelId) : null,
+      proposalId: target.id || null,
+      certificateLevelId: target.certificateLevelId ? Number(target.certificateLevelId) : null,
       programType: 'StandardJlpt',
       coursePlanId: null,
-      courseObjective: draft.courseObjective || null,
-      expectedStartDate: draft.expectedStartDate,
-      courseDurationWeeks: proposalPolicy.courseDurationWeeks,
+      courseObjective: target.courseObjective || null,
+      expectedStartDate: target.referenceStartDate || referenceWeekKey || null,
+      courseDurationWeeks: weeksNum,
       sessionDurationMinutes: proposalPolicy.sessionDurationMinutes,
-      weeklySessions: (draft.weeklySessions || []).map((s) => ({
+      weeklySessions: (target.weeklySessions || []).map((s) => ({
         weekday: Number(s.weekday),
         startMinute: Number(s.startMinute),
         endMinute: Number(s.endMinute || Number(s.startMinute) + proposalPolicy.sessionDurationMinutes),
@@ -495,9 +587,10 @@ export default function MentorShiftSchedule() {
   }, [
     draft,
     isEditable,
-    proposalPolicy.courseDurationWeeks,
+    isRevisionActive,
     proposalPolicy.sessionDurationMinutes,
-    registrationMode,
+    referenceWeekKey,
+    revisionDraft,
   ]);
 
   const serverValidateKey = serverValidatePayload ? `${validateNonce}|${JSON.stringify(serverValidatePayload)}` : '';
@@ -532,37 +625,20 @@ export default function MentorShiftSchedule() {
 
   const patchDraft = useCallback((patch) => {
     submitKeyRef.current = null;
-    if (
-      patch.expectedStartDate
-      && patch.expectedStartDate !== draft.expectedStartDate
-      && validateCourseStartDate({
-        dayKey: patch.expectedStartDate,
-        weeklySessions: patch.weeklySessions || draft.weeklySessions || [],
-        policy: proposalPolicy,
-      }).valid
-    ) {
-      setCalendarAnchorKey(patch.expectedStartDate);
-    }
     setDraft((cur) => ({ ...cur, ...patch }));
-  }, [draft.expectedStartDate, draft.weeklySessions, proposalPolicy]);
+  }, []);
 
-  const triggerFocusToSessions = useCallback((sessions, startDateHint = null) => {
+  const triggerFocusToSessions = useCallback((sessions) => {
     if (!Array.isArray(sessions) || sessions.length === 0) return;
     const nowMs = Date.now();
-    const startValid = startDateHint
-      && validateCourseStartDate({ dayKey: startDateHint, weeklySessions: sessions, policy: proposalPolicy, nowMs }).valid;
-
-    let targetAnchor = startValid ? startDateHint : null;
-    if (!targetAnchor) {
-      const stableMon = resolveStableReferenceWeek({
-        weeklySessions: sessions,
-        preferredReferenceWeekKey: referenceWeekKey,
-        policy: proposalPolicy,
-        nowMs,
-      });
-      setReferenceWeekKey(stableMon);
-      targetAnchor = stableMon;
-    }
+    const stableMon = resolveStableReferenceWeek({
+      weeklySessions: sessions,
+      preferredReferenceWeekKey: referenceWeekKey,
+      policy: proposalPolicy,
+      nowMs,
+    });
+    setReferenceWeekKey(stableMon);
+    const targetAnchor = stableMon;
 
     setCalendarAnchorKey(targetAnchor);
     const highlightKeys = sessions.map((s) => s.key || weeklySlotKey(s.weekday, s.startMinute));
@@ -576,14 +652,23 @@ export default function MentorShiftSchedule() {
   }, [proposalPolicy, referenceWeekKey]);
 
   const handleJumpToSelectedSchedule = useCallback(() => {
-    const sessions = draft.weeklySessions || [];
+    const sessions = revisionScheduleEditing ? revisionScheduleSessions : (draft.weeklySessions || []);
     if (sessions.length === 0) return;
-    const targetDayKey = (proposalPreview.mode === 'finite_10_weeks' && proposalPreview.courseStartDate)
-      || proposalPreview.slots[0]?.dayKey
+    const activePreview = revisionScheduleEditing ? revisionSchedulePreview : proposalPreview;
+    const futureFromPreview = (activePreview?.slots || []).find(
+      (sl) => isFutureWeeklySlotOccurrence(sl.dayKey, sl.startMin, liveNowMs)
+    )?.dayKey;
+    const sortedFutureDays = sessions
+      .map((s) => findNextFutureDayKeyForWeeklyPattern(s.weekday, s.startMinute, liveNowMs))
+      .filter(Boolean)
+      .sort();
+    const targetDayKey = futureFromPreview
+      || sortedFutureDays[0]
       || resolveStableReferenceWeek({
         weeklySessions: sessions,
         preferredReferenceWeekKey: referenceWeekKey,
         policy: proposalPolicy,
+        nowMs: liveNowMs,
       });
     if (!targetDayKey) return;
     const earliestStartMin = Math.min(...sessions.map((s) => Number(s.startMinute)));
@@ -597,58 +682,100 @@ export default function MentorShiftSchedule() {
       highlightKeys,
       preserveSubView: true,
     });
-  }, [draft.weeklySessions, proposalPolicy, proposalPreview.courseStartDate, proposalPreview.mode, proposalPreview.slots, referenceWeekKey]);
+  }, [draft.weeklySessions, liveNowMs, proposalPolicy, proposalPreview, referenceWeekKey, revisionScheduleEditing, revisionSchedulePreview, revisionScheduleSessions]);
+
+  const patchRevisionDraft = useCallback((patch) => {
+    resubmitKeyRef.current = null;
+    setRevisionDraft((cur) => (cur ? { ...cur, ...patch } : cur));
+  }, []);
+
+  const startRevisionProposal = useCallback((proposalOrId) => {
+    const raw = typeof proposalOrId === 'object' && proposalOrId
+      ? (proposals.find((p) => Number(p.id) === Number(proposalOrId.id)) || proposalOrId)
+      : proposals.find((p) => Number(p.id) === Number(proposalOrId));
+    if (!raw || raw.status !== 'ChangesRequested') return;
+
+    resubmitKeyRef.current = null;
+    const normalized = normalizeServerProposalToDraft(raw, proposalPolicy);
+    setRevisionScheduleEditing(false);
+    setRevisionScheduleSessions([]);
+    setRevisionDraft(normalized);
+    setRevisionBaseline(normalized);
+    setRevisionShowErrors(false);
+    setRevisionReviewOpen(false);
+    setCourseDrawerOpen(false);
+    setReviewModalOpen(false);
+    setListDrawerOpen(false);
+    setInspectedProposal(null);
+    setRevisionDrawerOpen(true);
+    setValidateNonce((n) => n + 1);
+  }, [proposalPolicy, proposals]);
+
+  const handleStartRevisionScheduleEdit = null;
+  const handleCancelRevisionScheduleEdit = null;
+  const handleApplyRevisionScheduleEdit = null;
+
+  const closeRevisionFlow = useCallback(() => {
+    setRevisionDrawerOpen(false);
+    setRevisionReviewOpen(false);
+    setRevisionShowErrors(false);
+    setRevisionScheduleEditing(false);
+    setRevisionScheduleSessions([]);
+    setRevisionDraft(null);
+    setRevisionBaseline(null);
+    resubmitKeyRef.current = null;
+  }, []);
 
   const openProposal = useCallback((proposal) => {
     if (!proposal) return;
-    const isProposalEditable = proposal.status === 'Draft' || proposal.status === 'ChangesRequested';
-    if (!isProposalEditable) {
-      // Submitted/reviewed proposals (PendingReview, Approved, Rejected) open the read-only Detail Modal directly
-      // without disturbing the Mentor's single active working draft on the Calendar.
+    if (proposal.status !== 'Draft') {
+      // ALL official proposals (PendingReview, ChangesRequested, Approved, Rejected) open the read-only
+      // Proposal Detail Modal without disturbing the Mentor's single active `Draft` selection on the Calendar.
+      // From there (or from Registration History / List View), `ChangesRequested` enters the isolated Revision Drawer.
+      setListDrawerOpen(false);
       setCourseDrawerOpen(false);
       setReviewModalOpen(false);
-      if (proposal.expectedStartDate) {
-        setCalendarAnchorKey(proposal.expectedStartDate);
+      if (proposal.status === 'Approved' && proposal.expectedStartDate) {
+        setCalendarAnchorKey(String(proposal.expectedStartDate).slice(0, 10));
       }
       setInspectedProposal(normalizeServerProposalToDraft(proposal, proposalPolicy));
       return;
     }
 
     submitKeyRef.current = null;
-    setRegistrationMode('proposal');
     setCalendarDisplayMode('calendar');
     setShowCourseErrors(false);
-    setLastSubmittedBanner(null);
     setInspectedProposal(null);
     const normalized = normalizeServerProposalToDraft(proposal, proposalPolicy);
     const hydrated = persistence.hydrateFromServer(normalized);
+    const safeHydrated = hydrated && hydrated.status === 'Draft' ? hydrated : normalized;
     const resolved = reconcileEditableDraft(
-      normalizeServerProposalToDraft(hydrated || normalized, proposalPolicy),
+      normalizeServerProposalToDraft(safeHydrated, proposalPolicy),
       proposalPolicy
     );
     setDraft(resolved);
+    setListDrawerOpen(false);
     setCourseDrawerOpen(false);
     setReviewModalOpen(false);
-    if (resolved.expectedStartDate && resolved.expectedStartDate >= toVnDateKey(new Date())) {
-      setCalendarAnchorKey(resolved.expectedStartDate);
-    }
     if ((resolved.weeklySessions || []).length > 0) {
-      triggerFocusToSessions(resolved.weeklySessions, resolved.expectedStartDate);
+      triggerFocusToSessions(resolved.weeklySessions);
     }
-    if (proposal.id) {
-      setSearchParams({ proposalId: String(proposal.id) }, { replace: true });
-    }
-  }, [persistence, proposalPolicy, setSearchParams, triggerFocusToSessions]);
+  }, [persistence, proposalPolicy, triggerFocusToSessions]);
 
   const handleInspectProposalById = useCallback((proposalId) => {
     const target = proposals.find((p) => Number(p.id) === Number(proposalId));
     if (target) openProposal(target);
   }, [openProposal, proposals]);
 
+  const handleEditRevisionProposalById = useCallback((proposalId) => {
+    startRevisionProposal(proposalId);
+  }, [startRevisionProposal]);
+
   const handleWithdrawProposalById = useCallback((proposalId) => {
     const target = proposals.find((p) => Number(p.id) === Number(proposalId));
     if (!target) return;
     if (target.status !== 'PendingReview' && target.status !== 'ChangesRequested') return;
+    setListDrawerOpen(false);
     setWithdrawTarget(target);
     setWithdrawModalOpen(true);
   }, [proposals]);
@@ -672,16 +799,19 @@ export default function MentorShiftSchedule() {
       })
     );
 
-    // Revalidate each session against live commitments, rest gaps, daily/weekly caps, and max sessions per proposal
+    // Revalidate each weekly session against rest gaps, session geometry, pending weekly reservations,
+    // and approved/cohort schedules on the target week
+    const reregisterRefDate = referenceWeekKey || mondayOfDateKey(calendarAnchorKey);
     const acceptedSessions = [];
     for (const candidate of normalizedSessions) {
       const check = validateWeeklySlotAddition({
         weekday: candidate.weekday,
         startMinute: candidate.startMinute,
         currentSessions: acceptedSessions,
-        expectedStartDate: null,
-        viewAnchorKey: null,
         commitments,
+        courseDurationWeeks: Math.max(1, Number(sourceProposal.courseDurationWeeks || 1)),
+        referenceStartDate: reregisterRefDate,
+        nowMs: Math.max(liveNowMs, Date.now()),
         policy: proposalPolicy,
       });
       if (check.valid && check.slot) {
@@ -690,14 +820,9 @@ export default function MentorShiftSchedule() {
     }
 
     if (acceptedSessions.length === 0) {
-      notify.error(tr('Các khung giờ của đề xuất trước hiện đã bị trùng lịch hoặc không còn khả dụng. Vui lòng chọn lịch mới trên lịch.'));
+      notify.error(tr('Các khung giờ của đề xuất trước hiện không còn hợp lệ theo thời lượng hoặc khoảng nghỉ. Vui lòng chọn lịch mới trên lịch.'));
       return;
     }
-
-    const validStartDate = findEarliestValidStartDate({
-      weeklySessions: acceptedSessions,
-      policy: proposalPolicy,
-    }) || '';
 
     const levelEntry = availableLevels.find(
       (l) => String(l.code || '').toUpperCase() === String(sourceProposal.jlptLevelCode || '').toUpperCase()
@@ -706,10 +831,10 @@ export default function MentorShiftSchedule() {
 
     submitKeyRef.current = null;
     setReregisterConfirmTarget(null);
+    setListDrawerOpen(false);
     setInspectedProposal(null);
     setCourseDrawerOpen(false);
     setReviewModalOpen(false);
-    setRegistrationMode('proposal');
     setShowCourseErrors(false);
 
     // Always reuse the single active Draft slot (never create a parallel second draft, never auto-submit)
@@ -722,8 +847,9 @@ export default function MentorShiftSchedule() {
       jlptLevelCode: levelEntry?.code || sourceProposal.jlptLevelCode || null,
       courseTitle: sourceProposal.courseTitle || '',
       courseObjective: sourceProposal.courseObjective || '',
-      expectedStartDate: validStartDate,
-      courseDurationWeeks: proposalPolicy.courseDurationWeeks,
+      expectedStartDate: '',
+      referenceStartDate: reregisterRefDate || null,
+      courseDurationWeeks: Math.max(1, Number(sourceProposal.courseDurationWeeks || 1)),
       sessionDurationMinutes: proposalPolicy.sessionDurationMinutes,
       weeklySessions: acceptedSessions,
       optionalNotes: sourceProposal.optionalNotes || '',
@@ -732,15 +858,15 @@ export default function MentorShiftSchedule() {
 
     if (acceptedSessions.length < normalizedSessions.length) {
       notify.info(
-        trf('Đã khôi phục {0}/{1} khung giờ còn khả dụng. Vui lòng kiểm tra và hoàn thiện trước khi gửi duyệt.', {
+        trf('Đã khôi phục {0}/{1} khung giờ khả dụng.', {
           0: acceptedSessions.length,
           1: normalizedSessions.length,
         })
       );
     } else {
-      notify.success(tr('Đã tạo bản đăng ký lại từ đề xuất trước. Vui lòng kiểm tra lại thông tin và lịch trước khi gửi duyệt.'));
+      notify.success(tr('Đã tạo bản đăng ký lại từ đề xuất trước.'));
     }
-  }, [availableLevels, commitments, proposalPolicy, tr, trf]);
+  }, [availableLevels, calendarAnchorKey, commitments, liveNowMs, proposalPolicy, referenceWeekKey, tr, trf]);
 
   const handleReregisterProposalById = useCallback((proposalId) => {
     const target = proposals.find((p) => Number(p.id) === Number(proposalId));
@@ -751,24 +877,27 @@ export default function MentorShiftSchedule() {
       return;
     }
 
+    if (isCapacityExhausted) {
+      notify.error(capacityMessage);
+      return;
+    }
+
     const levelMatrix = resolveJlptLevelAvailability({
       availableLevels,
       qualifiedLevels,
+      mentorVerified,
       mentorVerifiedJlptLevel,
-      proposals,
-      cohorts,
-      currentProposalId: draft.status === 'Draft' ? draft.id : null,
     });
     if (target.jlptLevelCode) {
       const levelInfo = levelMatrix.find(
         (item) => String(item.code || '').toUpperCase() === String(target.jlptLevelCode).toUpperCase()
       );
-      if (levelInfo && !levelInfo.qualified) {
-        notify.error(tr('Không đủ trình độ chuyên môn cho cấp độ JLPT này.'));
+      if (levelInfo && !levelInfo.isQualified) {
+        notify.error(tr('Bạn chưa được cấp quyền giảng dạy cấp độ JLPT này.'));
         return;
       }
-      if (levelInfo && levelInfo.disabled) {
-        notify.error(levelInfo.disabledReason || tr('Cấp độ JLPT này hiện đã có đề xuất hoặc lớp đang hoạt động.'));
+      if (levelInfo && !levelInfo.isAvailable) {
+        notify.error(levelInfo.unavailableReason || tr('Tài khoản chưa đủ điều kiện mở lớp cho cấp độ JLPT này.'));
         return;
       }
     }
@@ -782,8 +911,9 @@ export default function MentorShiftSchedule() {
   }, [
     applyReregisterProposal,
     availableLevels,
-    cohorts,
+    capacityMessage,
     draft,
+    isCapacityExhausted,
     mentorVerified,
     mentorVerifiedJlptLevel,
     proposals,
@@ -794,13 +924,12 @@ export default function MentorShiftSchedule() {
   const resetToFreshSelection = useCallback(() => {
     submitKeyRef.current = null;
     persistence.cancelPendingAndClear();
-    setRegistrationMode('proposal');
     setShowCourseErrors(false);
-    setLastSubmittedBanner(null);
     setInspectedProposal(null);
     setCalendarFocusRequest(null);
     setReferenceWeekKey(null);
     setDraft(createEmptyDraft(proposalPolicy));
+    setListDrawerOpen(false);
     setCourseDrawerOpen(false);
     setReviewModalOpen(false);
     setSearchParams({}, { replace: true });
@@ -840,9 +969,7 @@ export default function MentorShiftSchedule() {
   }, [contextKey, draft.id, draft.status, invalidateProposals, persistence, proposalPolicy, queryClient, setSearchParams]);
 
   const requestClearSelection = useCallback(() => {
-    if (draft.status === 'ChangesRequested') {
-      setWithdrawTarget(draft);
-      setWithdrawModalOpen(true);
+    if (revisionScheduleEditing || draft.status !== 'Draft') {
       return;
     }
     if (hasEnteredClassMetadata(draft)) {
@@ -850,202 +977,7 @@ export default function MentorShiftSchedule() {
       return;
     }
     void executeClearSelection();
-  }, [draft, executeClearSelection]);
-
-  // Project PendingReview & ChangesRequested proposals onto calendar cards (including the currently viewed PendingReview proposal)
-  const pendingProposalEvents = useMemo(() => {
-    const items = [];
-    const seenIds = new Set();
-
-    const pushPendingCard = ({
-      id,
-      proposalId,
-      jlptLevelCode,
-      dayKey,
-      startMin,
-      endMin,
-      weekday,
-      status,
-      label,
-      sessionNumber = null,
-      totalSessions = null,
-    }) => {
-      if (!dayKey || !Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) return;
-      if (seenIds.has(id)) return;
-      seenIds.add(id);
-      const startClock = clockFromMinutes(startMin);
-      const endClock = clockFromMinutes(endMin);
-      const timeRange = `${startClock}–${endClock}`;
-      const friendlyStatus = status === 'ChangesRequested' ? 'Cần bổ sung' : 'Chờ duyệt';
-      const sessionBadge = sessionNumber && totalSessions ? trf('Buổi {0}/{1}', { 0: sessionNumber, 1: totalSessions }) : null;
-      const detailParts = [sessionBadge, tr(friendlyStatus)].filter(Boolean);
-      items.push({
-        id,
-        proposalId: proposalId || null,
-        proposalStatus: status || 'PendingReview',
-        jlptLevelCode: jlptLevelCode || null,
-        courseTitle: label || null,
-        sessionNumber: sessionNumber || null,
-        totalSessions: totalSessions || null,
-        sourceKind: 'pendingProposal',
-        draggable: false,
-        locked: true,
-        dayKey,
-        startMin,
-        endMin,
-        startHour: Math.floor(startMin / 60),
-        startMinute: startMin % 60,
-        endHour: Math.floor(endMin / 60),
-        endMinute: endMin % 60,
-        startClock,
-        endClock,
-        timeLabel: timeRange,
-        title: timeRange,
-        fullTitle: `${label || tr('Đề xuất mở lớp')} (${timeRange})`,
-        statusLabel: friendlyStatus,
-        tone: 'pending',
-        detail: detailParts.join(' · ') || `${weekdayLabelVn(weekday)} · ${timeRange}`,
-      });
-    };
-
-    for (const c of commitments) {
-      if (c.kind !== 'pendingProposal') continue;
-      const startMin = Number.isFinite(Number(c.startMin))
-        ? Number(c.startMin)
-        : (c.startMs ? (((Math.floor((c.startMs + 7 * 3600_000) / 60_000)) % 1440) + 1440) % 1440 : NaN);
-      const endMin = Number.isFinite(Number(c.endMin))
-        ? Number(c.endMin)
-        : (c.endMs ? (((Math.floor((c.endMs + 7 * 3600_000) / 60_000)) % 1440) + 1440) % 1440 : NaN);
-      pushPendingCard({
-        id: c.id,
-        proposalId: c.proposalId,
-        jlptLevelCode: c.jlptLevelCode,
-        dayKey: c.dayKey,
-        startMin,
-        endMin,
-        weekday: c.weekday,
-        status: c.status,
-        label: c.label,
-        sessionNumber: c.sessionNumber || null,
-        totalSessions: c.totalSessions || null,
-      });
-    }
-
-    // If the currently viewed proposal is PendingReview, render its finite occurrences directly as amber "Chờ duyệt" cards
-    if (draft.status === 'PendingReview') {
-      const sourceOccs = Array.isArray(draft.occurrencesPreview) && draft.occurrencesPreview.length > 0
-        ? draft.occurrencesPreview
-        : (proposalPreview.occurrences || []);
-      const totalCount = sourceOccs.length;
-      const resolvedLabel = draft.courseTitle?.trim()
-        || (draft.jlptLevelCode ? trf('Đề xuất mở lớp {0}', { 0: draft.jlptLevelCode }) : tr('Đề xuất mở lớp'));
-      for (const occ of sourceOccs) {
-        const startMin = Number(occ.startMinute);
-        const endMin = Number(occ.endMinute || (startMin + proposalPolicy.sessionDurationMinutes));
-        const occStartMs = occ.startMs || (occ.startUtc || occ.startUtcIso ? new Date(occ.startUtc || occ.startUtcIso).getTime() : 0);
-        pushPendingCard({
-          id: `prop-${draft.id || 'cur'}-${occStartMs || `${occ.localDate}_${startMin}`}`,
-          proposalId: draft.id || null,
-          jlptLevelCode: draft.jlptLevelCode || null,
-          dayKey: occ.localDate,
-          startMin,
-          endMin,
-          weekday: occ.weekday,
-          status: 'PendingReview',
-          label: resolvedLabel,
-          sessionNumber: occ.sessionNumber || null,
-          totalSessions: totalCount || null,
-        });
-      }
-    }
-
-    return items;
-  }, [commitments, draft.courseTitle, draft.id, draft.jlptLevelCode, draft.occurrencesPreview, draft.status, proposalPolicy.sessionDurationMinutes, proposalPreview.occurrences, tr, trf]);
-
-  // Project Rejected proposals as non-blocking red history cards (locked: false, clickable to inspect rejection reason or re-select)
-  const rejectedProposalEvents = useMemo(() => {
-    const items = [];
-    const seenIds = new Set();
-    for (const prop of proposals) {
-      if (!prop || prop.status !== 'Rejected') continue;
-      if (!prop.expectedStartDate || !Array.isArray(prop.weeklySessions) || prop.weeklySessions.length === 0) continue;
-      const occs = Array.isArray(prop.occurrencesPreview) && prop.occurrencesPreview.length > 0
-        ? prop.occurrencesPreview
-        : expandProposalOccurrences({
-          expectedStartDate: prop.expectedStartDate,
-          weeklySessions: prop.weeklySessions,
-          courseDurationWeeks: prop.courseDurationWeeks || proposalPolicy.courseDurationWeeks,
-          sessionDurationMinutes: prop.sessionDurationMinutes || proposalPolicy.sessionDurationMinutes,
-        });
-      const totalCount = occs.length;
-      const resolvedLabel = prop.courseTitle?.trim()
-        || (prop.jlptLevelCode ? trf('Đề xuất mở lớp {0}', { 0: prop.jlptLevelCode }) : tr('Đề xuất mở lớp'));
-      for (let idx = 0; idx < occs.length; idx += 1) {
-        const occ = occs[idx];
-        const startMin = Number(occ.startMinute);
-        const endMin = Number(occ.endMinute || (startMin + (prop.sessionDurationMinutes || proposalPolicy.sessionDurationMinutes)));
-        if (!occ.localDate || !Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) continue;
-        const id = `rej-prop-${prop.id}-${occ.localDate}_${startMin}`;
-        if (seenIds.has(id)) continue;
-        seenIds.add(id);
-        const startClock = clockFromMinutes(startMin);
-        const endClock = clockFromMinutes(endMin);
-        const timeRange = `${startClock}–${endClock}`;
-        const sessNum = occ.sessionNumber || idx + 1;
-        const sessionBadge = totalCount ? trf('Buổi {0}/{1}', { 0: sessNum, 1: totalCount }) : null;
-        items.push({
-          id,
-          proposalId: prop.id,
-          proposalStatus: 'Rejected',
-          jlptLevelCode: prop.jlptLevelCode || null,
-          courseTitle: prop.courseTitle?.trim() || null,
-          sessionNumber: sessNum,
-          totalSessions: totalCount || null,
-          rejectionReason: prop.reviewReason || null,
-          sourceKind: 'rejectedProposal',
-          draggable: false,
-          locked: false,
-          dayKey: occ.localDate,
-          startMin,
-          endMin,
-          startHour: Math.floor(startMin / 60),
-          startMinute: startMin % 60,
-          endHour: Math.floor(endMin / 60),
-          endMinute: endMin % 60,
-          startClock,
-          endClock,
-          timeLabel: timeRange,
-          title: timeRange,
-          fullTitle: `${resolvedLabel} (${timeRange})`,
-          statusLabel: 'Bị từ chối',
-          tone: 'rejected',
-          detail: [sessionBadge, tr('Bị từ chối')].filter(Boolean).join(' · '),
-        });
-      }
-    }
-    return items;
-  }, [proposals, proposalPolicy.courseDurationWeeks, proposalPolicy.sessionDurationMinutes, tr, trf]);
-
-  // Map approved proposal generatedAvailabilityIds -> JLPT level & session metadata for clean green "Đã duyệt" cards
-  const slotProposalMetaById = useMemo(() => {
-    const map = new Map();
-    for (const prop of proposals) {
-      if (!prop || prop.status !== 'Approved') continue;
-      const ids = Array.isArray(prop.generatedAvailabilityIds) ? prop.generatedAvailabilityIds : [];
-      const total = ids.length || null;
-      ids.forEach((avId, idx) => {
-        if (!avId) return;
-        map.set(Number(avId), {
-          proposalId: prop.id,
-          jlptLevelCode: prop.jlptLevelCode || null,
-          courseTitle: prop.courseTitle?.trim() || null,
-          sessionNumber: idx + 1,
-          totalSessions: total,
-        });
-      });
-    }
-    return map;
-  }, [proposals]);
+  }, [draft, executeClearSelection, revisionScheduleEditing]);
 
   const normalizeSessionList = useCallback((items = []) => (
     items
@@ -1066,20 +998,19 @@ export default function MentorShiftSchedule() {
   ), [proposalPolicy.sessionDurationMinutes]);
 
   const handleValidateProposalCandidate = useCallback(({ dayKey, startMin, replaceKey = null, currentOverride = null }) => {
-    const startClock = clockFromMinutes(startMin);
-    const candidateStartMs = Date.parse(vnLocalToUtcIso(dayKey, startClock));
-    if (Number.isFinite(candidateStartMs) && candidateStartMs <= Date.now()) {
+    if (!revisionScheduleEditing && isCapacityExhausted) {
       return {
         valid: false,
-        code: 'PAST_SCHEDULE_SLOT',
-        reason: tr('Đã quá thời gian này.'),
+        code: 'MENTOR_ALL_LEVELS_OCCUPIED',
+        reason: capacityMessage,
       };
     }
 
+    const startClock = clockFromMinutes(startMin);
     const weekday = dayKeyToWeekday(dayKey);
     const sessionsPool = Array.isArray(currentOverride)
       ? normalizeSessionList(currentOverride)
-      : (draft.weeklySessions || []);
+      : (revisionScheduleEditing ? revisionScheduleSessions : (draft.weeklySessions || []));
     const normalizedReplaceKey = replaceKey
       ? (sessionsPool.find((s) => s.key === replaceKey)?.key || weeklySlotKey(weekday, startMin))
       : null;
@@ -1087,11 +1018,15 @@ export default function MentorShiftSchedule() {
     const check = validateWeeklySlotAddition({
       weekday,
       startMinute: startMin,
+      dayKey,
       currentSessions: sessionsPool,
       replaceKey: normalizedReplaceKey,
-      expectedStartDate: draft.expectedStartDate || null,
-      viewAnchorKey: null,
-      commitments,
+      commitments: revisionScheduleEditing ? revisionCommitments : commitments,
+      courseDurationWeeks: revisionScheduleEditing
+        ? Math.max(1, Number(revisionDraft?.courseDurationWeeks || 1))
+        : Math.max(1, Number(draft.courseDurationWeeks || 1)),
+      referenceStartDate: dayKey,
+      nowMs: Math.max(liveNowMs, Date.now()),
       policy: proposalPolicy,
     });
 
@@ -1110,10 +1045,38 @@ export default function MentorShiftSchedule() {
       endUtcIso: vnLocalToUtcIso(dayKey, endClock),
       slot: check.slot,
     };
-  }, [commitments, draft.expectedStartDate, draft.weeklySessions, normalizeSessionList, proposalPolicy, tr]);
+  }, [capacityMessage, commitments, draft.courseDurationWeeks, draft.weeklySessions, isCapacityExhausted, liveNowMs, normalizeSessionList, proposalPolicy, revisionCommitments, revisionDraft?.courseDurationWeeks, revisionScheduleEditing, revisionScheduleSessions]);
 
   const handleProposalCalendarSelectionChange = useCallback((nextOrUpdater) => {
-    if (!isEditable) return;
+    if (revisionScheduleEditing) {
+      const currentSlots = revisionSchedulePreview?.slots || [];
+      const resolved = typeof nextOrUpdater === 'function' ? nextOrUpdater(currentSlots) : nextOrUpdater;
+      const dedup = new Map();
+      let addedDayKey = null;
+      for (const item of resolved || []) {
+        if (item.justAdded && item.dayKey) {
+          addedDayKey = item.dayKey;
+        }
+        const ws = calendarSlotToWeeklySlot({
+          dayKey: item.dayKey,
+          startMin: Number(item.startMin ?? item.startMinute),
+          policy: proposalPolicy,
+        });
+        dedup.set(ws.key, ws);
+      }
+      const nextSessions = sortWeeklySessions([...dedup.values()]);
+      if (nextSessions.length === 0) {
+        setRevisionScheduleSessions([]);
+        return;
+      }
+      if (addedDayKey) {
+        setReferenceWeekKey(mondayOfDateKey(addedDayKey));
+      }
+      setRevisionScheduleSessions(nextSessions);
+      return;
+    }
+
+    if (!isEditable || draft.status !== 'Draft' || isCapacityExhausted) return;
     const resolved = typeof nextOrUpdater === 'function' ? nextOrUpdater(calendarSelectedSlots) : nextOrUpdater;
     const dedup = new Map();
     let addedDayKey = null;
@@ -1130,128 +1093,39 @@ export default function MentorShiftSchedule() {
     }
     const nextSessions = sortWeeklySessions([...dedup.values()]);
     if (nextSessions.length === 0) {
-      if (draft.status === 'Draft') {
-        requestClearSelection();
-        return;
-      }
-      setReferenceWeekKey(null);
-      patchDraft({ weeklySessions: [], expectedStartDate: '' });
+      requestClearSelection();
       return;
     }
 
-    let nextStartDate = draft.expectedStartDate || '';
-    if (nextStartDate) {
-      const check = validateCourseStartDate({
-        dayKey: nextStartDate,
-        weeklySessions: nextSessions,
-        policy: proposalPolicy,
-      });
-      if (!check.valid) {
-        if (
-          addedDayKey
-          && validateCourseStartDate({ dayKey: addedDayKey, weeklySessions: nextSessions, policy: proposalPolicy }).valid
-        ) {
-          nextStartDate = addedDayKey;
-        } else {
-          const todayKey = toVnDateKey(new Date());
-          nextStartDate = findEarliestValidStartDate({
-            minDateKey: nextStartDate >= todayKey ? nextStartDate : null,
-            weeklySessions: nextSessions,
-            policy: proposalPolicy,
-          }) || '';
-        }
+    let nextRefStartDate = draft.referenceStartDate || null;
+    if (addedDayKey) {
+      const nextMon = mondayOfDateKey(addedDayKey);
+      const todayVn = toVnDateKey(new Date(Math.max(liveNowMs, Date.now())));
+      const normalizedRef = nextMon >= todayVn ? nextMon : addedDayKey;
+      setReferenceWeekKey(nextMon);
+      if ((draft.weeklySessions || []).length === 0 || !nextRefStartDate) {
+        nextRefStartDate = normalizedRef;
       }
-    } else if (addedDayKey) {
-      setReferenceWeekKey(mondayOfDateKey(addedDayKey));
     }
 
-    patchDraft(
-      nextStartDate !== (draft.expectedStartDate || '')
-        ? { weeklySessions: nextSessions, expectedStartDate: nextStartDate }
-        : { weeklySessions: nextSessions }
-    );
-  }, [calendarSelectedSlots, draft.expectedStartDate, draft.status, isEditable, patchDraft, proposalPolicy, requestClearSelection]);
-
-  // Quick Fill preview (Single Availability Mode)
-  const availQuickFillPreview = useMemo(() => {
-    if (!quickFillOpen || registrationMode !== 'availability') return null;
-    return buildPresetCandidateSlots({
-      weekStart: mondayOfDateKey(calendarAnchorKey),
-      selectedRules: availQuickRules,
-      policy: availabilityPolicy,
-      occupiedItems,
-      existingSelectedSlots: availSelectedSlots,
+    patchDraft({
+      weeklySessions: nextSessions,
+      referenceStartDate: nextRefStartDate,
     });
-  }, [availQuickRules, availSelectedSlots, availabilityPolicy, calendarAnchorKey, occupiedItems, quickFillOpen, registrationMode]);
-
-  const toggleAvailRule = (weekday, daypartCode) => {
-    const k = `${weekday}-${daypartCode}`;
-    setAvailQuickRules((cur) => {
-      const next = new Set(cur);
-      if (next.has(k)) next.delete(k);
-      else next.add(k);
-      return next;
-    });
-  };
-
-  // Re-fetch proposals/commitments and availability right before applying; throws so the wizard never reports success.
-  const revalidateQuickRegistration = useCallback(async () => {
-    const [ctxResult] = await Promise.all([
-      contextQuery.refetch({ cancelRefetch: true }),
-      invalidateScheduling(),
-    ]);
-    if (ctxResult?.isError) throw ctxResult.error || new Error('refresh failed');
-  }, [contextQuery, invalidateScheduling]);
-
-  const handleApplySmartQuickRegistration = useCallback((preview) => {
-    if (!preview?.canApply || preview.validCandidates.length === 0) return;
-    const prevSessions = [...(draft.weeklySessions || [])];
-    const prevStartDate = draft.expectedStartDate || '';
-    let nextStartDate = prevStartDate;
-    if (
-      nextStartDate
-      && !validateCourseStartDate({ dayKey: nextStartDate, weeklySessions: preview.resultingSessions, policy: proposalPolicy }).valid
-    ) {
-      const todayKey = toVnDateKey(new Date());
-      nextStartDate = findEarliestValidStartDate({
-        minDateKey: nextStartDate >= todayKey ? nextStartDate : null,
-        weeklySessions: preview.resultingSessions,
-        policy: proposalPolicy,
-      }) || '';
-    }
-    patchDraft(
-      nextStartDate !== prevStartDate
-        ? { weeklySessions: preview.resultingSessions, expectedStartDate: nextStartDate }
-        : { weeklySessions: preview.resultingSessions }
-    );
-    setQuickFillOpen(false);
-    triggerFocusToSessions(preview.validCandidates, nextStartDate || null);
-
-    notify.success({
-      title: trf('Đã áp dụng {0} buổi dạy vào lịch đang chọn.', { 0: preview.validCandidates.length }),
-      key: 'smart-quick-reg-applied',
-      duration: 7000,
-      action: {
-        label: 'Hoàn tác',
-        onClick: () => {
-          patchDraft({ weeklySessions: prevSessions, expectedStartDate: prevStartDate });
-        },
-      },
-    });
-  }, [draft.expectedStartDate, draft.weeklySessions, patchDraft, proposalPolicy, trf, triggerFocusToSessions]);
-
-  const applyAvailQuickFill = () => {
-    if (!availQuickFillPreview || availQuickFillPreview.validSlots.length === 0) return;
-    setAvailSelectedSlots((cur) => {
-      const existingKeys = new Set(cur.map((s) => s.key));
-      const added = availQuickFillPreview.validSlots.filter((s) => !existingKeys.has(s.key));
-      return [...cur, ...added];
-    });
-    setQuickFillOpen(false);
-    notify.success(trf('Đã chọn thêm {0} khung giờ vào danh sách gửi.', {
-      0: availQuickFillPreview.validSlots.length,
-    }));
-  };
+  }, [
+    calendarSelectedSlots,
+    draft.referenceStartDate,
+    draft.status,
+    draft.weeklySessions,
+    isCapacityExhausted,
+    isEditable,
+    liveNowMs,
+    patchDraft,
+    proposalPolicy,
+    requestClearSelection,
+    revisionScheduleEditing,
+    revisionSchedulePreview?.slots,
+  ]);
 
   // Submit mutation (syncs server selection cleanly first, then submits idempotently)
   const submitMutation = useMutation({
@@ -1297,34 +1171,134 @@ export default function MentorShiftSchedule() {
         });
       }
 
+      notify.success(
+        tr('Đã gửi đăng ký thành công!'),
+        '',
+        {
+          key: `mentor-proposal-submitted-${submitted?.id || Date.now()}`,
+          replace: true,
+          duration: 5000,
+        }
+      );
+
       setDraft(createEmptyDraft(proposalPolicy));
       setSearchParams({}, { replace: true });
-      if (submitted?.expectedStartDate) {
-        setCalendarAnchorKey(submitted.expectedStartDate);
-      }
 
-      const submittedSummary = {
-        id: submitted?.id,
-        proposal: normalizeServerProposalToDraft(submitted, proposalPolicy),
-        jlptLevelCode: submitted?.jlptLevelCode || draft.jlptLevelCode || null,
-        title: submitted?.courseTitle?.trim()
-          || (submitted?.jlptLevelCode
-            ? trf('Đề xuất mở lớp {0}', { 0: submitted.jlptLevelCode })
-            : tr('Đề xuất mở lớp')),
-      };
-      setLastSubmittedBanner(submittedSummary);
-      await Promise.all([
+      await Promise.allSettled([
         invalidateProposals(),
         invalidateSidebarCounters(queryClient),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
-      notify.success(
-        tr('Gửi đề xuất mở lớp thành công'),
-        tr('Đề xuất của bạn đang chờ quản trị viên phê duyệt.')
-      );
     },
     onError: (err) => {
-      notify.error(describeApiError(err).message || tr('Chưa thể gửi duyệt đề xuất. Vui lòng kiểm tra lại thông tin và lịch dạy.'));
+      const info = describeApiError(err);
+      const code = err?.response?.data?.code || err?.data?.code || info?.code;
+      const status = err?.response?.status ?? err?.status;
+      if (
+        code === 'MENTOR_ALL_LEVELS_OCCUPIED'
+        || code === 'PROPOSAL_CONFLICT_PENDING_PROPOSAL'
+        || code === 'PROPOSAL_PENDING_REST_VIOLATION'
+        || status === 409
+      ) {
+        if (code === 'MENTOR_ALL_LEVELS_OCCUPIED' || status === 409) {
+          setCourseDrawerOpen(false);
+          setReviewModalOpen(false);
+        }
+        invalidateProposals();
+        contextQuery.refetch();
+      }
+      notify.error(info?.message || capacityMessage || tr('Chưa thể gửi duyệt đề xuất. Vui lòng kiểm tra lại thông tin và lịch dạy.'));
+    },
+  });
+
+  // Isolated Revision Resubmission mutation:
+  // Updates the SAME `ChangesRequested` proposal ID atomically and transitions it to `PendingReview`
+  // without ever touching the Mentor's separate `draft` selection state.
+  const resubmitMutation = useMutation({
+    mutationFn: async () => {
+      if (!revisionDraft?.id) {
+        throw new Error(tr('Không tìm thấy đề xuất cần cập nhật.'));
+      }
+      if (!resubmitKeyRef.current) {
+        resubmitKeyRef.current = buildSubmitIdempotencyKey(
+          uid,
+          revisionDraft.id,
+          revisionDraft.revision ?? 0
+        );
+      }
+
+      const atomicPayload = {
+        idempotencyKey: resubmitKeyRef.current,
+        expectedRevision: revisionDraft.revision ?? 0,
+        certificateLevelId: revisionDraft.certificateLevelId ? Number(revisionDraft.certificateLevelId) : null,
+        programType: 'StandardJlpt',
+        coursePlanId: null,
+        courseTitle: revisionDraft.courseTitle?.trim() || null,
+        courseObjective: revisionDraft.courseObjective?.trim() || null,
+        expectedStartDate: revisionDraft.referenceStartDate || null,
+        courseDurationWeeks: Math.max(1, Number(revisionDraft.courseDurationWeeks || 1)),
+        sessionDurationMinutes: revisionDraft.sessionDurationMinutes || proposalPolicy.sessionDurationMinutes,
+        optionalNotes: revisionDraft.optionalNotes?.trim() || null,
+        optionalAttachments: Array.isArray(revisionDraft.optionalAttachments) ? revisionDraft.optionalAttachments : [],
+        weeklySessions: (revisionDraft.weeklySessions || []).map((s) => ({
+          weekday: Number(s.weekday),
+          startMinute: Number(s.startMinute),
+          endMinute: Number(s.endMinute || Number(s.startMinute) + proposalPolicy.sessionDurationMinutes),
+        })),
+      };
+
+      return resubmitTeachingProposal(revisionDraft.id, atomicPayload);
+    },
+    onSuccess: async (resubmitted) => {
+      resubmitKeyRef.current = null;
+      closeRevisionFlow();
+      setHighlightedProposalId(null);
+
+      if (resubmitted?.id) {
+        clearLocalDraft(uid, resubmitted.id);
+        queryClient.setQueryData(contextKey, (old) => {
+          if (!old || !Array.isArray(old.proposals)) return old;
+          const exists = old.proposals.some((p) => Number(p.id) === Number(resubmitted.id));
+          const nextProposals = exists
+            ? old.proposals.map((p) => (Number(p.id) === Number(resubmitted.id) ? resubmitted : p))
+            : [resubmitted, ...old.proposals];
+          return { ...old, proposals: nextProposals };
+        });
+        if (Number(searchParams.get('proposalId') || 0) === Number(resubmitted.id)) {
+          setSearchParams({}, { replace: true });
+        }
+      }
+
+      notify.success(
+        tr('Đã gửi lại đăng ký thành công!'),
+        '',
+        {
+          key: `mentor-proposal-resubmitted-${resubmitted?.id || Date.now()}`,
+          replace: true,
+          duration: 4000,
+        }
+      );
+
+      await Promise.allSettled([
+        invalidateProposals(),
+        invalidateSidebarCounters(queryClient),
+        queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+      ]);
+    },
+    onError: (err) => {
+      resubmitKeyRef.current = null;
+      const info = describeApiError(err);
+      const code = err?.response?.data?.code || err?.data?.code || info?.code;
+      const status = err?.response?.status ?? err?.status;
+      if (
+        code === 'PROPOSAL_CONFLICT_PENDING_PROPOSAL'
+        || code === 'PROPOSAL_PENDING_REST_VIOLATION'
+        || status === 409
+      ) {
+        invalidateProposals();
+        contextQuery.refetch();
+      }
+      notify.error(info.message || tr('Chưa thể gửi lại đề xuất. Vui lòng kiểm tra lại thông tin đã cập nhật.'));
     },
   });
 
@@ -1335,17 +1309,17 @@ export default function MentorShiftSchedule() {
       return {
         targetId: target.id,
         res: await withdrawTeachingProposal(target.id, {
-          reason: withdrawReason.trim() || null,
           expectedRevision: target.revision,
         }),
       };
     },
     onSuccess: async ({ targetId }) => {
       setWithdrawModalOpen(false);
-      setWithdrawReason('');
       setWithdrawTarget(null);
       setInspectedProposal((cur) => (cur && Number(cur.id) === Number(targetId) ? null : cur));
-      setLastSubmittedBanner((cur) => (cur && Number(cur.id) === Number(targetId) ? null : cur));
+      if (revisionDraft && Number(revisionDraft.id) === Number(targetId)) {
+        closeRevisionFlow();
+      }
       clearLocalDraft(uid, targetId);
 
       // Remove cancelled proposal immediately from cache
@@ -1360,12 +1334,50 @@ export default function MentorShiftSchedule() {
       if (Number(draft.id) === Number(targetId)) {
         resetToFreshSelection();
       }
-      await Promise.all([
+      notify.success(
+        tr('Đã hủy đề xuất mở lớp.'),
+        '',
+        { key: `mentor-proposal-withdrawn-${targetId}`, replace: true },
+      );
+      await Promise.allSettled([
         invalidateProposals(),
         invalidateSidebarCounters(queryClient),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
-      notify.success(tr('Đã hủy đề xuất mở lớp. Các khung giờ tạm giữ đã được giải phóng.'));
+    },
+    onError: (err) => notify.error(describeApiError(err).message),
+  });
+
+  const hideRejectedMutation = useMutation({
+    mutationFn: async (target) => {
+      const proposalId = target?.id ?? target;
+      if (!proposalId) throw new Error(tr('Không tìm thấy đề xuất cần xóa.'));
+      await hideRejectedTeachingProposal(proposalId);
+      return Number(proposalId);
+    },
+    onSuccess: async (removedId) => {
+      setHideRejectedTarget(null);
+      setInspectedProposal((cur) => (cur && Number(cur.id) === removedId ? null : cur));
+      clearLocalDraft(uid, removedId);
+
+      queryClient.setQueryData(contextKey, (old) => {
+        if (!old || !Array.isArray(old.proposals)) return old;
+        return {
+          ...old,
+          proposals: old.proposals.filter((p) => Number(p.id) !== removedId),
+        };
+      });
+
+      notify.success(
+        tr('Đã xóa đề xuất bị từ chối khỏi danh sách đăng ký.'),
+        undefined,
+        { key: `mentor-proposal-hidden-${removedId}`, replace: true },
+      );
+
+      await Promise.allSettled([
+        invalidateProposals(),
+        invalidateSidebarCounters(queryClient),
+      ]);
     },
     onError: (err) => notify.error(describeApiError(err).message),
   });
@@ -1402,38 +1414,18 @@ export default function MentorShiftSchedule() {
     if ((draft.weeklySessions || []).length === 0) return '';
     const parts = [];
     if (selectedLevelObj?.code || draft.jlptLevelCode) parts.push(selectedLevelObj?.code || draft.jlptLevelCode);
-    if (draft.expectedStartDate) parts.push(`${tr('Khai giảng')} ${formatIsoDateDisplay(draft.expectedStartDate)}`);
+    const weeks = Math.max(1, Number(draft.courseDurationWeeks || 1));
+    parts.push(trf('{0} tuần', { 0: weeks }));
     return parts.join(' · ');
-  }, [draft.expectedStartDate, draft.jlptLevelCode, draft.weeklySessions, selectedLevelObj?.code, tr]);
+  }, [draft.courseDurationWeeks, draft.jlptLevelCode, draft.weeklySessions, selectedLevelObj?.code, trf]);
 
   const renderSaveIndicator = () => {
-    if (!isEditable || registrationMode !== 'proposal') return null;
+    if (revisionScheduleEditing || !isEditable) return null;
     switch (persistence.saveStatus) {
       case DRAFT_SAVE_STATUS.SAVING:
-        return (
-          <span className="inline-flex items-center gap-2 rounded-xl border border-rp-line bg-rp-bg-2/70 px-3 py-1.5 text-sm font-semibold text-rp-text-muted">
-            <RefreshCw className="h-4.5 w-4.5 shrink-0 animate-spin text-rp-brand" />
-            {tr('Đang lưu…')}
-          </span>
-        );
       case DRAFT_SAVE_STATUS.SAVED:
-        return (
-          <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-sm font-semibold text-emerald-700">
-            <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
-            {tr('Đã lưu')}
-          </span>
-        );
       case DRAFT_SAVE_STATUS.UNSYNCED:
-        return (
-          <button
-            type="button"
-            onClick={() => persistence.syncNow()}
-            className="rp-link inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-sm font-semibold text-amber-800"
-          >
-            <Save className="h-4.5 w-4.5 shrink-0" />
-            {tr('Chưa đồng bộ')}
-          </button>
-        );
+        return null;
       case DRAFT_SAVE_STATUS.OFFLINE_PENDING:
         return (
           <span className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-sm font-semibold text-amber-800">
@@ -1464,25 +1456,19 @@ export default function MentorShiftSchedule() {
     }
   };
 
-  const calendarPolicy = useMemo(() => {
-    if (registrationMode === 'proposal') {
-      return {
-        ...availabilityPolicy,
-        sessionMinutes: proposalPolicy.sessionDurationMinutes,
-        restMinutes: proposalPolicy.restMinutes,
-      };
-    }
-    return availabilityPolicy;
-  }, [availabilityPolicy, proposalPolicy.restMinutes, proposalPolicy.sessionDurationMinutes, registrationMode]);
+  const calendarPolicy = useMemo(() => ({
+    ...availabilityPolicy,
+    sessionMinutes: proposalPolicy.sessionDurationMinutes,
+    restMinutes: proposalPolicy.restMinutes,
+  }), [availabilityPolicy, proposalPolicy.restMinutes, proposalPolicy.sessionDurationMinutes]);
 
-  const effectiveBusy = scheduleQuery.isLoading || availabilityQuery.isLoading || cohortsQuery.isLoading;
   const pageRefreshing = (contextQuery.isFetching && !contextQuery.isPending)
     || (availabilityQuery.isFetching && !availabilityQuery.isPending)
     || (cohortsQuery.isFetching && !cohortsQuery.isPending);
 
-  if (contextQuery.isLoading && !ctx && effectiveBusy) {
+  if (contextQuery.isLoading && !ctx) {
     return (
-      <MentorShell pathname={pathname} breadcrumb={tr('Đăng ký lịch dạy')}>
+      <MentorShell pathname={pathname} breadcrumb={tr('Đăng ký khung giờ')}>
         <PageContainer as="div" width="default">
           <SakuraLoader variant="section" context="schedule" delay={140} />
         </PageContainer>
@@ -1490,13 +1476,13 @@ export default function MentorShiftSchedule() {
     );
   }
 
-  if (contextQuery.error && !ctx && availabilityQuery.error) {
+  if ((contextQuery.error && !ctx) || (availabilityQuery.error && slots.length === 0 && !scheduleQuery.data)) {
     return (
-      <MentorShell pathname={pathname} breadcrumb={tr('Đăng ký lịch dạy')}>
+      <MentorShell pathname={pathname} breadcrumb={tr('Đăng ký khung giờ')}>
         <PageContainer as="div" width="default">
           <ContextualErrorState
             error={contextQuery.error || availabilityQuery.error}
-            title={tr('Chưa tải được dữ liệu lịch dạy')}
+            title={tr('Chưa tải được chính sách và dữ liệu lịch dạy')}
             onRetry={() => Promise.all([contextQuery.refetch(), invalidateScheduling()])}
           />
         </PageContainer>
@@ -1505,42 +1491,12 @@ export default function MentorShiftSchedule() {
   }
 
   return (
-    <MentorShell pathname={pathname} breadcrumb={tr('Đăng ký lịch dạy')}>
+    <MentorShell pathname={pathname} breadcrumb={tr('Đăng ký khung giờ')}>
       <PageContainer as="div" data-page="MentorShiftSchedule" width="default" className="space-y-3.5 text-rp-text">
-        <h1 className="sr-only">{tr('Đăng ký lịch dạy')}</h1>
-
-        {/* Post-Submit Confirmation Banner */}
-        {registrationMode === 'proposal' && lastSubmittedBanner && (
-          <Banner
-            tone="success"
-            title={tr('Gửi đề xuất mở lớp thành công')}
-            onDismiss={() => setLastSubmittedBanner(null)}
-            actions={
-              lastSubmittedBanner.id ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    const submittedObj = proposals.find((p) => Number(p.id) === Number(lastSubmittedBanner.id))
-                      || lastSubmittedBanner.proposal;
-                    if (submittedObj) openProposal(submittedObj);
-                    else setCalendarDisplayMode('list');
-                  }}
-                >
-                  {tr('Xem chi tiết')}
-                </Button>
-              ) : null
-            }
-          >
-            {trf('Đề xuất "{0}" đang chờ quản trị viên phê duyệt. Các khung giờ vừa gửi đã được hiển thị trên lịch để bạn tiếp tục đăng ký cấp độ khác nếu muốn.', {
-              0: lastSubmittedBanner.title,
-            })}
-          </Banner>
-        )}
+        <h1 className="sr-only">{tr('Đăng ký khung giờ')}</h1>
 
         {/* Conditional Alerts (Conflict / Admin Feedback / Read-Only State) */}
-        {registrationMode === 'proposal' && persistence.conflictState && (
+        {persistence.conflictState && (
           <Banner
             tone="danger"
             icon={AlertTriangle}
@@ -1560,47 +1516,34 @@ export default function MentorShiftSchedule() {
           </Banner>
         )}
 
-        {registrationMode === 'proposal' && draft.reviewReason && draft.status === 'ChangesRequested' && (
+        {isEditable && (draft.weeklySessions || []).length > 0 && invalidPatternCount > 0 && (
           <Banner
-            tone="warning"
-            title={tr('Quản trị viên yêu cầu chỉnh sửa bổ sung')}
-            actions={
-              draft.id ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  icon={Trash2}
-                  onClick={() => {
-                    setWithdrawTarget(draft);
-                    setWithdrawModalOpen(true);
-                  }}
-                >
-                  {tr('Hủy đề xuất')}
-                </Button>
-              ) : null
-            }
+            tone="danger"
+            icon={AlertTriangle}
+            title={tr('Lịch đang chọn có khung giờ không hợp lệ')}
           >
-            {draft.reviewReason}
+            {trf('Có {0} khung giờ đang chọn bị trùng lịch hoặc chưa đủ thời gian nghỉ với lịch giảng dạy hiện tại. Vui lòng bỏ chọn hoặc đổi sang khung giờ khác trước khi tiếp tục.', {
+              0: invalidPatternCount,
+            })}
           </Banner>
         )}
 
         {/* PRIMARY INTERACTIVE CALENDAR WORKSPACE */}
         <InteractiveSlotCalendar
-          slots={slots}
-          cohortSessions={cohortSessions}
-          externalBusyEvents={externalBusyEvents}
+          slots={[]}
+          cohorts={[]}
+          cohortSessions={[]}
+          externalBusyEvents={[]}
           policy={calendarPolicy}
           displayMode={calendarDisplayMode}
           onDisplayModeChange={setCalendarDisplayMode}
           anchorKey={calendarAnchorKey}
           onAnchorChange={setCalendarAnchorKey}
+          onVisibleRangeChange={handleVisibleRangeChange}
           focusRequest={calendarFocusRequest}
-          selectedSlots={registrationMode === 'proposal' ? calendarSelectedSlots : availSelectedSlots}
-          onSelectedSlotsChange={registrationMode === 'proposal' ? handleProposalCalendarSelectionChange : setAvailSelectedSlots}
-          busy={submitMutation.isPending}
-          onCreateAvailability={registrationMode === 'availability' ? createAvailability : undefined}
-          onCreateAvailabilityBatch={registrationMode === 'availability' ? createAvailabilityBatch : undefined}
+          selectedSlots={revisionScheduleEditing ? (revisionSchedulePreview?.slots || []) : calendarSelectedSlots}
+          onSelectedSlotsChange={handleProposalCalendarSelectionChange}
+          busy={submitMutation.isPending || resubmitMutation.isPending}
           onMovePendingSlot={movePendingSlot}
           onDeletePendingSlot={deletePendingSlot}
           onRequestCancelSlot={requestCancelSlot}
@@ -1610,127 +1553,139 @@ export default function MentorShiftSchedule() {
             invalidateScheduling(),
           ])}
           refreshing={pageRefreshing}
-          headerTopRight={registrationMode === 'proposal' ? renderSaveIndicator() : null}
-          renderCustomHeaderActions={isEditable ? (
+          headerTopRight={renderSaveIndicator()}
+          renderCustomHeaderActions={!revisionScheduleEditing ? (
             <Button
-              type="button"
+              as={Link}
+              to="/mentor-proposal-history/"
               size="sm"
-              variant="outline"
-              icon={CalendarPlus}
-              onClick={() => setQuickFillOpen(true)}
-              className="!h-8.5 rounded-xl"
+              variant="primary"
+              icon={ClipboardList}
+              className="!h-9 rounded-xl"
             >
-              {tr('Đăng ký nhanh')}
+              <span>{tr('Danh sách đăng ký')}</span>
+              <CountBadge count={actionRequiredProposalCount} size="sm" />
             </Button>
           ) : null}
-          proposalMode={registrationMode === 'proposal'}
-          customValidateCandidate={registrationMode === 'proposal' ? handleValidateProposalCandidate : null}
-          proposalConfig={registrationMode === 'proposal' ? {
-            minPerWeek: proposalPolicy.minSessionsPerWeek,
-            maxPerWeek: proposalPolicy.maxSessionsPerWeek,
-            durationWeeks: proposalPolicy.courseDurationWeeks,
-            jlptLevelCode: draft.jlptLevelCode || null,
-            courseTitle: draft.courseTitle?.trim() || null,
-            weeklyPatternCount: isEditable ? (draft.weeklySessions || []).length : 0,
-            invalidPatternCount,
-            invalidWeeklyMap,
-            invalidOccurrenceMap,
-            invalidStartDateWarning: proposalPreview.startDateWarning || null,
-            fallbackWeeklyPatterns: proposalPreview.mode === 'invalid_start_date' ? (draft.weeklySessions || []) : [],
-            courseStartDate: proposalPreview.courseStartDate,
-            courseEndDate: proposalPreview.courseEndDate,
-            readOnly: !isEditable,
-            hasScheduleErrors: (clientValidation.errors || []).some(
-              (e) => e.step === 1 && e.code !== 'PROPOSAL_MIN_SESSIONS_NOT_MET'
+          proposalMode
+          templateMode
+          nowMs={liveNowMs}
+          customValidateCandidate={handleValidateProposalCandidate}
+          proposalConfig={{
+            durationWeeks: Math.max(
+              1,
+              Number((revisionScheduleEditing ? revisionDraft?.courseDurationWeeks : draft.courseDurationWeeks) || 1)
             ),
-            hasCourseInfoReady: clientValidation.step1Valid && clientValidation.step2Valid,
-            courseSummaryText,
-            pendingProposalEvents,
-            rejectedProposalEvents,
-            slotProposalMetaById,
-            registrationRows,
+            revisionEditing: revisionScheduleEditing,
+            revisionProposalId: revisionDraft?.id || null,
+            revisionLevelCode: revisionDraft?.jlptLevelCode || null,
+            revisionTitle: revisionDraft?.courseTitle?.trim() || null,
+            onCancelRevisionSchedule: handleCancelRevisionScheduleEdit,
+            onApplyRevisionSchedule: handleApplyRevisionScheduleEdit,
+            jlptLevelCode: (revisionScheduleEditing ? revisionDraft?.jlptLevelCode : draft.jlptLevelCode) || null,
+            courseTitle: (revisionScheduleEditing ? revisionDraft?.courseTitle : draft.courseTitle)?.trim() || null,
+            weeklyPatternCount: revisionScheduleEditing
+              ? revisionScheduleSessions.length
+              : (isEditable ? (draft.weeklySessions || []).length : 0),
+            invalidPatternCount: revisionScheduleEditing
+              ? revisionInvalidMaps.invalidPatternCount
+              : invalidPatternCount,
+            invalidWeeklyMap: revisionScheduleEditing
+              ? revisionInvalidMaps.invalidWeeklyMap
+              : invalidWeeklyMap,
+            invalidOccurrenceMap: revisionScheduleEditing
+              ? revisionInvalidMaps.invalidOccurrenceMap
+              : invalidOccurrenceMap,
+            invalidStartDateWarning: null,
+            fallbackWeeklyPatterns: [],
+            courseStartDate: null,
+            courseEndDate: null,
+            readOnly: revisionScheduleEditing ? false : !isEditable,
+            capacityLocked: revisionScheduleEditing ? false : isCapacityExhausted,
+            capacityLockedMessage: capacityMessage,
+            hasScheduleErrors: revisionScheduleEditing
+              ? (revisionScheduleValidation?.errors || []).some(
+                (e) => e.step === 1 && e.code !== 'PROPOSAL_MIN_SESSIONS_NOT_MET'
+              )
+              : (clientValidation.errors || []).some(
+                (e) => e.step === 1 && e.code !== 'PROPOSAL_MIN_SESSIONS_NOT_MET'
+              ),
+            hasCourseInfoReady: revisionScheduleEditing
+              ? Boolean(revisionScheduleValidation?.step1Valid && revisionScheduleValidation?.step2Valid)
+              : (clientValidation.step1Valid && clientValidation.step2Valid),
+            courseSummaryText: revisionScheduleEditing ? '' : courseSummaryText,
+            pendingProposalEvents: [],
+            rejectedProposalEvents: [],
+            slotProposalMetaById: new Map(),
+            registrationRows: [],
             onWithdrawProposal: handleWithdrawProposalById,
             onReregisterProposal: handleReregisterProposalById,
             onNextStep: () => {
-              const hasInvalidRestoredDate = Boolean(
-                draft.expectedStartDate
-                && !validateCourseStartDate({
-                  dayKey: draft.expectedStartDate,
-                  weeklySessions: draft.weeklySessions || [],
-                  policy: proposalPolicy,
-                }).valid
-              );
-              if (!draft.expectedStartDate && (draft.weeklySessions || []).length > 0 && isEditable) {
-                const suggestedDate = findEarliestValidStartDate({
-                  weeklySessions: draft.weeklySessions,
-                  policy: proposalPolicy,
-                });
-                if (suggestedDate) {
-                  patchDraft({ expectedStartDate: suggestedDate });
-                }
-              }
-              setShowCourseErrors(hasInvalidRestoredDate);
+              if (isCapacityExhausted) return;
+              setShowCourseErrors(false);
               setCourseDrawerOpen(true);
             },
             onOpenCourseInfo: () => {
-              const hasInvalidRestoredDate = Boolean(
-                draft.expectedStartDate
-                && !validateCourseStartDate({
-                  dayKey: draft.expectedStartDate,
-                  weeklySessions: draft.weeklySessions || [],
-                  policy: proposalPolicy,
-                }).valid
-              );
-              if (!draft.expectedStartDate && (draft.weeklySessions || []).length > 0 && isEditable) {
-                const suggestedDate = findEarliestValidStartDate({
-                  weeklySessions: draft.weeklySessions,
-                  policy: proposalPolicy,
-                });
-                if (suggestedDate) {
-                  patchDraft({ expectedStartDate: suggestedDate });
-                }
-              }
-              if (hasInvalidRestoredDate) setShowCourseErrors(true);
+              if (isCapacityExhausted) return;
               setCourseDrawerOpen(true);
             },
             onJumpToSelected: handleJumpToSelectedSchedule,
             onClearAll: requestClearSelection,
             onInspectProposal: handleInspectProposalById,
+            onEditRevisionProposal: handleEditRevisionProposalById,
             onOpenReview: () => {
               setReviewModalOpen(true);
             },
-          } : null}
+          }}
         />
 
-        {/* Step 2: Course Info Drawer */}
+        {/* Step 2: Course Info Drawer (shared for New Registration & Isolated Proposal Revision) */}
         <TeachingProposalCourseInfoDrawer
-          open={courseDrawerOpen}
-          onClose={() => setCourseDrawerOpen(false)}
-          draft={draft}
-          onChange={patchDraft}
+          open={courseDrawerOpen || (revisionDrawerOpen && Boolean(revisionDraft))}
+          mode={revisionDrawerOpen && revisionDraft ? 'revision' : 'create'}
+          onClose={() => {
+            if (revisionDrawerOpen) {
+              closeRevisionFlow();
+            } else {
+              setCourseDrawerOpen(false);
+            }
+          }}
+          draft={revisionDrawerOpen && revisionDraft ? revisionDraft : draft}
+          onChange={revisionDrawerOpen && revisionDraft ? patchRevisionDraft : patchDraft}
           availableLevels={availableLevels}
           qualifiedLevels={qualifiedLevels}
           policy={proposalPolicy}
-          validation={clientValidation}
-          readOnly={!isEditable}
+          validation={revisionDrawerOpen && revisionDraft ? revisionValidation : clientValidation}
+          commitments={revisionDrawerOpen && revisionDraft ? revisionCommitments : commitments}
+          commitmentsLoading={contextQuery.isFetching && !contextQuery.data}
+          nowMs={liveNowMs}
+          readOnly={revisionDrawerOpen && revisionDraft ? false : !isEditable}
           mentorVerified={mentorVerified}
           mentorVerifiedJlptLevel={mentorVerifiedJlptLevel}
           mentorDeclaredJlptLevel={mentorDeclaredJlptLevel}
-          showAllErrors={showCourseErrors}
+          showAllErrors={revisionDrawerOpen && revisionDraft ? revisionShowErrors : showCourseErrors}
           serverValidating={serverValidating}
           onViewBlockingProposal={(proposalId) => {
-            const target = proposals.find((p) => Number(p.id) === Number(proposalId));
-            if (target) openProposal(target);
-            else {
-              setCourseDrawerOpen(false);
-              setCalendarDisplayMode('list');
-            }
+            setCourseDrawerOpen(false);
+            setRevisionDrawerOpen(false);
+            navigate(`/mentor-proposal-history/?proposalId=${proposalId}`);
           }}
           onOpenProposalList={() => {
             setCourseDrawerOpen(false);
-            setCalendarDisplayMode('list');
+            setRevisionDrawerOpen(false);
+            navigate('/mentor-proposal-history/');
           }}
+          onEditSchedule={revisionDrawerOpen && revisionDraft ? handleStartRevisionScheduleEdit : null}
+          scheduleChanged={revisionDrawerOpen && revisionDraft ? revisionScheduleChanged : false}
           onProceedToReview={() => {
+            if (revisionDrawerOpen && revisionDraft) {
+              setRevisionShowErrors(true);
+              if (!revisionValidation.step1Valid || !revisionValidation.step2Valid) return;
+              setRevisionDrawerOpen(false);
+              setValidateNonce((n) => n + 1);
+              setRevisionReviewOpen(true);
+              return;
+            }
             setShowCourseErrors(true);
             if (!clientValidation.step1Valid || !clientValidation.step2Valid) return;
             setCourseDrawerOpen(false);
@@ -1739,221 +1694,128 @@ export default function MentorShiftSchedule() {
           }}
         />
 
-        {/* Step 3: Confirmation Modal / Read-Only Proposal Detail Modal */}
+        {/* Step 3: Confirmation Modal (New / Revision) & Read-Only Proposal Detail Modal */}
         <TeachingProposalReviewModal
-          open={reviewModalOpen || Boolean(inspectedProposal)}
+          open={reviewModalOpen || (revisionReviewOpen && Boolean(revisionDraft)) || Boolean(inspectedProposal)}
+          mode={revisionReviewOpen && revisionDraft ? 'revision' : 'create'}
+          baselineProposal={revisionReviewOpen && revisionDraft ? revisionBaseline : null}
           onClose={() => {
+            if (revisionReviewOpen) {
+              closeRevisionFlow();
+              return;
+            }
             setReviewModalOpen(false);
             setInspectedProposal(null);
           }}
-          draft={inspectedProposal || draft}
+          draft={
+            inspectedProposal
+              || (revisionReviewOpen && revisionDraft ? revisionDraft : draft)
+          }
           availableLevels={availableLevels}
           qualifiedLevels={qualifiedLevels}
           policy={proposalPolicy}
-          validation={clientValidation}
+          validation={revisionReviewOpen && revisionDraft ? revisionValidation : clientValidation}
           serverValidation={activeServerValidation}
           serverValidating={serverValidating}
           serverValidationError={serverValidationError}
           onRetryValidation={() => setValidateNonce((n) => n + 1)}
-          readOnly={Boolean(inspectedProposal) || !isEditable}
+          readOnly={Boolean(inspectedProposal) || (!revisionReviewOpen && !isEditable)}
           mentorVerified={mentorVerified}
-          submitting={submitMutation.isPending}
+          submitting={revisionReviewOpen ? resubmitMutation.isPending : submitMutation.isPending}
           onEditCourseInfo={() => {
+            if (revisionReviewOpen && revisionDraft) {
+              setRevisionReviewOpen(false);
+              setRevisionShowErrors(true);
+              setRevisionDrawerOpen(true);
+              return;
+            }
             setReviewModalOpen(false);
             setShowCourseErrors(true);
             setCourseDrawerOpen(true);
           }}
-          onBackToCalendar={() => setReviewModalOpen(false)}
-          onSubmit={() => submitMutation.mutate()}
+          onChangeAttachments={(nextAttachments) => {
+            if (revisionReviewOpen && revisionDraft) {
+              patchRevisionDraft({ optionalAttachments: nextAttachments });
+              return;
+            }
+            patchDraft({ optionalAttachments: nextAttachments });
+          }}
+          onBackToCalendar={() => {
+            if (revisionReviewOpen) {
+              setRevisionReviewOpen(false);
+              setRevisionDrawerOpen(true);
+            } else {
+              setReviewModalOpen(false);
+            }
+          }}
+          onEditSchedule={revisionReviewOpen && revisionDraft ? handleStartRevisionScheduleEdit : null}
+          onSubmit={() => (revisionReviewOpen ? resubmitMutation.mutate() : submitMutation.mutate())}
+          onStartRevision={
+            inspectedProposal?.status === 'ChangesRequested'
+              ? () => startRevisionProposal(inspectedProposal)
+              : null
+          }
           onWithdraw={
-            inspectedProposal?.status === 'PendingReview'
+            inspectedProposal?.status === 'PendingReview' || inspectedProposal?.status === 'ChangesRequested'
               ? () => {
                 setWithdrawTarget(inspectedProposal);
                 setWithdrawModalOpen(true);
               }
               : null
           }
+          onDeleteRejected={
+            inspectedProposal?.status === 'Rejected'
+              ? () => setHideRejectedTarget(inspectedProposal)
+              : null
+          }
         />
 
-        {/* Smart Quick Registration Modal (Proposal Mode) */}
-        {registrationMode === 'proposal' && (
-          <SmartQuickRegistrationModal
-            open={quickFillOpen}
-            onClose={() => setQuickFillOpen(false)}
-            currentSessions={draft.weeklySessions || []}
-            expectedStartDate={draft.expectedStartDate || null}
-            commitments={commitments}
-            policy={proposalPolicy}
-            availabilityReady={!effectiveBusy && !contextQuery.isLoading}
-            availabilityError={Boolean(contextQuery.isError && !ctx)}
-            onRetryAvailability={() => contextQuery.refetch()}
-            onRevalidate={revalidateQuickRegistration}
-            onApply={handleApplySmartQuickRegistration}
-            nowMs={liveNowMs}
-            userId={uid}
-            proposalId={draft.id || null}
-          />
-        )}
-
-        {/* Legacy Single-Slot Quick Registration Modal (Single Availability Mode) */}
-        {registrationMode === 'availability' && (
-          <Modal
-            open={quickFillOpen}
-            onClose={() => setQuickFillOpen(false)}
-            size="lg"
-            title={tr('Đăng ký nhanh khung giờ rảnh trong tuần')}
-            description={tr('Chọn thứ và buổi trong tuần hiện tại, xem trước khung hợp lệ trước khi thêm vào danh sách chọn.')}
-            footer={
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-rp-text-muted">
-                  {trf('Sẽ thêm {0} khung giờ hợp lệ', { 0: availQuickFillPreview?.validSlots.length ?? 0 })}
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setQuickFillOpen(false)}>
-                    {tr('Hủy')}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={!availQuickFillPreview || availQuickFillPreview.validSlots.length === 0}
-                    onClick={applyAvailQuickFill}
-                  >
-                    {trf('Áp dụng lịch dạy ({0} buổi)', { 0: availQuickFillPreview?.validSlots.length ?? 0 })}
-                  </Button>
-                </div>
-              </div>
-            }
-          >
-            <div className="space-y-4">
-              <div className="overflow-x-auto rounded-xl border border-rp-line">
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-rp-bg-2/50 text-rp-text-muted">
-                      <th className="border-b border-rp-line px-2.5 py-2 text-left font-semibold">{tr('Buổi')}</th>
-                      {QUICK_FILL_WEEKDAYS.map((d) => (
-                        <th key={d.weekday} className="border-b border-rp-line px-2 py-2 text-center font-semibold">
-                          {d.short}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(availabilityPolicy?.dayparts || DEFAULT_DAYPARTS).map((dp) => (
-                      <tr key={dp.code} className="border-b border-rp-line last:border-b-0">
-                        <td className="px-2.5 py-2 font-medium text-rp-text">{tr(dp.label)}</td>
-                        {QUICK_FILL_WEEKDAYS.map((d) => {
-                          const k = `${d.weekday}-${dp.code}`;
-                          const checked = availQuickRules.has(k);
-                          return (
-                            <td key={k} className="px-1 py-1.5 text-center">
-                              <button
-                                type="button"
-                                onClick={() => toggleAvailRule(d.weekday, dp.code)}
-                                className={`h-7 w-9 rounded-lg border text-[11px] font-semibold transition-colors ${
-                                  checked
-                                    ? 'border-[#E05A7A] bg-[#E05A7A] text-white'
-                                    : 'border-rp-line bg-white text-rp-text-muted hover:border-[#F2CCD7]'
-                                }`}
-                              >
-                                {checked ? '✓' : '—'}
-                              </button>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {availQuickFillPreview && (
-                <div className="grid gap-3 md:grid-cols-2 text-xs">
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-1.5">
-                    <p className="m-0 font-bold text-emerald-800">
-                      {trf('Khung giờ hợp lệ ({0})', { 0: availQuickFillPreview.validSlots.length })}
-                    </p>
-                    <p className="m-0 text-emerald-800/80">
-                      {availQuickFillPreview.validSlots.slice(0, 6).map((s) => `${formatIsoDateDisplay(s.dayKey)} ${s.startClock}`).join(', ') || tr('Không có khung phù hợp.')}
-                      {availQuickFillPreview.validSlots.length > 6 ? ` (+${availQuickFillPreview.validSlots.length - 6})` : ''}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-1.5">
-                    <p className="m-0 font-bold text-amber-900">
-                      {trf('Đã bỏ qua ({0})', { 0: availQuickFillPreview.skippedSlots.length })}
-                    </p>
-                    <p className="m-0 text-amber-800/80">
-                      {availQuickFillPreview.skippedSlots.length === 0
-                        ? tr('Không có khung xung đột.')
-                        : trf('{0} khung bị trùng hoặc vi phạm khoảng nghỉ.', { 0: availQuickFillPreview.skippedSlots.length })}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </Modal>
-        )}
-
-        {/* Cancel Proposal Confirmation Modal */}
-        <Modal
+        {/* Cancel Proposal Confirmation Dialog */}
+        <AlertDialog
           open={withdrawModalOpen}
           onClose={() => {
             if (withdrawMutation.isPending) return;
             setWithdrawModalOpen(false);
             setWithdrawTarget(null);
           }}
-          title={tr('Hủy đề xuất mở lớp')}
-          size="md"
-          footer={
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={withdrawMutation.isPending}
-                onClick={() => {
-                  setWithdrawModalOpen(false);
-                  setWithdrawTarget(null);
-                }}
-              >
-                {tr('Quay lại')}
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                loading={withdrawMutation.isPending}
-                onClick={() => withdrawMutation.mutate()}
-              >
-                {tr('Xác nhận hủy đề xuất')}
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-3 text-sm">
-            <p className="m-0 text-rp-text-2">
-              {tr('Sau khi hủy, đề xuất này sẽ bị xóa khỏi danh sách và các khung giờ tạm giữ sẽ được giải phóng ngay lập tức.')}
-            </p>
-            <Field label={tr('Lý do hủy đề xuất (không bắt buộc)')}>
-              <Textarea
-                rows={3}
-                maxLength={1000}
-                value={withdrawReason}
-                onChange={(e) => setWithdrawReason(e.target.value)}
-                placeholder={tr('Ví dụ: Thay đổi khung giờ rảnh buổi tối trong tháng tới.')}
-              />
-            </Field>
-          </div>
-        </Modal>
+          title={tr('Hủy đề xuất mở lớp?')}
+          description={tr('Đề xuất sẽ bị hủy và không được tiếp tục xét duyệt. Bạn có thể gửi đăng ký mới bất cứ lúc nào.')}
+          cancelLabel={tr('Giữ lại')}
+          confirmLabel={tr('Xác nhận hủy')}
+          tone="danger"
+          loading={withdrawMutation.isPending}
+          onConfirm={() => withdrawMutation.mutate()}
+        />
 
         {/* Confirm Clear Active Selection When Class Metadata Exists */}
         <AlertDialog
           open={clearSelectionConfirmOpen}
           onClose={() => !clearingSelection && setClearSelectionConfirmOpen(false)}
           title={tr('Xóa toàn bộ lịch và thông tin lớp đang chọn?')}
-          description={tr('Lịch dạy, cấp độ JLPT, ngày khai giảng, thông tin lớp và tài liệu đính kèm đang soạn sẽ bị xóa. Các đề xuất đã gửi trước đó sẽ không bị ảnh hưởng.')}
+          description={tr('Lịch dạy, cấp độ JLPT, ngày bắt đầu, thông tin lớp và tài liệu đính kèm đang soạn sẽ bị xóa. Các đề xuất đã gửi trước đó sẽ không bị ảnh hưởng.')}
           confirmLabel={tr('Xóa lịch đang chọn')}
           cancelLabel={tr('Giữ lại')}
           tone="danger"
           loading={clearingSelection}
           onConfirm={() => {
             void executeClearSelection();
+          }}
+        />
+
+        {/* Confirm Hiding a Rejected Proposal from Mentor History */}
+        <AlertDialog
+          open={Boolean(hideRejectedTarget)}
+          onClose={() => {
+            if (!hideRejectedMutation.isPending) setHideRejectedTarget(null);
+          }}
+          title={tr('Xóa đề xuất bị từ chối khỏi danh sách?')}
+          description={tr('Đề xuất này sẽ được xóa khỏi Danh sách đăng ký cá nhân và không xuất hiện lại sau khi tải lại trang.')}
+          confirmLabel={tr('Xác nhận xóa')}
+          cancelLabel={tr('Quay lại')}
+          tone="danger"
+          loading={hideRejectedMutation.isPending}
+          onConfirm={() => {
+            if (hideRejectedTarget) hideRejectedMutation.mutate(hideRejectedTarget);
           }}
         />
 

@@ -58,9 +58,9 @@ function LessonCard({ lesson, practiceLocked, href }) {
     <li>
       <Link
         to={href}
+        data-rp-surface="true"
         className={cx(
-          'group rp-focus flex h-full flex-col rounded-rp-card border border-rp-line bg-white p-4 shadow-rp-xs',
-          'transition-[transform,box-shadow,border-color,background-color] duration-[var(--rp-dur-standard)] hover:-translate-y-0.5 hover:border-rp-brand-border hover:bg-rp-brand-tint/20 hover:shadow-rp-card motion-reduce:hover:translate-y-0',
+          'group rp-focus rp-card-hover flex h-full flex-col rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card',
         )}
       >
         <div className="flex items-center">
@@ -69,7 +69,7 @@ function LessonCard({ lesson, practiceLocked, href }) {
           </Badge>
         </div>
 
-        <h3 className="rp-jp mt-2.5 text-[15px] font-bold leading-snug text-rp-text transition-colors group-hover:text-rp-brand-strong">
+        <h3 className="rp-jp mt-2.5 text-[15px] font-bold leading-snug text-[color:var(--rp-heading,var(--color-rp-text))]">
           {tr(lesson.title)}
         </h3>
 

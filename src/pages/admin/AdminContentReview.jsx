@@ -11,6 +11,7 @@ import {
 } from '@/features/admin/api/adminApi.js';
 import { ADMIN_KEYS, invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
 import { describeApiError } from '@/api/apiErrors.js';
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
 import { notify } from '@/components/ui/feedbackStore.js';
 import {
   Badge,
@@ -22,6 +23,8 @@ import {
   ContextualErrorState,
   CustomSelect,
   Modal,
+  OverlayCard,
+  RichQuestionText,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
@@ -35,7 +38,7 @@ import AdminSrsTemplatesPanel from '@/features/admin/components/AdminSrsTemplate
 import AdminPublishManagerPanel from '@/features/admin/components/AdminPublishManagerPanel.jsx';
 import AdminModerationV2Panel from '@/features/admin/components/AdminModerationV2Panel.jsx';
 import Icon from '@/components/ui/Icon.jsx';
-import { useLocale, currentIntlTag } from '@/locales/locale.js';
+import { useLocale } from '@/locales/locale.js';
 
 const approvalKeys = {
   all: ADMIN_KEYS.contentApprovals,
@@ -43,7 +46,7 @@ const approvalKeys = {
 };
 
 const ENTITY_TYPES = [
-  { value: '', label: 'Tất cả loại' },
+  { value: '', label: 'Tất cả' },
   { value: 'Kanji', label: 'Hán tự (Kanji)' },
   { value: 'Vocabulary', label: 'Từ vựng (Vocabulary)' },
   { value: 'Grammar', label: 'Ngữ pháp (Grammar)' },
@@ -79,7 +82,7 @@ const ACTION_META = {
   Modified: { label: 'Chỉnh sửa', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
   Unchanged: { label: 'Không thay đổi', bg: 'bg-slate-50', text: 'text-slate-500', border: 'border-slate-200' },
   Error: { label: 'Đã có', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' },
-  Pending: { label: 'Chờ duyệt', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200' },
+  Pending: { label: 'Chờ duyệt', bg: 'bg-rp-warning-bg', text: 'text-rp-warning', border: 'border-rp-warning-line' },
 };
 
 function ActionBadge({ action }) {
@@ -164,7 +167,7 @@ function QuestionBlock({ q, index, hasParentPassage = false, parentAudioUrl, par
         <span className="shrink-0 rounded bg-rp-brand/10 px-1.5 py-0.5 text-[11px] font-bold text-rp-brand">
           {tr('Câu')}{' '}{pick(q, 'SortOrder', 'sortOrder') ?? index + 1}
         </span>
-        <p className="flex-1 text-[13px] font-medium break-words">{pick(detail, 'QuestionText', 'questionText')}</p>
+        <RichQuestionText as="p" text={pick(detail, 'QuestionText', 'questionText')} className="flex-1 text-[13px] font-medium break-words" />
         <span className="shrink-0 text-[10px] text-rp-text-muted">
           {jlptItemType || pick(detail, 'QuestionType', 'questionType')}
         </span>
@@ -173,7 +176,7 @@ function QuestionBlock({ q, index, hasParentPassage = false, parentAudioUrl, par
       {passageText && !hasParentPassage && (
         <div className="mt-2 rounded-lg border border-rp-line bg-slate-50 p-2.5 text-xs">
           <p className="font-semibold text-rp-text">{tr('Đoạn đọc')}</p>
-          <p className="rp-jp mt-1 whitespace-pre-wrap text-rp-text-2">{passageText}</p>
+          <RichQuestionText as="p" text={passageText} className="rp-jp mt-1 whitespace-pre-wrap text-rp-text-2" />
         </div>
       )}
       {starPosition && <p className="mt-2 text-[12px] text-rp-text-2">{tr('Vị trí dấu ★')} · {starPosition}</p>}
@@ -317,7 +320,7 @@ function FieldRow({ f, relatedPassages }) {
     if (sections) {
       return (
         <tr className="bg-amber-50/40">
-          <td colSpan={3} className="py-3 px-4 align-top">
+          <td colSpan={3} className="py-3 px-4 align-middle">
             <p className="mb-2 text-[12px] font-semibold text-rp-text-2">{displayLabel}</p>
             <SectionsViewer sections={sections} relatedPassages={relatedPassages} />
           </td>
@@ -329,11 +332,11 @@ function FieldRow({ f, relatedPassages }) {
   if (f.isChanged) {
     return (
       <tr className="bg-amber-50/70">
-        <td className="py-2 pl-4 pr-3 align-top text-[12px] font-semibold text-rp-text-2 whitespace-nowrap w-32">{displayLabel}</td>
-        <td className="py-2 pr-3 align-top text-[12px] text-rp-text break-all min-w-[160px] max-w-md">
+        <td className="py-2 pl-4 pr-3 align-middle text-[12px] font-semibold text-rp-text-2 whitespace-nowrap">{displayLabel}</td>
+        <td className="py-2 pr-3 align-middle text-[12px] text-rp-text break-all">
           {f.oldValue != null ? <span className="line-through text-rose-400">{f.oldValue}</span> : <span className="italic text-rp-text-muted">—</span>}
         </td>
-        <td className="py-2 pr-4 align-top text-[12px] font-medium text-emerald-700 break-words min-w-[180px] max-w-md">
+        <td className="py-2 pr-4 align-middle text-[12px] font-medium text-emerald-700 break-words">
           {f.newValue ?? <span className="italic text-rp-text-muted">—</span>}
         </td>
       </tr>
@@ -341,8 +344,8 @@ function FieldRow({ f, relatedPassages }) {
   }
   return (
     <tr className="transition-colors duration-150 hover:bg-rp-row-hover">
-      <td className="py-2 pl-4 pr-3 align-top text-[12px] font-semibold text-rp-text-2 whitespace-nowrap w-32">{displayLabel}</td>
-      <td colSpan={2} className="py-2 pr-4 align-top text-[12px] text-rp-text break-words">
+      <td className="py-2 pl-4 pr-3 align-middle text-[12px] font-semibold text-rp-text-2 whitespace-nowrap">{displayLabel}</td>
+      <td colSpan={2} className="py-2 pr-4 align-middle text-[12px] text-rp-text break-words">
         {f.newValue ?? f.oldValue ?? <span className="italic text-rp-text-muted">—</span>}
       </td>
     </tr>
@@ -392,12 +395,12 @@ function LessonRelatedContent({ items = [] }) {
                         <ol className="mt-2 list-decimal space-y-2 pl-5">
                           {questions.map((question, questionIndex) => (
                             <li key={question.sortOrder ?? question.SortOrder ?? questionIndex}>
-                              <p className="whitespace-pre-wrap">{question.questionText ?? question.QuestionText}</p>
+                              <RichQuestionText as="p" text={question.questionText ?? question.QuestionText} className="whitespace-pre-wrap" />
                               {(question.imageUrl ?? question.ImageUrl) && <img src={question.imageUrl ?? question.ImageUrl} alt="Ảnh câu hỏi" loading="lazy" className="mt-2 max-h-64 max-w-full object-contain" />}
                               <ul className="mt-1 list-disc pl-4">
                                 {(question.options ?? question.Options ?? []).map((option, optionIndex) => (
                                   <li key={option.sortOrder ?? option.SortOrder ?? optionIndex} className={option.isCorrect ?? option.IsCorrect ? 'font-semibold text-emerald-700' : ''}>
-                                    {option.optionText ?? option.OptionText}
+                                    <RichQuestionText text={option.optionText ?? option.OptionText} />
                                     {(option.imageUrl ?? option.ImageUrl) && <img src={option.imageUrl ?? option.ImageUrl} alt="Ảnh đáp án" loading="lazy" className="mt-1 max-h-40 max-w-full object-contain" />}
                                   </li>
                                 ))}
@@ -405,7 +408,7 @@ function LessonRelatedContent({ items = [] }) {
                               {(question.explanation ?? question.Explanation) && (
                                 <p className="mt-1 rounded bg-slate-50 px-2 py-1 text-[11.5px] text-rp-text-2">
                                   <span className="font-semibold text-rp-text">{tr('Giải thích')}: </span>
-                                  {question.explanation ?? question.Explanation}
+                                  <RichQuestionText text={question.explanation ?? question.Explanation} />
                                 </p>
                               )}
                             </li>
@@ -485,7 +488,7 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
           <p className="mt-1 text-[12px] text-rp-text-muted">
             <span className="font-semibold text-rp-text-2">{item.entityType}</span>
             {' · '}{tr('Người gửi:')}{' '}{item.submittedByName ?? '—'}
-            {item.submittedAt ? ' · ' + new Date(item.submittedAt).toLocaleString(currentIntlTag()) : ''}
+            {item.submittedAt ? ' · ' + formatDateTime(item.submittedAt) : ''}
           </p>
           {changedCount > 0 && <p className="mt-1 text-[12px] font-semibold text-amber-600">{trf('{0} trường thay đổi', { 0: changedCount })}</p>}
         </div>
@@ -494,12 +497,12 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
 
       {fields.length > 0 && (
         <div className="rp-scroll-x rounded-xl border border-rp-line bg-white">
-          <table className="w-full min-w-[540px] text-center">
+          <table className="w-full min-w-[540px] text-left">
             <thead>
-              <tr className="border-b border-rp-line bg-rp-table-head">
-                <th className="py-2 pl-4 pr-3 text-[10px] font-bold text-rp-text-2 uppercase tracking-wide w-32">{tr('Trường')}</th>
-                <th className="py-2 pr-3 text-[10px] font-bold text-rp-text-2 uppercase tracking-wide">{tr('Cũ (DB)')}</th>
-                <th className="py-2 pr-4 text-[10px] font-bold text-rp-text-2 uppercase tracking-wide">{tr('Mới (Excel)')}</th>
+              <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12px] font-semibold text-rp-brand-strong">
+                <th scope="col" className="py-2.5 pl-4 pr-3 align-middle whitespace-nowrap">{tr('Trường')}</th>
+                <th scope="col" className="py-2.5 pr-3 align-middle">{tr('Cũ (DB)')}</th>
+                <th scope="col" className="py-2.5 pr-4 align-middle">{tr('Mới (Excel)')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/70">
@@ -514,17 +517,16 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
       <div className="flex flex-col gap-2 pt-2 border-t border-[#f0e8e4]">
         {showRejectForm ? (
           <>
-            <label className="text-[13px] font-semibold text-rp-text">
-              {tr('Lý do từ chối')}{' '}<span className="text-rp-danger" aria-hidden="true">*</span>
-              <Textarea
-                className="mt-1.5 resize-none"
-                rows={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder={tr('Nhập lý do từ chối cụ thể cho mục này...')}
-                autoFocus
-              />
-            </label>
+            <Textarea
+              label={tr('Lý do từ chối')}
+              required
+              className="resize-none"
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={tr('Nhập lý do từ chối cụ thể cho mục này...')}
+              autoFocus
+            />
             <div className="flex flex-wrap gap-2 justify-end">
               <Button size="sm" variant="outline" onClick={() => setShowRejectForm(false)}>
                 {tr('Huỷ')}
@@ -623,8 +625,8 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="max-h-[52vh] overflow-y-auto pr-1 space-y-3">
           {selectedItems.map((item) => (
-            <div key={item.requestId} className="rounded-xl border border-rp-line p-3 bg-rp-bg-2">
-              <div className="mb-1.5 flex items-center justify-between text-[13px] font-bold text-rp-text">
+            <OverlayCard key={item.requestId} className="p-3.5 sm:p-4">
+              <div className="mb-2 flex items-center justify-between text-[13px] font-bold text-rp-text">
                 <span>{item.rowKey} <span className="font-normal text-rp-text-2">({item.entityType})</span></span>
                 <span className="text-[11px] font-normal text-rp-text-muted">#{item.requestId}</span>
               </div>
@@ -634,9 +636,9 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
                 value={reasons[item.requestId] || ''}
                 onChange={(e) => handleReasonChange(item.requestId, e.target.value)}
                 placeholder={tr('Nhập lý do từ chối cho mục này...')}
-                className="resize-none bg-white"
+                className="resize-none bg-rp-surface"
               />
-            </div>
+            </OverlayCard>
           ))}
         </div>
 
@@ -770,8 +772,10 @@ export default function AdminContentReview() {
       } else {
         const approved = batchItems?.[0]?.approve;
         notify.success(
-          approved === false ? 'Đã từ chối hàng loạt nội dung.' : 'Đã phê duyệt hàng loạt nội dung.',
-          trf('Đã xử lý {0} mục.', { 0: successCount }),
+          approved === false
+            ? trf('Đã từ chối {0} mục nội dung.', { 0: successCount })
+            : trf('Đã phê duyệt {0} mục nội dung.', { 0: successCount }),
+          '',
           { key: 'admin-review-batch', replace: true }
         );
       }
@@ -852,7 +856,7 @@ export default function AdminContentReview() {
             onChange={setAdminTab}
             tabs={[
               { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi (V2)') },
-              { value: 'requests', label: tr('Duyệt nội dung chung'), badge: totalCount || undefined },
+              { value: 'requests', label: tr('Duyệt nội dung chung'), count: totalCount || undefined },
               { value: 'srs-templates', label: tr('Thẻ mẫu SRS') },
               { value: 'publish-control', label: tr('Quản lý Xuất bản (An toàn)') },
             ]}
@@ -882,7 +886,7 @@ export default function AdminContentReview() {
               <CustomSelect
                 fitContent
                 value={entityType}
-                aria-label={tr('Lọc theo loại nội dung')}
+                aria-label={tr('Loại nội dung')}
                 onChange={(val) => { setEntityType(val); setPage(1); setSelectedId(null); setCheckedIds([]); }}
                 options={ENTITY_TYPES.map((t) => ({ value: t.value, label: t.label }))}
               />

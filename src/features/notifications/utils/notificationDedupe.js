@@ -6,6 +6,8 @@ export function normalizeRealtimeNotification(raw) {
   const pick = (a, b) => raw[a] ?? raw[b];
   const title = pick('title', 'Title');
   if (!title) return null;
+  const rawActionRequired = pick('actionRequired', 'ActionRequired');
+  const rawEntityExists = pick('entityExists', 'EntityExists');
   return {
     id: pick('id', 'Id') ?? pick('notificationId', 'NotificationId') ?? null,
     title: String(title),
@@ -13,6 +15,14 @@ export function normalizeRealtimeNotification(raw) {
     linkUrl: String(pick('linkUrl', 'LinkUrl') || ''),
     type: String(pick('type', 'Type') || ''),
     createdAt: pick('createdAt', 'CreatedAt') || null,
+    semanticCategory: pick('semanticCategory', 'SemanticCategory') ?? null,
+    actionRequired: typeof rawActionRequired === 'boolean' ? rawActionRequired : null,
+    actionStatus: pick('actionStatus', 'ActionStatus') ?? null,
+    entityType: pick('entityType', 'EntityType') ?? null,
+    entityId: pick('entityId', 'EntityId') ?? null,
+    entityStatus: pick('entityStatus', 'EntityStatus') ?? null,
+    entityStatusLabel: pick('entityStatusLabel', 'EntityStatusLabel') ?? null,
+    entityExists: typeof rawEntityExists === 'boolean' ? rawEntityExists : null,
   };
 }
 

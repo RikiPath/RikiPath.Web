@@ -12,10 +12,18 @@ import {
   Textarea,
 } from '@/components/ui';
 import { previewMentorReplacement, replaceCohortMentor } from '@/features/cohorts/api/cohortApi';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
 
 const date = (v) => (v ? formatVnDateTime(v, '—') : '—');
+const CONFLICT_KIND_LABELS = {
+  CohortSession: 'Lịch lớp học nhóm',
+  LegacyBooking: 'Lịch đặt trước',
+  IndividualCourseSession: 'Lịch học cá nhân',
+  ProposedSession: 'Buổi dự kiến',
+  TeachingProposal: 'Đề xuất mở lớp',
+};
 
 export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, onRun }) {
   const { tr, trf } = useLocale();
@@ -55,37 +63,31 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
         <Field label={tr('Lớp nhóm')} required>
           <CustomSelect
             value={cohortId}
-            aria-label={tr('Chọn lớp')}
+            aria-label={tr('Lớp nhóm')}
             onChange={(val) => {
               setCohortId(val);
               setPreview(null);
             }}
-            options={[
-              { value: '', label: tr('Chọn lớp') },
-              ...cohorts
-                .filter((c) => c.status === 'Published' || c.status === 'Draft')
-                .map((c) => ({
-                  value: String(c.id),
-                  label: `${c.name} · ${c.level} · ${c.mentorName || '—'}`,
-                })),
-            ]}
+            options={cohorts
+              .filter((c) => c.status === 'Published' || c.status === 'Draft')
+              .map((c) => ({
+                value: String(c.id),
+                label: `${c.name} · ${formatJlptLevel(c.level)} · ${c.mentorName || '—'}`,
+              }))}
           />
         </Field>
 
         <Field label={tr('Giáo viên thay thế')} required>
           <CustomSelect
             value={mentorId}
-            aria-label={tr('Chọn Giáo viên thay thế')}
+            aria-label={tr('Giáo viên thay thế')}
             onChange={(val) => {
               setMentorId(val);
               setPreview(null);
             }}
-            options={[
-              { value: '', label: tr('Chọn Giáo viên') },
-              ...mentors
-                .filter((m) => m.id !== cohort?.mentorId)
-                .map((m) => ({ value: String(m.id), label: `${m.name || m.fullName || m.email}` })),
-            ]}
+            options={mentors
+              .filter((m) => m.id !== cohort?.mentorId)
+              .map((m) => ({ value: String(m.id), label: `${m.name || m.fullName || m.email}` }))}
           />
         </Field>
 
@@ -110,7 +112,7 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
         <div className="space-y-4 border-t border-rp-line pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-rp-text">
-              {preview.name}: {preview.currentMentorName} → {preview.replacementMentorName || `#${preview.replacementMentorId}`}
+              {preview.name}: {preview.currentMentorName} → {preview.replacementMentorName || tr('Giáo viên thay thế')}
             </h3>
             <Badge tone={preview.eligible ? 'success' : 'danger'} size="sm" icon={false}>
               {preview.eligible ? tr('Có thể thay') : tr('Chưa thể thay')}
@@ -138,7 +140,7 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
             <Banner tone="danger" title={tr('Lịch trùng của Giáo viên thay thế')}>
               <ul className="space-y-0.5 text-xs">
                 {preview.conflicts.map((c, i) => (
-                  <li key={i}>{trf('Buổi {0}: {1} #{2} ({3})', { 0: c.sessionNumber, 1: c.kind, 2: c.conflictId, 3: date(c.startTime) })}</li>
+                  <li key={i}>{trf('Buổi {0}: {1} ({2})', { 0: c.sessionNumber, 1: tr(CONFLICT_KIND_LABELS[c.kind] || 'Lịch giảng dạy khác'), 2: date(c.startTime) })}</li>
                 ))}
               </ul>
             </Banner>

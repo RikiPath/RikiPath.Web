@@ -26,12 +26,13 @@ import {
   X,
 } from 'lucide-react';
 import { AlertDialog, Modal, Popover, Tabs } from '@/components/ui/overlay.jsx';
-import { TimeInput } from '@/components/ui/core.jsx';
+import { TimeInput, Input } from '@/components/ui/core.jsx';
 import { DatePicker, formatIsoDateDisplay } from '@/components/ui';
 import { RefreshButton } from '@/components/ui/RefreshButton.jsx';
 import { RefreshingIndicator } from '@/components/ui/SakuraLoader.jsx';
 import { ContextualEmptyState } from '@/components/ui/SmartDataBoundary.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
+import { useSessionDetailModal } from '@/features/cohorts/components/sessionDetailModalContext.js';
 import { useLocale } from '@/locales/locale.js';
 import { previewTeachingConflicts } from '@/features/scheduling/api/mentorScheduleManageApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -60,11 +61,11 @@ import {
   SCHEDULE_EVENT_TYPE_OPTIONS,
   SCHEDULE_STATUS_OPTIONS,
   buildOccupiedItems,
+  buildVisibleRestWindowSources,
   classifyRegistrationEvent,
   classifyScheduleEvent,
   clockFromMinutes,
   computeDayRestWindows,
-  computeRegistrationStatusCounts,
   filterRegistrationEvents,
   filterScheduleEvents,
   minutesFromClock,
@@ -315,6 +316,7 @@ function MiniDateJump({ anchorKey, todayKey, eventsByDay, onPickDay }) {
  */
 export default function InteractiveSlotCalendar({
   slots = [],
+  cohorts = [],
   cohortSessions = [],
   externalBusyEvents = [],
   previewGeneratedSlots = [],
@@ -337,17 +339,33 @@ export default function InteractiveSlotCalendar({
   renderCustomHeaderActions,
   headerTopRight = null,
   proposalMode = false,
+  templateMode = false,
   proposalConfig = null,
   customValidateCandidate = null,
   focusRequest = null,
+  onVisibleRangeChange = null,
+  nowMs: controlledNowMs = null,
 }) {
   const { locale, tr, trf, fmt } = useLocale();
+  const { openSessionDetail } = useSessionDetailModal();
   const dayLabels = locale === 'ja' ? DAY_SHORT_JA : DAY_SHORT_VI;
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [internalNowMs, setInternalNowMs] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, []);
+    if (controlledNowMs != null) return undefined;
+    const refreshNow = () => setInternalNowMs(Date.now());
+    const id = setInterval(refreshNow, 15000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshNow();
+    };
+    window.addEventListener('focus', refreshNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', refreshNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [controlledNowMs]);
+  const nowMs = controlledNowMs ?? internalNowMs;
   const todayKey = useMemo(() => toVnDateKey(new Date(nowMs)), [nowMs]);
   const [invalidFlash, setInvalidFlash] = useState(null);
   const [feedbackBanner, setFeedbackBanner] = useState(null);
@@ -364,16 +382,17 @@ export default function InteractiveSlotCalendar({
 
   // Primary display mode: 'calendar' vs 'list' (Lịch | Danh sách)
   const [uncontrolledDisplayMode, setUncontrolledDisplayMode] = useState('calendar');
-  const displayMode = controlledDisplayMode ?? uncontrolledDisplayMode;
+  const displayMode = templateMode ? 'calendar' : (controlledDisplayMode ?? uncontrolledDisplayMode);
   const setDisplayModeState = useCallback((nextMode) => {
+    if (templateMode) return;
     if (onDisplayModeChange) onDisplayModeChange(nextMode);
     else setUncontrolledDisplayMode(nextMode);
-  }, [onDisplayModeChange]);
+  }, [onDisplayModeChange, templateMode]);
   // Calendar sub-view defaults to 'day' on mobile viewports (<768px) per Rule 11, 'week' on tablet/desktop
   const [calendarSubView, setCalendarSubView] = useState(() => (
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'day' : 'week'
   ));
-  const view = displayMode === 'list' ? 'week' : calendarSubView;
+  const view = templateMode ? 'week' : (displayMode === 'list' ? 'week' : calendarSubView);
 
   // Unified Advanced Filtering & Smart Sorting state (persisted across Calendar <-> List switches)
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -432,8 +451,10 @@ export default function InteractiveSlotCalendar({
       onInspectProposal(ev.proposalId);
       return;
     }
+    if (ev?.eventType === 'session' && ev?.cohortId != null && ev?.sessionId != null
+      && openSessionDetail(ev, 'calendar')) return;
     setSelectedEvent(ev);
-  }, [onInspectProposal]);
+  }, [onInspectProposal, openSessionDetail]);
   const statusOptions = useMemo(
     () => (proposalMode
       ? (displayMode === 'list' ? REGISTRATION_TABLE_STATUS_OPTIONS : REGISTRATION_STATUS_OPTIONS)
@@ -461,6 +482,18 @@ export default function InteractiveSlotCalendar({
   const restMinutes = policy?.restMinutes ?? 15;
   const effectiveStep = policy?.defaultStepMinutes || 15;
   const proposalReadOnly = Boolean(proposalMode && proposalConfig?.readOnly);
+  const isRevisionScheduleEditing = Boolean(proposalMode && proposalConfig?.revisionEditing);
+  const proposalCapacityLocked = Boolean(proposalMode && proposalConfig?.capacityLocked && !isRevisionScheduleEditing);
+  const proposalCapacityMessage = proposalConfig?.capacityLockedMessage || tr('Bạn đã đăng ký đủ các cấp độ giảng dạy.');
+  const proposalSelectionBlocked = proposalReadOnly || proposalCapacityLocked;
+
+  const [prevProposalSelectionBlocked, setPrevProposalSelectionBlocked] = useState(proposalSelectionBlocked);
+  if (proposalSelectionBlocked !== prevProposalSelectionBlocked) {
+    setPrevProposalSelectionBlocked(proposalSelectionBlocked);
+    if (proposalSelectionBlocked) {
+      setTouchPickerDay(null);
+    }
+  }
 
   useEffect(() => {
     if (!invalidFlash) return undefined;
@@ -501,26 +534,6 @@ export default function InteractiveSlotCalendar({
     return () => clearTimeout(t);
   }, [highlightedKeys]);
 
-  const rawPendingProposalEvents = proposalConfig?.pendingProposalEvents;
-  const proposalRestItems = useMemo(() => {
-    const pending = Array.isArray(rawPendingProposalEvents)
-      ? rawPendingProposalEvents
-      : [];
-    return pending
-      .filter((ev) => ev?.dayKey && Number.isFinite(Number(ev.startHour)))
-      .map((ev) => {
-        const startMin = (Number(ev.startHour) || 0) * 60 + (Number(ev.startMinute) || 0);
-        const endMin = (Number(ev.endHour) || 0) * 60 + (Number(ev.endMinute) || 0);
-        return {
-          id: ev.id,
-          dayKey: ev.dayKey,
-          startMin,
-          endMin,
-          blocksRest: true,
-        };
-      });
-  }, [rawPendingProposalEvents]);
-
   const weekDays = useMemo(
     () => (view === 'day'
       ? buildWeekDays(anchorKey, todayKey).filter((d) => d.key === anchorKey)
@@ -529,6 +542,16 @@ export default function InteractiveSlotCalendar({
   );
 
   const range = useMemo(() => getViewDateRange(anchorKey, view), [anchorKey, view]);
+
+  useEffect(() => {
+    if (typeof onVisibleRangeChange !== 'function') return;
+    onVisibleRangeChange({
+      startKey: range.startKey,
+      endKey: range.endKey,
+      view,
+      anchorKey,
+    });
+  }, [onVisibleRangeChange, range.startKey, range.endKey, view, anchorKey]);
 
   const { overlapIds, restIds } = useMemo(
     () => findOverlappingAndRestSlotIds(slots, restMinutes),
@@ -549,9 +572,10 @@ export default function InteractiveSlotCalendar({
       slots,
       cohortSessions,
       externalBusyEvents,
+      cohorts,
       ignoreSlotId: activeIgnoreId,
     }),
-    [slots, cohortSessions, externalBusyEvents, activeIgnoreId]
+    [slots, cohortSessions, externalBusyEvents, cohorts, activeIgnoreId]
   );
 
   // Convert currently selected multi-slots into proposed items for validation (excluding an actively dragged selectedKey)
@@ -728,13 +752,11 @@ export default function InteractiveSlotCalendar({
   const serverConflicts = activeServerCheck?.conflicts || [];
   const hasServerConflict = serverConflicts.length > 0 || activeServerCheck?.isValid === false;
 
-  // Quota & pending summary for anti-spam protection (overridden cleanly in Course Proposal mode: 2–4 sessions/week)
+  // Summary metrics for slot limits in 1-1 / standalone modes
   const maxSlotsPerSubmission = proposalMode
-    ? Number(proposalConfig?.maxPerWeek ?? 4)
+    ? 9999
     : (policy?.maxSlotsPerSubmission || 14);
   const maxPendingSlots = proposalMode ? 0 : (policy?.maxPendingSlots || 24);
-  const dailySessionCap = policy?.dailySessionCap || 4;
-  const weeklySessionCap = policy?.weeklySessionCap || 0;
 
   const currentPendingCount = useMemo(
     () => slots.filter((s) => s && !s.isDeleted && !s.isApproved && !s.rejectedAt && (backendUtcDate(s.startTime)?.getTime() || 0) > nowMs).length,
@@ -752,35 +774,36 @@ export default function InteractiveSlotCalendar({
     }).length;
     const weekSelected = selectedSlots.filter((s) => s.dayKey >= weekMon && s.dayKey < weekEnd).length;
     const totalRegistered = weekOccupied.length;
-    const remainingWeekQuota = weeklySessionCap > 0
-      ? Math.max(0, weeklySessionCap - totalRegistered - weekSelected)
-      : null;
     return {
       totalRegistered,
       weekPending,
       weekSelected,
-      remainingWeekQuota,
     };
-  }, [anchorKey, occupiedItems, slots, selectedSlots, weeklySessionCap]);
+  }, [anchorKey, occupiedItems, slots, selectedSlots]);
 
-  const isPastSlotOccurrence = useCallback((dayKey, startMin, refNowMs = Date.now()) => {
+  const isPastSlotOccurrence = useCallback((dayKey, startMin, refNowMs = nowMs) => {
+    if (templateMode) return false;
     if (!dayKey) return false;
     const currentTodayKey = toVnDateKey(new Date(refNowMs));
     if (dayKey < currentTodayKey) return true;
     if (dayKey > currentTodayKey) return false;
     const startMs = new Date(`${dayKey}T${clockFromMinutes(startMin)}:00+07:00`).getTime();
     return Number.isFinite(startMs) && startMs <= refNowMs;
-  }, []);
+  }, [nowMs, templateMode]);
 
   // Toggle or add a 90-minute slot in multi-select
   const toggleOrSelectSlot = useCallback((dayKey, startMin, replaceKey = null) => {
-    if (proposalReadOnly) return false;
+    if (proposalSelectionBlocked) return false;
     const rawTargetKey = `${dayKey}_${startMin}`;
-    const existingItem = selectedSlots.find(
-      (s) => s.key === rawTargetKey || (s.dayKey === dayKey && Number(s.startMin) === Number(startMin))
-    );
+    const targetWeekday = weekdayOfDateKey(dayKey);
+    const targetWeeklyKey = `w${targetWeekday}_${Number(startMin)}`;
+    const existingItem = selectedSlots.find((s) => (
+      s.key === rawTargetKey
+      || (s.dayKey === dayKey && Number(s.startMin) === Number(startMin))
+      || (proposalMode && (s.weeklyKey === targetWeeklyKey || (Number(s.weekday) === targetWeekday && Number(s.startMin) === Number(startMin))))
+    ));
     const matchKey = existingItem?.key || rawTargetKey;
-    const matchWeeklyKey = existingItem?.weeklyKey || null;
+    const matchWeeklyKey = existingItem?.weeklyKey || (proposalMode ? targetWeeklyKey : null);
     if (existingItem && !replaceKey) {
       setSelectedSlots((cur) => cur.filter((s) => (
         proposalMode && matchWeeklyKey
@@ -929,9 +952,10 @@ export default function InteractiveSlotCalendar({
     setInvalidFlash(null);
     setFeedbackBanner(null);
     return true;
-  }, [buildProposedFromSelection, currentPendingCount, customValidateCandidate, durationMinutes, effectiveStep, isPastSlotOccurrence, maxPendingSlots, maxSlotsPerSubmission, occupiedItems, policy, proposalMode, proposalReadOnly, selectedSlots, setSelectedSlots, tr, trf]);
+  }, [buildProposedFromSelection, currentPendingCount, customValidateCandidate, durationMinutes, effectiveStep, isPastSlotOccurrence, maxPendingSlots, maxSlotsPerSubmission, occupiedItems, policy, proposalMode, proposalSelectionBlocked, selectedSlots, setSelectedSlots, tr, trf]);
 
   const removeSelectedSlotByKey = useCallback((key) => {
+    if (proposalMode && proposalSelectionBlocked) return;
     setSelectedSlots((cur) => {
       if (!proposalMode) return cur.filter((s) => s.key !== key);
       const target = cur.find((s) => s.key === key || s.weeklyKey === key);
@@ -940,7 +964,7 @@ export default function InteractiveSlotCalendar({
     });
     setFeedbackBanner(null);
     setInvalidFlash(null);
-  }, [proposalMode, setSelectedSlots]);
+  }, [proposalMode, proposalSelectionBlocked, setSelectedSlots]);
 
   const clearAllSelectedSlots = useCallback(() => {
     setSelectedSlots([]);
@@ -994,7 +1018,7 @@ export default function InteractiveSlotCalendar({
     for (const s of slots) {
       if (!s) continue;
       if (pendingMove?.slot?.id === s.id) continue;
-      if (proposalMode && (s.isDeleted || s.status === 'Cancelled')) continue;
+      if (proposalMode && (s.isDeleted || s.status === 'Cancelled' || s.rejectedAt || s.status === 'Rejected')) continue;
       const startParts = toVnTimeParts(s.startTime);
       const endParts = toVnTimeParts(s.endTime);
       const endDate = backendUtcDate(s.endTime);
@@ -1002,6 +1026,12 @@ export default function InteractiveSlotCalendar({
       const mins = slotDurationMinutes(s.startTime, s.endTime);
       const cohortMeta = cohortByAvailabilityId.get(s.id);
       const st = slotStatusMeta(s, overlapIds, restIds, cohortMeta);
+      if (proposalMode && (st.kind === 'cancelled' || st.kind === 'rejected' || st.kind === 'rescheduled')) {
+        continue;
+      }
+      if (proposalMode && st.kind === 'pending' && isPastSlotOccurrence(dk, startParts.hour * 60 + startParts.minute, nowMs)) {
+        continue;
+      }
       if (s.id) coveredAvailabilityIds.add(s.id);
 
       const propMeta = slotProposalMetaById?.get(Number(s.id)) || null;
@@ -1115,7 +1145,7 @@ export default function InteractiveSlotCalendar({
     }
 
     for (const cs of cohortSessions) {
-      if (!cs || cs.status === 'Cancelled' || cs.status === 'CancelledByMentor') continue;
+      if (!cs || cs.status === 'Cancelled' || cs.status === 'CancelledByMentor' || cs.status === 'CancelledByLearner' || cs.status === 'TransferredOut') continue;
       if (cs.availabilityId && coveredAvailabilityIds.has(cs.availabilityId)) continue;
       const startIso = cs.scheduledAt || cs.startTime;
       const startDate = backendUtcDate(startIso);
@@ -1138,8 +1168,18 @@ export default function InteractiveSlotCalendar({
 
       events.push({
         id: `cohort-${cs.id || cs.availabilityId || startIso}`,
+        eventType: 'session',
         availabilityId: cs.availabilityId ?? null,
         cohortId: cs.cohortId ?? null,
+        sessionId: cs.sessionId ?? null,
+        sourceSession: cs,
+        lifecycleStatus: cs.lifecycleStatus ?? cs.status ?? null,
+        canJoinRoom: cs.canJoinRoom === true,
+        roomId: cs.roomId ?? null,
+        meetingUrl: cs.meetingUrl ?? null,
+        scheduledAt: startDate.toISOString(),
+        endTime: endDate.toISOString(),
+        sessionMinutes: mins,
         jlptLevelCode: cs.level || null,
         courseTitle: cs.cohortName || cleanTitle,
         sessionNumber: cs.sessionNumber || null,
@@ -1196,14 +1236,11 @@ export default function InteractiveSlotCalendar({
     if (Array.isArray(proposalConfig?.pendingProposalEvents)) {
       for (const pev of proposalConfig.pendingProposalEvents) {
         if (!pev) continue;
+        const pevStartMin = Number.isFinite(Number(pev.startMin))
+          ? Number(pev.startMin)
+          : (Number(pev.startHour || 0) * 60 + Number(pev.startMinute || 0));
+        if (isPastSlotOccurrence(pev.dayKey, pevStartMin, nowMs)) continue;
         events.push(pev);
-      }
-    }
-
-    if (Array.isArray(proposalConfig?.rejectedProposalEvents)) {
-      for (const rev of proposalConfig.rejectedProposalEvents) {
-        if (!rev) continue;
-        events.push(rev);
       }
     }
 
@@ -1225,7 +1262,7 @@ export default function InteractiveSlotCalendar({
         timeLabel: timeRange,
         title: timeRange,
         fullTitle: timeRange,
-        detail: pv.hasConflict ? (pv.conflictReason || 'Trùng lịch') : 'Gợi ý 90 phút theo ca mẫu',
+        detail: pv.hasConflict ? (pv.conflictReason || tr('Trùng lịch')) : trf('Gợi ý {0} phút theo ca mẫu', { 0: durationMinutes }),
         statusLabel: pv.hasConflict ? 'Trùng lịch' : 'Dự kiến từ ca mẫu',
         tone: pv.hasConflict ? 'conflict' : 'ghost',
       });
@@ -1259,6 +1296,7 @@ export default function InteractiveSlotCalendar({
 
     // Multi-selected unsent 90-minute slots (Green valid cards / Red conflict cards)
     for (const sel of validatedSelections) {
+      if (isPastSlotOccurrence(sel.dayKey, sel.startMin, nowMs)) continue;
       const startH = Math.floor(sel.startMin / 60);
       const startM = sel.startMin % 60;
       const endH = Math.floor(sel.endMin / 60);
@@ -1267,11 +1305,12 @@ export default function InteractiveSlotCalendar({
       const finiteSessionText = sel.sessionNumber && sel.totalSessions
         ? trf('Buổi {0}/{1}', { 0: sel.sessionNumber, 1: sel.totalSessions })
         : null;
+      const isRep = Boolean(sel.isRepresentativeProjection || (!sel.isFiniteOccurrence && proposalMode));
       const validDetail = proposalMode
         ? (finiteSessionText
-          ? `${finiteSessionText} · ${tr('Click để bỏ chọn')}`
-          : tr('Mẫu lịch tuần · Click để bỏ chọn'))
-        : tr('Đã chọn · Click để bỏ chọn');
+          ? `${finiteSessionText} · ${tr('Nhấn để bỏ chọn')}`
+          : tr('Khung giờ đang chọn'))
+        : tr('Đã chọn · Nhấn để bỏ chọn');
       const validStatusLabel = tr('Đã chọn');
       events.push({
         id: `selected-${sel.key}`,
@@ -1280,15 +1319,18 @@ export default function InteractiveSlotCalendar({
         weekday: sel.weekday ?? weekdayOfDateKey(sel.dayKey),
         jlptLevelCode: proposalConfig?.jlptLevelCode || null,
         courseTitle: proposalConfig?.courseTitle || null,
-        sessionNumber: sel.sessionNumber || null,
-        totalSessions: sel.totalSessions || null,
+        sessionNumber: isRep ? null : (sel.sessionNumber || null),
+        totalSessions: isRep ? null : (sel.totalSessions || null),
         isFiniteOccurrence: Boolean(sel.isFiniteOccurrence),
-        isWeeklyPattern: !sel.isFiniteOccurrence,
+        isRepresentativeProjection: isRep,
+        isWeeklyPattern: isRep,
+        hasVisibleDateConflict: Boolean(sel.hasVisibleDateConflict),
+        visibleConflictTooltip: sel.visibleConflictTooltip || null,
         selectedItem: sel,
         sourceKind: 'selected',
         isSelectedDraft: true,
-        draggable: true,
-        locked: false,
+        draggable: !proposalSelectionBlocked,
+        locked: proposalSelectionBlocked,
         dayKey: sel.dayKey,
         startHour: startH,
         startMinute: startM,
@@ -1303,7 +1345,7 @@ export default function InteractiveSlotCalendar({
         statusLabel: sel.valid ? validStatusLabel : 'Cần điều chỉnh',
         tone: sel.valid ? 'selected' : 'conflict',
         metaRows: [
-          { label: 'Trạng thái', value: sel.valid ? tr('Đã chọn (chưa gửi)') : tr('Cần điều chỉnh') },
+          { label: 'Trạng thái', value: sel.valid ? tr('Đang chọn (chưa gửi)') : tr('Cần điều chỉnh') },
           finiteSessionText && { label: 'Buổi học', value: finiteSessionText },
           { label: 'Thời lượng', value: fmt.duration(durationMinutes) },
           !sel.valid && sel.reason && { label: 'Lý do', value: sel.reason },
@@ -1312,7 +1354,7 @@ export default function InteractiveSlotCalendar({
     }
 
     return events;
-  }, [slots, pendingMove, overlapIds, restIds, cohortByAvailabilityId, durationMinutes, restMinutes, tr, trf, fmt, cohortSessions, externalBusyEvents, previewGeneratedSlots, validatedSelections, proposalConfig, proposalMode, nowMs]);
+  }, [slots, pendingMove, overlapIds, restIds, cohortByAvailabilityId, durationMinutes, restMinutes, tr, trf, fmt, cohortSessions, externalBusyEvents, previewGeneratedSlots, validatedSelections, proposalConfig, proposalMode, proposalSelectionBlocked, nowMs, isPastSlotOccurrence]);
 
   const rawRegistrationRows = proposalConfig?.registrationRows;
   const registrationRows = useMemo(
@@ -1377,22 +1419,18 @@ export default function InteractiveSlotCalendar({
   const countsByStatus = useMemo(() => {
     const scopeDateRange = dateFilterMode !== 'view' ? effectiveDateRange : null;
     if (proposalMode) {
-      if (displayMode === 'list') {
-        return computeRegistrationRowCounts(registrationRows, {
-          jlptLevelFilter,
-          dateFilterMode,
-          customFromDate,
-          customToDate,
-          searchQuery,
-          todayKey,
-        });
-      }
-      return computeRegistrationStatusCounts(calendarEvents, {
-        eventTypeFilter,
+      // Count unique official proposals (excluding Draft/Withdrawn) consistently across Calendar & List Views
+      // so status filter numbers never inflate by occurrence count or shift during navigation.
+      const sourceRows = displayMode === 'list'
+        ? registrationRows
+        : registrationRows.filter((r) => !r.isSelectedDraft);
+      return computeRegistrationRowCounts(sourceRows, {
         jlptLevelFilter,
-        dateRange: scopeDateRange,
-        timeRange: effectiveTimeRange,
+        dateFilterMode: displayMode === 'list' ? dateFilterMode : 'view',
+        customFromDate,
+        customToDate,
         searchQuery,
+        todayKey,
         nowMs,
       });
     }
@@ -1424,12 +1462,13 @@ export default function InteractiveSlotCalendar({
       customToDate,
       searchQuery,
       todayKey,
+      nowMs,
     });
     return sortRegistrationRows(filtered, {
       sortBy: regSortBy,
       sortDirection: regSortDirection,
     });
-  }, [proposalMode, registrationRows, statusFilter, jlptLevelFilter, dateFilterMode, customFromDate, customToDate, searchQuery, todayKey, regSortBy, regSortDirection]);
+  }, [proposalMode, registrationRows, statusFilter, jlptLevelFilter, dateFilterMode, customFromDate, customToDate, searchQuery, todayKey, nowMs, regSortBy, regSortDirection]);
 
   const filteredEvents = useMemo(
     () => (proposalMode
@@ -1586,13 +1625,15 @@ export default function InteractiveSlotCalendar({
       const selectedIntervals = proposalMode
         ? raw.filter((e) => e.isSelectedDraft).map((e) => minutesOfEvent(e))
         : [];
-      const prioritized = selectedIntervals.length > 0
+      const prioritized = (selectedIntervals.length > 0
         ? raw.filter((e) => {
           if (e.tone !== 'rejected') return true;
           const m = minutesOfEvent(e);
           return !selectedIntervals.some((s) => s.start < m.end && m.start < s.end);
         })
-        : raw;
+        : raw)
+        .slice()
+        .sort((a, b) => (a.isRepresentativeProjection ? 1 : 0) - (b.isRepresentativeProjection ? 1 : 0));
       out.set(day.key, packDayEvents(prioritized));
     }
     return out;
@@ -1879,8 +1920,75 @@ export default function InteractiveSlotCalendar({
     };
   }, [pendingMove]);
 
-  const startEmptyColumnPointerDown = (dayKey, e) => {
-    if (e.button !== 0 || busy || submittingBatch || proposalReadOnly) return;
+  const [hoveredSlotState, setHoveredSlotState] = useState(null);
+
+  const handleEmptyColumnPointerMove = useCallback((dayKey, e) => {
+    if (dragSessionRef.current || busy || submittingBatch || proposalSelectionBlocked) {
+      if (hoveredSlotState) setHoveredSlotState(null);
+      return;
+    }
+    if (e.target?.closest?.('[data-slot-tone], [data-past-time-overlay], [data-capacity-locked-overlay]')) {
+      if (hoveredSlotState) setHoveredSlotState(null);
+      return;
+    }
+    const colEl = dayColsRef.current[dayKey];
+    if (!colEl) return;
+    const rect = colEl.getBoundingClientRect();
+    const relY = Math.max(0, e.clientY - rect.top);
+    const rawMin = firstHour * 60 + (relY / HOUR_HEIGHT) * 60;
+    const snappedFloor = snapMinutesToGrid({
+      rawMinutes: rawMin,
+      stepMinutes: effectiveStep,
+      mode: 'floor',
+      minMinutes: firstHour * 60,
+      maxEndMinutes: (firstHour + hours.length) * 60,
+      durationMinutes,
+    });
+    if (hoveredSlotState && hoveredSlotState.dayKey === dayKey && hoveredSlotState.startMin === snappedFloor) {
+      return;
+    }
+    const now = Math.max(nowMs, Date.now());
+    if (isPastSlotOccurrence(dayKey, snappedFloor, now)) {
+      setHoveredSlotState({ dayKey, startMin: snappedFloor, valid: false, reason: tr('Đã quá thời gian này.') });
+      return;
+    }
+    const check = customValidateCandidate
+      ? customValidateCandidate({ dayKey, startMin: snappedFloor })
+      : validateCandidateSlot({
+        dayKey,
+        startMin: snappedFloor,
+        policy,
+        occupiedItems,
+        extraProposedItems: buildProposedFromSelection(null),
+        nowMs: now,
+        stepMinutes: effectiveStep,
+      });
+    setHoveredSlotState({
+      dayKey,
+      startMin: snappedFloor,
+      valid: Boolean(check?.valid),
+      reason: check?.valid ? '' : (check?.reason || ''),
+    });
+  }, [
+    buildProposedFromSelection,
+    busy,
+    customValidateCandidate,
+    durationMinutes,
+    effectiveStep,
+    firstHour,
+    hours.length,
+    hoveredSlotState,
+    isPastSlotOccurrence,
+    nowMs,
+    occupiedItems,
+    policy,
+    proposalSelectionBlocked,
+    submittingBatch,
+    tr,
+  ]);
+
+  const startEmptyColumnPointerDown = useCallback((dayKey, e) => {
+    if (e.button !== 0 || busy || submittingBatch || proposalSelectionBlocked) return;
     const colEl = dayColsRef.current[dayKey];
     if (!colEl) return;
     measureColumnsSnapshot();
@@ -1896,7 +2004,7 @@ export default function InteractiveSlotCalendar({
       durationMinutes,
     });
     // Chặn tuyệt đối click/drag tại ngày quá khứ hoặc khung giờ đã bắt đầu / đã trôi qua
-    if (isPastSlotOccurrence(dayKey, snappedFloor)) {
+    if (isPastSlotOccurrence(dayKey, snappedFloor, Math.max(nowMs, Date.now()))) {
       return;
     }
     setInvalidFlash(null);
@@ -1916,7 +2024,20 @@ export default function InteractiveSlotCalendar({
       cachedExtraProposed: buildProposedFromSelection(null),
       active: false,
     };
-  };
+  }, [
+    buildProposedFromSelection,
+    busy,
+    durationMinutes,
+    effectiveStep,
+    firstHour,
+    hours.length,
+    isPastSlotOccurrence,
+    measureColumnsSnapshot,
+    nowMs,
+    occupiedItems,
+    proposalSelectionBlocked,
+    submittingBatch,
+  ]);
 
   // Status-based interaction lock: ONLY unsent Draft cards (ev.isSelectedDraft) can be dragged on the Calendar grid!
   const startCardPointerDown = (ev, e) => {
@@ -1992,7 +2113,7 @@ export default function InteractiveSlotCalendar({
         setConfirmModalOpen(false);
         setFeedbackBanner({
           tone: 'success',
-          text: trf('Đã gửi đăng ký {0} khung giờ 90 phút chờ duyệt.', { 0: toSubmit.length }),
+          text: trf('Đã gửi đăng ký {0} khung giờ {1} phút chờ duyệt.', { 0: toSubmit.length, 1: durationMinutes }),
         });
       } catch (err) {
         const msg = describeApiError(err).message || tr('Không gửi được đợt đăng ký này.');
@@ -2035,7 +2156,7 @@ export default function InteractiveSlotCalendar({
       setConfirmModalOpen(false);
       setFeedbackBanner({
         tone: 'success',
-        text: trf('Đã gửi đăng ký {0} khung giờ 90 phút chờ duyệt.', { 0: succeededKeys.size }),
+        text: trf('Đã gửi đăng ký {0} khung giờ {1} phút chờ duyệt.', { 0: succeededKeys.size, 1: durationMinutes }),
       });
     } else {
       setFeedbackBanner({
@@ -2083,7 +2204,7 @@ export default function InteractiveSlotCalendar({
     if (adjustingEvent.isSelectedDraft && adjustingEvent.selectedKey) {
       const ok = toggleOrSelectSlot(adjustDateKey, nextMin, adjustingEvent.selectedKey);
       if (!ok) {
-        setAdjustError(tr('Khung giờ mới bị trùng hoặc chưa đủ 15 phút nghỉ giữa buổi.'));
+        setAdjustError(trf('Khung giờ mới bị trùng hoặc chưa đủ {0} phút nghỉ giữa buổi.', { 0: restMinutes }));
         return;
       }
       setAdjustingEvent(null);
@@ -2258,60 +2379,72 @@ export default function InteractiveSlotCalendar({
   const nowMinutes = nowParts.hour * 60 + nowParts.minute;
   const showNowLine = nowMinutes >= firstHour * 60 && nowMinutes <= (firstHour + hours.length) * 60;
 
-  const proposalMinPerWeek = Number(proposalConfig?.minPerWeek ?? 2);
-  const proposalMaxPerWeek = Number(proposalConfig?.maxPerWeek ?? 4);
-  const proposalDurationWeeks = Number(proposalConfig?.durationWeeks ?? 10);
+  const proposalDurationWeeks = Math.max(1, Number(proposalConfig?.durationWeeks ?? 1));
   const proposalWeeklyCount = proposalMode
     ? Number(proposalConfig?.weeklyPatternCount ?? selectedSlots.length)
     : selectedSlots.length;
+  const proposalWeeklyHours = Math.round(((proposalWeeklyCount * durationMinutes) / 60) * 10) / 10;
   const proposalInvalidPatternCount = proposalMode
     ? Number(proposalConfig?.invalidPatternCount ?? 0)
     : invalidSelectedSlots.length;
-  const proposalOverLimit = proposalWeeklyCount > proposalMaxPerWeek;
   const proposalHasConflict = proposalMode
     ? Boolean(proposalInvalidPatternCount > 0 || proposalConfig?.hasScheduleErrors)
     : Boolean(invalidSelectedSlots.length > 0);
-  const proposalHasErrors = proposalOverLimit || proposalHasConflict;
+  const proposalHasErrors = proposalHasConflict;
   const proposalScheduleReady = Boolean(
-    !proposalHasErrors
-    && proposalWeeklyCount >= proposalMinPerWeek
-    && proposalWeeklyCount <= proposalMaxPerWeek
+    !proposalHasErrors && proposalWeeklyCount >= 1
   );
-  const showSelectionActionBar = proposalMode ? proposalWeeklyCount > 0 : selectedSlots.length > 0;
-  const proposalBarContainerClass = proposalHasErrors
-    ? 'flex flex-wrap items-center justify-between gap-2.5 border-b border-red-200 bg-red-50/90 px-4 py-2.5'
-    : proposalScheduleReady
-      ? 'flex flex-wrap items-center justify-between gap-2.5 border-b border-emerald-200/90 bg-emerald-50/85 px-4 py-2.5'
-      : 'flex flex-wrap items-center justify-between gap-2.5 border-b border-amber-200/90 bg-amber-50/90 px-4 py-2.5';
-  const proposalNextDisabled = !proposalReadOnly && (!proposalScheduleReady || submittingBatch || busy);
-  const proposalNextTooltip = proposalReadOnly
-    ? tr('Xem chi tiết đề xuất')
-    : proposalOverLimit
-      ? trf('Vượt tối đa {0} buổi/tuần', { 0: proposalMaxPerWeek })
-      : proposalHasConflict
-        ? tr('Cần điều chỉnh khung giờ không hợp lệ trước khi tiếp tục')
-        : proposalWeeklyCount < proposalMinPerWeek
-          ? trf('Cần chọn thêm {0} buổi để tiếp tục', { 0: proposalMinPerWeek - proposalWeeklyCount })
-          : tr('Bước tiếp theo: Thông tin lớp dự kiến');
+  const showSelectionActionBar = proposalMode
+    ? (isRevisionScheduleEditing || proposalCapacityLocked || proposalWeeklyCount > 0)
+    : selectedSlots.length > 0;
+  const proposalBarContainerClass = (proposalCapacityLocked && !isRevisionScheduleEditing)
+    ? 'flex flex-wrap items-center justify-between gap-2.5 border-b border-rp-line bg-slate-50/95 px-4 py-2.5'
+    : proposalHasErrors
+      ? 'flex flex-wrap items-center justify-between gap-2.5 border-b border-red-200 bg-red-50/90 px-4 py-2.5'
+      : proposalScheduleReady
+        ? 'flex flex-wrap items-center justify-between gap-2.5 border-b border-emerald-200/90 bg-emerald-50/85 px-4 py-2.5'
+        : 'flex flex-wrap items-center justify-between gap-2.5 border-b border-amber-200/90 bg-amber-50/90 px-4 py-2.5';
+  const proposalNextDisabled = !proposalReadOnly && (proposalCapacityLocked || !proposalScheduleReady || submittingBatch || busy);
+  const proposalNextTooltip = isRevisionScheduleEditing
+    ? (proposalHasConflict
+      ? tr('Cần điều chỉnh khung giờ không hợp lệ trước khi áp dụng')
+      : proposalWeeklyCount < 1
+        ? tr('Vui lòng chọn ít nhất một khung giờ.')
+        : tr('Áp dụng lịch này cho đề xuất đang chỉnh sửa'))
+    : proposalCapacityLocked
+      ? proposalCapacityMessage
+      : proposalReadOnly
+        ? tr('Xem chi tiết đề xuất')
+        : proposalHasConflict
+          ? tr('Cần điều chỉnh khung giờ không hợp lệ trước khi tiếp tục')
+          : proposalWeeklyCount < 1
+            ? tr('Vui lòng chọn ít nhất một khung giờ.')
+            : tr('Bước tiếp theo: Thông tin lớp dự kiến');
 
   return (
     <div className="space-y-2.5" data-interactive-slot-calendar="true">
       {/* Main Calendar / List Container */}
       <div className="min-w-0 overflow-hidden rounded-2xl border border-rp-line bg-white shadow-2xs">
-        {/* Compact Unified Toolbar */}
-        <div className="flex flex-col gap-2.5 border-b border-rp-line bg-white px-4 py-2.5">
-          {/* Top Row: Calendar Time Navigation OR List View Title/Scope (left) + Save/Status Indicator (flush right) */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            {displayMode === 'calendar' ? (
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {/* Container-Aware Responsive Unified Toolbar: 1 row when wide, auto-wraps to 2+ rows when narrow */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-rp-line bg-white px-4 py-2.5">
+          {/* Left Group: Calendar Time Navigation OR Template Heading OR List View Title/Scope */}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {templateMode ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5" data-testid="template-calendar-header-title">
+                <h2 className="m-0 text-[15px] font-bold tracking-tight text-rp-text">
+                  {tr('Mẫu lịch giảng dạy hằng tuần (Thứ 2 – Chủ nhật)')}
+                </h2>
+              </div>
+            ) : displayMode === 'calendar' ? (
+              <>
                 <button
                   type="button"
                   onClick={() => setAnchor(todayKey)}
-                  className="inline-flex h-8.5 items-center rounded-xl border border-rp-line bg-white px-3 text-[12.5px] font-semibold text-rp-text hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong"
+                  className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-xl border border-rp-line bg-white px-3 text-[12.5px] font-semibold text-rp-text hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong"
                 >
                   {tr('Hôm nay')}
                 </button>
-                <div className="inline-flex items-center rounded-xl border border-rp-line bg-white p-0.5">
+                <div className="inline-flex shrink-0 items-center rounded-xl border border-rp-line bg-white p-0.5">
                   <button
                     type="button"
                     aria-label={tr('Khoảng thời gian trước')}
@@ -2339,12 +2472,12 @@ export default function InteractiveSlotCalendar({
                       {...props}
                       type="button"
                       onClick={toggle}
-                      className="inline-flex min-h-8.5 items-center gap-2 rounded-xl px-2.5 py-1 text-left hover:bg-rp-brand-tint"
+                      className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-1 text-left hover:bg-rp-brand-tint"
                     >
                       <span className="text-[14.5px] font-bold tracking-tight text-rp-text">
                         {rangeTitle}
                       </span>
-                      <CalendarDays className="h-3.5 w-3.5 text-rp-brand-strong" />
+                      <CalendarDays className="h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
                     </button>
                   )}
                 >
@@ -2355,89 +2488,88 @@ export default function InteractiveSlotCalendar({
                     onPickDay={(picked) => { setAnchor(picked); setMiniOpen(false); }}
                   />
                 </Popover>
-              </div>
+              </>
             ) : (
               <div className="flex min-w-0 flex-wrap items-center gap-2.5" data-testid="list-view-header-title">
-                <h2 className="m-0 text-[15px] font-bold tracking-tight text-rp-text">
+                <h2 className="m-0 whitespace-nowrap text-[15px] font-bold tracking-tight text-rp-text">
                   {proposalMode ? tr('Danh sách lịch đăng ký') : tr('Danh sách lịch dạy')}
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full border border-rp-line bg-[#FAF7F9] px-2.5 py-0.5 text-[11.5px] font-semibold text-rp-text-2">
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-rp-line bg-[#FAF7F9] px-2.5 py-0.5 text-[11.5px] font-semibold text-rp-text-2">
                   <CalendarDays className="h-3 w-3 text-rp-brand-strong" aria-hidden="true" />
                   <span>{listScopeLabel}</span>
                 </span>
-                <span className="text-[12px] font-medium tabular-nums text-rp-text-muted">
+                <span className="whitespace-nowrap text-[12px] font-medium tabular-nums text-rp-text-muted">
                   {proposalMode
                     ? trf('{0} đăng ký', { 0: filteredRegistrationRows.length })
                     : trf('{0} dòng lịch', { 0: listTableRows.length })}
                 </span>
               </div>
             )}
-
-            {headerTopRight && (
-              <div className="ml-auto flex items-center gap-2">
-                {headerTopRight}
-              </div>
-            )}
           </div>
 
-          {/* Second Row: Mode Switcher (Lịch | Danh sách), Status Filter & Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Primary Mode Toggle: Lịch | Danh sách — shared Tabs (sliding active pill) */}
-            <Tabs
-              variant="pill"
-              tone="segmented"
-              size="sm"
-              label={tr('Chế độ hiển thị')}
-              value={displayMode}
-              onChange={handleDisplayModeChange}
-              tabs={[
-                { value: 'calendar', label: 'Lịch', icon: CalendarIcon, testId: 'view-mode-calendar' },
-                { value: 'list', label: 'Danh sách', icon: List, testId: 'view-mode-list' },
-              ]}
-            />
+          {/* Right Group: Mode Switcher, Sub-view, Status Filter, More Filters & Primary Actions */}
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {!templateMode && (
+              <>
+                {/* Primary Mode Toggle: Lịch | Danh sách — shared Tabs (sliding active pill) */}
+                <Tabs
+                  variant="pill"
+                  tone="segmented"
+                  size="sm"
+                  className="shrink-0 !h-9 [&>button]:!h-7 [&>button]:!rounded-[9px]"
+                  label={tr('Chế độ hiển thị')}
+                  value={displayMode}
+                  onChange={handleDisplayModeChange}
+                  tabs={[
+                    { value: 'calendar', label: 'Lịch', icon: CalendarIcon, testId: 'view-mode-calendar' },
+                    { value: 'list', label: 'Danh sách', icon: List, testId: 'view-mode-list' },
+                  ]}
+                />
 
-            {/* Sub-view pills (Ngày | Tuần | Tháng) when in Calendar mode */}
-            {displayMode === 'calendar' && (
-              <Tabs
-                variant="pill"
-                tone="segmented"
-                size="sm"
-                label={tr('Khung thời gian lịch')}
-                value={calendarSubView}
-                onChange={setCalendarSubView}
-                tabs={CALENDAR_SUBVIEWS.map((v) => ({
-                  value: v.id,
-                  label: v.label,
-                  testId: `calendar-subview-${v.id}`,
-                }))}
-              />
+                {/* Sub-view pills (Ngày | Tuần | Tháng) when in Calendar mode */}
+                {displayMode === 'calendar' && (
+                  <Tabs
+                    variant="pill"
+                    tone="segmented"
+                    size="sm"
+                    className="shrink-0 !h-9 [&>button]:!h-7 [&>button]:!rounded-[9px]"
+                    label={tr('Khung thời gian lịch')}
+                    value={calendarSubView}
+                    onChange={setCalendarSubView}
+                    tabs={CALENDAR_SUBVIEWS.map((v) => ({
+                      value: v.id,
+                      label: v.label,
+                      testId: `calendar-subview-${v.id}`,
+                    }))}
+                  />
+                )}
+
+                {/* Custom Status Filter Listbox with Semantic Color Dots */}
+                <div
+                  className="shrink-0"
+                  title={proposalMode
+                    ? tr('Đếm số đề xuất mở lớp theo từng trạng thái (không phụ thuộc tuần/tháng đang xem).')
+                    : undefined}
+                >
+                  <StatusDotListbox
+                    value={statusFilter}
+                    options={statusOptions}
+                    onChange={(nextStatus) => {
+                      setStatusFilter(nextStatus);
+                      setTablePage(1);
+                    }}
+                    countsByStatus={countsByStatus}
+                  />
+                </div>
+              </>
             )}
 
-            {/* Custom Status Filter Listbox with Semantic Color Dots */}
-            <div
-              className="shrink-0"
-              title={proposalMode
-                ? (displayMode === 'list'
-                  ? tr('Đếm số đăng ký mở lớp trong danh sách (mỗi đăng ký hiển thị 1 dòng).')
-                  : tr('Đếm tổng số buổi thuộc các đề xuất đã gửi trong phạm vi lọc hiện tại (không bao gồm các buổi đang chọn).'))
-                : undefined}
-            >
-              <StatusDotListbox
-                value={statusFilter}
-                options={statusOptions}
-                onChange={(nextStatus) => {
-                  setStatusFilter(nextStatus);
-                  setTablePage(1);
-                }}
-                countsByStatus={countsByStatus}
-              />
-            </div>
-
             {/* Filters Popover:
+                - In templateMode: hidden (only drafting 1-week pattern).
                 - In proposalMode: shown ONLY in List View (registration-level filters: Status, JLPT, Date, Search, Registration Sort)
                   so Calendar View stays clean and uncluttered.
                 - In legacy availability mode (!proposalMode): shown in both views with legacy options. */}
-            {(!proposalMode || displayMode === 'list') && (
+            {!templateMode && (!proposalMode || displayMode === 'list') && (
               <ScheduleMoreFiltersPopover
                 policy={policy}
                 proposalMode={proposalMode}
@@ -2503,8 +2635,10 @@ export default function InteractiveSlotCalendar({
               />
             )}
 
-            {/* Custom Toolbar Actions (e.g., "Đăng ký nhanh") */}
+            {/* Custom Toolbar Actions (e.g., "Danh sách đăng ký") */}
             {renderCustomHeaderActions}
+
+            {headerTopRight}
 
             {onRefresh && (
               <RefreshButton
@@ -2514,7 +2648,7 @@ export default function InteractiveSlotCalendar({
                 refreshing={refreshing}
                 tooltip={tr('Làm mới lịch')}
                 aria-label={tr('Làm mới dữ liệu lịch')}
-                className="!h-8.5 !w-8.5 rounded-xl"
+                className="!h-9 !w-9 rounded-xl"
               />
             )}
           </div>
@@ -2530,17 +2664,120 @@ export default function InteractiveSlotCalendar({
           </div>
         )}
 
-        {/* Compact Top Selection Action Bar — hidden when 0 slots selected; semantic yellow (<2) / green (2–4) / red (>4 or conflict) */}
+        {/* Compact Top Selection Action Bar — hidden when 0 slots selected */}
         {showSelectionActionBar && (
           <div
-            data-testid="multi-select-action-bar"
+            data-testid={isRevisionScheduleEditing ? 'revision-schedule-toolbar' : 'multi-select-action-bar'}
             className={
               proposalMode
                 ? proposalBarContainerClass
                 : 'flex flex-wrap items-center justify-between gap-2.5 border-b border-emerald-200/90 bg-[#F2FBF6] px-4 py-2'
             }
           >
-            {proposalMode ? (
+            {proposalMode && isRevisionScheduleEditing ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => proposalConfig?.onJumpToSelected?.()}
+                  title={tr('Nhấn để đi tới lịch đang chỉnh sửa')}
+                  className="group flex flex-wrap items-center gap-2 rounded-lg py-0.5 text-left text-[12.5px] font-semibold text-rp-text transition-opacity hover:opacity-85 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#C2410C]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#EA580C]" aria-hidden="true" />
+                    {proposalConfig?.revisionLevelCode
+                      ? trf('Chỉnh sửa lịch lớp JLPT {0}', { 0: proposalConfig.revisionLevelCode })
+                      : (proposalConfig?.revisionTitle || tr('Chỉnh sửa lịch giảng dạy'))}
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-bold text-white shadow-2xs ${
+                      proposalHasErrors
+                        ? 'bg-red-700'
+                        : proposalScheduleReady
+                          ? 'bg-emerald-700'
+                          : 'bg-amber-700'
+                    }`}
+                  >
+                    {trf('{0} buổi mỗi tuần · {1} giờ/tuần', {
+                      0: proposalWeeklyCount,
+                      1: proposalWeeklyHours,
+                    })}
+                  </span>
+
+                  {proposalHasConflict ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+                      {trf('{0} khung cần điều chỉnh', { 0: Math.max(1, proposalInvalidPatternCount) })}
+                    </span>
+                  ) : proposalWeeklyCount < 1 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                      {tr('Vui lòng chọn ít nhất một khung giờ.')}
+                    </span>
+                  ) : null}
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="cancel-revision-schedule-btn"
+                    disabled={submittingBatch || busy}
+                    onClick={() => proposalConfig?.onCancelRevisionSchedule?.()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12px] font-semibold text-rp-text-2 transition-colors hover:border-[#E5B8C5] hover:bg-[#FFF5F7] hover:text-rp-brand-strong disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>{tr('Hủy thay đổi')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="apply-revision-schedule-btn"
+                    disabled={proposalNextDisabled}
+                    title={proposalNextTooltip}
+                    onClick={() => proposalConfig?.onApplyRevisionSchedule?.()}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-4 text-[12.5px] font-bold shadow-sm transition-all ${
+                      proposalNextDisabled
+                        ? 'border-slate-300 bg-white/95 text-slate-500 cursor-not-allowed'
+                        : 'border-transparent bg-rp-brand-pressed text-white hover:bg-rp-brand-strong hover:shadow-md'
+                    }`}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>{tr('Áp dụng lịch')}</span>
+                  </button>
+                </div>
+              </>
+            ) : proposalMode && proposalCapacityLocked ? (
+              <div
+                data-testid="capacity-exhausted-bar"
+                className="flex w-full flex-wrap items-center justify-between gap-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-rp-text-2">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
+                  <span>{proposalCapacityMessage}</span>
+                  {proposalWeeklyCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => proposalConfig?.onJumpToSelected?.()}
+                      title={tr('Nhấn để xem các khung giờ đang chọn tồn đọng')}
+                      className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                    >
+                      <span>{trf('{0} khung đang chọn tồn đọng', { 0: proposalWeeklyCount })}</span>
+                    </button>
+                  )}
+                </div>
+                {proposalWeeklyCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="clear-all-selected-btn"
+                    disabled={submittingBatch || busy}
+                    onClick={() => (proposalConfig?.onClearAll ? proposalConfig.onClearAll() : clearAllSelectedSlots())}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12px] font-semibold text-rp-text-2 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>{tr('Bỏ chọn tất cả')}</span>
+                  </button>
+                )}
+              </div>
+            ) : proposalMode ? (
               <>
                 <button
                   type="button"
@@ -2557,45 +2794,23 @@ export default function InteractiveSlotCalendar({
                           : 'bg-amber-700'
                     }`}
                   >
-                    {trf('{0}/{1} buổi mỗi tuần', {
+                    {trf('{0} buổi mỗi tuần · {1} giờ/tuần', {
                       0: proposalWeeklyCount,
-                      1: proposalMaxPerWeek,
+                      1: proposalWeeklyHours,
                     })}
                   </span>
 
-                  {proposalOverLimit ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
-                      <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
-                      {trf('Vượt tối đa {0} buổi/tuần', { 0: proposalMaxPerWeek })}
-                    </span>
-                  ) : proposalHasConflict ? (
+                  {proposalHasConflict ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
                       <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
                       {trf('{0} khung cần điều chỉnh', { 0: Math.max(1, proposalInvalidPatternCount) })}
                     </span>
-                  ) : proposalWeeklyCount < proposalMinPerWeek ? (
+                  ) : proposalWeeklyCount < 1 ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
-                      {trf('Cần chọn thêm {0} buổi', { 0: proposalMinPerWeek - proposalWeeklyCount })}
+                      {tr('Vui lòng chọn ít nhất một khung giờ.')}
                     </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                      {proposalConfig?.hasCourseInfoReady
-                        ? trf('Đủ điều kiện mở lớp · {0} buổi ({1} tuần)', {
-                          0: proposalWeeklyCount * proposalDurationWeeks,
-                          1: proposalDurationWeeks,
-                        })
-                        : proposalConfig?.courseStartDate
-                          ? trf('Lịch tuần hợp lệ · {0} buổi ({1} tuần)', {
-                            0: proposalWeeklyCount * proposalDurationWeeks,
-                            1: proposalDurationWeeks,
-                          })
-                          : trf('Lịch tuần hợp lệ · {0} buổi dự kiến', {
-                            0: proposalWeeklyCount * proposalDurationWeeks,
-                          })}
-                    </span>
-                  )}
+                  ) : null}
 
                   {proposalConfig?.courseSummaryText && (
                     <span className="hidden text-[11.5px] font-normal text-rp-text-2 transition-colors group-hover:text-rp-text sm:inline">
@@ -2643,9 +2858,6 @@ export default function InteractiveSlotCalendar({
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-emerald-950">
-                  <span className="inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11.5px] font-bold text-white shadow-2xs">
-                    {selectedSlots.length}
-                  </span>
                   <span>{trf('Đã chọn {0} khung giờ', { 0: selectedSlots.length })}</span>
                   <span className="text-emerald-700/80" aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white/90 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
@@ -2653,19 +2865,10 @@ export default function InteractiveSlotCalendar({
                     {tr('Chưa gửi đăng ký')}
                   </span>
                   <span className="hidden text-[11.5px] font-normal text-emerald-900/80 sm:inline">
-                    {weeklySessionCap > 0
-                      ? trf('Tuần này: đã có {0}/{1} khung · chờ duyệt {2} · còn lại {3}', {
-                          0: viewedWeekStats.totalRegistered,
-                          1: weeklySessionCap,
-                          2: currentPendingCount,
-                          3: viewedWeekStats.remainingWeekQuota,
-                        })
-                      : trf('Tối đa {0} khung/ngày · {1}/{2} khung chờ duyệt · tối đa {3} khung/lần gửi', {
-                          0: dailySessionCap,
-                          1: currentPendingCount,
-                          2: maxPendingSlots,
-                          3: maxSlotsPerSubmission,
-                        })}
+                    {trf('{0} buổi trong tuần · {1} khung chờ duyệt', {
+                      0: viewedWeekStats.totalRegistered,
+                      1: currentPendingCount,
+                    })}
                   </span>
                   {invalidSelectedSlots.length > 0 && (
                     <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
@@ -2809,9 +3012,9 @@ export default function InteractiveSlotCalendar({
 
         {/* Main Workspace Stage (One Primary View at a Time: Calendar OR List Table) */}
         <div className="rp-cal-stage bg-white">
-          {displayMode === 'calendar' && (calendarSubView === 'week' || calendarSubView === 'day') && (
+          {displayMode === 'calendar' && (view === 'week' || view === 'day') && (
             <div className="overflow-x-auto bg-white">
-              <div className={calendarSubView === 'week' ? 'min-w-[740px]' : 'min-w-full'}>
+              <div className={view === 'week' ? 'min-w-[740px]' : 'min-w-full'}>
                 {/* Fixed Day Header Row — sits OUTSIDE the vertical scroll container and shares stable scrollbar-gutter */}
                 <div
                   data-testid="calendar-header-grid"
@@ -2822,14 +3025,33 @@ export default function InteractiveSlotCalendar({
                     overflowY: 'scroll',
                   }}
                 >
-                  <div className="flex items-end justify-end bg-white px-2 py-2 text-[10px] font-medium uppercase tracking-wide text-rp-text-muted">
-                    GMT+7
-                  </div>
+                  <div className="flex items-end justify-end bg-white px-2 py-2 text-[10px] font-medium uppercase tracking-wide text-rp-text-muted" />
                   {weekDays.map((day) => {
-                    const isSelectedDay = day.key === anchorKey;
+                    const isSelectedDay = !templateMode && day.key === anchorKey;
                     const selectedOnDay = selectedSlots.filter((s) => s.dayKey === day.key).length;
                     const dayEventCount = (eventsByDay.get(day.key) || []).length;
-                    const maxPerDay = policy?.dailySessionCap || policy?.maxSlotsPerDay || 4;
+                    const weekdayIdx = new Date(`${day.key}T12:00:00+07:00`).getUTCDay();
+                    if (templateMode) {
+                      return (
+                        <div
+                          key={day.key}
+                          data-day-header={day.key}
+                          className="relative flex items-center justify-center gap-1.5 border-l border-rp-line bg-white px-2 py-2.5 text-center"
+                        >
+                          <span className="text-[12px] font-bold text-rp-text">
+                            {tr(WEEKDAY_LABEL_VI[weekdayIdx])}
+                          </span>
+                          {selectedOnDay > 0 && (
+                            <span
+                              title={trf('Đang chọn {0} khung giờ chưa gửi trong ngày này', { 0: selectedOnDay })}
+                              className="rounded-full bg-emerald-100 px-1.5 py-px text-[10px] font-bold text-emerald-800"
+                            >
+                              +{selectedOnDay}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    }
                     return (
                       <button
                         key={day.key}
@@ -2837,10 +3059,9 @@ export default function InteractiveSlotCalendar({
                         data-day-header={day.key}
                         data-is-today={day.isToday ? 'true' : 'false'}
                         data-is-selected={isSelectedDay ? 'true' : 'false'}
-                        title={trf('{0} · Đã có {1}/{2} buổi trong ngày (tối đa {2} buổi/ngày)', {
+                        title={trf('{0} · {1} buổi trong ngày', {
                           0: day.fullName,
                           1: dayEventCount,
-                          2: maxPerDay,
                         })}
                         onClick={() => {
                           if (day.key === anchorKey && calendarSubView === 'week') {
@@ -2859,18 +3080,18 @@ export default function InteractiveSlotCalendar({
                           <span className={`text-[11px] font-semibold uppercase ${
                             day.isToday || isSelectedDay ? 'text-rp-brand-strong' : 'text-rp-text-muted'
                           }`}>
-                            {calendarSubView === 'day' ? day.fullName : dayLabels[new Date(`${day.key}T12:00:00+07:00`).getUTCDay()]}
+                            {calendarSubView === 'day' ? day.fullName : dayLabels[weekdayIdx]}
                           </span>
                           {selectedOnDay > 0 && (
                             <span
                               title={trf('Đang chọn {0} khung giờ chưa gửi trong ngày này', { 0: selectedOnDay })}
-                              className="rounded-full bg-emerald-100 px-1.5 py-px text-[9.5px] font-bold text-emerald-800"
+                              className="rp-num-center inline-flex items-center justify-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-emerald-800"
                             >
                               +{selectedOnDay}
                             </span>
                           )}
                         </div>
-                        <span className={`mx-auto mt-0.5 flex h-7.5 w-7.5 items-center justify-center rounded-full text-[14px] font-bold transition-all ${
+                        <span className={`rp-num-center mx-auto mt-0.5 flex h-7.5 w-7.5 items-center justify-center rounded-full text-[14px] font-bold leading-none transition-all ${
                           day.isToday && isSelectedDay
                             ? 'bg-rp-brand-pressed text-white ring-2 ring-rp-brand-border ring-offset-1 shadow-2xs'
                             : day.isToday
@@ -2922,17 +3143,17 @@ export default function InteractiveSlotCalendar({
                     const overlayInsetClass = isSingleDayView ? 'inset-x-3' : 'inset-x-1.5';
                     const colInsetPx = isSingleDayView ? 12 : 3;
                     const dayEvents = packedByDay.get(day.key) || [];
-                    const allowDraftRestBands = eventTypeFilter === 'ALL' || eventTypeFilter === 'Draft';
                     const restBands = computeDayRestWindows({
                       dayKey: day.key,
-                      occupiedItems: [
-                        ...occupiedItems,
-                        ...proposalRestItems,
-                        ...(allowDraftRestBands ? buildProposedFromSelection(null) : []),
-                      ],
+                      occupiedItems: buildVisibleRestWindowSources(dayEvents),
                       policy,
                     });
                     const isDragTargetCol = dragVisual?.dayKey === day.key;
+                    const isHoveredBlocked = Boolean(
+                      hoveredSlotState
+                      && hoveredSlotState.dayKey === day.key
+                      && !hoveredSlotState.valid
+                    );
 
                     return (
                       <div
@@ -2942,12 +3163,21 @@ export default function InteractiveSlotCalendar({
                           else delete dayColsRef.current[day.key];
                         }}
                         data-day-col={day.key}
+                        title={isHoveredBlocked ? hoveredSlotState.reason : undefined}
+                        onPointerMove={(e) => handleEmptyColumnPointerMove(day.key, e)}
+                        onPointerLeave={() => {
+                          if (hoveredSlotState?.dayKey === day.key) setHoveredSlotState(null);
+                        }}
                         onPointerDown={(e) => startEmptyColumnPointerDown(day.key, e)}
-                        className={`relative border-l border-rp-line bg-white ${day.key < todayKey ? 'cursor-not-allowed' : 'cursor-cell'}`}
+                        className={`relative border-l border-rp-line bg-white ${
+                          (!templateMode && day.key < todayKey) || proposalCapacityLocked || isHoveredBlocked
+                            ? 'cursor-not-allowed'
+                            : 'cursor-cell'
+                        }`}
                         style={{ height: gridHeight }}
                       >
-                        {/* Disabled Past-Time Overlay: full column for past days, top-to-now for today (below historical events z-10) */}
-                        {(day.key < todayKey || (day.isToday && nowMinutes > firstHour * 60)) && (
+                        {/* Disabled Past-Time Overlay: omitted in weekly templateMode */}
+                        {!templateMode && (day.key < todayKey || (day.isToday && nowMinutes > firstHour * 60)) && (
                           <div
                             data-past-time-overlay="true"
                             title={tr('Đã quá thời gian này.')}
@@ -2962,6 +3192,24 @@ export default function InteractiveSlotCalendar({
                             }}
                           />
                         )}
+                        {proposalCapacityLocked && (templateMode || day.key >= todayKey) && (() => {
+                          const pastOverlayHeight = !templateMode && day.isToday && nowMinutes > firstHour * 60
+                            ? Math.min(gridHeight, Math.max(0, ((nowMinutes - firstHour * 60) / 60) * HOUR_HEIGHT))
+                            : 0;
+                          const remainingHeight = Math.max(0, gridHeight - pastOverlayHeight);
+                          if (remainingHeight <= 0) return null;
+                          return (
+                            <div
+                              data-capacity-locked-overlay="true"
+                              title={proposalCapacityMessage}
+                              aria-label={proposalCapacityMessage}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute inset-x-0 z-[4] cursor-not-allowed bg-slate-100/55"
+                              style={{ top: pastOverlayHeight, height: remainingHeight }}
+                            />
+                          );
+                        })()}
                         {/* Subtle neutral daypart text label in first column only (NO colored background bands!) */}
                         {colIndex === 0 && (policy?.dayparts || []).map((dp) => {
                           const top = ((dp.startMin - firstHour * 60) / 60) * HOUR_HEIGHT;
@@ -3015,7 +3263,7 @@ export default function InteractiveSlotCalendar({
                         ))}
 
                         {/* Live Now Line */}
-                        {showNowLine && day.isToday && (
+                        {!templateMode && showNowLine && day.isToday && (
                           <div
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-rp-brand"
@@ -3100,14 +3348,31 @@ export default function InteractiveSlotCalendar({
                           const col = ev.col || 0;
                           const width = `calc((100% - ${colInsetPx * 2}px) / ${cols}${cols > 1 ? ' - 4px' : ''})`;
                           const left = `calc(${colInsetPx}px + (${col} / ${cols}) * (100% - ${colInsetPx * 2}px)${cols > 1 ? ' + 2px' : ''})`;
-                          const z = ev.isSelectedDraft ? 35 : (ev.z || 1) + 10 + col;
+                          const z = ev.isSelectedDraft
+                            ? (ev.hasVisibleDateConflict ? 15 : 35)
+                            : (ev.z || 1) + 20 + col;
+
+                          const isWeeklyPendingPattern = Boolean(
+                            ev.isWeeklyPattern
+                            && !ev.isSelectedDraft
+                            && (ev.tone === 'pending' || ev.tone === 'needsRevision')
+                          );
+                          const cardTitle = ev.tone === 'needsRevision'
+                            ? tr('Lịch đã được giữ chỗ. Mở đề xuất để chỉnh sửa.')
+                            : isWeeklyPendingPattern
+                              ? `${ev.fullTitle || ev.title} · ${tr('Lịch hằng tuần đang chờ duyệt — ngày khai giảng sẽ xác lập khi Quản trị viên phê duyệt')}`
+                              : ev.isSelectedDraft && ev.hasVisibleDateConflict
+                                ? (ev.visibleConflictTooltip || tr('Khung giờ này đã có lịch vào ngày đang xem. Hệ thống sẽ kiểm tra lại khi chọn ngày bắt đầu.'))
+                                : ev.isSelectedDraft && ev.isRepresentativeProjection
+                                  ? tr('Nhấn để bỏ chọn khung giờ hằng tuần.')
+                                  : `${ev.fullTitle || ev.title} · ${ev.timeLabel || ''} · ${tr(ev.statusLabel || meta.label)}`;
 
                           return (
                             <div
                               key={ev.id}
                               role="button"
                               tabIndex={0}
-                              title={`${ev.fullTitle || ev.title} · ${ev.timeLabel || ''} · ${tr(ev.statusLabel || meta.label)}`}
+                              title={cardTitle}
                               data-slot-card={ev.isSelectedDraft ? `selected-${ev.selectedKey}` : ev.slotId ? `slot-${ev.slotId}` : ev.id}
                               data-slot-tone={ev.tone}
                               data-draggable={ev.draggable ? 'true' : 'false'}
@@ -3120,19 +3385,19 @@ export default function InteractiveSlotCalendar({
                               }}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (!ev.isSelectedDraft && !ev.draggable && ev.sourceKind !== 'draftGhost') {
+                                if ((ev.locked || !ev.isSelectedDraft) && !ev.draggable && ev.sourceKind !== 'draftGhost') {
                                   openEventDetail(ev);
                                 }
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault();
-                                  if (ev.isSelectedDraft && ev.selectedKey) {
+                                  if (ev.isSelectedDraft && !ev.locked && ev.selectedKey) {
                                     removeSelectedSlotByKey(ev.selectedKey);
                                   } else if (ev.sourceKind !== 'draftGhost') {
                                     openEventDetail(ev);
                                   }
-                                } else if ((e.key === 'Delete' || e.key === 'Backspace') && ev.isSelectedDraft && ev.selectedKey) {
+                                } else if ((e.key === 'Delete' || e.key === 'Backspace') && ev.isSelectedDraft && !ev.locked && ev.selectedKey) {
                                   e.preventDefault();
                                   removeSelectedSlotByKey(ev.selectedKey);
                                 }
@@ -3143,7 +3408,7 @@ export default function InteractiveSlotCalendar({
                                 ev.draggable
                                   ? `cursor-pointer active:cursor-grabbing hover:shadow-md ${meta.card}`
                                   : `cursor-pointer hover:shadow-md ${meta.card}`
-                              } ${
+                              } ${isWeeklyPendingPattern ? 'border-dashed' : ''} ${
                                 highlightedKeySet.has(ev.id)
                                 || (ev.isSelectedDraft && (highlightedKeySet.has(ev.selectedKey) || (ev.weeklyKey && highlightedKeySet.has(ev.weeklyKey))))
                                   ? 'ring-2 ring-rp-brand ring-offset-1 shadow-md'
@@ -3159,6 +3424,8 @@ export default function InteractiveSlotCalendar({
                                       ) : (
                                         <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
                                       )
+                                    ) : ev.tone === 'needsRevision' ? (
+                                      <Lock className="h-3 w-3 shrink-0 text-[#C2410C]" aria-hidden="true" />
                                     ) : ev.draggable ? (
                                       <GripVertical className="h-3.5 w-3.5 shrink-0 opacity-60 group-hover:opacity-100" aria-hidden="true" />
                                     ) : ev.locked ? (
@@ -3194,10 +3461,12 @@ export default function InteractiveSlotCalendar({
                               </div>
                               {height >= 42 && (ev.detail || ev.statusLabel) && (
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="min-w-0 truncate text-[10px] font-medium opacity-85">
-                                    {ev.detail || tr(ev.statusLabel)}
+                                  <span className={`min-w-0 ${isSingleDayView ? 'line-clamp-1' : 'truncate'} text-[10px] font-medium opacity-85`}>
+                                    {isSingleDayView && !ev.isSelectedDraft && ev.courseTitle && !String(ev.detail || '').includes(ev.courseTitle)
+                                      ? `${ev.courseTitle} · ${ev.detail || tr(ev.statusLabel)}`
+                                      : (ev.detail || tr(ev.statusLabel))}
                                   </span>
-                                  {proposalMode && ev.tone === 'rejected' && !proposalConfig?.readOnly && ev.dayKey >= todayKey && (
+                                  {proposalMode && ev.tone === 'rejected' && !proposalSelectionBlocked && ev.dayKey >= todayKey && (
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -3233,22 +3502,43 @@ export default function InteractiveSlotCalendar({
                 {monthMatrix.cells.map((cell) => {
                   const isSelectedCell = cell.key === anchorKey;
                   const isPastDay = cell.key < todayKey;
-                  const canPickDay = !isPastDay && !proposalReadOnly;
+                  const maxStartToday = (policy?.gridEndHour ?? 22) * 60 - durationMinutes;
+                  const isTodayExhausted = cell.key === todayKey && isPastSlotOccurrence(cell.key, maxStartToday, nowMs);
+                  const isPastOrExhaustedDay = isPastDay || isTodayExhausted;
+                  const isCapacityDisabledDay = !isPastOrExhaustedDay && proposalCapacityLocked;
+                  const canPickDay = !isPastOrExhaustedDay && !proposalSelectionBlocked;
                   const items = (eventsByDay.get(cell.key) || []).slice().sort((a, b) => minutesOfEvent(a).start - minutesOfEvent(b).start);
                   const visible = items.slice(0, 3);
                   const overflow = items.length - visible.length;
+                  const nextTodayStartMin = cell.key === todayKey
+                    ? (() => {
+                        const minM = (policy?.gridStartHour ?? 7) * 60;
+                        for (let m = minM; m <= maxStartToday; m += effectiveStep) {
+                          if (!isPastSlotOccurrence(cell.key, m, nowMs)) return m;
+                        }
+                        return minM;
+                      })()
+                    : 8 * 60;
                   return (
                     <div
                       key={cell.key}
-                      title={isPastDay ? tr('Đã quá thời gian này.') : undefined}
-                      onClick={canPickDay ? () => setTouchPickerDay({ dayKey: cell.key, rawStartMin: 8 * 60 }) : undefined}
+                      title={
+                        isPastOrExhaustedDay
+                          ? tr('Đã quá thời gian này.')
+                          : isCapacityDisabledDay
+                            ? proposalCapacityMessage
+                            : undefined
+                      }
+                      onClick={canPickDay ? () => setTouchPickerDay({ dayKey: cell.key, rawStartMin: nextTodayStartMin }) : undefined}
                       className={`flex min-h-[92px] flex-col p-1.5 transition-colors ${
                         isSelectedCell
                           ? 'bg-rp-brand-tint/30 ring-1 ring-inset ring-rp-brand-border'
-                          : isPastDay
+                          : isPastOrExhaustedDay
                             ? 'bg-gray-100/75 text-rp-text-muted/70'
-                            : 'bg-white'
-                      } ${canPickDay ? 'cursor-pointer hover:bg-[#FFF9FA]' : ''}`}
+                            : isCapacityDisabledDay
+                              ? 'bg-slate-50/80'
+                              : 'bg-white'
+                      } ${canPickDay ? 'cursor-pointer hover:bg-[#FFF9FA]' : isPastOrExhaustedDay || isCapacityDisabledDay ? 'cursor-not-allowed' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <button
@@ -3261,7 +3551,7 @@ export default function InteractiveSlotCalendar({
                               setAnchor(cell.key);
                             }
                           }}
-                          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11.5px] font-bold transition-all ${
+                          className={`rp-num-center inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11.5px] font-bold leading-none transition-all ${
                             cell.isToday && isSelectedCell
                               ? 'bg-rp-brand-pressed text-white ring-2 ring-rp-brand-border ring-offset-1'
                               : cell.isToday
@@ -3292,19 +3582,43 @@ export default function InteractiveSlotCalendar({
                       <div className="mt-1 space-y-1">
                         {visible.map((ev) => {
                           const meta = getToneMeta(ev.tone);
+                          const isWeeklyPendingPattern = Boolean(
+                            ev.isWeeklyPattern
+                            && !ev.isSelectedDraft
+                            && (ev.tone === 'pending' || ev.tone === 'needsRevision')
+                          );
+                          const monthCardTooltip = ev.tone === 'needsRevision'
+                            ? tr('Lịch đã được giữ chỗ. Mở đề xuất để chỉnh sửa.')
+                            : isWeeklyPendingPattern
+                              ? `${ev.fullTitle || ev.title} · ${tr('Lịch hằng tuần đang chờ duyệt — ngày khai giảng sẽ xác lập khi Quản trị viên phê duyệt')}`
+                              : ev.isSelectedDraft && ev.hasVisibleDateConflict
+                                ? (ev.visibleConflictTooltip || tr('Khung giờ này đã có lịch vào ngày đang xem. Hệ thống sẽ kiểm tra lại khi chọn ngày bắt đầu.'))
+                                : ev.isSelectedDraft && ev.isRepresentativeProjection
+                                  ? tr('Nhấn để bỏ chọn khung giờ hằng tuần.')
+                                  : `${ev.fullTitle || ev.title} · ${tr(ev.statusLabel || meta.label)}`;
                           return (
                             <button
                               key={ev.id}
                               type="button"
+                              title={monthCardTooltip}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (ev.isSelectedDraft) removeSelectedSlotByKey(ev.selectedKey);
+                                if (ev.isSelectedDraft && !ev.locked) removeSelectedSlotByKey(ev.selectedKey);
                                 else openEventDetail(ev);
                               }}
-                              className={`flex w-full items-center gap-1 rounded px-1.5 py-0.5 text-left text-[10.5px] font-semibold ${meta.pill}`}
+                              className={`flex w-full items-center gap-1 rounded px-1.5 py-0.5 text-left text-[10.5px] font-semibold ${meta.pill} ${isWeeklyPendingPattern ? 'border border-dashed' : ''}`}
                             >
-                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
-                              <span className="truncate">{tr(ev.title)}</span>
+                              {isWeeklyPendingPattern ? (
+                                <Lock className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                              ) : (
+                                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
+                              )}
+                              <span className="min-w-0 flex-1 truncate">{tr(ev.title)}</span>
+                              {isWeeklyPendingPattern && ev.jlptLevelCode ? (
+                                <span className="shrink-0 rounded bg-white/80 px-1 text-[9px] font-bold leading-tight">
+                                  {ev.jlptLevelCode}
+                                </span>
+                              ) : null}
                             </button>
                           );
                         })}
@@ -3347,7 +3661,7 @@ export default function InteractiveSlotCalendar({
                       onClick={() => proposalConfig.onOpenCourseInfo()}
                       className="inline-flex h-8 items-center rounded-lg border border-amber-300 bg-white px-3 text-[12px] font-semibold text-amber-900 hover:bg-amber-100/70"
                     >
-                      {tr('Chọn ngày khai giảng mới')}
+                      {tr('Chọn ngày bắt đầu mới')}
                     </button>
                   )}
                 </div>
@@ -3389,9 +3703,12 @@ export default function InteractiveSlotCalendar({
                       jlptCode: row?.jlptLevelCode,
                     });
                   }}
+                  capacityLocked={proposalCapacityLocked}
+                  capacityLockedMessage={proposalCapacityMessage}
                   onOpenCourseInfo={() => proposalConfig?.onOpenCourseInfo?.()}
                   onClearSelection={() => (proposalConfig?.onClearAll ? proposalConfig.onClearAll() : clearAllSelectedSlots())}
                   onInspectProposal={(proposalId) => proposalConfig?.onInspectProposal?.(proposalId)}
+                  onEditRevisionProposal={(proposalId) => proposalConfig?.onEditRevisionProposal?.(proposalId)}
                   onWithdrawProposal={(proposalId) => proposalConfig?.onWithdrawProposal?.(proposalId)}
                   onReregisterProposal={(proposalId) => proposalConfig?.onReregisterProposal?.(proposalId)}
                   onRequestApprovedSlotAction={(slotObj) => {
@@ -3400,7 +3717,7 @@ export default function InteractiveSlotCalendar({
                     if (ev) setSelectedEvent(ev);
                   }}
                   onEditWeeklyPattern={(row, pat) => {
-                    if (!pat) return;
+                    if (proposalSelectionBlocked || !pat) return;
                     openAdjustTimeModal({
                       isSelectedDraft: true,
                       selectedKey: pat.selectedKey || pat.key,
@@ -3411,7 +3728,7 @@ export default function InteractiveSlotCalendar({
                     });
                   }}
                   onDeselectWeeklyPattern={(row, pat) => {
-                    if (!pat) return;
+                    if (proposalSelectionBlocked || !pat) return;
                     const keyToRemove = pat.selectedKey || pat.key;
                     if (row?.hasValidStartDate && pat.affectedOccurrenceCount > 1) {
                       openCancelConfirmModal({
@@ -3453,7 +3770,12 @@ export default function InteractiveSlotCalendar({
                   }}
                   onJumpToPatternOnCalendar={(row, pat) => {
                     if (!pat) return;
-                    const matchingOcc = (row?.occurrences || []).find((o) => o.weeklyKey === pat.key);
+                    const isUnapprovedRow = Boolean(
+                      row?.isSelectedDraft || row?.status === 'PendingReview' || row?.status === 'ChangesRequested'
+                    );
+                    const matchingOcc = isUnapprovedRow
+                      ? null
+                      : (row?.occurrences || []).find((o) => o.weeklyKey === pat.key);
                     const matchedEv = matchingOcc
                       ? calendarEvents.find(
                         (e) => e.dayKey === matchingOcc.dayKey
@@ -3462,7 +3784,9 @@ export default function InteractiveSlotCalendar({
                       )
                       : null;
                     jumpToCalendarTarget({
-                      dayKey: matchingOcc?.dayKey || pat.dayKeyHint || row?.expectedStartDate || todayKey,
+                      dayKey: isUnapprovedRow
+                        ? (pat.dayKeyHint || todayKey)
+                        : (matchingOcc?.dayKey || pat.dayKeyHint || row?.expectedStartDate || todayKey),
                       startMin: pat.startMinute,
                       highlightKeys: [matchedEv?.id, pat.key, pat.selectedKey].filter(Boolean),
                       statusGroup: row?.statusGroup,
@@ -3492,7 +3816,7 @@ export default function InteractiveSlotCalendar({
                     context="calendar"
                     illustration="calendar"
                     title={tr('Chưa có lịch đăng ký nào khớp điều kiện đang xem')}
-                    description={tr('Nhấn "Đăng ký giờ", "Điền nhanh", điều chỉnh bộ lọc hoặc chuyển sang chế độ Lịch để chọn trực tiếp các khung giờ 90 phút.')}
+                    description={trf('Nhấn "Đăng ký giờ", "Điền nhanh", điều chỉnh bộ lọc hoặc chuyển sang chế độ Lịch để chọn trực tiếp các khung giờ {0} phút.', { 0: durationMinutes })}
                   />
                 </div>
               ) : (() => {
@@ -3506,10 +3830,10 @@ export default function InteractiveSlotCalendar({
 
                   const canEditDirect = Boolean(ev.isSelectedDraft);
                   const canRequestChange = Boolean(
-                    !ev.isSelectedDraft && s && s.isApproved && !s.isDeleted && !s.isInCohort && !s.changeRequestedAt && !s.cancelRequestedAt && isFuture && onRequestChangeSlot
+                    !proposalMode && !ev.isSelectedDraft && s && s.isApproved && !s.isDeleted && !s.isInCohort && !s.changeRequestedAt && !s.cancelRequestedAt && isFuture && onRequestChangeSlot
                   );
                   const canRequestApprovedCancel = Boolean(
-                    !ev.isSelectedDraft && s && s.isApproved && !s.isDeleted && !s.isInCohort && (s.bookedCount ?? 0) === 0 && !s.cancelRequestedAt && isFuture && onRequestCancelSlot
+                    !proposalMode && !ev.isSelectedDraft && s && s.isApproved && !s.isDeleted && !s.isInCohort && (s.bookedCount ?? 0) === 0 && !s.cancelRequestedAt && isFuture && onRequestCancelSlot
                   );
                   const canLegacyDeletePending = Boolean(
                     s && !s.isApproved && !s.rejectedAt && !s.isDeleted && (s.bookedCount ?? 0) === 0 && !s.isInCohort && onDeletePendingSlot
@@ -3621,40 +3945,40 @@ export default function InteractiveSlotCalendar({
                     {/* Desktop 5-Column Compact Table (Legacy Single-Slot Mode) */}
                     <div className="hidden max-h-[calc(100dvh-250px)] overflow-auto md:block">
                       <table className="w-full min-w-[680px] border-collapse text-left text-[13px]">
-                        <thead className="sticky top-0 z-10 border-b border-rp-line bg-[#FAF7F9] text-[11.5px] font-semibold uppercase tracking-wide text-rp-text-muted">
+                        <thead className="sticky top-0 z-10 border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
                           <tr>
-                            <th className="px-4 py-2.5">
+                            <th className="px-4 py-2.5 text-left align-middle">
                               <button
                                 type="button"
                                 onClick={() => toggleTableSort('nearest')}
-                                className="inline-flex items-center gap-1 font-semibold uppercase text-rp-text-muted hover:text-rp-brand-strong"
+                                className="inline-flex items-center gap-1 font-semibold text-rp-brand-strong hover:text-rp-brand-deep"
                               >
                                 <span>{tr('Ngày')}</span>
                                 <ArrowDownUp className="h-3 w-3 opacity-70" />
                               </button>
                             </th>
-                            <th className="px-4 py-2.5">
+                            <th className="px-4 py-2.5 text-left align-middle">
                               <button
                                 type="button"
                                 onClick={() => toggleTableSort('startTime')}
-                                className="inline-flex items-center gap-1 font-semibold uppercase text-rp-text-muted hover:text-rp-brand-strong"
+                                className="inline-flex items-center gap-1 font-semibold text-rp-brand-strong hover:text-rp-brand-deep"
                               >
                                 <span>{tr('Giờ dạy')}</span>
                                 <ArrowDownUp className="h-3 w-3 opacity-70" />
                               </button>
                             </th>
-                            <th className="px-4 py-2.5">{tr('Loại lịch')}</th>
-                            <th className="px-4 py-2.5">
+                            <th className="px-4 py-2.5 text-center align-middle whitespace-nowrap">{tr('Loại lịch')}</th>
+                            <th className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => toggleTableSort('status')}
-                                className="inline-flex items-center gap-1 font-semibold uppercase text-rp-text-muted hover:text-rp-brand-strong"
+                                className="inline-flex items-center justify-center gap-1 font-semibold text-rp-brand-strong hover:text-rp-brand-deep"
                               >
                                 <span>{tr('Trạng thái')}</span>
                                 <ArrowDownUp className="h-3 w-3 opacity-70" />
                               </button>
                             </th>
-                            <th className="px-4 py-2.5 text-right">{tr('Thao tác')}</th>
+                            <th className="px-4 py-2.5 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-rp-line/70">
@@ -3676,10 +4000,10 @@ export default function InteractiveSlotCalendar({
 
                             return (
                               <tr key={ev.id} data-testid={`schedule-table-row-${ev.id}`} className="transition-colors hover:bg-rp-bg-2/40">
-                                <td className="px-4 py-2.5 whitespace-nowrap">
+                                <td className="px-4 py-2.5 align-middle whitespace-nowrap">
                                   <div className="font-medium text-rp-text">{row.dayPrimaryText}</div>
                                 </td>
-                                <td className="px-4 py-2.5 whitespace-nowrap">
+                                <td className="px-4 py-2.5 align-middle whitespace-nowrap">
                                   <span className="font-bold tabular-nums text-rp-text">
                                     {clockFromMinutes(row.start)}–{clockFromMinutes(row.end)}
                                   </span>
@@ -3687,13 +4011,13 @@ export default function InteractiveSlotCalendar({
                                     ({trf('{0} phút', { 0: row.mins })})
                                   </span>
                                 </td>
-                                <td className="px-4 py-2.5">
+                                <td className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
                                   <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${typeBadgeClass}`}>
                                     <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${typeDotClass}`} />
                                     {tr(row.eventTypeLabel)}
                                   </span>
                                 </td>
-                                <td className="px-4 py-2.5 whitespace-nowrap">
+                                <td className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
                                   <span
                                     data-status-key={row.statusKey}
                                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${row.statusPillClass}`}
@@ -3702,8 +4026,8 @@ export default function InteractiveSlotCalendar({
                                     {row.statusDisplayLabel}
                                   </span>
                                 </td>
-                                <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                <td className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
+                                  <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
                                     {row.primaryAction && (
                                       <button
                                         type="button"
@@ -3895,36 +4219,27 @@ export default function InteractiveSlotCalendar({
         <Modal
           open={Boolean(adjustingEvent)}
           onClose={() => setAdjustingEvent(null)}
-          title={tr('Điều chỉnh khung giờ 90 phút')}
+          title={trf('Điều chỉnh khung giờ {0} phút', { 0: durationMinutes })}
           size="sm"
         >
           <form onSubmit={handleConfirmAdjustTime} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="block text-[12.5px] font-semibold text-rp-text-2">
-                  {tr('Ngày dạy')}
-                </label>
-                <DatePicker
-                  size="sm"
-                  fullWidth
-                  clearable={false}
-                  min={todayKey}
-                  value={adjustDateKey}
-                  onChange={(iso) => { if (iso) { setAdjustDateKey(iso); setAdjustError(''); } }}
-                  triggerClassName="bg-white"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="block text-[12.5px] font-semibold text-rp-text-2">
-                  {tr('Giờ bắt đầu (90 phút)')}
-                </label>
-                <TimeInput
-                  required
-                  value={adjustTimeClock}
-                  aria-label={tr('Giờ bắt đầu (90 phút)')}
-                  onChange={(e) => { setAdjustTimeClock(e.target.value); setAdjustError(''); }}
-                />
-              </div>
+            <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              <DatePicker
+                size="sm"
+                fullWidth
+                clearable={false}
+                label={tr('Ngày dạy')}
+                min={todayKey}
+                value={adjustDateKey}
+                onChange={(iso) => { if (iso) { setAdjustDateKey(iso); setAdjustError(''); } }}
+              />
+              <TimeInput
+                size="sm"
+                required
+                label={trf('Giờ bắt đầu ({0} phút)', { 0: durationMinutes })}
+                value={adjustTimeClock}
+                onChange={(e) => { setAdjustTimeClock(e.target.value); setAdjustError(''); }}
+              />
             </div>
             {adjustError && (
               <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-800">
@@ -4004,7 +4319,7 @@ export default function InteractiveSlotCalendar({
             }
             description={
               isRecurringDeselect
-                ? trf('Khung giờ này thuộc lịch lặp hàng tuần. Bỏ chọn sẽ xóa toàn bộ {0} buổi dự kiến tương ứng trong khóa học để giữ lịch 10 tuần nhất quán.', { 0: affectedRecurringCount })
+                ? trf('Khung giờ này thuộc lịch lặp hàng tuần. Bỏ chọn sẽ xóa toàn bộ {0} buổi dự kiến tương ứng trong khóa học để giữ lịch {1} tuần nhất quán.', { 0: affectedRecurringCount, 1: proposalDurationWeeks })
                 : cancelingEvent.isSelectedDraft
                   ? 'Khung giờ này mới đang được chọn tạm trên lịch và chưa gửi lên hệ thống. Sau khi bỏ chọn, bạn có thể chọn lại bất cứ lúc nào.'
                   : isApprovedSlot
@@ -4020,16 +4335,16 @@ export default function InteractiveSlotCalendar({
               </p>
 
               {isApprovedSlot && (
-                <label className="block text-[12.5px] font-semibold text-rp-text-2">
-                  {tr('Lý do xin hủy (gửi quản trị viên)')}
-                  <input
+                <div className="pt-1">
+                  <Input
+                    size="sm"
+                    label={tr('Lý do xin hủy (gửi quản trị viên)')}
                     value={cancelModalReason}
                     onChange={(e) => setCancelModalReason(e.target.value)}
                     maxLength={1000}
                     placeholder={tr('Nhập lý do cần hủy khung giờ này…')}
-                    className="mt-1 h-9 w-full rounded-xl border border-rp-line px-3 text-[13px] font-normal"
                   />
-                </label>
+                </div>
               )}
 
               {isApprovedSlot && !cancelDaysLeadOk && (
@@ -4065,7 +4380,7 @@ export default function InteractiveSlotCalendar({
                 clearable={false}
                 min={todayKey}
                 value={touchPickerDay.dayKey}
-                placeholder={tr('dd/MM/yyyy')}
+                placeholder={tr('DD/MM/YYYY')}
                 triggerClassName="bg-white border-rp-line shadow-2xs hover:border-[#E5B8C5]"
                 onChange={(iso) => {
                   if (iso) setTouchPickerDay((cur) => ({ ...cur, dayKey: iso }));
@@ -4082,32 +4397,22 @@ export default function InteractiveSlotCalendar({
                           : 'bg-amber-700'
                     }`}
                   >
-                    {trf('{0}/{1} buổi mỗi tuần', {
+                    {trf('{0} buổi mỗi tuần · {1} giờ/tuần', {
                       0: proposalWeeklyCount,
-                      1: proposalMaxPerWeek,
+                      1: proposalWeeklyHours,
                     })}
                   </span>
-                  {proposalOverLimit ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
-                      <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
-                      {trf('Vượt tối đa {0} buổi/tuần', { 0: proposalMaxPerWeek })}
-                    </span>
-                  ) : proposalHasConflict ? (
+                  {proposalHasConflict ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-800">
                       <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
                       {trf('{0} khung cần điều chỉnh', { 0: Math.max(1, proposalInvalidPatternCount) })}
                     </span>
-                  ) : proposalWeeklyCount < proposalMinPerWeek ? (
+                  ) : proposalWeeklyCount < 1 ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
-                      {trf('Cần chọn thêm {0} buổi', { 0: proposalMinPerWeek - proposalWeeklyCount })}
+                      {tr('Vui lòng chọn ít nhất một khung giờ.')}
                     </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                      {tr('Đủ điều kiện mở lớp')}
-                    </span>
-                  )}
+                  ) : null}
                 </div>
               )}
             </div>
@@ -4170,8 +4475,16 @@ export default function InteractiveSlotCalendar({
               <button
                 key={ev.id}
                 type="button"
-                onClick={() => { setMonthDayModal(null); setSelectedEvent(ev); }}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${getToneMeta(ev.tone).card}`}
+                onClick={() => {
+                  setMonthDayModal(null);
+                  if (ev.isSelectedDraft && !ev.locked) removeSelectedSlotByKey(ev.selectedKey);
+                  else openEventDetail(ev);
+                }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left ${getToneMeta(ev.tone).card} ${
+                  ev.isWeeklyPattern && !ev.isSelectedDraft && (ev.tone === 'pending' || ev.tone === 'needsRevision')
+                    ? 'border-dashed'
+                    : ''
+                }`}
               >
                 <span className="text-[13px] font-semibold">{tr(ev.title)}</span>
                 <span className="text-[11px]">{tr(ev.statusLabel || '')}</span>
@@ -4193,9 +4506,9 @@ export default function InteractiveSlotCalendar({
             const meta = getToneMeta(selectedEvent.tone);
             const s = selectedEvent.slot;
             const isFuture = s ? (backendUtcDate(s.startTime)?.getTime() || 0) > nowMs : true;
-            const canDeletePending = Boolean(s && !s.isApproved && !s.rejectedAt && (s.bookedCount ?? 0) === 0 && !s.isInCohort && onDeletePendingSlot);
-            const canRequestChange = Boolean(s && s.isApproved && !s.isInCohort && !s.changeRequestedAt && !s.cancelRequestedAt && isFuture && onRequestChangeSlot);
-            const canRequestCancel = Boolean(s && s.isApproved && !s.isInCohort && (s.bookedCount ?? 0) === 0 && !s.cancelRequestedAt && isFuture && onRequestCancelSlot);
+            const canDeletePending = Boolean(!proposalMode && s && !s.isApproved && !s.rejectedAt && (s.bookedCount ?? 0) === 0 && !s.isInCohort && onDeletePendingSlot);
+            const canRequestChange = Boolean(!proposalMode && s && s.isApproved && !s.isInCohort && !s.changeRequestedAt && !s.cancelRequestedAt && isFuture && onRequestChangeSlot);
+            const canRequestCancel = Boolean(!proposalMode && s && s.isApproved && !s.isInCohort && (s.bookedCount ?? 0) === 0 && !s.cancelRequestedAt && isFuture && onRequestCancelSlot);
             const leadHours = Number(policy?.cancellationLeadHours) || 168;
             const leadDays = Math.max(1, Math.round(leadHours / 24));
             const cancelDaysLeadOk = s ? ((backendUtcDate(s.startTime)?.getTime() || 0) - nowMs) >= leadHours * 3600_000 : false;
@@ -4249,7 +4562,7 @@ export default function InteractiveSlotCalendar({
                   </div>
                 )}
 
-                {selectedEvent.isSelectedDraft && selectedEvent.selectedKey && (
+                {selectedEvent.isSelectedDraft && selectedEvent.selectedKey && !selectedEvent.locked && !proposalSelectionBlocked && (
                   <div className="flex flex-wrap gap-2 border-t border-rp-line pt-3">
                     <button
                       type="button"
@@ -4292,17 +4605,15 @@ export default function InteractiveSlotCalendar({
                 )}
 
                 {(canRequestChange || canRequestCancel) && (
-                  <div className="space-y-2 border-t border-rp-line pt-3">
-                    <label className="block text-[12px] font-medium text-rp-text-2">
-                      {tr('Lý do gửi quản trị viên')}
-                      <input
-                        value={actionReason}
-                        onChange={(e) => setActionReason(e.target.value)}
-                        maxLength={1000}
-                        placeholder={tr('Nhập lý do cần điều chỉnh hoặc hủy khung giờ…')}
-                        className="mt-1 h-9 w-full rounded-lg border border-rp-line px-3 text-[13px]"
-                      />
-                    </label>
+                  <div className="space-y-2.5 border-t border-rp-line pt-3.5">
+                    <Input
+                      size="sm"
+                      label={tr('Lý do gửi quản trị viên')}
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      maxLength={1000}
+                      placeholder={tr('Nhập lý do cần điều chỉnh hoặc hủy khung giờ…')}
+                    />
                     <div className="flex flex-wrap gap-2">
                       {canRequestChange && (
                         <button

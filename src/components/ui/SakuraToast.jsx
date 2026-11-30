@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CheckmarkIcon, ErrorIcon, LoaderIcon } from 'react-hot-toast';
 import { X } from 'lucide-react';
 import { useLocale } from '@/locales/locale.js';
@@ -25,13 +26,19 @@ const TONE_META = {
   loading: { label: 'Đang xử lý', icon: () => <LoaderIcon primary="#E05A7A" secondary="#F6D3DD" /> },
 };
 
-export default function SakuraToast({ t, item, onDismiss }) {
+export default function SakuraToast({ t, item, onDismiss, onExpire }) {
   const { tr } = useLocale();
   const meta = TONE_META[item?.tone] || TONE_META.info;
   const isError = item?.tone === 'error';
   const statusLabel = tr(meta.label);
   const headline = item?.title || item?.message;
   const detail = item?.title && item?.message ? item.message : null;
+
+  useEffect(() => {
+    if (t && t.visible === false && item?.id) {
+      onExpire?.(item.id);
+    }
+  }, [item?.id, onExpire, t, t?.visible]);
 
   return (
     <div
@@ -40,7 +47,7 @@ export default function SakuraToast({ t, item, onDismiss }) {
       aria-atomic="true"
       data-toast-tone={item?.tone || 'info'}
       className={cx(
-        'rp-toast group pointer-events-auto flex w-max min-w-[260px] max-w-[min(480px,calc(100vw-32px))] gap-3 rounded-xl bg-white py-3 pl-4 pr-2.5 text-[#363636]',
+        'rp-toast group pointer-events-auto flex w-max min-w-[260px] max-w-[min(480px,calc(100vw-32px))] gap-3 rounded-xl border border-[var(--rp-popup-border)] bg-[var(--rp-popup-bg)] py-3 pl-4 pr-2.5 text-rp-text',
         detail || item?.action ? 'items-start' : 'items-center',
         t?.visible ? 'rp-toast-enter' : 'rp-toast-leave',
       )}
@@ -54,7 +61,7 @@ export default function SakuraToast({ t, item, onDismiss }) {
           <span className="sr-only">{tr(statusLabel)}: </span>
           {headline}
         </p>
-        {detail && <p className="mt-0.5 text-[13.5px] leading-5 text-[#5f5a5c]">{detail}</p>}
+        {detail && <p className="mt-0.5 text-[13.5px] leading-5 text-rp-text-2">{detail}</p>}
         {item?.action && (
           <button
             type="button"
@@ -74,7 +81,7 @@ export default function SakuraToast({ t, item, onDismiss }) {
         onClick={() => onDismiss(item.id)}
         aria-label={tr('Đóng thông báo')}
         className={cx(
-          'rp-focus flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#9a9396] opacity-70 transition-opacity hover:bg-black/5 hover:text-[#363636] hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100',
+          'rp-focus flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rp-text-muted opacity-75 transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100',
           (detail || item?.action) && 'self-start',
         )}
       >

@@ -1,21 +1,17 @@
-# React + Vite
+# RikiPath.Web
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 and Vite frontend for RikiPath. The app serves public pages and the Learner, Mentor, Content Author, and Admin workspaces.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install Node.js 22 and run `npm ci` in this directory.
+2. Copy `.env.example` to a local, untracked `.env` and set `VITE_BACKEND_TARGET` to the local Backend URL if it differs from `http://localhost:5265`.
+3. Run `npm run dev` and open `http://localhost:5173`.
 
-## React Compiler
+Vite proxies `/api` and `/hubs` to `VITE_BACKEND_TARGET`. Keep credentials out of tracked files. A separate deployment can set `VITE_API_BASE` to its approved API URL.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Quality checks
 
-## Expanding the ESLint configuration
+Run `npm run lint`, `npm run build`, `npm run check:ui`, and `node scripts/check-locales.mjs --strict`. Inspect affected screens in the browser when an appropriate environment is available. This repository does not maintain automated test files.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-
-## RikiPath standards
-
-UI, motion, product terminology and VI/JA localization rules live in [`docs/standards/`](docs/standards/).
-Check the Japanese dictionaries with `node scripts/check-locales.mjs`.
+UI, motion, product terminology, and VI/JA localization standards live in [docs/standards/](docs/standards/). The precedence and change control rules are in [the standards index](docs/standards/README.md).

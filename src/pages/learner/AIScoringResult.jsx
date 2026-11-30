@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { getSession } from '@/app/auth/session.js';
-import { PenLine } from 'lucide-react';
+import { Award, PenLine, Ticket } from 'lucide-react';
 import {
   Badge,
   Banner,
@@ -12,10 +12,11 @@ import {
   Card,
   ContextualEmptyState,
   ContextualErrorState,
+  DetailPageHeader,
   PageContainer,
   SakuraLoader,
 } from '@/components/ui';
-import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
+import { ControlGroup, CounterPill } from '@/features/learner-ui';
 import { notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
 import {
@@ -24,20 +25,12 @@ import {
   regradePracticeSubmission,
 } from '@/features/practice/api/practiceSubmissionApi.js';
 import { LearnerShell } from '@/layouts';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
-import { parseUtcDate } from '@/utils/vnDateTime.js';
+import { useLocale } from '@/locales/locale.js';
+
+import { formatDateTime } from '@/utils/dateTimeFormat.js';
 
 function formatWhen(value) {
-  if (!value) return '';
-  const date = parseUtcDate(value);
-  if (!date || Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(currentIntlTag(), {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTime(value, '');
 }
 
 export default function AIScoringResult() {
@@ -107,16 +100,18 @@ export default function AIScoringResult() {
   return (
     <LearnerShell pathname="/ai-scoring" breadcrumb={tr('Kết quả chấm')}>
       <PageContainer width="default" className="space-y-4">
-        <IllustratedPageHeader
-          icon="achievement"
-          tone="peach"
-          eyebrow={tr('LỊCH SỬ CHẤM ĐIỂM AI')}
+        <DetailPageHeader
+          compact
+          backFallbackTo="/riki/essay/"
+          backLabel="Về Luyện viết"
+          backOriginLabel="Quay lại"
+          icon={Award}
           title={tr('Kết quả luyện viết & nói')}
           description={tr('Xem lại các bài đã nộp, tiêu chí đánh giá và yêu cầu chấm lại khi cần.')}
           actions={
             <ControlGroup>
               {totalAiQuota !== null && (
-                <CounterPill tone={totalAiQuota > 0 ? 'brand' : 'neutral'}>
+                <CounterPill icon={Ticket} tone={totalAiQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI còn: {0}', { 0: totalAiQuota })}
                 </CounterPill>
               )}

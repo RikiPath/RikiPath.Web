@@ -8,7 +8,7 @@ import WorkbookPreview from './WorkbookPreview.jsx';
 import { workbookEditKey } from '@/features/content-author/utils/workbookModel.js';
 
 import { ContentAuthorShell } from '@/layouts';
-import { Button, CustomSelect, EmptyState, FeatureIcon, Modal, PageContainer, PageHeader, SakuraLoader, Tabs } from '@/components/ui';
+import { Button, CustomSelect, EmptyState, FeatureIcon, Modal, PageContainer, PageHeader, RichQuestionText, SakuraLoader, Tabs } from '@/components/ui';
 import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -160,18 +160,18 @@ function DiffModal({ row, entityType, onClose }) {
             </div>
 
             <div className="rp-scroll-x rounded-xl border border-rp-line">
-              <table className="w-full min-w-[540px] text-center text-sm">
+              <table className="w-full min-w-[540px] text-left text-sm">
                 <thead>
-                  <tr className="border-b border-rp-line bg-rp-bg-2 text-xs font-semibold uppercase tracking-wider text-rp-text-muted">
-                    <th className="w-36 px-4 py-3">{tr('Trường dữ liệu')}</th>
-                    <th className="border-r border-rp-line bg-rp-bg-2/80 px-4 py-3 text-rp-text-2">
-                      <div className="flex items-center justify-center gap-1.5">
+                  <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-xs font-semibold text-rp-brand-strong">
+                    <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Trường dữ liệu')}</th>
+                    <th scope="col" className="border-r border-rp-line bg-rp-bg-2/80 px-4 py-3 text-left align-middle text-rp-text-2">
+                      <div className="flex items-center justify-start gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full bg-rp-text-disabled" />
                         {tr('Hiện tại trong DB (Cũ)')}
                       </div>
                     </th>
-                    <th className="bg-amber-50/50 px-4 py-3 text-amber-900">
-                      <div className="flex items-center justify-center gap-1.5">
+                    <th scope="col" className="bg-amber-50/50 px-4 py-3 text-left align-middle text-amber-900">
+                      <div className="flex items-center justify-start gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
                         {tr('Trong file Excel (Mới)')}
                       </div>
@@ -183,10 +183,10 @@ function DiffModal({ row, entityType, onClose }) {
                     const { from, to } = splitChange(changeText);
                     return (
                       <tr key={field} className="transition hover:bg-rp-bg-2/40">
-                        <td className="bg-rp-bg-2/40 px-4 py-3 align-top font-semibold text-rp-text-2">
+                        <td className="bg-rp-bg-2/40 px-4 py-3 align-middle font-semibold text-rp-text-2 whitespace-nowrap">
                           {fieldLabel(field)}
                         </td>
-                        <td className="break-words whitespace-pre-wrap border-r border-rp-line bg-rp-bg-2/30 px-4 py-3 align-top font-mono text-xs text-rp-text-2">
+                        <td className="break-words whitespace-pre-wrap border-r border-rp-line bg-rp-bg-2/30 px-4 py-3 align-middle font-mono text-xs text-rp-text-2">
                           {from ? (
                             <span className="line-through decoration-rose-400 text-rp-text-muted">
                               {from}
@@ -195,7 +195,7 @@ function DiffModal({ row, entityType, onClose }) {
                             <span className="font-sans italic text-rp-text-disabled">{tr('(Trống)')}</span>
                           )}
                         </td>
-                        <td className="break-words whitespace-pre-wrap bg-amber-50/20 px-4 py-3 align-top font-mono text-xs font-semibold text-amber-900">
+                        <td className="break-words whitespace-pre-wrap bg-amber-50/20 px-4 py-3 align-middle font-mono text-xs font-semibold text-amber-900">
                           {to ? (
                             <span className="rounded bg-amber-100/80 px-1.5 py-0.5 text-amber-900">
                               {to}
@@ -315,7 +315,7 @@ function DiffModal({ row, entityType, onClose }) {
                           <div className="flex items-start justify-between gap-2">
                             <div className="font-semibold leading-snug text-rp-text">
                               <span className="mr-1.5 text-rp-brand-strong">{tr('Câu')}{' '}{q.SortOrder ?? (qIdx + 1)}:</span>
-                              {q.QuestionText}
+                              <RichQuestionText text={q.QuestionText} />
                             </div>
                             {q.AudioUrl && (
                               <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rp-brand-tint px-1.5 py-0.5 text-[10px] font-semibold text-rp-brand-strong">
@@ -338,10 +338,10 @@ function DiffModal({ row, entityType, onClose }) {
                                     }`}
                                 >
                                   <div className="flex items-center gap-1.5">
-                                    <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] ${opt.IsCorrect ? 'bg-emerald-600 text-white' : 'bg-rp-bg-2 text-rp-text-2'}`}>
+                                    <span className={`rp-num-center flex h-4 w-4 items-center justify-center rounded-full text-[10px] leading-none ${opt.IsCorrect ? 'bg-emerald-600 text-white' : 'bg-rp-bg-2 text-rp-text-2'}`}>
                                       {String.fromCharCode(65 + oIdx)}
                                     </span>
-                                    <span>{opt.OptionText}
+                                    <span><RichQuestionText text={opt.OptionText} />
                                       {(opt.ImageUrl ?? opt.imageUrl) && <img src={opt.ImageUrl ?? opt.imageUrl} alt={tr('Hình đáp án')} className="max-h-32 max-w-full rounded-md" />}
                                     </span>
                                   </div>
@@ -684,7 +684,7 @@ function ContentImportPreviewPage() {
         },
         onSuccess: (_, savedBatchId) => {
             refreshAuthorContent(savedBatchId);
-            notify.success('Đã gửi nội dung để Admin xét duyệt.', '', { key: 'import-submit-review', replace: true });
+            notify.success('Đã gửi nội dung để Quản trị viên xét duyệt.', '', { key: 'import-submit-review', replace: true });
         },
         onError: (err) => notify.apiError(err, 'Không gửi được nội dung để duyệt', {
             key: 'import-submit-review',
@@ -881,7 +881,7 @@ function ContentImportPreviewPage() {
                         <span>{tr('Nhập Excel')}</span>
                     </span>
                 }
-                description={tr('Tải tệp .xlsx để đối chiếu dữ liệu, chỉnh sửa trực tiếp nếu cần, lưu lô nháp hoặc gửi Admin duyệt.')}
+                description={tr('Tải tệp .xlsx để đối chiếu dữ liệu, chỉnh sửa trực tiếp nếu cần, lưu lô nháp hoặc gửi Quản trị viên duyệt.')}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button as={Link} to="?view=history" variant="secondary" size="sm" icon={History}>
@@ -979,7 +979,7 @@ function ContentImportPreviewPage() {
                                     preview.reset();
                                 }}
                                 options={[
-                                    { value: '', label: 'Tất cả sheet trong file' },
+                                    { value: '', label: tr('Tất cả') },
                                     ...CONTENT_IMPORT_TYPES.map((t) => ({
                                         value: t.value,
                                         label: trf('Chỉ {0}', { 0: t.label }),
@@ -1104,7 +1104,7 @@ function ContentImportPreviewPage() {
                                     disabled={!canSendForReview}
                                     className="rounded-xl bg-rp-brand-strong px-4 py-2.5 text-sm font-semibold text-white hover:bg-rp-brand-strong disabled:cursor-not-allowed disabled:opacity-50 rp-press"
                                 >
-                                    {submitReview.isPending ? tr('Đang gửi duyệt…') : tr('Gửi admin duyệt')}
+                                    {submitReview.isPending ? tr('Đang gửi duyệt…') : tr('Gửi Quản trị viên duyệt')}
                                 </button>}
                             </div>
                         </div>
@@ -1123,7 +1123,7 @@ function ContentImportPreviewPage() {
                                 <p className="font-semibold">
                                     {submitReview.isSuccess
                                         ? submitReview.data > 0
-                                            ? 'Đã gửi ' + submitReview.data + ' nội dung cho admin duyệt.'
+                                            ? 'Đã gửi ' + submitReview.data + ' nội dung cho Quản trị viên duyệt.'
                                             : tr('Lô này đã được gửi duyệt.')
                                         : 'Đã lưu ' + (confirmResult.draftsCreatedCount ?? 0) + ' bản nháp.'}
                                     {confirmResult.skippedCount > 0 && ' Đã bỏ qua ' + confirmResult.skippedCount + ' dòng khi lưu.'}
@@ -1154,9 +1154,7 @@ function ContentImportPreviewPage() {
                                         }`}
                                 >
                                     <span>{ENTITY_LABELS[s.entityType] ?? s.sheetName}</span>
-                                    <span className={`rounded-full px-2 py-0.5 text-xs ${isSelected ? 'bg-rp-brand-soft text-rp-brand-strong' : 'bg-rp-bg-2 text-rp-text-2'}`}>
-                                        {s.totalRows}
-                                    </span>
+                                    <span className="text-xs font-medium tabular-nums text-rp-text-muted">({s.totalRows})</span>
                                     {s.errorCount > 0 && (
                                         <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">
                                            {trf('{0} lỗi', { 0: s.errorCount })}
@@ -1204,14 +1202,14 @@ function ContentImportPreviewPage() {
                             {/* Bảng so sánh dữ liệu */}
                             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-center text-sm">
-                                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
                                             <tr>
-                                                <th className="w-16 px-4 py-3">{tr('Dòng')}</th>
-                                                <th className="w-44 px-4 py-3">{tr('Mã / Khóa')}</th>
-                                                <th className="w-28 px-4 py-3">{tr('Trạng thái')}</th>
-                                                <th className="px-4 py-3">{tr('So sánh DB ➔ File Excel / Chi tiết')}</th>
-                                                <th className="w-24 px-4 py-3">{tr('Thao tác')}</th>
+                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Dòng')}</th>
+                                                <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Mã / Khóa')}</th>
+                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
+                                                <th scope="col" className="px-4 py-3 text-left align-middle">{tr('So sánh DB ➔ File Excel / Chi tiết')}</th>
+                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
@@ -1228,10 +1226,10 @@ function ContentImportPreviewPage() {
                                                                 : 'hover:bg-slate-50/60'
                                                             }`}
                                                     >
-                                                        <td className="px-4 py-3.5 align-top text-center tabular-nums text-xs font-mono text-slate-400">
+                                                        <td className="px-4 py-3.5 text-center align-middle tabular-nums text-xs font-mono text-slate-400 whitespace-nowrap">
                                                             {row.sourceRowNumber}
                                                         </td>
-                                                        <td className="px-4 py-3.5 align-top">
+                                                        <td className="px-4 py-3.5 text-left align-middle">
                                                             <div className="font-bold text-slate-900 break-words text-base">
                                                                 {row.rowKey}
                                                             </div>
@@ -1241,16 +1239,16 @@ function ContentImportPreviewPage() {
                                                                 </div>
                                                             )}
                                                         </td>
-                                                        <td className="px-4 py-3.5 align-top">
+                                                        <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
                                                             <ActionBadge action={row.action} />
                                                         </td>
-                                                        <td className="px-4 py-3.5 align-top">
+                                                        <td className="px-4 py-3.5 text-left align-middle">
                                                             <RowDetail
                                                                 row={row}
                                                                 onOpenDiff={() => setSelectedDiffRow(row)}
                                                             />
                                                         </td>
-                                                        <td className="px-4 py-3.5 align-top">
+                                                        <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
                                                             <Button
                                                                 type="button"
                                                                 variant="secondary"

@@ -97,7 +97,7 @@ export function FolderContextView({
           {files.map((file) => (
             <div
               key={file.id}
-              className="group flex flex-col justify-between gap-3 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+              className="rp-card-hover group flex flex-col justify-between gap-3 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <button
                 type="button"
@@ -220,7 +220,7 @@ export function FileContextView({
           {pages.map((page) => (
             <div
               key={page.id}
-              className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+              className="rp-card-hover group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <button
                 type="button"
@@ -326,7 +326,7 @@ export function FavoritePagesView({
           {pages.map((page) => (
             <div
               key={page.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+              className="rp-card-hover flex items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
             >
               <button
                 type="button"
@@ -435,32 +435,32 @@ export function AllSavedItemsView({
               placeholder={tr('Tìm từ, cách đọc, nghĩa hoặc ghi chú…')}
             />
           </div>
-          <div className="w-[155px]">
-            <CustomSelect
-              size="sm"
-              value={kind}
-              onChange={(val) => {
-                setKind(val);
-                setPage(1);
-              }}
-              options={NOTEBOOK_CONTENT_KINDS.map((k) => ({ value: k.id, label: tr(k.label) }))}
-            />
-          </div>
-          <div className="w-[165px]">
-            <CustomSelect
-              size="sm"
-              value={sortBy}
-              onChange={(val) => {
-                setSortBy(val);
-                setPage(1);
-              }}
-              options={[
-                { value: 'recent', label: tr('Mới cập nhật') },
-                { value: 'alpha', label: tr('Theo bảng chữ cái') },
-                { value: 'srs', label: tr('Ưu tiên có thẻ SRS') },
-              ]}
-            />
-          </div>
+          <CustomSelect
+            fitContent
+            size="sm"
+            label="Phân loại"
+            value={kind}
+            onChange={(val) => {
+              setKind(val);
+              setPage(1);
+            }}
+            options={NOTEBOOK_CONTENT_KINDS.map((k) => ({ value: k.id, label: tr(k.label) }))}
+          />
+          <CustomSelect
+            fitContent
+            size="sm"
+            label="Sắp xếp"
+            value={sortBy}
+            onChange={(val) => {
+              setSortBy(val);
+              setPage(1);
+            }}
+            options={[
+              { value: 'recent', label: tr('Mới cập nhật') },
+              { value: 'alpha', label: tr('Theo bảng chữ cái') },
+              { value: 'srs', label: tr('Ưu tiên có thẻ SRS') },
+            ]}
+          />
         </div>
       )}
 
@@ -512,7 +512,7 @@ export function AllSavedItemsView({
             {items.map((item) => (
               <div
                 key={item.noteEntryId}
-                className="flex flex-col justify-between gap-2.5 rounded-2xl border border-rp-line bg-white p-4 transition-colors hover:border-rp-brand-border hover:bg-rp-row-hover"
+                className="rp-card-hover flex flex-col justify-between gap-2.5 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs"
               >
                 <button
                   type="button"

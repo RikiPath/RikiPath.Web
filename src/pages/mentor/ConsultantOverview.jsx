@@ -33,11 +33,11 @@ const QUICK_ACTIONS = [
   { to: '/mentor-homework/', label: 'Bài tập & chấm điểm', note: 'Giao bài, xem bài nộp, chấm điểm', feature: 'writing' },
   { to: '/mentor-grading/', label: 'Chấm bài luyện tập', note: 'Đánh giá nhanh bài viết & nói JLPT', feature: 'mock' },
   { to: '/work-schedule/', label: 'Lịch làm việc', note: 'Buổi dạy sắp diễn ra & đã hoàn thành', feature: 'calendar' },
-  { to: '/mentor-shift-schedule/', label: 'Đăng ký lịch dạy', note: 'Đăng ký khung giờ & theo dõi duyệt', feature: 'calendar' },
+  { to: '/mentor-shift-schedule/', label: 'Đăng ký khung giờ', note: 'Đăng ký khung giờ mẫu & mở tuyển sinh', feature: 'calendar' },
   { to: '/mentor-attendance-kpi/', label: 'Điểm danh & KPI', note: 'Chỉ số giảng dạy thực tế', feature: 'reading' },
   { to: '/mentor-reviews/', label: 'Đánh giá học viên', note: 'Phản hồi từ học viên lớp nhóm', feature: 'grammar' },
   { to: '/mentor-disputes/', label: 'Khiếu nại & hỗ trợ', note: 'Theo dõi và phản hồi yêu cầu từ học viên', feature: 'neutral' },
-  { to: '/mentor-profile/', label: 'Hồ sơ chuyên môn', note: 'Giới thiệu, chứng chỉ & trạng thái duyệt', feature: 'neutral' },
+  { to: '/profile/?tab=professional', label: 'Hồ sơ chuyên môn', note: 'Giới thiệu, chứng chỉ & trạng thái duyệt', feature: 'neutral' },
 ];
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -109,7 +109,7 @@ function analyzeSessions(courses, nowMs, cohortNameMap) {
 function summarizeCohorts(courses, cohortNameMap) {
   const byCohort = new Map();
   for (const course of courses) {
-    if (course.status === 'Cancelled' || !course.cohortId) continue;
+    if (course.status === 'Cancelled' || course.status === 'PendingPayment' || !course.cohortId) continue;
     const cur = byCohort.get(course.cohortId) || {
       cohortId: course.cohortId,
       name: cohortNameMap.get(course.cohortId) || course.cohortName || course.name,
@@ -239,7 +239,7 @@ export default function ConsultantOverview() {
 
             <dl style={{ '--rp-grid-min': '13rem' }} className="rp-fluid-grid-fill">
               {stats.map((s) => (
-                <div key={s.label} className="rp-card-hover flex min-w-0 items-center gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-[var(--rp-space-card-pad)] shadow-xs">
+                <div key={s.label} className="flex min-w-0 items-center gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-[var(--rp-space-card-pad)] shadow-rp-xs">
                   <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${s.tone}`}>
                     <s.icon className="h-5 w-5" />
                   </span>
@@ -265,7 +265,7 @@ export default function ConsultantOverview() {
                       illustration="calendar"
                       title={tr('Chưa có buổi dạy sắp tới')}
                       description={tr('Buổi học xuất hiện khi lớp nhóm của bạn được công bố và có học viên ghi danh.')}
-                      action={<Link to="/mentor-shift-schedule/" className="rp-focus rp-link text-sm font-semibold">{tr('Đăng ký lịch dạy')}</Link>}
+                      action={<Link to="/mentor-shift-schedule/" className="rp-focus rp-link text-sm font-semibold">{tr('Đăng ký khung giờ')}</Link>}
                     />
                   ) : (
                     <div className="rounded-rp-input border border-rp-line bg-white p-4">
@@ -384,7 +384,7 @@ export default function ConsultantOverview() {
                         <Link
                           key={ch.cohortId}
                           to={`/mentor-study-courses/${ch.cohortId}/`}
-                          className="rp-card-hover block rounded-xl border border-rp-line bg-white p-3.5 transition hover:border-rp-brand-border"
+                          className="rp-focus rp-card-hover block rounded-xl border border-rp-line bg-rp-surface p-3.5 shadow-rp-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <Badge size="sm" tone="brand" icon={false}>{ch.level || 'JLPT'}</Badge>

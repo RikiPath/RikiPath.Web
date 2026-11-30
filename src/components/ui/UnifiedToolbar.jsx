@@ -68,15 +68,16 @@ export function UnifiedToolbar({
 
   const surfaceClass =
     surface === 'card'
-      ? 'rounded-rp-card border border-rp-line bg-rp-surface px-3 py-2.5 shadow-rp-xs sm:px-3.5'
+      ? 'rounded-rp-card border border-rp-line bg-rp-surface px-3 py-3 shadow-rp-xs sm:px-3.5'
       : surface === 'subtle'
-        ? 'rounded-rp-card border border-rp-line/80 bg-rp-bg-2/70 px-3 py-2'
+        ? 'rounded-rp-card border border-rp-line/80 bg-rp-bg-2/70 px-3 py-2.5'
         : '';
 
   return (
     <div
       role={ariaLabel ? 'region' : undefined}
       aria-label={ariaLabel ? tr(ariaLabel) : undefined}
+      data-translate-scope="deny"
       className={cx(
         'rp-unified-toolbar rp-admin-filterbar flex min-w-0 shrink-0 flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3',
         surfaceClass,
@@ -121,6 +122,7 @@ export function UnifiedToolbar({
         >
           {hasSearch && (
             <SearchInput
+              size={search.size || 'md'}
               fitContent={search.fitContent ?? true}
               value={search.value ?? ''}
               onChange={search.onChange}

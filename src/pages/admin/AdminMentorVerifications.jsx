@@ -19,6 +19,7 @@ import {
   CustomSelect,
   Field,
   Modal,
+  OverlayCard,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
@@ -43,7 +44,7 @@ import { useLocale } from '@/locales/locale.js';
 
 const STATUS_META = {
   Pending: { label: 'Chờ xét duyệt', tone: 'warning', dotClass: 'bg-rp-warning' },
-  ChangesRequested: { label: 'Cần bổ sung thông tin', tone: 'info', dotClass: 'bg-rp-info' },
+  ChangesRequested: { label: 'Cần bổ sung hồ sơ', tone: 'warning', dotClass: 'bg-rp-warning' },
   Rejected: { label: 'Không được phê duyệt', tone: 'danger', dotClass: 'bg-rp-danger' },
   Approved: { label: 'Đã phê duyệt', tone: 'success', dotClass: 'bg-rp-success' },
   Unverified: { label: 'Chưa gửi hồ sơ', tone: 'neutral', dotClass: 'bg-rp-text-disabled' },
@@ -118,24 +119,35 @@ export default function AdminMentorVerifications() {
         rejectionReason: decision === 'Reject' ? note : null,
         reviewNotes: decision === 'RequestChanges' || decision === 'Approve' ? note || null : null,
       }),
-    onSuccess: async () => {
+    onSuccess: async (_res, vars) => {
       setActionModal(null);
       setReason('');
       setReasonError('');
-      await invalidateAdminDomains(queryClient, ['mentors']);
-      if (selectedId) await queryClient.invalidateQueries({ queryKey: ['admin-mentor-verification', selectedId] });
-      notify.success(tr('Đã lưu quyết định xét duyệt hồ sơ Giáo viên.'), '', {
-        key: `admin-mentor-verify-${selectedId}`,
+      const msg = vars?.decision === 'Approve'
+        ? tr('Đã phê duyệt hồ sơ giáo viên.')
+        : vars?.decision === 'RequestChanges'
+          ? tr('Đã gửi yêu cầu bổ sung hồ sơ tới giáo viên.')
+          : vars?.decision === 'Reject'
+            ? tr('Đã từ chối hồ sơ giáo viên.')
+            : tr('Đã lưu quyết định xét duyệt hồ sơ Giáo viên.');
+      notify.success(msg, '', {
+        key: `admin-mentor-verify-${selectedId}-${vars?.decision || 'ok'}`,
         replace: true,
       });
+      await Promise.allSettled([
+        invalidateAdminDomains(queryClient, ['mentors']),
+        selectedId ? queryClient.invalidateQueries({ queryKey: ['admin-mentor-verification', selectedId] }) : Promise.resolve(),
+      ]);
     },
     onError: async (err) => {
-      await invalidateAdminDomains(queryClient, ['mentors']);
-      if (selectedId) await queryClient.invalidateQueries({ queryKey: ['admin-mentor-verification', selectedId] });
       notify.apiError(err, tr('Không thể xét duyệt hồ sơ'), {
         key: `admin-mentor-verify-err-${selectedId}`,
         replace: true,
       });
+      await Promise.allSettled([
+        invalidateAdminDomains(queryClient, ['mentors']),
+        selectedId ? queryClient.invalidateQueries({ queryKey: ['admin-mentor-verification', selectedId] }) : Promise.resolve(),
+      ]);
     },
   });
 
@@ -191,7 +203,7 @@ export default function AdminMentorVerifications() {
         <CustomSelect
           fitContent
           value={status}
-          aria-label={tr('Lọc theo trạng thái hồ sơ')}
+          aria-label={tr('Trạng thái')}
           onChange={(val) => {
             setStatus(val);
             const next = new URLSearchParams(params);
@@ -199,7 +211,7 @@ export default function AdminMentorVerifications() {
             setParams(next, { replace: true });
           }}
           options={[
-            { value: 'All', label: 'Tất cả trạng thái' },
+            { value: 'All', label: 'Tất cả' },
             ...Object.entries(STATUS_META).map(([value, meta]) => ({
               value,
               label: meta.label,
@@ -355,7 +367,7 @@ export default function AdminMentorVerifications() {
 
                 <dl className="grid gap-3 rounded-2xl border border-rp-line bg-rp-bg-2/40 p-4 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs text-rp-text-muted">{tr('Trình độ JLPT khai báo')}</dt>
+                    <dt className="text-xs text-rp-text-muted">{tr('Chứng chỉ JLPT khai báo')}</dt>
                     <dd className="mt-0.5 font-semibold text-rp-text">{detail.jlptLevel || '—'}</dd>
                   </div>
                   <div>
@@ -456,9 +468,11 @@ export default function AdminMentorVerifications() {
           onClose={() => setActionModal(null)}
           onConfirm={() => reviewMutation.mutate({ decision: 'Approve', note: reason.trim() })}
           loading={reviewMutation.isPending}
+          tone="success"
           title={tr('Phê duyệt hồ sơ Giáo viên?')}
           description={tr('Giáo viên sau khi duyệt sẽ được mở khóa quyền giảng dạy và đăng ký lịch dạy lớp nhóm.')}
           confirmLabel={tr('Xác nhận phê duyệt')}
+          cancelLabel={tr('Quay lại')}
         />
       ) : (
         <Modal
@@ -469,14 +483,19 @@ export default function AdminMentorVerifications() {
               ? tr('Từ chối hồ sơ Giáo viên')
               : tr('Yêu cầu Giáo viên bổ sung hồ sơ')
           }
+          description={
+            actionModal?.decision === 'Reject'
+              ? tr('Hồ sơ sẽ bị từ chối và Giáo viên sẽ nhận được lý do phản hồi.')
+              : tr('Giáo viên sẽ nhận được yêu cầu bổ sung tài liệu trước khi xét duyệt lại.')
+          }
           size="md"
           footer={
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" disabled={reviewMutation.isPending} onClick={() => setActionModal(null)}>
+              <Button variant="neutral" disabled={reviewMutation.isPending} onClick={() => setActionModal(null)}>
                 {tr('Hủy')}
               </Button>
               <Button
-                variant={actionModal?.decision === 'Reject' ? 'danger' : 'primary'}
+                variant={actionModal?.decision === 'Reject' ? 'danger' : 'warning'}
                 loading={reviewMutation.isPending}
                 onClick={submitDecision}
               >
@@ -485,23 +504,25 @@ export default function AdminMentorVerifications() {
             </div>
           }
         >
-          <Field
-            label={actionModal?.decision === 'Reject' ? tr('Lý do từ chối') : tr('Nội dung cần bổ sung')}
-            required
-            error={reasonError}
-          >
-            <Textarea
-              rows={4}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder={
-                actionModal?.decision === 'Reject'
-                  ? tr('Nêu rõ lý do để Giáo viên nắm thông tin…')
-                  : tr('Nêu rõ tài liệu hoặc thông tin Giáo viên cần bổ sung…')
-              }
-              invalid={Boolean(reasonError)}
-            />
-          </Field>
+          <OverlayCard>
+            <Field
+              label={actionModal?.decision === 'Reject' ? tr('Lý do từ chối') : tr('Nội dung cần bổ sung')}
+              required
+              error={reasonError}
+            >
+              <Textarea
+                rows={4}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder={
+                  actionModal?.decision === 'Reject'
+                    ? tr('Nêu rõ lý do để Giáo viên nắm thông tin…')
+                    : tr('Nêu rõ tài liệu hoặc thông tin Giáo viên cần bổ sung…')
+                }
+                invalid={Boolean(reasonError)}
+              />
+            </Field>
+          </OverlayCard>
         </Modal>
       )}
     </div>

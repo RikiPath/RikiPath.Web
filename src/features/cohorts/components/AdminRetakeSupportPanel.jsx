@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Button,
@@ -10,7 +11,9 @@ import {
   Textarea,
 } from '@/components/ui';
 import { coursePost, openRetakeEvidence } from '@/features/cohorts/api/cohortApi.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
+import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale, translateText } from '@/locales/locale.js';
 
@@ -25,7 +28,7 @@ const STATUS_LABELS = {
   Cancelled: 'Đã hủy',
   PaymentFailed: 'Thanh toán không thành công',
   PaymentExpired: 'Thanh toán hết hạn',
-  PaymentReview: 'Đã nhận thanh toán – chờ Admin xử lý',
+  PaymentReview: 'Đã nhận thanh toán – chờ Quản trị viên xử lý',
   Scheduled: 'Chờ học',
   Present: 'Có mặt',
   Absent: 'Vắng',
@@ -71,7 +74,7 @@ function RetakeDecisionForm({ busy, canClaim, cohorts, excludeCohortId, onSubmit
         });
       }}
     >
-      <h3 className="m-0 text-sm font-bold text-rp-text">{tr('Quyết định của Admin')}</h3>
+      <h3 className="m-0 text-sm font-bold text-rp-text">{tr('Quyết định của Quản trị viên')}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr('Quyết định')}>
           <CustomSelect
@@ -86,16 +89,14 @@ function RetakeDecisionForm({ busy, canClaim, cohorts, excludeCohortId, onSubmit
         </Field>
         <Field label={tr('Lớp nhóm kế tiếp (nếu duyệt)')}>
           <CustomSelect
+            clearable
             value={nextCohortId}
             aria-label={tr('Lớp nhóm kế tiếp')}
             onChange={setNextCohortId}
-            options={[
-              { value: '', label: tr('Chọn lớp kế tiếp') },
-              ...cohorts.filter((x) => x.id !== excludeCohortId).map((x) => ({
-                value: String(x.id),
-                label: `${x.name} (${x.level})`,
-              })),
-            ]}
+            options={cohorts.filter((x) => x.id !== excludeCohortId).map((x) => ({
+              value: String(x.id),
+              label: `${x.name} (${formatJlptLevel(x.level)})`,
+            }))}
           />
         </Field>
       </div>
@@ -132,6 +133,7 @@ export default function AdminRetakeSupportPanel({
   onRun,
 }) {
   const { tr, trf } = useLocale();
+  const queryClient = useQueryClient();
   const [enrollmentSearch, setEnrollmentSearch] = useState('');
   const [retakeOnly, setRetakeOnly] = useState(false);
 
@@ -284,11 +286,11 @@ export default function AdminRetakeSupportPanel({
                 </p>
                 <p className="course-meta m-0">
                   {currentCourse.eligibility.canClaim
-                    ? tr('Đủ điều kiện nộp minh chứng trượt JLPT chính thức để Admin xem xét hỗ trợ.')
+                    ? tr('Đủ điều kiện nộp minh chứng trượt JLPT chính thức để Quản trị viên xem xét hỗ trợ.')
                     : currentCourse.eligibility.reasons.join(' ')}
                 </p>
               </div>
-              {currentCourse.status === 'Active' && (
+              {currentCourse.status === 'Active' && !currentCourse.cohortId && (
                 <form
                   className="space-y-2.5 rounded-2xl border border-rp-line bg-rp-bg-2/40 p-3.5"
                   onSubmit={(e) => {
@@ -331,7 +333,7 @@ export default function AdminRetakeSupportPanel({
                           </Link>
                         )}
                       </div>
-                      {s.note && <p className="course-meta">{tr(s.note)}</p>}
+                      {s.note && <p className="course-meta">{s.note}</p>}
                     </article>
                   );
                 })
@@ -354,8 +356,8 @@ export default function AdminRetakeSupportPanel({
                       <h3>{trf('Yêu cầu hỗ trợ · {0}', { 0: showStatus(r.status) })}</h3>
                       <span className="course-meta">{trf('Thi: {0} · Công bố: {1}', { 0: fmtDate(r.examDate), 1: fmtDate(r.resultPublishedAt) })}</span>
                     </div>
-                    {r.reason && <p className="course-pre"><strong>{tr('Lý do học viên:')}</strong> {tr(r.reason)}</p>}
-                    {r.response && <p className="course-pre"><strong>{tr('Quyết định của Admin:')}</strong> {r.response}</p>}
+                    {r.reason && <p className="course-pre"><strong>{tr('Lý do học viên:')}</strong> {r.reason}</p>}
+                    {r.response && <p className="course-pre"><strong>{tr('Quyết định của Quản trị viên:')}</strong> {r.response}</p>}
                     {r.mentorSupportPlan && (
                       <div className="course-notice">
                         <strong>{trf('Lộ trình hỗ trợ từ Giáo viên ({0}):', { 0: fmtDate(r.mentorSupportPlanAtUtc) })}</strong>
@@ -377,10 +379,14 @@ export default function AdminRetakeSupportPanel({
                         cohorts={cohorts}
                         excludeCohortId={currentCourse.cohortId}
                         onSubmit={(payload) =>
-                          onRun?.(() => coursePost(`/${currentCourse.id}/retake/${r.id}/review`, {
-                            ...payload,
-                            onTimeHomeworkEvidenceVerified: currentCourse.eligibility.homeworkMet,
-                          }))
+                          onRun?.(async () => {
+                            const res = await coursePost(`/${currentCourse.id}/retake/${r.id}/review`, {
+                              ...payload,
+                              onTimeHomeworkEvidenceVerified: currentCourse.eligibility.homeworkMet,
+                            });
+                            await invalidateSidebarCounters(queryClient);
+                            return res;
+                          })
                         }
                       />
                     )}

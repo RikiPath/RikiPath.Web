@@ -129,7 +129,7 @@ export default function LanguageSwitch({ className, variant = 'icon' }) {
             open && 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
           )}
           badge={(
-            <HeaderIconBadge key={current.code} className="rp-anim-fade px-[3.5px] text-[8.5px] tracking-[0.01em]">
+            <HeaderIconBadge key={current.code} className="rp-anim-fade px-1 text-[8.5px] tracking-normal">
               {current.code}
             </HeaderIconBadge>
           )}

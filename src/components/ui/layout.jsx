@@ -111,6 +111,9 @@ export function AdaptiveCard({
   density,
   padded = true,
   interactive = false,
+  selectable = false,
+  selected = false,
+  disabled = false,
   className,
   children,
   ...rest
@@ -118,11 +121,18 @@ export function AdaptiveCard({
   const resolvedDensity = density ? normalizeDensity(density) : undefined;
   return (
     <Tag
+      data-rp-surface="true"
       data-density={resolvedDensity}
+      data-selected={selectable ? (selected ? 'true' : 'false') : undefined}
+      aria-disabled={disabled || undefined}
       className={cx(
-        'min-w-0 rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-xs',
+        'min-w-0 rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-card',
         padded && 'p-[var(--rp-space-card-pad)]',
-        interactive && 'rp-card-hover',
+        disabled
+          ? 'rp-card-disabled'
+          : selectable
+            ? 'rp-card-selectable rp-focus cursor-pointer'
+            : interactive && 'rp-card-hover rp-focus cursor-pointer',
         className,
       )}
       {...rest}

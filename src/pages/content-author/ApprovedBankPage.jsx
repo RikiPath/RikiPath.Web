@@ -256,16 +256,16 @@ export default function ApprovedBankPage({
                 fitContent
                 size="sm"
                 value={levelId}
-                aria-label={tr('Lọc theo cấp độ')}
+                aria-label={tr('Cấp độ')}
                 onChange={(val) => {
                   setLevelId(val);
                   setPage(1);
                 }}
                 options={[
-                  { value: 'ALL', label: tr('Mọi cấp độ') },
+                  { value: 'ALL', label: tr('Tất cả') },
                   ...levels.map((lvl) => ({
                     value: String(lvl.id),
-                    label: `${lvl.certificate} · ${lvl.code}`,
+                    label: lvl.code,
                   })),
                 ]}
               />
@@ -300,7 +300,7 @@ export default function ApprovedBankPage({
               description={
                 hasFilters
                   ? tr('Thử thay đổi từ khóa hoặc chọn cấp độ khác.')
-                  : tr('Các mục bạn soạn và được Admin duyệt sẽ xuất hiện tại đây.')
+                  : tr('Các mục bạn soạn và được Quản trị viên duyệt sẽ xuất hiện tại đây.')
               }
               action={
                 hasFilters ? (
