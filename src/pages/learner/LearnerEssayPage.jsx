@@ -797,8 +797,8 @@ export default function LearnerEssayPage() {
                   {scanning
                     ? tr('Đang nhận dạng…')
                     : selected
-                      ? tr('Nhận dạng lại · 1 lượt AI')
-                      : tr('Nhận dạng chữ · 1 lượt AI')}
+                      ? tr('Nhận dạng lại · không trừ lượt AI')
+                      : tr('Nhận dạng chữ · không trừ lượt AI')}
                 </Button>
               </div>
             )}

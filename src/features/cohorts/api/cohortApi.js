@@ -103,7 +103,19 @@ export async function openHomeworkScan(assignmentId, { download = true } = {}) {
 // để trang tải lại danh sách và hiển thị lý do đã lưu, thay vì báo lỗi chung.
 export const generateHomeworkAiDraft = async (assignmentId) => {
   try {
-    return { available: true, ...((await api.post(`/homework/${assignmentId}/ai-draft`)).result || {}) };
+    const response = await api.post('/homework/ai-drafts', {
+      assignmentIds: [Number(assignmentId)],
+      mentorPrompt: null,
+      jlptLevel: null,
+    });
+    const item = Array.isArray(response.result) ? response.result[0] : response.result;
+    if (!item?.draft) {
+      return {
+        available: false,
+        reason: item?.errorMessage || 'AI chưa tạo được gợi ý cho bài nộp này.',
+      };
+    }
+    return { available: true, ...item.draft, assignmentId: item.assignmentId };
   } catch (error) {
     const info = describeApiError(error);
     if (isAiDraftUnavailable(info)) return { available: false, reason: info.message };

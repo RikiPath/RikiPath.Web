@@ -122,6 +122,7 @@ function OptionLine({ opt, index }) {
   const { trf, tr } = useLocale();
   const text = pick(opt, 'OptionText', 'optionText');
   const correct = pick(opt, 'IsCorrect', 'isCorrect') === true;
+  const explanation = pick(opt, 'Explanation', 'explanation');
   return (
     <li
       className={[
@@ -133,21 +134,24 @@ function OptionLine({ opt, index }) {
       <span className="min-w-0 flex-1 break-words">
         {tr(text)}
         {pick(opt, 'ImageUrl', 'imageUrl') && <img src={pick(opt, 'ImageUrl', 'imageUrl')} alt={trf('Hình đáp án {0}', { 0: index + 1 })} className="max-h-32 max-w-full rounded-md" />}
+        {explanation && <span className="mt-1 block text-[11px] font-normal text-rp-text-2">{explanation}</span>}
       </span>
       {correct && <Icon name="check_circle" className="text-[14px]" />}
     </li>
   );
 }
 
-function QuestionBlock({ q, index }) {
+function QuestionBlock({ q, index, hasParentPassage = false, parentAudioUrl, parentImageUrl }) {
   const { tr } = useLocale();
   const [open, setOpen] = useState(false);
-  const options = pick(q, 'Options', 'options') ?? [];
-  const explanation = pick(q, 'Explanation', 'explanation');
-  const answerKey = pick(q, 'AnswerKey', 'answerKey');
-  const audio = pick(q, 'AudioUrl', 'audioUrl');
-  const image = pick(q, 'ImageUrl', 'imageUrl');
-  const interaction = pick(q, 'InteractionData', 'interactionData');
+  const detail = pick(q, 'InlineQuestion', 'inlineQuestion') ?? q;
+  const options = pick(detail, 'Options', 'options') ?? [];
+  const explanation = pick(detail, 'Explanation', 'explanation');
+  const answerKey = pick(detail, 'AnswerKey', 'answerKey');
+  const answerKeyText = answerKey == null ? null : typeof answerKey === 'string' ? answerKey : JSON.stringify(answerKey);
+  const audio = pick(detail, 'AudioUrl', 'audioUrl');
+  const image = pick(detail, 'ImageUrl', 'imageUrl');
+  const interaction = pick(detail, 'InteractionData', 'interactionData');
   const passageText = interaction && typeof interaction === 'object'
     ? [pick(interaction, 'passage', 'Passage'), pick(interaction, 'secondPassage', 'SecondPassage')]
         .filter((s) => typeof s === 'string' && s.trim())
@@ -163,13 +167,13 @@ function QuestionBlock({ q, index }) {
         <span className="shrink-0 rounded bg-rp-brand/10 px-1.5 py-0.5 text-[11px] font-bold text-rp-brand">
           {tr('Câu')}{' '}{pick(q, 'SortOrder', 'sortOrder') ?? index + 1}
         </span>
-        <RichQuestionText as="p" text={pick(q, 'QuestionText', 'questionText')} className="flex-1 text-[13px] font-medium break-words" />
+        <RichQuestionText as="p" text={pick(detail, 'QuestionText', 'questionText')} className="flex-1 text-[13px] font-medium break-words" />
         <span className="shrink-0 text-[10px] text-rp-text-muted">
-          {jlptItemType || pick(q, 'QuestionType', 'questionType')}
+          {jlptItemType || pick(detail, 'QuestionType', 'questionType')}
         </span>
       </div>
 
-      {passageText && (
+      {passageText && !hasParentPassage && (
         <div className="mt-2 rounded-lg border border-rp-line bg-slate-50 p-2.5 text-xs">
           <p className="font-semibold text-rp-text">{tr('Đoạn đọc')}</p>
           <RichQuestionText as="p" text={passageText} className="rp-jp mt-1 whitespace-pre-wrap text-rp-text-2" />
@@ -177,8 +181,8 @@ function QuestionBlock({ q, index }) {
       )}
       {starPosition && <p className="mt-2 text-[12px] text-rp-text-2">{tr('Vị trí dấu ★')} · {starPosition}</p>}
       {optionsInAudio && <p className="mt-2 text-[12px] text-rp-text-2">{tr('Lựa chọn phát trong audio')}</p>}
-      {image && <img src={image} alt="" className="mt-2 max-h-40 rounded-md border border-rp-line" />}
-      {audio && <audio controls src={audio} className="mt-2 h-8 w-full" />}
+      {image && image !== parentImageUrl && <img src={image} alt="" className="mt-2 max-h-40 rounded-md border border-rp-line" />}
+      {audio && audio !== parentAudioUrl && <audio controls src={audio} className="mt-2 h-8 w-full" />}
 
       {options.length > 0 && (
         <ul className="mt-2 space-y-1">
@@ -186,9 +190,9 @@ function QuestionBlock({ q, index }) {
         </ul>
       )}
 
-      {answerKey && (
+      {answerKeyText && (
         <p className="mt-2 text-[12px]">
-          <span className="font-semibold text-rp-text-2">{tr('Đáp án:')}{' '}</span>{answerKey}
+          <span className="font-semibold text-rp-text-2">{tr('Đáp án:')}{' '}</span>{answerKeyText}
         </p>
       )}
 
@@ -208,8 +212,26 @@ function QuestionBlock({ q, index }) {
   );
 }
 
-function SectionsViewer({ sections }) {
-  const { trf } = useLocale();
+const normalizePassageCode = (value) => String(value ?? '').trim().toLowerCase();
+
+function questionPassageCode(question) {
+  const detail = pick(question, 'InlineQuestion', 'inlineQuestion') ?? question;
+  return pick(detail, 'PassageCode', 'passageCode')
+    ?? pick(pick(detail, 'Passage', 'passage'), 'PassageCode', 'passageCode');
+}
+
+function belongsToSection(passage, section) {
+  const passageSectionCode = normalizePassageCode(pick(passage, 'SectionCode', 'sectionCode'));
+  const sectionCode = normalizePassageCode(pick(section, 'CertificateSectionCode', 'certificateSectionCode'));
+  const passageSectionOrder = Number(pick(passage, 'SectionSortOrder', 'sectionSortOrder'));
+  const sectionOrder = Number(pick(section, 'SortOrder', 'sortOrder'));
+  if (passageSectionCode && sectionCode && passageSectionCode !== sectionCode) return false;
+  if (passageSectionOrder && sectionOrder) return passageSectionOrder === sectionOrder;
+  return Boolean(passageSectionCode && passageSectionCode === sectionCode);
+}
+
+function SectionsViewer({ sections, relatedPassages = [] }) {
+  const { tr, trf } = useLocale();
   const [openIdx, setOpenIdx] = useState(0); // mở sẵn section đầu
   const totalQuestions = sections.reduce(
     (n, s) => n + (pick(s, 'Questions', 'questions')?.length ?? 0), 0
@@ -222,6 +244,27 @@ function SectionsViewer({ sections }) {
       </p>
       {sections.map((s, i) => {
         const questions = pick(s, 'Questions', 'questions') ?? [];
+        const embeddedPassages = pick(s, 'Passages', 'passages');
+        const passages = (Array.isArray(embeddedPassages) && embeddedPassages.length > 0
+          ? embeddedPassages
+          : relatedPassages.filter((passage) => belongsToSection(passage, s)))
+          .slice().sort((left, right) => Number(pick(left, 'SortOrder', 'sortOrder') ?? 0) - Number(pick(right, 'SortOrder', 'sortOrder') ?? 0));
+        const assignedQuestions = new Set();
+        const groups = passages.map((passage) => {
+          const code = normalizePassageCode(pick(passage, 'PassageCode', 'passageCode'));
+          const orders = pick(passage, 'QuestionSortOrders', 'questionSortOrders') ?? [];
+          const linkedQuestions = questions.map((question, index) => ({ question, index })).filter(({ question, index }) => {
+            if (assignedQuestions.has(index)) return false;
+            const linkedCode = normalizePassageCode(questionPassageCode(question));
+            const sortOrder = Number(pick(question, 'SortOrder', 'sortOrder'));
+            const linked = linkedCode ? linkedCode === code : orders.some((order) => Number(order) === sortOrder);
+            if (linked) assignedQuestions.add(index);
+            return linked;
+          });
+          return { passage, linkedQuestions };
+        });
+        const unlinkedQuestions = questions.map((question, index) => ({ question, index }))
+          .filter(({ index }) => !assignedQuestions.has(index));
         const isOpen = openIdx === i;
         return (
           <div key={i} className="rounded-xl border border-rp-line bg-rp-bg-2">
@@ -242,7 +285,21 @@ function SectionsViewer({ sections }) {
             </button>
             {isOpen && (
               <div className="space-y-2 px-3 pb-3">
-                {questions.map((q, qi) => <QuestionBlock key={qi} q={q} index={qi} />)}
+                {groups.map(({ passage, linkedQuestions }, passageIndex) => (
+                  <MockPassageBlock key={`${pick(passage, 'PassageCode', 'passageCode')}-${passageIndex}`} passage={passage}>
+                    {linkedQuestions.map(({ question, index }) => (
+                      <QuestionBlock key={index} q={question} index={index} hasParentPassage
+                        parentAudioUrl={pick(passage, 'AudioUrl', 'audioUrl')}
+                        parentImageUrl={pick(passage, 'ImageUrl', 'imageUrl')} />
+                    ))}
+                  </MockPassageBlock>
+                ))}
+                {unlinkedQuestions.length > 0 && (
+                  <div className="space-y-2">
+                    {groups.length > 0 && <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Câu hỏi độc lập')}</p>}
+                    {unlinkedQuestions.map(({ question, index }) => <QuestionBlock key={index} q={question} index={index} />)}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -254,7 +311,7 @@ function SectionsViewer({ sections }) {
 
 // ---------------------------------------------------------------------------
 
-function FieldRow({ f }) {
+function FieldRow({ f, relatedPassages }) {
   const displayLabel = FIELD_LABELS[f.field] ?? f.label ?? f.field;
 
   // Field sections: render dạng cây, chiếm trọn chiều rộng
@@ -265,7 +322,7 @@ function FieldRow({ f }) {
         <tr className="bg-amber-50/40">
           <td colSpan={3} className="py-3 px-4 align-middle">
             <p className="mb-2 text-[12px] font-semibold text-rp-text-2">{displayLabel}</p>
-            <SectionsViewer sections={sections} />
+            <SectionsViewer sections={sections} relatedPassages={relatedPassages} />
           </td>
         </tr>
       );
@@ -370,6 +427,40 @@ function LessonRelatedContent({ items = [] }) {
   );
 }
 
+function MockPassageBlock({ passage, children }) {
+  const { tr } = useLocale();
+  const title = pick(passage, 'Title', 'title');
+  const code = pick(passage, 'PassageCode', 'passageCode');
+  const text = pick(passage, 'PassageText', 'passageText');
+  const instructions = pick(passage, 'Instructions', 'instructions');
+  const listeningSection = pick(passage, 'ListeningSection', 'listeningSection');
+  const imageUrl = pick(passage, 'ImageUrl', 'imageUrl');
+  const audioUrl = pick(passage, 'AudioUrl', 'audioUrl');
+  const transcript = pick(passage, 'AudioTranscript', 'audioTranscript');
+  const sourceReference = pick(passage, 'SourceReference', 'sourceReference');
+  return (
+    <article className="space-y-3 rounded-lg border border-rp-line bg-white p-3">
+      <div>
+        <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Passage')} · {code}</p>
+        <h4 className="text-[13px] font-bold text-rp-text">{pick(passage, 'SortOrder', 'sortOrder')}. {title}</h4>
+      </div>
+      {instructions && <p className="whitespace-pre-wrap text-[12px] text-rp-text-2">{instructions}</p>}
+      {text && <p className="rp-jp whitespace-pre-wrap rounded bg-slate-50 p-3 text-[13px] leading-relaxed">{text}</p>}
+      {listeningSection && <p className="text-[12px] text-rp-text-2">{listeningSection}</p>}
+      {imageUrl && <img src={imageUrl} alt={title ?? tr('Hình passage')} loading="lazy" className="max-h-72 max-w-full rounded border border-rp-line object-contain" />}
+      {audioUrl && <audio controls src={audioUrl} className="w-full" />}
+      {transcript && (
+        <details className="text-[12px]">
+          <summary className="cursor-pointer font-semibold text-rp-text-2">{tr('Bản chép lời tiếng Nhật')}</summary>
+          <p className="rp-jp mt-1 whitespace-pre-wrap rounded bg-slate-50 p-2">{transcript}</p>
+        </details>
+      )}
+      {sourceReference && <p className="break-all text-[11px] text-rp-text-muted">{tr('Nguồn')}: {sourceReference}</p>}
+      {children.length > 0 && <div className="space-y-2 border-t border-rp-line pt-3">{children}</div>}
+    </article>
+  );
+}
+
 function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup, submitting }) {
   const { tr, trf } = useLocale();
   const [reason, setReason] = useState('');
@@ -415,7 +506,7 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/70">
-              {fields.map((f) => <FieldRow key={f.field} f={f} />)}
+              {fields.map((f) => <FieldRow key={f.field} f={f} relatedPassages={item.relatedMockPassages} />)}
             </tbody>
           </table>
         </div>

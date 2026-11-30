@@ -19,7 +19,6 @@ import {
 import SkillQuestionEditor from '@/features/content-author/components/SkillQuestionEditor.jsx';
 import { api } from '@/api/client.js';
 import { uploadListeningAudio } from '@/features/content-author/api/contentImportApi.js';
-import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
 import { useAuth } from '@/app/auth/authContext.js';
 import { ContentAuthorShell } from '@/layouts';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -53,7 +52,6 @@ import {
 } from '@/components/ui';
 import { ORDERING_TYPE, normalizeKeys, statuses, withRowId } from '@/features/content-author/utils/contentModel.js';
 import { useLocale } from '@/locales/locale.js';
-import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
 
 const endpoint = '/content-author/manual';
@@ -126,7 +124,7 @@ function DynamicField({ definition, data, change, error }) {
   );
 }
 
-function AudioUploadField({ data, change, error }) {
+function AudioUploadField({ data, change }) {
   const { tr } = useLocale();
   const upload = useMutation({
     mutationFn: (file) => {
@@ -619,7 +617,6 @@ export function ContentForm({
 }) {
   const { trf, tr } = useLocale();
   const [data, setData] = useState(initial);
-  const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
 
@@ -735,11 +732,7 @@ export function ContentForm({
 
     try {
       const serialized = serializeForm(type, data);
-      if (shouldSubmit && saveAndSubmit) {
-        saveAndSubmit.mutate(serialized);
-      } else {
-        save.mutate(serialized);
-      }
+      save.mutate(serialized);
     } catch (error) {
       if (error instanceof SyntaxError) {
         setFormError(tr('Hãy kiểm tra định dạng JSON của dữ liệu tương tác và đáp án.'));
@@ -1237,7 +1230,6 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
       if (!ok) return;
     }
     save.reset();
-    saveAndSubmit.reset();
     send.reset();
     setEditor(item);
   }

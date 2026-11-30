@@ -27,6 +27,48 @@ export function confirmKanjiSuggestions(body) {
   return api.post('/content-authoring/kanji/confirm', body).then(result);
 }
 
+// Các luồng soạn nội dung riêng lẻ dùng cùng hợp đồng suggest/confirm với Backend.
+// Giữ các hàm này ở API layer để các màn hình Author chỉ cần gọi đúng nút tương ứng.
+export function suggestVocabulary(payload) {
+  return api.post('/content-authoring/vocabulary/suggest', payload).then(result);
+}
+
+export function confirmVocabulary(body) {
+  return api.post('/content-authoring/vocabulary/confirm', body).then(result);
+}
+
+export function suggestGrammar(payload) {
+  return api.post('/content-authoring/grammar/suggest', payload).then(result);
+}
+
+export function confirmGrammar(body) {
+  return api.post('/content-authoring/grammar/confirm', body).then(result);
+}
+
+export function suggestLesson(payload) {
+  return api.post('/content-authoring/lesson/suggest', payload).then(result);
+}
+
+export function confirmLesson(body) {
+  return api.post('/content-authoring/lesson/confirm', body).then(result);
+}
+
+export function suggestPracticeExercise(payload) {
+  return api.post('/content-authoring/practice-exercise/suggest', payload).then(result);
+}
+
+export function confirmPracticeExercise(body) {
+  return api.post('/content-authoring/practice-exercise/confirm', body).then(result);
+}
+
+export function suggestMockTest(payload) {
+  return api.post('/content-authoring/mock-test/suggest', payload).then(result);
+}
+
+export function confirmMockTest(body) {
+  return api.post('/content-authoring/mock-test/confirm', body).then(result);
+}
+
 export function scanContentAccuracy(batchId) {
   return api.post('/content-authoring/scan-accuracy', batchId ? { batchId } : {}).then(result);
 }
