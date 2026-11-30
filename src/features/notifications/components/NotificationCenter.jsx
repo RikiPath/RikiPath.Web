@@ -82,7 +82,7 @@ export default function NotificationCenter() {
             label={unreadCount > 0 ? `${tr('Thông báo')}: ${unreadCount} ${tr('chưa đọc')}` : tr('Thông báo')}
             onClick={toggle}
             variant="outline"
-            className="rp-bell-trigger shadow-rp-xs"
+            className="rp-hc rp-bell-trigger shadow-rp-xs"
             badge={
               unreadCount > 0 && (
                 <HeaderIconBadge pulse>
@@ -122,7 +122,7 @@ export default function NotificationCenter() {
             )}
             {list.isError && <ErrorState error={list.error} onRetry={() => list.refetch()} retrying={list.isFetching} compact />}
             {!list.isLoading && !list.isError && items.length === 0 && (
-              <EmptyState compact icon={Bell} title={tr('Chưa có thông báo')} description={tr('Thông báo về lớp học, bài tập và lịch dạy sẽ xuất hiện tại đây.')} />
+              <EmptyState variant="compact" illustration="bell" title={tr('Chưa có thông báo')} description={tr('Thông báo về lớp học, bài tập và lịch dạy sẽ xuất hiện tại đây.')} />
             )}
             <ul>
               {items.map((item) => (

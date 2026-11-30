@@ -1,12 +1,17 @@
 // Role navigation for the unified AppShell. Every `to` must be a real route in
 // App.jsx (enforced by test/app_nav_routes.test.js) — no dead links.
 import {
+  ArrowLeftRight,
   BadgeCheck,
   BookOpen,
+  BookOpenCheck,
   BookOpenText,
   CalendarCheck,
+  CalendarClock,
   CalendarDays,
   ChartNoAxesCombined,
+  CalendarCheck2,
+  CirclePlay,
   ClipboardCheck,
   ClipboardList,
   Compass,
@@ -18,23 +23,30 @@ import {
   GraduationCap,
   Headphones,
   History,
+  Keyboard,
   Languages,
   Layers,
+  Layers3,
   LayoutDashboard,
+  LayoutGrid,
   Library,
   ListChecks,
+  MessageSquareWarning,
   Mic,
   NotebookPen,
   Package,
   PenLine,
+  RefreshCw,
   Repeat,
   Settings,
   ShieldCheck,
+  Shuffle,
   SlidersHorizontal,
   SpellCheck,
   Star,
-  UserCog,
+  UserCheck,
   UserRound,
+  Users,
   UsersRound,
   Wand2,
 } from 'lucide-react';
@@ -45,6 +57,7 @@ import {
   KanjiBrushIcon,
   SrsLoopIcon,
 } from '@/components/ui/SakuraIcons.js';
+import { SIDEBAR_COUNTER_KEYS } from '@/features/sidebar-counters/sidebarCounterModel.js';
 
 export const ROLE_NAV = {
   Learner: {
@@ -58,19 +71,18 @@ export const ROLE_NAV = {
           { to: '/placement', label: 'Đánh giá năng lực', icon: ClipboardCheck, tone: 'mock', prefix: true },
           {
             id: 'group-learning',
-            to: '/group-learning',
+            to: '/my-courses',
             label: 'Học cùng Giáo viên',
             icon: GroupClassIcon,
             tone: 'group',
             defaultOpen: true,
             children: [
-              { to: '/group-learning', label: 'Tổng quan lớp học', icon: LayoutDashboard, tone: 'group' },
-              { to: '/mentors', label: 'Tìm Giáo viên', icon: UsersRound, tone: 'mentor', prefix: true },
-              { to: '/cohorts', label: 'Khám phá lớp học', icon: Compass, tone: 'group' },
               { to: '/my-courses', label: 'Lớp của tôi', icon: GroupClassIcon, tone: 'group', prefix: true },
+              { to: '/homework', label: 'Bài tập về nhà', icon: ClipboardList, tone: 'writing', counterKey: SIDEBAR_COUNTER_KEYS.LEARNER_HOMEWORK_PENDING },
               { to: '/calendar', label: 'Lịch học', icon: CalendarDays, tone: 'calendar' },
-              { to: '/homework', label: 'Bài tập về nhà', icon: ClipboardList, tone: 'writing' },
               { to: '/group-learning/progress', label: 'Tiến độ học nhóm', icon: ChartNoAxesCombined, tone: 'present' },
+              { to: '/cohorts', label: 'Khám phá lớp học', icon: Compass, tone: 'group' },
+              { to: '/mentors', label: 'Tìm Giáo viên', icon: UsersRound, tone: 'mentor', prefix: true },
             ],
           },
         ],
@@ -78,16 +90,79 @@ export const ROLE_NAV = {
       {
         label: 'Lộ trình học JLPT',
         items: [
-          { to: '/roadmap', label: 'Lộ trình của tôi', icon: JlptRoadmapIcon, tone: 'roadmap' },
-          { to: '/lessons', label: 'Khám phá bài học', icon: BookOpen, tone: 'lesson', alsoActive: ['/lesson-player', '/lesson-practice'] },
+          { to: '/roadmap', label: 'Lộ trình của tôi', icon: JlptRoadmapIcon, tone: 'roadmap', alsoActive: ['/roadmap/stages'] },
+          {
+            id: 'lesson-discovery',
+            to: '/lessons',
+            label: 'Khám phá bài học',
+            icon: BookOpen,
+            tone: 'lesson',
+            defaultOpen: false,
+            alsoActive: ['/lesson-player', '/lesson-practice', '/riki/listening', '/riki/reading'],
+            children: [
+              {
+                to: '/lessons',
+                label: 'Tất cả bài học',
+                icon: LayoutGrid,
+                tone: 'lesson',
+                alsoMatch: ['/lessons?category=all'],
+                excludeQuery: {
+                  category: ['vocabulary', 'grammar', 'kanji', 'listening', 'reading'],
+                  skill: ['Vocabulary', 'Grammar', 'Kanji', 'Listening', 'Reading', 'vocabulary', 'grammar', 'kanji', 'listening', 'reading'],
+                },
+                keywords: ['tất cả bài học', 'khám phá bài học', 'all lessons'],
+              },
+              {
+                to: '/lessons?category=vocabulary',
+                label: 'Từ vựng',
+                icon: Languages,
+                tone: 'vocab',
+                alsoMatch: ['/lessons?skill=Vocabulary', '/lessons?skill=vocabulary'],
+                keywords: ['từ vựng', 'vocabulary', 'bài học từ vựng'],
+              },
+              {
+                to: '/lessons?category=grammar',
+                label: 'Ngữ pháp',
+                icon: SpellCheck,
+                tone: 'grammar',
+                alsoMatch: ['/lessons?skill=Grammar', '/lessons?skill=grammar'],
+                keywords: ['ngữ pháp', 'grammar', 'bài học ngữ pháp'],
+              },
+              {
+                to: '/lessons?category=kanji',
+                label: 'Kanji',
+                icon: KanjiBrushIcon,
+                tone: 'kanji',
+                alsoMatch: ['/lessons?skill=Kanji', '/lessons?skill=kanji'],
+                keywords: ['kanji', 'hán tự', 'bài học kanji'],
+              },
+              {
+                to: '/lessons?category=listening',
+                label: 'Nghe hiểu',
+                icon: Headphones,
+                tone: 'listening',
+                alsoMatch: ['/lessons?skill=Listening', '/lessons?skill=listening'],
+                alsoActive: ['/riki/listening'],
+                keywords: ['nghe hiểu', 'listening', 'bài học nghe hiểu'],
+              },
+              {
+                to: '/lessons?category=reading',
+                label: 'Đọc hiểu',
+                icon: BookOpenText,
+                tone: 'reading',
+                alsoMatch: ['/lessons?skill=Reading', '/lessons?skill=reading'],
+                alsoActive: ['/riki/reading'],
+                keywords: ['đọc hiểu', 'reading', 'bài học đọc hiểu'],
+              },
+            ],
+          },
         ],
       },
       {
         label: 'Thư viện tiếng Nhật',
         items: [
-          { to: '/vocabulary', label: 'Kho từ vựng', icon: Languages, tone: 'vocabulary', alsoActive: ['/vocabulary-detail'] },
           { to: '/grammar', label: 'Ngữ pháp tiếng Nhật', icon: SpellCheck, tone: 'grammar' },
-          { to: '/kanji-writing?type=kanji', label: 'Hán tự Kanji', icon: KanjiBrushIcon, tone: 'kanji' },
+          { to: '/kanji-writing?type=kanji', label: 'Kanji (Hán tự)', icon: KanjiBrushIcon, tone: 'kanji' },
           { to: '/kanji-writing?type=hiragana', label: 'Bảng chữ Hiragana', icon: KanaHiraganaIcon, tone: 'kana' },
           { to: '/kanji-writing?type=katakana', label: 'Bảng chữ Katakana', icon: KanaHiraganaIcon, tone: 'kana' },
         ],
@@ -95,19 +170,117 @@ export const ROLE_NAV = {
       {
         label: 'Góc học tập của tôi',
         items: [
-          { to: '/daily-srs', label: 'Ôn tập SRS', icon: SrsLoopIcon, tone: 'srs' },
-          { to: '/kanji-notebook', label: 'Sổ tay cá nhân', icon: NotebookPen, tone: 'writing' },
+          {
+            id: 'srs-review',
+            to: '/daily-srs',
+            label: 'Ôn tập SRS',
+            icon: SrsLoopIcon,
+            tone: 'srs',
+            defaultOpen: true,
+            children: [
+              {
+                to: '/daily-srs',
+                label: 'Tổng quan',
+                icon: LayoutGrid,
+                end: true,
+                alsoActive: ['/daily-srs/progress'],
+                keywords: ['tổng quan', 'tiến độ', 'lịch ôn', 'overview', 'forecast', 'calendar'],
+              },
+              {
+                to: '/daily-srs/due',
+                label: 'Ôn thẻ đến hạn',
+                icon: CalendarCheck2,
+                counterKey: SIDEBAR_COUNTER_KEYS.LEARNER_SRS_DUE,
+                keywords: ['ôn thẻ đến hạn', 'đến hạn', 'due', 'scheduled review', 'lịch ôn'],
+              },
+              {
+                id: 'srs-practice',
+                to: '/daily-srs/practice',
+                label: 'Ôn tự do',
+                icon: CirclePlay,
+                defaultOpen: true,
+                children: [
+                  {
+                    to: '/daily-srs/practice/flip',
+                    label: 'Lật thẻ',
+                    icon: Layers3,
+                    showIconInBreadcrumb: true,
+                    kind: 'radio',
+                    keywords: ['flashcard', 'flip', 'lật thẻ'],
+                  },
+                  {
+                    to: '/daily-srs/practice/typing',
+                    label: 'Gõ đáp án',
+                    icon: Keyboard,
+                    showIconInBreadcrumb: true,
+                    kind: 'radio',
+                    keywords: ['typing', 'gõ đáp án'],
+                  },
+                  {
+                    to: '/daily-srs/practice/mcq',
+                    label: 'Trắc nghiệm',
+                    icon: ListChecks,
+                    showIconInBreadcrumb: true,
+                    kind: 'radio',
+                    keywords: ['mcq', 'quiz', 'trắc nghiệm'],
+                  },
+                  {
+                    to: '/daily-srs/practice/mixed',
+                    label: 'Hỗn hợp',
+                    icon: Shuffle,
+                    showIconInBreadcrumb: true,
+                    kind: 'radio',
+                    keywords: ['mixed', 'hỗn hợp'],
+                  },
+                ],
+              },
+              { to: '/daily-srs/library', label: 'Thẻ của tôi', icon: Layers, keywords: ['thẻ của tôi', 'my cards', 'thẻ cá nhân', 'library'] },
+              { to: '/daily-srs/templates', label: 'Thư viện thẻ mẫu', icon: BookOpen, keywords: ['thư viện thẻ mẫu', 'thẻ mẫu', 'templates'] },
+            ],
+          },
+          { to: '/kanji-notebook', label: 'Sổ tay cá nhân', icon: NotebookPen, tone: 'writing', alsoActive: ['/vocabulary-detail'] },
         ],
       },
       {
         label: 'Luyện tập & Thi thử',
         items: [
-          { to: '/riki/listening', label: 'Nghe hiểu', icon: Headphones, tone: 'listening' },
-          { to: '/riki/reading', label: 'Đọc hiểu', icon: BookOpenText, tone: 'reading' },
           { to: '/riki/essay', label: 'Luyện viết', icon: PenLine, tone: 'writing', alsoActive: ['/sentence-studio', '/ai-scoring'] },
           { to: '/speech', label: 'Luyện nói', icon: Mic, tone: 'speaking', alsoActive: ['/riki/speaking'] },
-          { to: '/mock-tests', label: 'Thi thử JLPT', icon: FileCheck2, tone: 'mock' },
-          { to: '/exam-result', label: 'Lịch sử & kết quả', icon: History, tone: 'neutral' },
+          {
+            id: 'practice-exam',
+            to: '/practice-sets',
+            label: 'Luyện đề & Thi thử',
+            icon: BookOpenCheck,
+            tone: 'mock',
+            defaultOpen: false,
+            children: [
+              {
+                to: '/practice-sets',
+                label: 'Bộ đề luyện tập',
+                icon: Layers,
+                tone: 'mock',
+                prefix: true,
+                keywords: ['bộ đề', 'luyện đề', 'practice', 'kỹ năng', 'hỗn hợp'],
+              },
+              {
+                to: '/mock-tests',
+                label: 'Thi thử JLPT',
+                icon: FileCheck2,
+                tone: 'mock',
+                prefix: true,
+                alsoActive: ['/mock-test'],
+                keywords: ['thi thử', 'jlpt', 'mock test', 'đề thi'],
+              },
+              {
+                to: '/exam-result',
+                label: 'Lịch sử & kết quả',
+                icon: History,
+                tone: 'neutral',
+                prefix: true,
+                keywords: ['lịch sử', 'kết quả', 'điểm số', 'xem lại', 'history', 'result'],
+              },
+            ],
+          },
         ],
       },
       {
@@ -145,9 +318,10 @@ export const ROLE_NAV = {
                 tone: 'group',
                 prefix: true,
                 alsoActive: ['/mentor/cohorts'],
+                counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_COHORT_ATTENDANCE_PENDING,
                 keywords: ['cohort', 'học viên', 'điểm danh'],
               },
-              { to: '/mentor-homework', label: 'Bài tập & chấm điểm', icon: ClipboardList, tone: 'writing' },
+              { to: '/mentor-homework', label: 'Bài tập & chấm điểm', icon: ClipboardList, tone: 'writing', counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_HOMEWORK_TO_GRADE },
               { to: '/mentor-grading', label: 'Chấm bài luyện tập', icon: ListChecks, tone: 'mock' },
             ],
           },
@@ -165,6 +339,7 @@ export const ROLE_NAV = {
             icon: CalendarDays,
             tone: 'calendar',
             alsoActive: ['/mentor-availability', '/mentor/availability'],
+            counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_PROPOSALS_ACTION_REQUIRED,
             keywords: ['khung giờ rảnh', 'lịch rảnh', 'yêu cầu', '90 phút'],
           },
         ],
@@ -182,10 +357,10 @@ export const ROLE_NAV = {
             children: [
               { to: '/mentor-attendance-kpi', label: 'Điểm danh & KPI', icon: ChartNoAxesCombined, tone: 'reading' },
               { to: '/mentor-reviews', label: 'Đánh giá học viên', icon: Star, tone: 'grammar', alsoActive: ['/mentor/reviews'] },
-              { to: '/mentor-disputes', label: 'Khiếu nại & hỗ trợ', icon: Gavel, tone: 'neutral', alsoActive: ['/mentor/complaints', '/mentor/disputes'] },
+              { to: '/mentor-disputes', label: 'Khiếu nại & hỗ trợ', icon: Gavel, tone: 'neutral', alsoActive: ['/mentor/complaints', '/mentor/disputes'], counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_COMPLAINTS_AWAITING_RESPONSE },
             ],
           },
-          { to: '/mentor-profile', label: 'Hồ sơ chuyên môn', icon: UserRound, tone: 'neutral', alsoActive: ['/mentor/profile'] },
+          { to: '/mentor-profile', label: 'Hồ sơ chuyên môn', icon: UserRound, tone: 'neutral', alsoActive: ['/mentor/profile'], counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_PROFILE_ACTION_REQUIRED },
           { to: '/profile', label: 'Tài khoản & cài đặt', icon: Settings, tone: 'neutral', alsoActive: ['/settings'] },
         ],
       },
@@ -213,9 +388,10 @@ export const ROLE_NAV = {
             tone: 'writing',
             defaultOpen: true,
             children: [
-              { to: '/content-manual', label: 'Biên soạn nội dung', icon: PenLine, tone: 'writing' },
-              { to: '/lesson-cms', label: 'Bài học', icon: BookOpen, tone: 'lesson', alsoActive: ['/lesson-cms-detail'] },
-              { to: '/exam-builder', label: 'Đề thi thử', icon: FileCheck2, tone: 'mock' },
+              { to: '/content-manual', label: 'Biên soạn nội dung', icon: PenLine, tone: 'writing', counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_MANUAL_CHANGES_REQUIRED },
+              { to: '/srs-templates', label: 'Thẻ mẫu SRS', icon: Repeat, tone: 'vocabulary', counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_SRS_TEMPLATES_CHANGES_REQUIRED },
+              { to: '/lesson-cms', label: 'Bài học', icon: BookOpen, tone: 'lesson', alsoActive: ['/lesson-cms-detail'], counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_LESSONS_CHANGES_REQUIRED },
+              { to: '/exam-builder', label: 'Đề thi thử', icon: FileCheck2, tone: 'mock', counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_EXAMS_CHANGES_REQUIRED },
               { to: '/content-plan', label: 'Trợ lý biên soạn', icon: Wand2, tone: 'haru' },
             ],
           },
@@ -229,7 +405,7 @@ export const ROLE_NAV = {
               { to: '/vocabulary-editor', label: 'Từ vựng', icon: Languages, tone: 'vocabulary' },
               { to: '/kanji-editor', label: 'Hán tự', icon: KanjiBrushIcon, tone: 'kanji' },
               { to: '/content-library', label: 'Ngữ pháp', icon: SpellCheck, tone: 'grammar' },
-              { to: '/question-bank', label: 'Ngân hàng câu hỏi', icon: FileQuestion, tone: 'mock' },
+              { to: '/question-bank', label: 'Ngân hàng câu hỏi', icon: FileQuestion, tone: 'mock', counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_QUESTION_BANK_CHANGES_REQUIRED },
             ],
           },
         ],
@@ -256,76 +432,56 @@ export const ROLE_NAV = {
       {
         label: 'Điều hành',
         items: [
-          { to: '/admin/dashboard', label: 'Tổng quan', icon: LayoutDashboard, tone: 'neutral' },
-          { to: '/admin/users', label: 'Người dùng & vai trò', icon: UserCog, tone: 'neutral', alsoActive: ['/admin/users/detail'] },
-          { to: '/admin/payments', label: 'Thanh toán & giao dịch', icon: CreditCard, tone: 'payment' },
+          { to: '/admin/dashboard', label: 'Tổng quan', icon: LayoutDashboard, tone: 'sakura' },
+          { to: '/admin/users', label: 'Người dùng & vai trò', icon: Users, tone: 'sakura', alsoActive: ['/admin/users/detail'] },
+          { to: '/admin/payments', label: 'Thanh toán & giao dịch', icon: CreditCard, tone: 'sakura', counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_PAYMENTS_REVIEW },
         ],
       },
       {
-        label: 'Học cùng Giáo viên',
+        label: 'Lớp học & ghi danh',
         items: [
-          {
-            id: 'admin-cohorts',
-            to: '/admin/study-courses',
-            label: 'Điều phối lớp học',
-            icon: GroupClassIcon,
-            tone: 'group',
-            defaultOpen: true,
-            children: [
-              { to: '/admin/study-courses', label: 'Gói học, lớp & ghi danh', icon: GroupClassIcon, tone: 'group' },
-              { to: '/admin/mentor-cases', label: 'Ngoại lệ & khiếu nại', icon: Gavel, tone: 'neutral' },
-              { to: '/admin/mentor-homework', label: 'Bài tập về nhà', icon: ClipboardCheck, tone: 'writing' },
-            ],
-          },
+          { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' } },
+          { to: '/admin/retake-support', label: 'Ghi danh & ôn lại JLPT', icon: RefreshCw, tone: 'sakura', alsoMatch: ['/admin/study-courses?section=enrollments'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_RETAKE_REQUESTS },
+          { to: '/admin/mentor-template', label: 'Lịch cố định tuần', icon: Repeat, tone: 'sakura' },
+        ],
+      },
+      {
+        label: 'Lịch dạy & điều phối',
+        items: [
+          { to: '/admin/mentor-schedules', label: 'Duyệt lịch dạy', icon: CalendarCheck, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=proposals', '/admin/slot-review?tab=review'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_SCHEDULES },
+          { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=cancel', '/admin/slot-review?tab=change'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
+          { to: '/admin/mentor-replacements', label: 'Đổi Giáo viên', icon: UserCheck, tone: 'sakura' },
+          { to: '/admin/transfers', label: 'Chuyển lớp', icon: ArrowLeftRight, tone: 'sakura', counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COHORT_TRANSFERS },
+        ],
+      },
+      {
+        label: 'Giám sát & hỗ trợ',
+        items: [
+          { to: '/admin/complaints', label: 'Khiếu nại khóa học', icon: MessageSquareWarning, tone: 'sakura', alsoMatch: ['/admin/mentor-cases?tab=complaints'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COMPLAINTS },
+          { to: '/admin/mentor-quality', label: 'Điểm danh & KPI', icon: ChartNoAxesCombined, tone: 'sakura' },
         ],
       },
       {
         label: 'Giáo viên',
         items: [
-          {
-            id: 'admin-mentor-team',
-            to: '/admin/mentors',
-            label: 'Đội ngũ Giáo viên',
-            icon: UsersRound,
-            tone: 'mentor',
-            defaultOpen: true,
-            children: [
-              { to: '/admin/mentors', label: 'Hồ sơ Giáo viên', icon: UsersRound, tone: 'mentor', alsoActive: ['/admin/consultants'] },
-              { to: '/admin/mentor-verifications', label: 'Xét duyệt hồ sơ', icon: BadgeCheck, tone: 'mentor' },
-              { to: '/admin/mentor-qualifications', label: 'Phân quyền JLPT', icon: GraduationCap, tone: 'mentor' },
-            ],
-          },
-          {
-            id: 'admin-mentor-ops',
-            to: '/admin/mentor-schedules',
-            label: 'Vận hành & lịch dạy',
-            icon: CalendarCheck,
-            tone: 'calendar',
-            defaultOpen: true,
-            children: [
-              { to: '/admin/mentor-schedules', label: 'Duyệt lịch dạy', icon: CalendarCheck, tone: 'calendar' },
-              { to: '/admin/slot-review', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarDays, tone: 'calendar' },
-              { to: '/admin/mentor-template', label: 'Lịch cố định tuần', icon: Repeat, tone: 'calendar' },
-              { to: '/admin/mentor-quality', label: 'Điểm danh & KPI', icon: ChartNoAxesCombined, tone: 'reading' },
-            ],
-          },
+          { to: '/admin/mentor-verifications', label: 'Xét duyệt hồ sơ', icon: BadgeCheck, tone: 'sakura', alsoActive: ['/admin/mentors', '/admin/consultants', '/admin/mentor-qualifications'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_VERIFICATIONS },
         ],
       },
       {
         label: 'Cấu hình',
         items: [
-          { to: '/admin/study-catalog', label: 'Chứng chỉ & cấp độ', icon: GraduationCap, tone: 'reading' },
-          { to: '/admin/certificate-sections', label: 'Phần thi', icon: Library, tone: 'reading' },
-          { to: '/admin/plans', label: 'Gói học & bảng giá', icon: Package, tone: 'payment' },
+          { to: '/admin/study-catalog', label: 'Chứng chỉ & cấp độ', icon: GraduationCap, tone: 'neutral' },
+          { to: '/admin/certificate-sections', label: 'Phần thi', icon: Library, tone: 'neutral' },
+          { to: '/admin/plans', label: 'Gói học & bảng giá', icon: Package, tone: 'neutral' },
           {
             to: '/admin/policies',
             label: 'Chính sách học tập',
             icon: SlidersHorizontal,
-            tone: 'mentor',
+            tone: 'neutral',
             alsoActive: ['/admin/mentor-group-policy'],
           },
-          { to: '/admin/content-review', label: 'Duyệt nội dung', icon: ShieldCheck, tone: 'reading', alsoActive: ['/admin/approval-content'] },
-          { to: '/profile', label: 'Tài khoản & cài đặt', icon: Settings, tone: 'neutral', alsoActive: ['/settings'] },
+          { to: '/admin/content-review', label: 'Duyệt nội dung', icon: ShieldCheck, tone: 'neutral', alsoActive: ['/admin/approval-content'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_CONTENT_REVIEW },
+          { to: '/profile', label: 'Tài khoản & cài đặt', icon: Settings, tone: 'neutral', alsoActive: ['/settings', '/update-email', '/change-password'] },
         ],
       },
     ],
@@ -353,7 +509,10 @@ function queryMatches(itemTo, search) {
 function excludeMatches(item, search) {
   if (!item.excludeQuery) return false;
   const current = new URLSearchParams(search || '');
-  return Object.entries(item.excludeQuery).some(([k, v]) => current.get(k) === v);
+  return Object.entries(item.excludeQuery).some(([k, v]) => {
+    const actual = current.get(k);
+    return Array.isArray(v) ? v.includes(actual) : actual === v;
+  });
 }
 
 /** Active-state matching shared by the sidebar and breadcrumbs. */
@@ -373,35 +532,64 @@ export function isNavItemActive(item, pathname, search = '') {
   return Boolean(item.children?.some((child) => isNavItemActive(child, pathname, search)));
 }
 
-/** Finds { group, parent, item } for the current location, used to build breadcrumbs. */
-export function findActiveNav(roleKey, pathname, search = '') {
-  const nav = ROLE_NAV[roleKey];
-  if (!nav) return null;
-  for (const group of nav.groups) {
-    for (const item of group.items) {
-      if (item.children?.length) {
-        const child = item.children.find((sub) => isOwnNavItemActive(sub, pathname, search));
-        if (child) return { group, parent: item, item: child };
-      }
-      if (isOwnNavItemActive(item, pathname, search)) return { group, item };
+function findInNavBranch(items, pathname, search) {
+  for (const item of items) {
+    if (item.children?.length) {
+      const nested = findInNavBranch(item.children, pathname, search);
+      if (nested) return { item: nested.item, parents: [item, ...nested.parents] };
+    }
+    if (isOwnNavItemActive(item, pathname, search)) {
+      return { item, parents: [] };
     }
   }
   return null;
 }
 
-/** Breadcrumb trail: area home › group/parent › item › page (page only when it adds information). */
+/** Finds { group, parent, parents, item } for the current location, used to build breadcrumbs. */
+export function findActiveNav(roleKey, pathname, search = '') {
+  const nav = ROLE_NAV[roleKey];
+  if (!nav) return null;
+  for (const group of nav.groups) {
+    const found = findInNavBranch(group.items, pathname, search);
+    if (found) {
+      return {
+        group,
+        parent: found.parents[0],
+        parents: found.parents,
+        item: found.item,
+      };
+    }
+  }
+  return null;
+}
+
+/** Breadcrumb trail: area home › group/parent › ... › item › page (page only when it adds information). */
 export function buildBreadcrumbs(roleKey, pathname, search, pageLabel) {
   const nav = ROLE_NAV[roleKey];
   if (!nav) return [];
   const trail = [{ label: nav.area, to: nav.home }];
   const active = findActiveNav(roleKey, pathname, search);
   if (active && clean(active.item.to) !== clean(nav.home)) {
-    if (active.parent) {
-      trail.push({ label: active.parent.label, to: clean(active.parent.to) === clean(pathname) ? undefined : active.parent.to });
+    const ancestors = active.parents || (active.parent ? [active.parent] : []);
+    if (ancestors.length > 0) {
+      for (const anc of ancestors) {
+        trail.push({
+          label: anc.label,
+          to: clean(anc.to) === clean(pathname) ? undefined : anc.to,
+          icon: anc.showIconInBreadcrumb ? anc.icon : undefined,
+        });
+      }
     } else if (active.group.label !== active.item.label) {
       trail.push({ label: active.group.label });
     }
-    trail.push({ label: active.item.label, to: clean(active.item.to) === clean(pathname) ? undefined : active.item.to });
+    const lastAncestor = ancestors[ancestors.length - 1];
+    if (!lastAncestor || lastAncestor.label !== active.item.label) {
+      trail.push({
+        label: active.item.label,
+        to: clean(active.item.to) === clean(pathname) ? undefined : active.item.to,
+        icon: active.item.showIconInBreadcrumb ? active.item.icon : undefined,
+      });
+    }
   }
   // The page's own label is only added on sub-pages (detail views); on a page the sidebar
   // already names, legacy per-page breadcrumb strings would just repeat or contradict it.

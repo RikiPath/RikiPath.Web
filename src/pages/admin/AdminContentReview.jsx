@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Search, X } from 'lucide-react';
+import { Check, ShieldCheck, X } from 'lucide-react';
 import { AdminShell } from '@/layouts';
 import {
   getPendingApprovals,
@@ -16,18 +16,24 @@ import {
   Badge,
   Banner,
   Button,
+  Card,
   Checkbox,
+  ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
-  Input,
   Modal,
-  PageHeader,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
   StaleDataBar,
+  Tabs,
   Textarea,
+  UnifiedToolbar,
 } from '@/components/ui';
+import AdminPageHeader from '@/features/admin/components/AdminPageHeader.jsx';
+import AdminSrsTemplatesPanel from '@/features/admin/components/AdminSrsTemplatesPanel.jsx';
+import AdminPublishManagerPanel from '@/features/admin/components/AdminPublishManagerPanel.jsx';
+import AdminModerationV2Panel from '@/features/admin/components/AdminModerationV2Panel.jsx';
 import Icon from '@/components/ui/Icon.jsx';
 import { useLocale, currentIntlTag } from '@/locales/locale.js';
 
@@ -113,6 +119,7 @@ function OptionLine({ opt, index }) {
   const { trf, tr } = useLocale();
   const text = pick(opt, 'OptionText', 'optionText');
   const correct = pick(opt, 'IsCorrect', 'isCorrect') === true;
+  const explanation = pick(opt, 'Explanation', 'explanation');
   return (
     <li
       className={[
@@ -124,21 +131,32 @@ function OptionLine({ opt, index }) {
       <span className="min-w-0 flex-1 break-words">
         {tr(text)}
         {pick(opt, 'ImageUrl', 'imageUrl') && <img src={pick(opt, 'ImageUrl', 'imageUrl')} alt={trf('Hình đáp án {0}', { 0: index + 1 })} className="max-h-32 max-w-full rounded-md" />}
+        {explanation && <span className="mt-1 block text-[11px] font-normal text-rp-text-2">{explanation}</span>}
       </span>
       {correct && <Icon name="check_circle" className="text-[14px]" />}
     </li>
   );
 }
 
-function QuestionBlock({ q, index }) {
+function QuestionBlock({ q, index, hasParentPassage = false, parentAudioUrl, parentImageUrl }) {
   const { tr } = useLocale();
   const [open, setOpen] = useState(false);
-  const options = pick(q, 'Options', 'options') ?? [];
-  const explanation = pick(q, 'Explanation', 'explanation');
-  const answerKey = pick(q, 'AnswerKey', 'answerKey');
-  const audio = pick(q, 'AudioUrl', 'audioUrl');
-  const image = pick(q, 'ImageUrl', 'imageUrl');
-  const interaction = pick(q, 'InteractionData', 'interactionData');
+  const detail = pick(q, 'InlineQuestion', 'inlineQuestion') ?? q;
+  const options = pick(detail, 'Options', 'options') ?? [];
+  const explanation = pick(detail, 'Explanation', 'explanation');
+  const answerKey = pick(detail, 'AnswerKey', 'answerKey');
+  const answerKeyText = answerKey == null ? null : typeof answerKey === 'string' ? answerKey : JSON.stringify(answerKey);
+  const audio = pick(detail, 'AudioUrl', 'audioUrl');
+  const image = pick(detail, 'ImageUrl', 'imageUrl');
+  const interaction = pick(detail, 'InteractionData', 'interactionData');
+  const passageText = interaction && typeof interaction === 'object'
+    ? [pick(interaction, 'passage', 'Passage'), pick(interaction, 'secondPassage', 'SecondPassage')]
+        .filter((s) => typeof s === 'string' && s.trim())
+        .join('\n\n---\n\n')
+    : '';
+  const jlptItemType = pick(interaction, 'jlptItemType', 'JlptItemType');
+  const starPosition = pick(interaction, 'starPosition', 'StarPosition');
+  const optionsInAudio = pick(interaction, 'optionsInAudio', 'OptionsInAudio');
 
   return (
     <div className="rounded-lg border border-rp-line bg-white p-3">
@@ -146,18 +164,22 @@ function QuestionBlock({ q, index }) {
         <span className="shrink-0 rounded bg-rp-brand/10 px-1.5 py-0.5 text-[11px] font-bold text-rp-brand">
           {tr('Câu')}{' '}{pick(q, 'SortOrder', 'sortOrder') ?? index + 1}
         </span>
-        <p className="flex-1 text-[13px] font-medium break-words">{pick(q, 'QuestionText', 'questionText')}</p>
-        <span className="shrink-0 text-[10px] text-rp-text-muted">{pick(q, 'QuestionType', 'questionType')}</span>
-        <span className="shrink-0 text-[10px] text-[#A59B9E]">{interaction?.jlptItemType || pick(q, 'QuestionType', 'questionType')}</span>
+        <p className="flex-1 text-[13px] font-medium break-words">{pick(detail, 'QuestionText', 'questionText')}</p>
+        <span className="shrink-0 text-[10px] text-rp-text-muted">
+          {jlptItemType || pick(detail, 'QuestionType', 'questionType')}
+        </span>
       </div>
 
-      {image && <img src={image} alt="" className="mt-2 max-h-40 rounded-md border border-rp-line" />}
-      {interaction?.passage && <p className="mt-2 whitespace-pre-wrap text-[13px]">{interaction.passage}</p>}
-      {interaction?.secondPassage && <p className="mt-2 whitespace-pre-wrap text-[13px]">{interaction.secondPassage}</p>}
-      {interaction?.starPosition && <p className="mt-2 text-[12px]">Vị trí dấu ★ · {interaction.starPosition}</p>}
-      {interaction?.optionsInAudio && <p className="mt-2 text-[12px]">Lựa chọn phát trong audio</p>}
-      {image && <img src={image} alt="" className="mt-2 max-h-40 rounded-md border border-[#eadfd9]" />}
-      {audio && <audio controls src={audio} className="mt-2 h-8 w-full" />}
+      {passageText && !hasParentPassage && (
+        <div className="mt-2 rounded-lg border border-rp-line bg-slate-50 p-2.5 text-xs">
+          <p className="font-semibold text-rp-text">{tr('Đoạn đọc')}</p>
+          <p className="rp-jp mt-1 whitespace-pre-wrap text-rp-text-2">{passageText}</p>
+        </div>
+      )}
+      {starPosition && <p className="mt-2 text-[12px] text-rp-text-2">{tr('Vị trí dấu ★')} · {starPosition}</p>}
+      {optionsInAudio && <p className="mt-2 text-[12px] text-rp-text-2">{tr('Lựa chọn phát trong audio')}</p>}
+      {image && image !== parentImageUrl && <img src={image} alt="" className="mt-2 max-h-40 rounded-md border border-rp-line" />}
+      {audio && audio !== parentAudioUrl && <audio controls src={audio} className="mt-2 h-8 w-full" />}
 
       {options.length > 0 && (
         <ul className="mt-2 space-y-1">
@@ -165,9 +187,9 @@ function QuestionBlock({ q, index }) {
         </ul>
       )}
 
-      {answerKey && (
+      {answerKeyText && (
         <p className="mt-2 text-[12px]">
-          <span className="font-semibold text-rp-text-2">{tr('Đáp án:')}{' '}</span>{answerKey}
+          <span className="font-semibold text-rp-text-2">{tr('Đáp án:')}{' '}</span>{answerKeyText}
         </p>
       )}
 
@@ -187,8 +209,26 @@ function QuestionBlock({ q, index }) {
   );
 }
 
-function SectionsViewer({ sections }) {
-  const { trf } = useLocale();
+const normalizePassageCode = (value) => String(value ?? '').trim().toLowerCase();
+
+function questionPassageCode(question) {
+  const detail = pick(question, 'InlineQuestion', 'inlineQuestion') ?? question;
+  return pick(detail, 'PassageCode', 'passageCode')
+    ?? pick(pick(detail, 'Passage', 'passage'), 'PassageCode', 'passageCode');
+}
+
+function belongsToSection(passage, section) {
+  const passageSectionCode = normalizePassageCode(pick(passage, 'SectionCode', 'sectionCode'));
+  const sectionCode = normalizePassageCode(pick(section, 'CertificateSectionCode', 'certificateSectionCode'));
+  const passageSectionOrder = Number(pick(passage, 'SectionSortOrder', 'sectionSortOrder'));
+  const sectionOrder = Number(pick(section, 'SortOrder', 'sortOrder'));
+  if (passageSectionCode && sectionCode && passageSectionCode !== sectionCode) return false;
+  if (passageSectionOrder && sectionOrder) return passageSectionOrder === sectionOrder;
+  return Boolean(passageSectionCode && passageSectionCode === sectionCode);
+}
+
+function SectionsViewer({ sections, relatedPassages = [] }) {
+  const { tr, trf } = useLocale();
   const [openIdx, setOpenIdx] = useState(0); // mở sẵn section đầu
   const totalQuestions = sections.reduce(
     (n, s) => n + (pick(s, 'Questions', 'questions')?.length ?? 0), 0
@@ -201,6 +241,27 @@ function SectionsViewer({ sections }) {
       </p>
       {sections.map((s, i) => {
         const questions = pick(s, 'Questions', 'questions') ?? [];
+        const embeddedPassages = pick(s, 'Passages', 'passages');
+        const passages = (Array.isArray(embeddedPassages) && embeddedPassages.length > 0
+          ? embeddedPassages
+          : relatedPassages.filter((passage) => belongsToSection(passage, s)))
+          .slice().sort((left, right) => Number(pick(left, 'SortOrder', 'sortOrder') ?? 0) - Number(pick(right, 'SortOrder', 'sortOrder') ?? 0));
+        const assignedQuestions = new Set();
+        const groups = passages.map((passage) => {
+          const code = normalizePassageCode(pick(passage, 'PassageCode', 'passageCode'));
+          const orders = pick(passage, 'QuestionSortOrders', 'questionSortOrders') ?? [];
+          const linkedQuestions = questions.map((question, index) => ({ question, index })).filter(({ question, index }) => {
+            if (assignedQuestions.has(index)) return false;
+            const linkedCode = normalizePassageCode(questionPassageCode(question));
+            const sortOrder = Number(pick(question, 'SortOrder', 'sortOrder'));
+            const linked = linkedCode ? linkedCode === code : orders.some((order) => Number(order) === sortOrder);
+            if (linked) assignedQuestions.add(index);
+            return linked;
+          });
+          return { passage, linkedQuestions };
+        });
+        const unlinkedQuestions = questions.map((question, index) => ({ question, index }))
+          .filter(({ index }) => !assignedQuestions.has(index));
         const isOpen = openIdx === i;
         return (
           <div key={i} className="rounded-xl border border-rp-line bg-rp-bg-2">
@@ -221,7 +282,21 @@ function SectionsViewer({ sections }) {
             </button>
             {isOpen && (
               <div className="space-y-2 px-3 pb-3">
-                {questions.map((q, qi) => <QuestionBlock key={qi} q={q} index={qi} />)}
+                {groups.map(({ passage, linkedQuestions }, passageIndex) => (
+                  <MockPassageBlock key={`${pick(passage, 'PassageCode', 'passageCode')}-${passageIndex}`} passage={passage}>
+                    {linkedQuestions.map(({ question, index }) => (
+                      <QuestionBlock key={index} q={question} index={index} hasParentPassage
+                        parentAudioUrl={pick(passage, 'AudioUrl', 'audioUrl')}
+                        parentImageUrl={pick(passage, 'ImageUrl', 'imageUrl')} />
+                    ))}
+                  </MockPassageBlock>
+                ))}
+                {unlinkedQuestions.length > 0 && (
+                  <div className="space-y-2">
+                    {groups.length > 0 && <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Câu hỏi độc lập')}</p>}
+                    {unlinkedQuestions.map(({ question, index }) => <QuestionBlock key={index} q={question} index={index} />)}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -233,7 +308,7 @@ function SectionsViewer({ sections }) {
 
 // ---------------------------------------------------------------------------
 
-function FieldRow({ f }) {
+function FieldRow({ f, relatedPassages }) {
   const displayLabel = FIELD_LABELS[f.field] ?? f.label ?? f.field;
 
   // Field sections: render dạng cây, chiếm trọn chiều rộng
@@ -244,7 +319,7 @@ function FieldRow({ f }) {
         <tr className="bg-amber-50/40">
           <td colSpan={3} className="py-3 px-4 align-top">
             <p className="mb-2 text-[12px] font-semibold text-rp-text-2">{displayLabel}</p>
-            <SectionsViewer sections={sections} />
+            <SectionsViewer sections={sections} relatedPassages={relatedPassages} />
           </td>
         </tr>
       );
@@ -327,6 +402,12 @@ function LessonRelatedContent({ items = [] }) {
                                   </li>
                                 ))}
                               </ul>
+                              {(question.explanation ?? question.Explanation) && (
+                                <p className="mt-1 rounded bg-slate-50 px-2 py-1 text-[11.5px] text-rp-text-2">
+                                  <span className="font-semibold text-rp-text">{tr('Giải thích')}: </span>
+                                  {question.explanation ?? question.Explanation}
+                                </p>
+                              )}
                             </li>
                           ))}
                         </ol>
@@ -340,6 +421,40 @@ function LessonRelatedContent({ items = [] }) {
         ))}
       </div>
     </section>
+  );
+}
+
+function MockPassageBlock({ passage, children }) {
+  const { tr } = useLocale();
+  const title = pick(passage, 'Title', 'title');
+  const code = pick(passage, 'PassageCode', 'passageCode');
+  const text = pick(passage, 'PassageText', 'passageText');
+  const instructions = pick(passage, 'Instructions', 'instructions');
+  const listeningSection = pick(passage, 'ListeningSection', 'listeningSection');
+  const imageUrl = pick(passage, 'ImageUrl', 'imageUrl');
+  const audioUrl = pick(passage, 'AudioUrl', 'audioUrl');
+  const transcript = pick(passage, 'AudioTranscript', 'audioTranscript');
+  const sourceReference = pick(passage, 'SourceReference', 'sourceReference');
+  return (
+    <article className="space-y-3 rounded-lg border border-rp-line bg-white p-3">
+      <div>
+        <p className="text-[11px] font-semibold text-rp-text-muted">{tr('Passage')} · {code}</p>
+        <h4 className="text-[13px] font-bold text-rp-text">{pick(passage, 'SortOrder', 'sortOrder')}. {title}</h4>
+      </div>
+      {instructions && <p className="whitespace-pre-wrap text-[12px] text-rp-text-2">{instructions}</p>}
+      {text && <p className="rp-jp whitespace-pre-wrap rounded bg-slate-50 p-3 text-[13px] leading-relaxed">{text}</p>}
+      {listeningSection && <p className="text-[12px] text-rp-text-2">{listeningSection}</p>}
+      {imageUrl && <img src={imageUrl} alt={title ?? tr('Hình passage')} loading="lazy" className="max-h-72 max-w-full rounded border border-rp-line object-contain" />}
+      {audioUrl && <audio controls src={audioUrl} className="w-full" />}
+      {transcript && (
+        <details className="text-[12px]">
+          <summary className="cursor-pointer font-semibold text-rp-text-2">{tr('Bản chép lời tiếng Nhật')}</summary>
+          <p className="rp-jp mt-1 whitespace-pre-wrap rounded bg-slate-50 p-2">{transcript}</p>
+        </details>
+      )}
+      {sourceReference && <p className="break-all text-[11px] text-rp-text-muted">{tr('Nguồn')}: {sourceReference}</p>}
+      {children.length > 0 && <div className="space-y-2 border-t border-rp-line pt-3">{children}</div>}
+    </article>
   );
 }
 
@@ -378,8 +493,8 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
       </div>
 
       {fields.length > 0 && (
-        <div className="overflow-auto rounded-xl border border-rp-line bg-white">
-          <table className="min-w-full table-fixed text-left">
+        <div className="rp-scroll-x rounded-xl border border-rp-line bg-white">
+          <table className="w-full min-w-[540px] text-center">
             <thead>
               <tr className="border-b border-rp-line bg-rp-table-head">
                 <th className="py-2 pl-4 pr-3 text-[10px] font-bold text-rp-text-2 uppercase tracking-wide w-32">{tr('Trường')}</th>
@@ -388,7 +503,7 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/70">
-              {fields.map((f) => <FieldRow key={f.field} f={f} />)}
+              {fields.map((f) => <FieldRow key={f.field} f={f} relatedPassages={item.relatedMockPassages} />)}
             </tbody>
           </table>
         </div>
@@ -400,7 +515,7 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
         {showRejectForm ? (
           <>
             <label className="text-[13px] font-semibold text-rp-text">
-              {tr('Lý do từ chối')}{' '}<span className="text-rose-600">*</span>
+              {tr('Lý do từ chối')}{' '}<span className="text-rp-danger" aria-hidden="true">*</span>
               <Textarea
                 className="mt-1.5 resize-none"
                 rows={3}
@@ -549,6 +664,7 @@ export default function AdminContentReview() {
   const { tr, trf } = useLocale();
   const { pathname } = useLocation();
   const qc = useQueryClient();
+  const [adminTab, setAdminTab] = useState('requests');
   const [entityType, setEntityType] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -556,6 +672,7 @@ export default function AdminContentReview() {
 
   // State quản lý các item được chọn bằng Checkbox
   const [checkedIds, setCheckedIds] = useState([]);
+  const [batchOutcome, setBatchOutcome] = useState(null);
   const [showBatchRejectModal, setShowBatchRejectModal] = useState(false);
 
   const queryParams = { page, pageSize: PAGE_SIZE, ...(entityType ? { entityType } : {}), ...(searchQuery ? { searchQuery } : {}) };
@@ -573,9 +690,7 @@ export default function AdminContentReview() {
     return [];
   }, [data]);
 
-  const totalPages = Array.isArray(data) ? Math.max(1, Math.ceil(data.length / PAGE_SIZE)) : (data?.totalPages ?? 1);
-
-  const items = useMemo(() => {
+  const filteredItems = useMemo(() => {
     let list = allItems;
     if (entityType) list = list.filter((i) => i.entityType === entityType);
     if (searchQuery) {
@@ -585,15 +700,28 @@ export default function AdminContentReview() {
     return list;
   }, [allItems, entityType, searchQuery]);
 
+  const isPagedResponse = !Array.isArray(data) && Array.isArray(data?.items);
+  const totalCount = isPagedResponse ? (data?.totalCount ?? filteredItems.length) : filteredItems.length;
+  const totalPages = isPagedResponse ? (data?.totalPages ?? 1) : Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const items = useMemo(
+    () => (isPagedResponse ? filteredItems : filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)),
+    [filteredItems, isPagedResponse, safePage]
+  );
+
   const selectedItem = items.find((i) => i.requestId === selectedId) ?? null;
 
   const onMutationSuccess = useCallback(() => {
+    setBatchOutcome(null);
+    if (items.length <= 1 && page > 1) {
+      setPage((p) => Math.max(1, p - 1));
+    }
     qc.invalidateQueries({ queryKey: approvalKeys.all });
     invalidateAdminDomains(qc, ['content']);
     setSelectedId(null);
     setCheckedIds([]);
     setShowBatchRejectModal(false);
-  }, [qc]);
+  }, [qc, items.length, page]);
 
   // Single review mutation
   const singleReviewMutation = useMutation({
@@ -618,6 +746,7 @@ export default function AdminContentReview() {
     onError: (err) => notify.apiError(err, 'Chưa xử lý được cụm bài học', { key: 'admin-review-group-err' }),
   });
   const batchReviewMutation = useMutation({
+    onMutate: () => setBatchOutcome(null),
     mutationFn: (batchItems) => {
       notify.loading(trf('Đang xử lý {0} yêu cầu duyệt…', { 0: batchItems.length }), '', {
         key: 'admin-review-batch',
@@ -626,14 +755,26 @@ export default function AdminContentReview() {
       });
       return batchReviewContentRequests(batchItems);
     },
-    onSuccess: (_, batchItems) => {
+    onSuccess: (outcome, batchItems) => {
       onMutationSuccess();
-      const approved = batchItems?.[0]?.approve;
-      notify.success(
-        approved === false ? 'Đã từ chối hàng loạt nội dung.' : 'Đã phê duyệt hàng loạt nội dung.',
-        trf('Đã xử lý {0} mục.', { 0: batchItems?.length ?? 0 }),
-        { key: 'admin-review-batch', replace: true }
-      );
+      const successCount = Number(outcome?.successCount) || 0;
+      const failures = Array.isArray(outcome?.failures) ? outcome.failures : [];
+      setBatchOutcome({ successCount, failures });
+      if (failures.length > 0) {
+        setCheckedIds(failures.map((item) => item.requestId));
+        notify.warning(
+          'Một số mục chưa được xử lý.',
+          trf('Đã xử lý {0} mục; {1} mục chưa xử lý.', { 0: successCount, 1: failures.length }),
+          { key: 'admin-review-batch', replace: true }
+        );
+      } else {
+        const approved = batchItems?.[0]?.approve;
+        notify.success(
+          approved === false ? 'Đã từ chối hàng loạt nội dung.' : 'Đã phê duyệt hàng loạt nội dung.',
+          trf('Đã xử lý {0} mục.', { 0: successCount }),
+          { key: 'admin-review-batch', replace: true }
+        );
+      }
     },
     onError: (err) => notify.apiError(err, 'Duyệt hàng loạt thất bại', {
       key: 'admin-review-batch',
@@ -683,43 +824,82 @@ export default function AdminContentReview() {
   const isSubmitting = singleReviewMutation.isPending || batchReviewMutation.isPending || groupReviewMutation.isPending;
   const rawMutationError = singleReviewMutation.error || batchReviewMutation.error || groupReviewMutation.error;
   const mutationError = rawMutationError ? describeApiError(rawMutationError).message : '';
+  const hasFilters = Boolean(entityType || searchQuery.trim());
+  const isSourceEmpty = !isLoading && !error && !hasFilters && allItems.length === 0;
+  const showToolbar = !isLoading && (!error || allItems.length > 0) && (allItems.length > 0 || hasFilters);
+  const resetFilters = () => {
+    setEntityType('');
+    setSearchQuery('');
+    setPage(1);
+    setSelectedId(null);
+    setCheckedIds([]);
+  };
 
   return (
     <AdminShell pathname={pathname} breadcrumb={tr('Duyệt nội dung')}>
       <div className="py-[var(--rp-space-page-y)] text-rp-text">
         <div className="rp-container rp-cq">
-        <PageHeader
-          title={tr('Hàng chờ kiểm duyệt')}
-          subtitle={tr('Nội dung do Content Author gửi lên, đang chờ Admin xem xét và phê duyệt.')}
-          actions={(
-            <div className="flex items-center gap-2">
-              <Badge tone="brand" size="sm" icon={false}>
-                {trf('{0} mục chờ duyệt', { 0: items.length })}
-              </Badge>
-              <RefreshingIndicator active={isFetching && !isLoading} />
-            </div>
-          )}
+        <AdminPageHeader
+          icon={ShieldCheck}
+          title="Duyệt nội dung"
+          badge={adminTab === 'requests' && !isLoading && !error ? <Badge tone="brand" size="sm" icon={false}>{trf('{0} mục chờ duyệt', { 0: totalCount })}</Badge> : null}
         />
 
-        {/* Thanh công cụ tìm kiếm và lọc */}
-        <div className="mb-5 flex flex-wrap items-center gap-3">
-          <div className="min-w-[200px] flex-1 max-w-xs">
-            <Input
-              icon={Search}
-              value={searchQuery}
-              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); setCheckedIds([]); }}
-              placeholder={tr('Tìm theo tên, ký tự...')}
-            />
-          </div>
-
-          <div className="w-[240px]">
-            <CustomSelect
-              value={entityType}
-              onChange={(val) => { setEntityType(val); setPage(1); setSelectedId(null); setCheckedIds([]); }}
-              options={ENTITY_TYPES.map((t) => ({ value: t.value, label: tr(t.label) }))}
-            />
-          </div>
+        <div className="mb-5">
+          <Tabs
+            variant="pill"
+            value={adminTab}
+            onChange={setAdminTab}
+            tabs={[
+              { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi (V2)') },
+              { value: 'requests', label: tr('Duyệt nội dung chung'), badge: totalCount || undefined },
+              { value: 'srs-templates', label: tr('Thẻ mẫu SRS') },
+              { value: 'publish-control', label: tr('Quản lý Xuất bản (An toàn)') },
+            ]}
+          />
         </div>
+
+        {adminTab === 'moderation-v2' && <AdminModerationV2Panel />}
+
+        {adminTab === 'srs-templates' && <AdminSrsTemplatesPanel />}
+
+        {adminTab === 'publish-control' && <AdminPublishManagerPanel />}
+
+        {adminTab === 'requests' && (
+        <>
+        {/* Thanh công cụ tìm kiếm và lọc (ẩn hoàn toàn khi chưa có dữ liệu gốc) */}
+        {showToolbar && (
+          <UnifiedToolbar
+            className="mb-5"
+            search={{
+              value: searchQuery,
+              onChange: (e) => { setSearchQuery(e.target.value); setPage(1); setCheckedIds([]); },
+              onClear: () => { setSearchQuery(''); setPage(1); setCheckedIds([]); },
+              placeholder: 'Tìm theo tên, ký tự…',
+              ariaLabel: 'Tìm theo tên, ký tự',
+            }}
+            filters={
+              <CustomSelect
+                fitContent
+                value={entityType}
+                aria-label={tr('Lọc theo loại nội dung')}
+                onChange={(val) => { setEntityType(val); setPage(1); setSelectedId(null); setCheckedIds([]); }}
+                options={ENTITY_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+              />
+            }
+            actions={
+              hasFilters ? (
+                <Button size="md" variant="ghost" icon={X} onClick={resetFilters}>
+                  {tr('Xóa bộ lọc')}
+                </Button>
+              ) : null
+            }
+            refresh={{
+              onRefresh: () => refetch({ cancelRefetch: true }),
+              refreshing: isFetching && !isLoading,
+            }}
+          />
+        )}
 
         {/* Thanh tác vụ hàng loạt khi chọn ít nhất 1 mục */}
         {checkedIds.length > 0 && (
@@ -757,6 +937,60 @@ export default function AdminContentReview() {
           </div>
         )}
 
+        {batchOutcome?.failures.length > 0 && (
+          <div className="mb-4">
+            <Banner tone="warning" title={tr('Một số mục chưa được xử lý.')}>
+              <p>{trf('Đã xử lý {0} mục; {1} mục chưa xử lý.', {
+                0: batchOutcome.successCount,
+                1: batchOutcome.failures.length,
+              })}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {batchOutcome.failures.map((failure, index) => (
+                  <li key={`${failure.requestId}-${index}`}>
+                    {trf('Mục #{0}: {1}', { 0: failure.requestId, 1: failure.reason })}
+                  </li>
+                ))}
+              </ul>
+            </Banner>
+          </div>
+        )}
+
+        {isLoading && !allItems.length ? (
+          <SakuraLoader variant="section" context="data" label={tr('Đang tải nội dung chờ duyệt')} delay={160} />
+        ) : error && !allItems.length ? (
+          <Card className="p-5">
+            <ContextualErrorState
+              compact
+              error={error}
+              title={tr('Chưa tải được danh sách chờ duyệt')}
+              onRetry={() => refetch()}
+              retrying={isFetching}
+            />
+          </Card>
+        ) : isSourceEmpty ? (
+          <Card className="p-6">
+            <ContextualEmptyState
+              variant="compact"
+              illustration="book"
+              title={tr('Không có nội dung đang chờ duyệt.')}
+              description={tr('Các bài học, từ vựng, Hán tự và đề thi do Biên soạn viên gửi lên sẽ hiển thị tại đây.')}
+            />
+          </Card>
+        ) : items.length === 0 && hasFilters ? (
+          <Card className="p-6">
+            <ContextualEmptyState
+              variant="search"
+              illustration="search"
+              title={tr('Không tìm thấy kết quả phù hợp')}
+              description={tr('Thử chọn loại học liệu khác hoặc xóa từ khóa tìm kiếm.')}
+              action={
+                <Button size="sm" variant="outline" onClick={resetFilters}>
+                  {tr('Xóa bộ lọc')}
+                </Button>
+              }
+            />
+          </Card>
+        ) : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           {/* Cột danh sách */}
           <section className="overflow-hidden rounded-2xl border border-rp-line bg-white">
@@ -767,34 +1001,15 @@ export default function AdminContentReview() {
                 onChange={handleToggleSelectAll}
                 disabled={items.length === 0}
               />
-              <span className="text-[12px] text-rp-text-2">{trf('Tổng {0}', { 0: items.length })}</span>
+              <div className="flex items-center gap-2">
+                <RefreshingIndicator active={isFetching && !isLoading} delay={60} />
+                <span className="text-[12px] text-rp-text-2">{trf('Tổng {0}', { 0: totalCount })}</span>
+              </div>
             </div>
 
-            {error && !items.length && (
-              <div className="p-5">
-                <ContextualErrorState
-                  compact
-                  error={error}
-                  title={tr('Chưa tải được danh sách chờ duyệt')}
-                  onRetry={() => refetch()}
-                  retrying={isFetching}
-                />
-              </div>
-            )}
             {error && items.length > 0 && (
               <div className="px-4 pt-3">
                 <StaleDataBar onRetry={() => refetch()} retrying={isFetching} />
-              </div>
-            )}
-
-            {isLoading && (
-              <SakuraLoader variant="section" context="data" label={tr('Đang tải nội dung chờ duyệt')} delay={160} />
-            )}
-
-            {!isLoading && items.length === 0 && !error && (
-              <div className="flex flex-col items-center justify-center py-14 gap-2 text-rp-text-muted">
-                <Icon name="inbox" className="text-[44px]" />
-                <p className="text-[13px] font-medium">{tr('Không có nội dung đang chờ duyệt.')}</p>
               </div>
             )}
 
@@ -847,7 +1062,7 @@ export default function AdminContentReview() {
             {totalPages > 1 && (
               <div className="border-t border-[#f0e8e4] px-4 py-2.5">
                 <Pagination
-                  currentPage={page}
+                  currentPage={Math.min(page, totalPages)}
                   totalPages={totalPages}
                   pageSize={PAGE_SIZE}
                   showPageSize={false}
@@ -862,10 +1077,11 @@ export default function AdminContentReview() {
           <section className="rounded-2xl border border-rp-line bg-white p-5 overflow-y-auto max-h-[80vh] sticky top-6">
             <h2 className="mb-4 font-bold text-[15px]">{tr('Chi tiết nội dung')}</h2>
             {!selectedItem ? (
-              <div className="flex flex-col items-center justify-center py-14 gap-2 text-rp-text-muted">
-                <Icon name="open_in_new" className="text-[44px]" />
-                <p className="text-[13px] font-medium text-center">{tr('Chọn một mục để xem chi tiết và thực hiện duyệt.')}</p>
-              </div>
+              <ContextualEmptyState
+                variant="compact"
+                illustration="homework"
+                title={tr('Chọn một mục để xem chi tiết và thực hiện duyệt.')}
+              />
             ) : (
               <DetailPanel
                 key={selectedItem.requestId}
@@ -879,6 +1095,7 @@ export default function AdminContentReview() {
             )}
           </section>
         </div>
+        )}
 
         {/* Modal từ chối hàng loạt có ô nhập lý do riêng cho từng item */}
         {showBatchRejectModal && (
@@ -888,6 +1105,8 @@ export default function AdminContentReview() {
             onSubmit={(batchPayload) => batchReviewMutation.mutate(batchPayload)}
             submitting={isSubmitting}
           />
+        )}
+        </>
         )}
         </div>
       </div>
