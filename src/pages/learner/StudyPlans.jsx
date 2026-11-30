@@ -680,6 +680,7 @@ export default function StudyPlans() {
 
       {/* Modal 4: Comparison Guide ("So sánh quyền lợi") */}
       <Modal
+        variant="list"
         open={activeModal === 'comparison'}
         onClose={closeAllModals}
         size="lg"

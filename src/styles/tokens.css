@@ -961,7 +961,7 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 .rp-radio-box { transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
 .rp-radio-tick { stroke-dasharray: 1; stroke-dashoffset: 1; }
 .rp-radio:hover + .rp-radio-box { border-color: #E05A7A; }
-.rp-radio:checked + .rp-radio-box { background-color: #E05A7A; border-color: #CC4B6B; box-shadow: 0 2px 6px rgba(204, 75, 107, 0.25); animation: rp-check-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rp-radio:checked + .rp-radio-box { background-color: #E05A7A; border-color: #E05A7A; animation: rp-check-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 .rp-radio:checked + .rp-radio-box .rp-radio-tick { stroke-dashoffset: 0; animation: rp-check-draw 280ms cubic-bezier(0.65, 0, 0.35, 1) 70ms both; }
 .rp-radio:focus-visible + .rp-radio-box { box-shadow: 0 0 0 3px rgba(224, 90, 122, 0.28); }
 .rp-radio:disabled + .rp-radio-box { opacity: 0.5; }

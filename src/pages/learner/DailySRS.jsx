@@ -783,6 +783,7 @@ function PracticeSettingsForm({ settings, defaultAutoPlay, onClose, onApply, tr 
 
   return (
     <Modal
+      variant="form"
       open
       onClose={onClose}
       size="sm"

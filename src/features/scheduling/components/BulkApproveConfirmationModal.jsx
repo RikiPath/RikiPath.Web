@@ -94,6 +94,7 @@ export default function BulkApproveConfirmationModal({
 
   return (
     <Modal
+      variant="confirm"
       open={open}
       onClose={() => !submitting && onClose?.()}
       dismissible={!submitting}

@@ -88,6 +88,7 @@ export function useUnsavedGuard(dirty, options = {}) {
     description = 'Nội dung bạn đang chỉnh sửa chưa được lưu lại.',
     confirmLabel = 'Rời khỏi',
     cancelLabel = 'Tiếp tục chỉnh sửa',
+    tone = 'brand',
   } = options;
 
   useEffect(() => {
@@ -107,9 +108,9 @@ export function useUnsavedGuard(dirty, options = {}) {
       description,
       confirmLabel,
       cancelLabel,
-      tone: 'warning',
+      tone,
     });
-  }, [dirty, title, description, confirmLabel, cancelLabel]);
+  }, [dirty, title, description, confirmLabel, cancelLabel, tone]);
 
   useEffect(() => {
     if (!dirty) return undefined;

@@ -33,10 +33,12 @@ import { queryClient } from '@/api/queryClient.js';
 import {
   classifyNotification,
   isNotificationActionable,
+  isRetiredSessionNotification,
   isSelfActionEchoNotification,
   resolveNotificationNavigation,
 } from '@/features/notifications/utils/notificationModel.js';
 import { normalizeLegacyNotificationItem } from '@/features/notifications/utils/normalizeLegacyNotification.js';
+import { translateNotificationMessage } from '@/features/notifications/utils/translateNotificationMessage.js';
 import {
   Button,
   CountBadge,
@@ -62,7 +64,7 @@ const MAX_PAGE_SIZE = 100;
 
 function itemsOf(data) {
   const list = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-  return list.map(normalizeLegacyNotificationItem);
+  return list.filter((item) => !isRetiredSessionNotification(item)).map(normalizeLegacyNotificationItem);
 }
 
 function totalOf(data, fallback) {
@@ -104,7 +106,7 @@ function CategoryGlyph({ iconName }) {
  * - Desktop Popover + Mobile Drawer
  * - Sticky header with unread counter, Mark All Read, offline status & settings link
  * - 3 semantic filters: Tất cả / Chưa đọc / Cần xử lý
- * - Shared adaptive clock updating live relative time + canonical `hh:mm AM/PM - dd/MM/yyyy`
+ * - Shared adaptive clock updating live relative time + locale-aware notification timestamps
  * - Centralized Smart Notification Navigation with role guard & stale-target fallback
  */
 export default function NotificationCenter() {
@@ -163,21 +165,21 @@ export default function NotificationCenter() {
   useEffect(() => {
     const onIncoming = (event) => {
       const n = normalizeLegacyNotificationItem(event.detail);
-      if (!n?.title) return;
+      if (!n?.title || isRetiredSessionNotification(n)) return;
       if (isSelfActionEchoNotification(n)) return;
 
       const meta = classifyNotification(n);
       const nav = resolveNotificationNavigation(n, getSession()?.role || null);
       const toneFn = notify[meta.toastTone] || notify.info;
 
-      toneFn(tr(n.title), tr(n.message || ''), {
+      toneFn(tr(n.title), translateNotificationMessage(n.message, n.type, tr, trf, locale), {
         key: `notif|${n.id ?? `${n.title}|${n.message}`}`,
         action: nav.allowed && nav.url ? { label: tr('Xem'), onClick: () => navigate(nav.url) } : undefined,
       });
     };
     window.addEventListener(NOTIFICATION_EVENT, onIncoming);
     return () => window.removeEventListener(NOTIFICATION_EVENT, onIncoming);
-  }, [navigate, tr]);
+  }, [locale, navigate, tr, trf]);
 
   const handleOpenItem = useCallback((item, closeOverlay) => {
     if (!item) return;
@@ -384,8 +386,8 @@ export default function NotificationCenter() {
               const nav = resolveNotificationNavigation(item, currentRole);
               const isClickable = Boolean(nav.allowed && nav.url) || Boolean(item.linkUrl);
               const relTime = formatRelativeTime(item.createdAt, nowMs, locale);
-              const absTime = formatNotificationDateTime(item.createdAt);
-              const msgText = item.message ? tr(item.message) : '';
+              const absTime = formatNotificationDateTime(item.createdAt, '', locale);
+              const msgText = translateNotificationMessage(item.message, item.type, tr, trf, locale);
               const isLongMessage = msgText.length > 130 || msgText.includes('\n');
               const isExpanded = expandedIds.has(item.id);
 

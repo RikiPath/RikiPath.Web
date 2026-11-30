@@ -9,6 +9,7 @@
  */
 
 const LEGACY_PHRASE_RULES = [
+  [/(?<![\p{L}\p{N}_])Lớp\s+Lớp(?=\s)/giu, 'Lớp'],
   [/\bAdmin\s+đã\s+approve\s+proposal\s+của\s+Mentor\b/giu, 'Quản trị viên đã phê duyệt đề xuất mở lớp của giáo viên'],
   [/\bAdmin\s+đã\s+approve\b/giu, 'Quản trị viên đã phê duyệt'],
 

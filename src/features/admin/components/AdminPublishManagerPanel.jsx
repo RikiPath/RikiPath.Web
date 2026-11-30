@@ -222,6 +222,7 @@ export default function AdminPublishManagerPanel() {
       )}
 
       <Modal
+        variant="confirm"
         open={Boolean(confirmItem)}
         onClose={() => setConfirmItem(null)}
         title={confirmItem?.publish ? tr('Xuất bản lại học liệu') : tr('Xác nhận ngừng xuất bản an toàn')}

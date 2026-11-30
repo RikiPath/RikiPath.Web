@@ -886,6 +886,7 @@ export default function KanjiDetailStudio({
       )}
 
       <Modal
+        variant="list"
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         title="Chọn sổ tay để lưu Hán tự"

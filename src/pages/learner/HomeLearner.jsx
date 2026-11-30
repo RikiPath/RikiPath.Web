@@ -224,7 +224,7 @@ function ProgressReviewCard({
 function GroupLearningWidget({ className }) {
   const { tr, trf } = useLocale();
   const session = getSession();
-  const calendar = useWorkspaceCalendar({ roleKey: 'Learner', includeSrs: false });
+  const calendar = useWorkspaceCalendar({ roleKey: 'Learner', includeSrs: false, includeAuxiliary: false });
 
   if (session?.isPreview) {
     return (
@@ -377,9 +377,8 @@ function GroupLearningWidget({ className }) {
             })}
           </ul>
 
-          <div className="flex items-center justify-between border-t border-rp-line/70 pt-2 text-xs">
+          <div className="border-t border-rp-line/70 pt-2 text-xs">
             <Link to="/my-courses/" className="rp-link font-semibold">{tr('Lớp của tôi')}</Link>
-            <Link to="/group-learning/progress" className="rp-link font-semibold">{tr('Tiến độ học nhóm')}</Link>
           </div>
         </div>
       )}

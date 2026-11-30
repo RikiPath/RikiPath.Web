@@ -170,7 +170,7 @@ export default function LearnerEssayPage() {
       title: tr('Bỏ thay đổi chưa lưu?'),
       description: tr('Bài viết có thay đổi chưa lưu. Nếu tiếp tục, các thay đổi này sẽ mất.'),
       confirmLabel: tr('Bỏ thay đổi'),
-      tone: 'warning',
+      tone: 'brand',
     });
   }
 

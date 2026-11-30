@@ -761,7 +761,7 @@ export default function LearnerMyCoursesPage() {
                                   <ProgressBar
                                     value={progress.completedSessions}
                                     max={totalSessionsCount}
-                                    tone={lifecycle.displayId === 'Completed' ? 'success' : 'brand'}
+                                    tone={progress.percent >= 100 ? 'success' : 'brand'}
                                     size="sm"
                                     label={trf('Tiến trình khóa học {0}/{1} buổi', {
                                       0: progress.completedSessions,

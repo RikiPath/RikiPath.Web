@@ -426,6 +426,7 @@ export default function SrsTemplatesPage() {
         )}
 
         <Modal
+          variant="form"
           open={Boolean(editorState)}
           onClose={saveMut.isPending ? undefined : () => setEditorState(null)}
           title={editorState?.mode === 'edit' ? tr('Chỉnh sửa thẻ mẫu SRS') : tr('Tạo thẻ mẫu SRS mới')}
@@ -527,7 +528,7 @@ export default function SrsTemplatesPage() {
               />
 
               {form.showExamples && (
-                <div className="space-y-3 rounded-xl border border-[#EAE3E4] bg-[#FFFCF8] p-3">
+                <div className="space-y-3">
                   <Field label={tr('Câu ví dụ')}>
                     {({ id }) => (
                       <Input

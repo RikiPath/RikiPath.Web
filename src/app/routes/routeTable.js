@@ -81,7 +81,7 @@ export const ROUTES = [
   { path: '/payment/cancel', page: 'StudyPaymentReceipt', roles: L, paymentReturn: 'receipt' },
   { path: '/study-payment-receipt', page: 'StudyPaymentReceipt', roles: L, paymentReturn: 'receipt' },
 
-  // Learner — Group Learning Workspace (Classes → Homework → Calendar → Progress → Discovery → Mentors)
+  // Learner — Group Learning Workspace (Classes → Homework → Calendar → Discovery → Mentors)
   { path: '/mentors', page: 'MentorDirectory', roles: L },
   { path: '/mentors/:mentorId', page: 'MentorPublicProfile', roles: L },
   { path: '/cohorts', page: 'CohortDiscoveryPage', roles: L },
@@ -89,7 +89,8 @@ export const ROUTES = [
   { path: '/my-courses/:courseId', page: 'CohortWorkspacePage', roles: L },
   { path: '/calendar', page: 'LearnerCalendarPage', roles: L },
   { path: '/homework', page: 'HomeworkPage', roles: L },
-  { path: '/group-learning/progress', page: 'GroupLearningProgressPage', roles: L },
+  // Retired summary route stays available only to redirect old bookmarks and deep links.
+  { path: '/group-learning/progress', page: 'LegacyGroupLearningProgressRedirect', roles: L },
   { path: '/meeting-room', page: 'ConsultationRoom', roles: ['Learner', 'Mentor', 'Admin'] },
   { path: '/meeting-room/:roomId', page: 'ConsultationRoom', roles: ['Learner', 'Mentor', 'Admin'] },
   { path: '/consultation-room', page: 'ConsultationRoom', roles: ['Learner', 'Mentor', 'Admin'] },
@@ -106,6 +107,7 @@ export const ROUTES = [
   { path: '/mentor/bookings/:id', page: 'WorkSchedule', roles: MA },
   { path: '/mentor/meetings/:roomId', page: 'ConsultationRoom', roles: MA },
   { path: '/mentor-homework', page: 'HomeworkPage', props: { mentor: true }, roles: M },
+  { path: '/mentor-homework/cohorts/:cohortId/assignments/:assignmentId/grading', page: 'MentorHomeworkGradingPage', roles: M },
   { path: '/mentor-grading', page: 'MentorGrading', roles: M },
   { path: '/mentor-shift-schedule', page: 'MentorShiftSchedule', roles: M },
   { path: '/mentor-proposal-history', page: 'MentorProposalHistory', roles: M },

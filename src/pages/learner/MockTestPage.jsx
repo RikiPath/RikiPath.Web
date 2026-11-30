@@ -268,7 +268,7 @@ function MockAttempt({ attempt, onComplete }) {
   const [seconds, setSeconds] = useState(remaining);
   const [elapsedSeconds, setElapsedSeconds] = useState(() => Math.max(0, Number(attempt.elapsedSeconds || 0)));
 
-  useUnsavedGuard(!pending && (isPractice || seconds !== 0));
+  useUnsavedGuard(!pending && (isPractice || seconds !== 0), { tone: 'warning' });
 
   useEffect(() => {
     if (isPractice) {
@@ -594,6 +594,7 @@ function MockAttempt({ attempt, onComplete }) {
       />
 
       <Modal
+        variant="confirm"
         open={Boolean(submitModalMeta)}
         onClose={() => !pending && setSubmitModalMeta(null)}
         size="sm"

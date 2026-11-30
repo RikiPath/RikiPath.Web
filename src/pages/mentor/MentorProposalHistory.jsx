@@ -383,8 +383,8 @@ export default function MentorProposalHistory() {
       queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-courses'] }),
       queryClient.invalidateQueries({ queryKey: ['my-mentor-schedule'] }),
       queryClient.invalidateQueries({ queryKey: ['my-availability-slots'] }),
-      queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
-      queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'courses'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-cohorts'] }),
       queryClient.invalidateQueries({ queryKey: ['cohorts'] }),
     ]);
     await loadData({ silent: true });

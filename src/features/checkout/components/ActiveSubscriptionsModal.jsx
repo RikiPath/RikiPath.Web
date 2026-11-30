@@ -281,6 +281,7 @@ export default function ActiveSubscriptionsModal({
 
   return (
     <Modal
+      variant="list"
       open={open}
       onClose={onClose}
       size="lg"

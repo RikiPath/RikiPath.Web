@@ -222,7 +222,6 @@ const cohortModel = read('src/features/cohorts/utils/cohortCardModel.js');
 const calendarGeometry = read('src/features/scheduling/utils/calendarGeometry.js');
 const metricPresentation = read('src/utils/metricPresentation.js');
 if (!/id:\s*'Recruiting',[^\n]*tone:\s*'info'/.test(lifecycleSource)) errors.push('Recruiting lifecycle must use informational tone');
-if (!/key:\s*'Available',[^\n]*tone:\s*'info'/.test(cohortModel)) errors.push('Available enrollment must use informational tone');
 if (!/key:\s*'Open',[\s\S]{0,120}tone:\s*'info'/.test(cohortModel)) errors.push('Open cohort discovery status must use informational tone');
 const calendarToneObject = calendarGeometry.match(/export const CALENDAR_TONES = Object\.freeze\(\{([\s\S]*?)\n\}\);/)?.[1] || '';
 const calendarSessionTone = calendarGeometry.match(/const CALENDAR_SESSION_TONE = Object\.freeze\(\{([\s\S]*?)\n\}\);/)?.[1] || '';

@@ -112,6 +112,7 @@ export default function SelectionSrsModal({ request, onClose }) {
 
   return (
     <Modal
+      variant={existingCard ? 'info' : 'form'}
       open={Boolean(request)}
       onClose={onClose}
       title={existingCard ? tr('Đã thêm') : tr('Thêm thẻ')}

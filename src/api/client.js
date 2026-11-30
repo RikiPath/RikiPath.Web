@@ -70,6 +70,17 @@ function readCorrelationId(headers) {
   return headers['x-correlation-id'] || headers['X-Correlation-Id'] || null;
 }
 
+function readRetryAfterMs(headers) {
+  const raw = typeof headers?.get === 'function'
+    ? headers.get('retry-after')
+    : headers?.['retry-after'] ?? headers?.['Retry-After'];
+  if (raw == null || String(raw).trim() === '') return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const dateMs = Date.parse(String(raw));
+  return Number.isFinite(dateMs) ? Math.max(0, dateMs - Date.now()) : null;
+}
+
 function toApiError(data, status, isNetwork, extra = {}) {
   const payload = data && typeof data === 'object' && !(typeof Blob !== 'undefined' && data instanceof Blob) ? data : null;
   const info = describeApiError({
@@ -105,6 +116,7 @@ function toApiError(data, status, isNetwork, extra = {}) {
   err.technicalDetail = technicalDetail || null;
   err.isNetwork = Boolean(isNetwork);
   err.isTimeout = Boolean(extra.isTimeout);
+  err.retryAfterMs = extra.retryAfterMs ?? null;
   if (extra.code) err.code = extra.code;
 
   recordDiagnostic({
@@ -151,6 +163,7 @@ api.interceptors.response.use(
         code: error.code,
         method: error.config?.method,
         url: error.config?.url,
+        retryAfterMs: readRetryAfterMs(error.response?.headers),
       }),
     );
   },

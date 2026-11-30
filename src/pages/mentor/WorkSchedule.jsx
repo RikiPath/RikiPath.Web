@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { CalendarDays } from 'lucide-react';
+import { BarChart3, CalendarClock, CalendarDays, CalendarX2, Clock3, Layers, Users } from 'lucide-react';
 
 import SakuraCalendar from '@/features/scheduling/components/SakuraCalendar.jsx';
 import {
@@ -158,46 +158,21 @@ export default function WorkSchedule() {
       const cleanTitle = cs.isHistoricalRescheduled
         ? formatCleanCohortTitle(cohortTitle, null)
         : formatCleanCohortTitle(cohortTitle, cs.sessionNumber);
-      const sessionLabel = cs.sessionNumber
-        ? (cs.totalSessions
-          ? trf('Buổi {0}/{1}', { 0: cs.sessionNumber, 1: cs.totalSessions })
-          : trf('Buổi {0}', { 0: cs.sessionNumber }))
-        : tr('Lịch sử đã đổi lịch');
+      // Headcount comes straight from Backend (confirmed enrollment vs cohort capacity).
       const cap = Number(cs.capacity || 0);
       const enrolled = Number(cs.confirmedEnrolledCount ?? cs.enrolledCount ?? 0);
       const headcountLabel = cap > 0
         ? trf('{0}/{1} học viên', { 0: enrolled, 1: cap })
         : trf('{0} học viên', { 0: enrolled });
+      const headcountValue = cap > 0 ? `${enrolled}/${cap}` : String(enrolled);
       const learnersLabel = (cs.learnerNames || []).join(', ');
-      const att = cs.attendanceSummary;
-      const attendanceLabel = isCompleted && att && att.confirmedCount > 0
-        ? trf('{0}/{1} có mặt', { 0: att.presentCount, 1: att.totalRecords || att.confirmedCount })
-        : null;
 
       const timeRange = `${startParts.hhmm}–${endParts.hhmm}`;
       const statusText = workStatus.label;
       const cohortHref = cs.cohortId ? `/mentor-study-courses/${cs.cohortId}/` : '/mentor-study-courses/';
-      const roomHref = cs.roomHref || null;
-
-      let primaryHref = cohortHref;
-      let primaryLabel = 'Xem chi tiết lớp';
-      let secondaryHref;
-      let secondaryLabel;
-
-      if (workStatus.id === 'live' && roomHref) {
-        primaryHref = roomHref;
-        primaryLabel = 'Vào phòng học';
-        secondaryHref = cohortHref;
-        secondaryLabel = 'Xem chi tiết lớp';
-      } else if (workStatus.id === 'upcoming' && cs.canJoin && roomHref) {
-        primaryHref = roomHref;
-        primaryLabel = 'Tham gia phòng học';
-        secondaryHref = cohortHref;
-        secondaryLabel = 'Xem chi tiết lớp';
-      } else if (workStatus.id === 'completed' && attendanceLabel) {
-        secondaryHref = `${cohortHref}?tab=sessions`;
-        secondaryLabel = 'Kết quả điểm danh';
-      }
+      // Meeting Room entry is only offered while the Backend lifecycle reports the session as open ("Đang mở")
+      // and a valid room exists. Cancelled / rescheduled / not-started / completed sessions never link to a room.
+      const joinHref = workStatus.id === 'live' && cs.roomHref ? cs.roomHref : null;
 
       const detailSummaryText = workStatus.id === 'rescheduled'
         ? tr('Khung giờ cũ đã giải phóng')
@@ -230,22 +205,21 @@ export default function WorkSchedule() {
         tooltip: `${cleanTitle} · ${timeRange} · ${detailSummaryText} · ${tr(statusText)}`,
         statusLabel: statusText,
         tone: workStatus.tone,
-        href: primaryHref,
-        hrefLabel: primaryLabel,
-        secondaryHref,
-        secondaryLabel,
+        href: cohortHref,
+        hrefLabel: 'Xem chi tiết lớp',
+        // Compact white "session card" modal: status-driven actions, no footer close button.
+        sessionCard: true,
+        joinHref,
+        joinLabel: 'Tham gia buổi học',
         metaRows: [
-          { label: 'Tên lớp', value: cohortTitle },
-          jlptLevelCode && { label: 'Cấp độ JLPT', value: jlptLevelCode },
-          { label: 'Buổi học', value: sessionLabel },
-          { label: 'Ngày học', value: formatDayKeyDdMmYyyy(dk) },
-          { label: 'Khung giờ', value: timeRange },
-          { label: 'Thời lượng', value: trf('{0} phút', { 0: mins }) },
-          { label: 'Sĩ số', value: headcountLabel },
-          attendanceLabel && { label: 'Điểm danh', value: attendanceLabel },
-          cs.changeResolution && { label: 'Điều chỉnh lịch', value: cs.changeResolution },
+          { key: 'cohort', icon: Layers, label: 'Tên lớp', value: cohortTitle },
+          jlptLevelCode && { key: 'level', icon: BarChart3, label: 'Cấp độ JLPT', value: jlptLevelCode },
+          { key: 'datetime', icon: CalendarDays, label: 'Ngày học & thời gian', dateTime: true, value: `${formatDayKeyDdMmYyyy(dk)} · ${timeRange}` },
+          { key: 'duration', icon: Clock3, label: 'Thời lượng', value: trf('{0} phút', { 0: mins }) },
+          { key: 'headcount', icon: Users, label: 'Sĩ số học viên', value: headcountValue },
+          cs.changeResolution && { key: 'resolution', icon: CalendarClock, label: 'Điều chỉnh lịch', value: cs.changeResolution },
           (workStatus.id === 'rescheduled' || workStatus.id === 'cancelled')
-            && { label: 'Khung giờ', value: tr('Đã giải phóng khỏi lịch bận') },
+            && { key: 'released', icon: CalendarX2, label: 'Khung giờ', value: tr('Đã giải phóng khỏi lịch bận') },
         ].filter(Boolean),
         z: (workStatus.id === 'rescheduled' || workStatus.id === 'cancelled')
           ? 1

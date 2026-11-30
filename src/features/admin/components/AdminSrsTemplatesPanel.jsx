@@ -347,6 +347,7 @@ export default function AdminSrsTemplatesPanel() {
       />
 
       <Modal
+        variant="confirm"
         open={Boolean(reasonModal)}
         onClose={reviewMut.isPending || publishMut.isPending ? undefined : () => setReasonModal(null)}
         title={reasonModal?.mode === 'reject' ? tr('Từ chối thẻ mẫu SRS') : tr('Ngừng xuất bản thẻ mẫu SRS')}

@@ -19,11 +19,9 @@ export async function invalidateSrsAndCalendarCaches(queryClient) {
     queryClient.invalidateQueries({ queryKey: ['srs-card-history'] }),
     queryClient.invalidateQueries({ queryKey: ['srs-published-templates'] }),
     queryClient.invalidateQueries({ queryKey: ['srs-preview'] }),
-    queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
     queryClient.invalidateQueries({ queryKey: ['learner', 'daily-review-queue'] }),
     queryClient.invalidateQueries({ queryKey: ['learner', 'study-streak'] }),
     queryClient.invalidateQueries({ queryKey: ['learner', 'streak-celebration'] }),
-    queryClient.invalidateQueries({ queryKey: ['notifications'] }),
     invalidateSidebarCounters(queryClient),
   ]);
 }
@@ -31,12 +29,12 @@ export async function invalidateSrsAndCalendarCaches(queryClient) {
 export async function invalidateScheduleAndHomeworkCaches(queryClient) {
   if (!queryClient) return;
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
-    queryClient.invalidateQueries({ queryKey: ['learner-courses-summary'] }),
-    queryClient.invalidateQueries({ queryKey: ['learner-cohort-workspace'] }),
-    queryClient.invalidateQueries({ queryKey: ['homework-hub'] }),
+    queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'homeworks'] }),
+    queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-homework'] }),
+    queryClient.invalidateQueries({ queryKey: ['learner-cohort-workspace', 'homeworks'] }),
+    queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'homework-hub' && query.queryKey[3] === 'items' }),
+    queryClient.invalidateQueries({ queryKey: ['mentor-overview-homework'] }),
     queryClient.invalidateQueries({ queryKey: ['learner', 'analytics-feed', 'homework'] }),
-    queryClient.invalidateQueries({ queryKey: ['notifications'] }),
     invalidateSidebarCounters(queryClient),
   ]);
 }

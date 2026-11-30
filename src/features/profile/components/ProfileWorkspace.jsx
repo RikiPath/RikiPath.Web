@@ -278,7 +278,7 @@ export default function ProfileWorkspace({ defaultTab = 'profile' }) {
           setProfileDirty(false);
           if (target) applyTabChange(target);
         }}
-        tone="warning"
+        tone="brand"
         title="Rời mục Hồ sơ cá nhân?"
         description="Bạn đang có chỉnh sửa chưa lưu. Nếu chuyển tab, các thay đổi chưa lưu sẽ bị bỏ qua."
         confirmLabel="Bỏ thay đổi & chuyển"

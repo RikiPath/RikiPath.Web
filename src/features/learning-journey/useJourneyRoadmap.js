@@ -24,8 +24,7 @@ export function useJourneyRoadmap({ enabled: enabledProp = true } = {}) {
     queryFn: getAdaptiveRoadmap,
     enabled,
     retry: false,
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime: 60_000,
   });
 
   const subscriptionQuery = useQuery({
@@ -43,7 +42,7 @@ export function useJourneyRoadmap({ enabled: enabledProp = true } = {}) {
 
   const refresh = useCallback(async () => {
     const [res] = await Promise.all([
-      queryClient.invalidateQueries({ queryKey: [ROADMAP_QUERY_KEY] }).then(() => roadmapQuery.refetch()),
+      roadmapQuery.refetch(),
       queryClient.invalidateQueries({ queryKey: ['self-study-catalog'] }),
       queryClient.invalidateQueries({ queryKey: ['learner', 'study-streak'] }),
       queryClient.invalidateQueries({ queryKey: ['learner', 'completion-stats'] }),

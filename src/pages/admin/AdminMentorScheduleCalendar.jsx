@@ -71,7 +71,8 @@ export default function AdminMentorScheduleCalendar({ mentorId, email }) {
       return [...byId.values()];
     },
     enabled: Number(mentorId) > 0,
-    refetchInterval: 15000,
+    staleTime: 60_000,
+    refetchInterval: 90_000,
   });
 
   const slots = useMemo(

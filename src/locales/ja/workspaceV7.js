@@ -254,6 +254,8 @@ export const jaWorkspaceV7 = {
   'Chụp rõ chữ, đủ ánh sáng và giữ trang giấy ngay ngắn.': '明るい場所で文字がはっきり読めるようにまっすぐ撮影してください。',
   'Nhận dạng lại · 1 lượt AI': '再認識 · AI 1回消費',
   'Nhận dạng chữ · 1 lượt AI': '文字を認識 · AI 1回消費',
+  'Nhận dạng lại · không trừ lượt AI': '再認識 · AI利用回数を消費しません',
+  'Nhận dạng chữ · không trừ lượt AI': '文字を認識 · AI利用回数を消費しません',
   'Viết câu & nhận nhận xét': '作文入力＆AI講評',
   'Chọn cấp độ JLPT N5–N1, nhập đoạn văn tiếng Nhật để lưu bài và chấm gợi ý bằng AI.': 'JLPT N5〜N1レベルを選び、日本語の文章を入力して保存とAI参考採点を行います。',
   'Chấm bài viết AI': 'AI作文採点',

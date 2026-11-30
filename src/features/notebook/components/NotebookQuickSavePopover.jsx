@@ -151,6 +151,7 @@ export default function NotebookQuickSavePopover({ request, onClose }) {
 
   return (
     <Modal
+      variant="form"
       open={Boolean(request)}
       onClose={saving ? undefined : onClose}
       size="md"

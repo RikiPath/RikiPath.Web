@@ -104,6 +104,7 @@ export default function SrsCardPreviewModal({
 
   return (
     <Modal
+      variant="info"
       open={Boolean(open && item)}
       onClose={onClose}
       title={title || item?.frontText || item?.term || tr('Xem trước thẻ')}

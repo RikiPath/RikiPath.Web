@@ -357,6 +357,7 @@ export default function VerifyEmail() {
       )}
 
       <Modal
+        variant="form"
         open={showEmailChange}
         onClose={() => { setShowEmailChange(false); setRegistrationPassword(''); setEmailChangeError(''); }}
         title="Dùng email khác để xác thực"

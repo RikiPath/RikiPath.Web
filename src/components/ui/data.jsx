@@ -57,6 +57,9 @@ export function FileUpload({
   onChange,
   disabled = false,
   error,
+  // Backward-compatible: `compact` renders a single-row drop zone for dense forms (default stays the tall zone).
+  compact = false,
+  onPaste,
 }) {
   const { trf, tr } = useLocale();
   const inputRef = useRef(null);
@@ -89,18 +92,23 @@ export function FileUpload({
           setDragging(false);
           if (!disabled) take(e.dataTransfer.files);
         }}
+        onPaste={onPaste}
         className={cx(
-          'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-rp-card border-2 border-dashed px-4 py-6 text-center transition-colors',
+          compact
+            ? 'flex cursor-pointer items-center gap-3 rounded-rp-card border-2 border-dashed px-3.5 py-2.5 text-left transition-colors'
+            : 'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-rp-card border-2 border-dashed px-4 py-6 text-center transition-colors',
           dragging ? 'border-rp-brand bg-rp-brand-tint' : shownError ? 'border-rp-danger-line bg-rp-danger-bg/40' : 'border-rp-line bg-rp-bg-2 hover:border-rp-brand-border',
           disabled && 'cursor-not-allowed opacity-60',
         )}
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rp-surface text-rp-brand shadow-rp-xs">
-          <Upload aria-hidden="true" className="h-5 w-5" />
+        <span className={cx('flex shrink-0 items-center justify-center rounded-xl bg-rp-surface text-rp-brand shadow-rp-xs', compact ? 'h-8 w-8' : 'h-10 w-10')}>
+          <Upload aria-hidden="true" className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
         </span>
-        <span className="text-sm font-semibold text-rp-text">{tr(label)}</span>
-        <span className="text-xs text-rp-text-muted">
-          {hint || trf('Kéo thả hoặc bấm để chọn · tối đa {0}', { 0: formatBytes(maxBytes) })}
+        <span className={compact ? 'min-w-0 flex-1' : 'contents'}>
+          <span className={cx('font-semibold text-rp-text', compact ? 'block text-[13px]' : 'text-sm')}>{tr(label)}</span>
+          <span className={cx('text-xs text-rp-text-muted', compact && 'block')}>
+            {hint || trf('Kéo thả hoặc bấm để chọn · tối đa {0}', { 0: formatBytes(maxBytes) })}
+          </span>
         </span>
         <input
           ref={inputRef}

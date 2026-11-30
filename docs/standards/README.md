@@ -20,6 +20,7 @@ This directory is the **Single Source of Truth** for all UI/UX rules, shared pri
 | [`PRODUCT_TERMINOLOGY.md`](./PRODUCT_TERMINOLOGY.md) | Authoritative VI ↔ JA product vocabulary and business copy facts |
 | [`UX_WRITING_AND_I18N.md`](./UX_WRITING_AND_I18N.md) | Localization engine (`tr` / `trf` / `t` / `fmt`), error mapping, dictionary tooling, VI & JA tone of voice |
 | [`AUTHENTICATION_FLOW.md`](./AUTHENTICATION_FLOW.md) | Login, registration OTP, password recovery, Google identity, and anti-abuse UX boundaries |
+| [`API_REQUEST_GOVERNANCE.md`](./API_REQUEST_GOVERNANCE.md) | Query keys, cache policy, targeted invalidation, polling, mutation dependencies, and network evidence |
 
 ---
 

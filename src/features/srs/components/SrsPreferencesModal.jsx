@@ -113,7 +113,6 @@ export default function SrsPreferencesModal({ open, onClose }) {
       setConflictMessage('');
       notify.success(tr('Đã lưu cài đặt ôn tập.'));
       await queryClient.invalidateQueries({ queryKey: ['srs-preferences'] });
-      await queryClient.refetchQueries({ queryKey: ['srs-preferences'], type: 'active' });
       await invalidateSrsAndCalendarCaches(queryClient);
       setDraftForm(null);
       setAttemptedSave(false);
@@ -169,6 +168,7 @@ export default function SrsPreferencesModal({ open, onClose }) {
 
   return (
     <Modal
+      variant="detail"
       open={open}
       onClose={handleClose}
       title={tr('Cài đặt ôn tập')}
@@ -215,7 +215,7 @@ export default function SrsPreferencesModal({ open, onClose }) {
             </Banner>
           )}
           {/* Review limits & defaults */}
-          <div className="rounded-2xl border border-[#EAE3E4] bg-[#FFFCF8] p-4 space-y-4">
+          <div className="rp-overlay-card space-y-4 p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-rp-navy">
               <Sparkles className="h-4 w-4 text-rp-brand-strong" />
               <span>{tr('Ôn tập')}</span>
@@ -296,7 +296,7 @@ export default function SrsPreferencesModal({ open, onClose }) {
           </div>
 
           {/* Reminders */}
-          <div className="rounded-2xl border border-[#EAE3E4] bg-white p-4 space-y-4">
+          <div className="rp-overlay-card space-y-4 p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-rp-navy">
               <Bell className="h-4 w-4 text-rp-brand-strong" />
               <span>{tr('Nhắc ôn tập')}</span>

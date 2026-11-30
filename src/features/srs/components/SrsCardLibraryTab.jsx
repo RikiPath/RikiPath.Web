@@ -500,6 +500,7 @@ function CreateSrsCardModal({ card, onClose, onSaved }) {
       onClose={createMut.isPending ? undefined : onClose}
       title={tr(card ? 'Chỉnh sửa thẻ' : 'Tạo thẻ mới')}
       size="md"
+      variant="form"
       footer={(
         <>
           <Button type="button" variant="secondary" size="md" disabled={createMut.isPending} onClick={onClose}>
@@ -527,7 +528,7 @@ function CreateSrsCardModal({ card, onClose, onSaved }) {
                     'rp-focus flex h-10 items-center justify-center rounded-xl border text-sm font-bold transition-colors',
                     cardType === opt.id
                       ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong'
-                      : 'border-[#EAE3E4] bg-white text-rp-navy hover:bg-rp-muted/50',
+                      : 'border-rp-line bg-rp-surface text-rp-navy hover:bg-rp-muted/50',
                   )}
                 >
                   {opt.label}
@@ -579,7 +580,8 @@ function CreateSrsCardModal({ card, onClose, onSaved }) {
             aria-controls={`${formId}-examples`}
           />
           <Collapsible open={showExamples} id={`${formId}-examples`} innerClassName="pt-3">
-            <div className="space-y-3 rounded-xl border border-rp-line bg-[#FFFCF8] p-3">
+            {/* Same white form card: no extra cream box around the optional example fields. */}
+            <div className="space-y-3">
               <Field label={tr('Câu ví dụ')}>
                 {({ id }) => (
                   <Input

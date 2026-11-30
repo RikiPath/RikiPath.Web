@@ -1297,6 +1297,10 @@ export const jaAdmin = {
   'Đang tải dữ liệu lớp học nhóm': 'グループクラスデータを読み込み中',
   // Content Moderation V2
   'Kiểm duyệt Câu hỏi & Đề thi (V2)': '問題・試験の審査 (V2)',
+  'Câu hỏi độc lập': '個別設問',
+  'Passage': '読解文',
+  'Hình passage': '本文の画像',
+  'Bản chép lời tiếng Nhật': '日本語の文字起こし',
   'Transcript': 'トランスクリプト',
   'Audio & Chính sách phát': '音声と再生ポリシー',
   'Đáp án chấp nhận (Điền khuyết)': '許容される正答（穴埋め）',

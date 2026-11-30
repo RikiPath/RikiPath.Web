@@ -4079,6 +4079,7 @@ export default function InteractiveSlotCalendar({
       {/* Confirmation Modal ("Xác nhận lịch dạy") */}
       {confirmModalOpen && (
         <Modal
+          variant="list"
           open={confirmModalOpen}
           onClose={() => !submittingBatch && setConfirmModalOpen(false)}
           title={tr('Xác nhận lịch dạy')}
@@ -4465,6 +4466,7 @@ export default function InteractiveSlotCalendar({
       {/* Month Overflow Modal */}
       {monthDayModal && (
         <Modal
+          variant="list"
           open={Boolean(monthDayModal)}
           onClose={() => setMonthDayModal(null)}
           title={formatFullDayVn(monthDayModal.dayKey, todayKey)}

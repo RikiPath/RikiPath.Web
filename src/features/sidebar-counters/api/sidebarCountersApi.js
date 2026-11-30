@@ -52,9 +52,9 @@ export function getCachedScopedCounters(userId, role) {
   return scopedSnapshotMemory.get(scopeKeyFor(userId, role)) || null;
 }
 
-export async function fetchSidebarCountersForScope(userId, role) {
+export async function fetchSidebarCountersForScope(userId, role, { signal } = {}) {
   const scopeKey = scopeKeyFor(userId, role);
-  const raw = await api.get('/me/sidebar-counters');
+  const raw = await api.get('/me/sidebar-counters', { signal });
   const normalized = normalizeSidebarCountersResponse(raw);
   const prev = scopedSnapshotMemory.get(scopeKey) || null;
   if (!shouldAcceptCounterResponse(prev, normalized)) {
@@ -97,10 +97,7 @@ function broadcastInvalidation() {
 export function invalidateSidebarCounters(queryClient, { broadcast = true } = {}) {
   if (broadcast) broadcastInvalidation();
   if (!queryClient) return Promise.resolve();
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: SIDEBAR_COUNTERS_ROOT_KEY }),
-    queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-  ]);
+  return queryClient.invalidateQueries({ queryKey: SIDEBAR_COUNTERS_ROOT_KEY, refetchType: 'active' });
 }
 
 let debounceTimer = null;

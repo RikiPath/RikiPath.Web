@@ -1910,9 +1910,10 @@ export function Radio({ label, description, className, ...rest }) {
   const { tr } = useLocale();
   const id = useId();
   return (
-    <label htmlFor={id} className={cx('flex cursor-pointer items-start gap-2.5 text-sm text-rp-text', className)}>
+    // Label-only radios center the circle on the text line; with a description it stays top-aligned to the label.
+    <label htmlFor={id} className={cx('flex cursor-pointer gap-2.5 text-sm leading-5 text-rp-text', description ? 'items-start' : 'items-center', className)}>
       {/* Native radio stays focusable/accessible; selected circle pops & draws its checkmark just like Checkbox. */}
-      <span className="relative mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center">
+      <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center">
         <input id={id} type="radio" className="rp-radio peer absolute inset-0 m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed" {...rest} />
         <span aria-hidden="true" className="rp-radio-box pointer-events-none flex h-full w-full items-center justify-center rounded-full border-2 border-rp-line-strong bg-rp-surface transition-all">
           <AnimatedTick sizeClass="h-[13px] w-[13px]" className="rp-radio-tick" />

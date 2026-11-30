@@ -80,6 +80,7 @@ export function StudyUnlockDialog({ target, status, onClose }) {
   if (target?.kind === LOCK_KIND.ADMIN_DISABLED) {
     return (
       <Modal
+        variant="info"
         open={open}
         onClose={onClose}
         title={tr('Tính năng đang tạm ngừng cung cấp')}
@@ -120,6 +121,7 @@ export function LearningPathUnlockDialog({ open, roadmapAccess, onClose }) {
   const { tr } = useLocale();
   return (
     <Modal
+      variant="info"
       open={open}
       onClose={onClose}
       title={tr('Lộ trình của tôi')}

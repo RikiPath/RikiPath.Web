@@ -23,6 +23,8 @@ import { useAuth } from '@/app/auth/authContext.js';
 import { ContentAuthorShell } from '@/layouts';
 import { describeApiError } from '@/api/apiErrors.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
+import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import {
   AlertDialog,
   Badge,
@@ -124,7 +126,7 @@ function DynamicField({ definition, data, change, error }) {
   );
 }
 
-function AudioUploadField({ data, change }) {
+function AudioUploadField({ data, change, error }) {
   const { tr } = useLocale();
   const upload = useMutation({
     mutationFn: (file) => {
@@ -619,6 +621,7 @@ export function ContentForm({
   const [data, setData] = useState(initial);
   const [formError, setFormError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const staleStatusConflict = Boolean(
     record?.id && latestRecord?.status && record?.status && latestRecord.status !== record.status,
@@ -732,7 +735,8 @@ export function ContentForm({
 
     try {
       const serialized = serializeForm(type, data);
-      save.mutate(serialized);
+      const mutation = shouldSubmit && saveAndSubmit ? saveAndSubmit : save;
+      mutation.mutate(serialized);
     } catch (error) {
       if (error instanceof SyntaxError) {
         setFormError(tr('Hãy kiểm tra định dạng JSON của dữ liệu tương tác và đáp án.'));
@@ -1028,6 +1032,7 @@ export function ContentForm({
             </Button>
             {saveAndSubmit && (
               <Button
+                type="button"
                 variant="primary"
                 icon={Send}
                 loading={saveAndSubmit.isPending}
@@ -1088,8 +1093,9 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         params: approvalFilter ? { status: approvalFilter } : undefined,
         signal,
       }),
-    refetchInterval: 20000,
-    refetchOnWindowFocus: 'always',
+    staleTime: 60_000,
+    refetchInterval: 90_000,
+    refetchOnWindowFocus: true,
   });
 
   const lookupsQuery = useAuthorLookups();
@@ -1225,7 +1231,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         title: 'Chưa lưu thay đổi?',
         description: 'Nội dung bạn đang soạn hoặc chỉnh sửa chưa được lưu bản nháp.',
         confirmLabel: 'Bỏ thay đổi',
-        tone: 'warning',
+        tone: 'brand',
       });
       if (!ok) return;
     }

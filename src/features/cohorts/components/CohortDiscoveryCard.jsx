@@ -103,11 +103,19 @@ export default function CohortDiscoveryCard({
           )}
         </div>
 
-        {displayStatus && <StatusBadge
-          tone={displayStatus.tone}
-          label={tr(displayStatus.label)}
-          className="shrink-0"
-        />}
+        {statusInfo?.actionKind === 'enroll' ? (
+          <StatusBadge
+            tone={statusInfo.tone}
+            label={tr(statusInfo.label)}
+            className="shrink-0"
+          />
+        ) : displayStatus && (
+          <StatusBadge
+            tone={displayStatus.tone}
+            label={tr(displayStatus.label)}
+            className="shrink-0"
+          />
+        )}
       </div>
 
       {/* 3. Số buổi/tuần, số tuần, tổng số buổi và thời lượng mỗi buổi */}

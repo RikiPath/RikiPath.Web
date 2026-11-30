@@ -191,6 +191,7 @@ function AttemptForm({ attempt, pending, onSubmit, reportError }) {
       />
 
       <Modal
+        variant="confirm"
         open={confirmSubmit}
         onClose={() => !pending && setConfirmSubmit(false)}
         title="Xác nhận nộp bài đánh giá?"

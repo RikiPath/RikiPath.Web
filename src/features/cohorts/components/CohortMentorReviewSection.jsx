@@ -92,7 +92,7 @@ function ReviewForm({ courseId, mentor, existing, busy, onRun, onSaved }) {
 }
 
 /**
- * Dedicated Mentor Review section hosted inside Tab "Đánh giá & hỗ trợ".
+ * Learner-authored rating of the Mentor, separate from published Mentor feedback in tab "Đánh giá".
  * Enforces strict business eligibility (learner can only rate a mentor who directly delivered >= 1 session).
  */
 export default function CohortMentorReviewSection({
@@ -121,7 +121,8 @@ export default function CohortMentorReviewSection({
 
 
   return (
-    <Card className="p-5">
+    <Card className="space-y-4 p-5">
+      <h2 className="m-0 text-sm font-bold text-rp-text">{tr('Đánh giá Giáo viên của bạn')}</h2>
       {reviewsQuery.isPending ? (
         <SakuraLoader variant="section" size={28} context="cohort" className="min-h-[80px] py-2" delay={160} />
       ) : reviewsQuery.isError ? (

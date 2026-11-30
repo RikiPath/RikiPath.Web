@@ -376,6 +376,7 @@ export function RoleEditModal({
 
   return (
     <Modal
+      variant="form"
       open={open}
       onClose={() => !saving && onClose?.()}
       title={tr('Chỉnh sửa vai trò')}

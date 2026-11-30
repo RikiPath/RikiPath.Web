@@ -138,6 +138,7 @@ Compact information dialogs (including the shared Session Detail Modal) use `Mod
 one flat theme-aware surface, a close X, a status badge and concise facts without nested cards.
 Omit the footer for read-only content. Place the single optional primary action below a thin divider;
 forms, payment dialogs and business confirmations retain their existing action footers.
+Confirmations for discarding unsaved form drafts use the Sakura `brand` tone for both the alert icon and action button; active exam attempts and business risk warnings retain `warning`, while destructive record actions retain `danger`.
 Session room actions refresh server capabilities and verify room access before navigation; status colors
 and the client clock never grant or deny access. Failed verification shows a retry action.
 

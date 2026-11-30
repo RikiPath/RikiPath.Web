@@ -227,6 +227,7 @@ export default function PurchaseHistoryModal({ open, onClose }) {
 
   return (
     <Modal
+      variant="list"
       open={open}
       onClose={onClose}
       size="3xl"

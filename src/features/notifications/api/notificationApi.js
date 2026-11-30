@@ -1,17 +1,17 @@
 import { api } from '@/api/client.js';
 
-export async function getNotifications(params) {
-    const res = await api.get('/Notification', { params });
+export async function getNotifications(params, { signal } = {}) {
+    const res = await api.get('/Notification', { params, signal });
     return res?.result ?? res;
 }
 
-export async function getUnreadNotificationCount() {
-    const res = await api.get('/Notification/unread-count');
+export async function getUnreadNotificationCount({ signal } = {}) {
+    const res = await api.get('/Notification/unread-count', { signal });
     return res?.result ?? res;
 }
 
-export async function getActionableNotificationCount() {
-    const res = await api.get('/Notification/actionable-count');
+export async function getActionableNotificationCount({ signal } = {}) {
+    const res = await api.get('/Notification/actionable-count', { signal });
     return res?.result ?? res;
 }
 

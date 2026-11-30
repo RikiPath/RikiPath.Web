@@ -83,6 +83,7 @@ export default function CreatePracticeModal({ open, onClose, defaultMode = 'flip
 
   return (
     <Modal
+      variant="form"
       open={open}
       onClose={submitting ? undefined : onClose}
       title={tr('Tạo phiên ôn tập')}
@@ -168,7 +169,7 @@ export default function CreatePracticeModal({ open, onClose, defaultMode = 'flip
           )}
         </fieldset>
 
-        <div className="space-y-3 rounded-2xl border border-[#EAE3E4] bg-[#FFFCF8] p-3.5">
+        <div className="space-y-3 border-t border-rp-line pt-4">
           <Field
             label={tr('Số thẻ mỗi phiên')}
             hint={maxAllowed > 0 ? trf('Tối đa {0} thẻ khả dụng', { 0: maxAllowed }) : undefined}

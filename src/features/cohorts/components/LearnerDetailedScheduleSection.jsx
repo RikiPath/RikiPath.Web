@@ -53,6 +53,7 @@ export default function LearnerDetailedScheduleSection({
   nextJoinState = null,
   audience = 'learner',
   cohortId = null,
+  courseId = null,
   cohortName = '',
   nowMs: nowMsProp,
   embedded = false,
@@ -287,6 +288,7 @@ export default function LearnerDetailedScheduleSection({
                       onClick={() => openSessionDetail({
                         eventType: 'session',
                         cohortId,
+                        courseId,
                         sessionId: occ.sourceSession?.classSessionId ?? occ.sourceSession?.id,
                         sessionNumber: occ.sessionNumber,
                         cohortName,

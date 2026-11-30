@@ -150,8 +150,8 @@ export async function archiveCertificateSection(id) {
   return data?.result ?? data;
 }
 
-export async function getPendingMentorSlots() {
-  const data = await api.get('/admin/mentor-availabilities/pending');
+export async function getPendingMentorSlots({ signal } = {}) {
+  const data = await api.get('/admin/mentor-availabilities/pending', { signal });
   return data?.result ?? data ?? [];
 }
 

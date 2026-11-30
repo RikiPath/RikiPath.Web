@@ -473,6 +473,7 @@ export default function AdminCertificateSections() {
       {/* Create / Edit Modal */}
       {modalState && (
         <Modal
+          variant="form"
           open={Boolean(modalState)}
           onClose={requestClose}
           size="md"
@@ -643,7 +644,7 @@ export default function AdminCertificateSections() {
       {/* Unsaved Changes Guard */}
       <AlertDialog
         open={confirmDiscardOpen}
-        tone="warning"
+        tone="brand"
         title={tr('Bỏ thay đổi chưa lưu?')}
         description={tr('Các thay đổi bạn vừa nhập sẽ không được lưu nếu đóng cửa sổ này.')}
         confirmLabel={tr('Bỏ thay đổi')}

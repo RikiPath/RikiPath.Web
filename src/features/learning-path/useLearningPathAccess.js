@@ -44,7 +44,7 @@ export function useLearningPathAccess({ enabled: enabledOverride } = {}) {
 
   const enabled = enabledOverride ?? Boolean(isAuthenticated && isLearner && !activeSession?.isPreview);
 
-  const profileQuery = useLearnerProfile();
+  const profileQuery = useLearnerProfile({ enabled });
 
   const placementQuery = useQuery({
     queryKey: placementStatusQueryKey(userId),

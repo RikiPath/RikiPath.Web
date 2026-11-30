@@ -323,6 +323,7 @@ export default function KanaStrokeDialog({ item, type, onClose, tab = 'guide', o
 
   return (
     <Modal
+      variant="info"
       open
       onClose={onClose}
       size="lg"

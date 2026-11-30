@@ -8,7 +8,7 @@ import {
   Eye,
   List,
   RefreshCw,
-  X,
+  Video,
 } from 'lucide-react';
 import { Modal, Popover, Tabs } from '@/components/ui/overlay.jsx';
 import { RefreshButton } from '@/components/ui/RefreshButton.jsx';
@@ -22,6 +22,7 @@ import {
   buildMonthMatrix,
   buildWeekDays,
   formatFullDayVn,
+  formatFullDayWithYearVn,
   formatShortDateVn,
   getCalendarCategoryMeta,
   getToneMeta,
@@ -80,6 +81,10 @@ function useCalendarLabels() {
       trf,
       headers: WEEKDAY_HEADERS[locale] || WEEKDAY_HEADERS.vi,
       fullDay,
+      /** "Thứ 3, 08/12/2026" · "2026/12/08（火）" — no relative "Hôm nay" prefix. */
+      weekdayDateWithYear: (key) => (vi
+        ? formatFullDayWithYearVn(key)
+        : `${fmt.date(keyToDate(key))}（${fmt.weekday(keyToDate(key), 'short')}）`),
       shortDate: (key) => (vi ? formatShortDateVn(key) : fmt.date(keyToDate(key)).slice(5)),
       dayShort: (day) => (vi ? day.shortName : fmt.weekday(keyToDate(day.key), 'short')),
       dayFull: (day) => (vi ? day.fullName : fmt.weekday(keyToDate(day.key), 'long')),
@@ -325,6 +330,11 @@ export default function SakuraCalendar({
     }
     setSelectedEvent(event);
   }, [openSessionDetail, sessionDetailSource]);
+
+  const openAgendaDetails = useCallback((event) => {
+    if (event?.sessionCard || !event?.onClick) openEventDetails(event);
+    else event.onClick(event);
+  }, [openEventDetails]);
 
   const anchorKey = controlledAnchorKey ?? uncontrolledAnchor;
   const view = controlledView ?? uncontrolledView;
@@ -936,21 +946,12 @@ export default function SakuraCalendar({
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={() => (ev.onClick ? ev.onClick(ev) : openEventDetails(ev))}
+                        onClick={() => openAgendaDetails(ev)}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-rp-line bg-white px-2.5 text-xs font-semibold text-rp-text-2 hover:bg-rp-brand-tint"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         <span>{tr('Xem')}</span>
                       </button>
-                      {ev.href && (
-                        <Link
-                          to={ev.href}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-rp-brand-border bg-rp-brand-tint px-2.5 text-xs font-semibold text-rp-brand-strong"
-                        >
-                          <CalendarDays className="h-3.5 w-3.5" />
-                          <span>{tr(ev.hrefLabel || 'Mở lớp')}</span>
-                        </Link>
-                      )}
                     </div>
                   </div>
                 );
@@ -1026,24 +1027,12 @@ export default function SakuraCalendar({
                         <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => {
-                              if (ev.onClick) ev.onClick(ev);
-                              else openEventDetails(ev);
-                            }}
+                            onClick={() => openAgendaDetails(ev)}
                             className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-rp-line bg-white px-2.5 text-[11.5px] font-semibold text-rp-text-2 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>{tr('Xem')}</span>
                           </button>
-                          {ev.href && (
-                            <Link
-                              to={ev.href}
-                              className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-rp-brand-border bg-rp-brand-tint px-2.5 text-[11.5px] font-semibold text-rp-brand-strong transition-colors hover:bg-rp-brand-soft"
-                            >
-                              <CalendarDays className="h-3.5 w-3.5" />
-                              <span>{tr(ev.hrefLabel || 'Mở lớp')}</span>
-                            </Link>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -1058,6 +1047,7 @@ export default function SakuraCalendar({
       {/* Month Overflow Day Modal */}
       {monthDayModal && (
         <Modal
+          variant="list"
           open={Boolean(monthDayModal)}
           onClose={() => setMonthDayModal(null)}
           title={L.fullDay(monthDayModal.dayKey, todayKey)}
@@ -1123,10 +1113,62 @@ export default function SakuraCalendar({
             );
           })() : undefined}
           size="md"
+          surface="white"
         >
           {(() => {
             const meta = getToneMeta(selectedEvent.tone);
             const closeDetail = () => setSelectedEvent(null);
+            if (selectedEvent.sessionCard) {
+              // Compact teaching-session card (Mentor · Lịch làm việc): flat white surface, icon rows,
+              // status-driven actions, header X is the only close affordance.
+              const rows = Array.isArray(selectedEvent.metaRows) ? selectedEvent.metaRows : [];
+              const hasJoin = Boolean(selectedEvent.joinHref);
+              return (
+                <div className="space-y-4">
+                  {rows.length > 0 && (
+                    <dl className="divide-y divide-rp-line/70">
+                      {rows.map((row) => {
+                        const RowIcon = row.icon;
+                        const value = row.dateTime
+                          ? `${L.weekdayDateWithYear(selectedEvent.dayKey)} · ${timeRangeText(selectedEvent)}`
+                          : row.value;
+                        return (
+                          <div key={row.key || row.label} className="flex items-center justify-between gap-4 py-2.5 text-[13px]">
+                            <dt className="flex min-w-0 shrink-0 items-center gap-2.5 text-rp-text-muted">
+                              {RowIcon && <RowIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />}
+                              <span>{tr(row.label)}</span>
+                            </dt>
+                            <dd className="min-w-0 break-words text-right font-semibold tabular-nums text-rp-text">{value}</dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  )}
+
+                  <div className={`grid gap-2.5 pt-1 ${hasJoin ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+                    {selectedEvent.href && (
+                      <Link
+                        to={selectedEvent.href}
+                        onClick={closeDetail}
+                        className="rp-focus inline-flex h-10 items-center justify-center rounded-xl border border-rp-brand-border bg-white px-4 text-[13px] font-semibold text-rp-brand-strong transition-colors duration-150 hover:bg-rp-brand-tint"
+                      >
+                        {tr(selectedEvent.hrefLabel || 'Xem chi tiết lớp')}
+                      </Link>
+                    )}
+                    {hasJoin && (
+                      <Link
+                        to={selectedEvent.joinHref}
+                        onClick={closeDetail}
+                        className="rp-focus rp-anim-fade inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rp-brand-pressed px-4 text-[13px] font-semibold text-white shadow-rp-xs transition-[background-color,box-shadow] duration-150 hover:bg-rp-brand-strong hover:shadow-rp-sm"
+                      >
+                        <Video aria-hidden="true" className="h-4 w-4" />
+                        {tr(selectedEvent.joinLabel || 'Tham gia buổi học')}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            }
             if (selectedEvent.minimalDetail) {
               return (
                 <div className="space-y-4">
@@ -1141,7 +1183,7 @@ export default function SakuraCalendar({
                     </dl>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rp-line pt-3">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-rp-line pt-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {selectedEvent.href && (
                         <Link
@@ -1163,13 +1205,6 @@ export default function SakuraCalendar({
                       )}
                       {renderEventActions && renderEventActions(selectedEvent, closeDetail)}
                     </div>
-                    <button
-                      type="button"
-                      onClick={closeDetail}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 hover:bg-rp-brand-tint"
-                    >
-                      <X className="h-3.5 w-3.5" /> {tr('Đóng')}
-                    </button>
                   </div>
                 </div>
               );
@@ -1250,15 +1285,6 @@ export default function SakuraCalendar({
 
                 {renderEventActions && renderEventActions(selectedEvent, closeDetail)}
 
-                <div className="flex justify-end border-t border-rp-line pt-3">
-                  <button
-                    type="button"
-                    onClick={closeDetail}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 hover:bg-rp-brand-tint"
-                  >
-                    <X className="h-3.5 w-3.5" /> {tr('Đóng')}
-                  </button>
-                </div>
               </div>
             );
           })()}

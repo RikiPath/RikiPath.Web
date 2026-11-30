@@ -963,6 +963,7 @@ export default function AdminStudyCatalog() {
       {/* Create / Edit Modal */}
       {modalState && (
         <Modal
+          variant="form"
           open={Boolean(modalState)}
           onClose={requestCloseModal}
           size="md"
@@ -1205,7 +1206,7 @@ export default function AdminStudyCatalog() {
       {/* Unsaved Changes Confirmation */}
       <AlertDialog
         open={confirmDiscardOpen}
-        tone="warning"
+        tone="brand"
         title={tr('Bỏ thay đổi chưa lưu?')}
         description={tr('Các thay đổi bạn vừa nhập sẽ không được lưu nếu đóng cửa sổ này.')}
         confirmLabel={tr('Bỏ thay đổi')}

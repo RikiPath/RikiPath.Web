@@ -6,6 +6,8 @@ import {
   resolveCourseLifecycle,
 } from '@/features/scheduling/utils/teachingLifecycleModel.js';
 import { formatVnDateTime, parseUtcDate, sessionStatusLabel } from '@/utils/vnDateTime.js';
+import { isRetiredSessionNotification } from '@/features/notifications/utils/notificationModel.js';
+import { formatHomeworkScore } from '@/features/homework/utils/homeworkModel.js';
 
 export const JOIN_EARLY_MINUTES = 15;
 export const JOIN_LATE_MINUTES = 30;
@@ -349,11 +351,12 @@ export function classifyHomeworkItem(item, nowMs = Date.now()) {
 
 export function homeworkStatusMeta(item, nowMs = Date.now()) {
   const kind = classifyHomeworkItem(item, nowMs);
-  if (kind === 'graded') return { kind, label: 'Đã chấm điểm', tone: 'success' };
-  if (kind === 'submitted') return { kind, label: 'Đã nộp — chờ chấm', tone: 'info' };
-  if (kind === 'overdue') return { kind, label: 'Quá hạn nộp', tone: 'danger' };
-  if (kind === 'dueSoon') return { kind, label: 'Sắp đến hạn', tone: 'warning' };
-  return { kind, label: 'Cần hoàn thành', tone: 'warning' };
+  // Same four homework statuses as features/homework (Chưa nộp · Đã nộp · Đã chấm · Quá hạn).
+  // `dueSoon` stays a scheduling hint for sorting/reminders, not a separate status label.
+  if (kind === 'graded') return { kind, label: 'Đã chấm', tone: 'success' };
+  if (kind === 'submitted') return { kind, label: 'Đã nộp', tone: 'warning' };
+  if (kind === 'overdue') return { kind, label: 'Quá hạn', tone: 'danger' };
+  return { kind, label: 'Chưa nộp', tone: 'neutral' };
 }
 
 export function buildLearnerCalendarEvents({
@@ -555,11 +558,8 @@ export function buildLearnerCalendarEvents({
     const workspaceHref = matchedCourse?.id ? `/my-courses/${matchedCourse.id}?section=homework` : undefined;
 
     const gradeScore = typeof hw.publishedGrade === 'object' ? hw.publishedGrade?.score : hw.publishedGrade;
-    const gradeLabel = gradeScore != null
-      ? `${gradeScore}/100`
-      : hw.publishedGrade && typeof hw.publishedGrade === 'object'
-        ? (hw.publishedGrade.passed ? tr('Đạt') : tr('Chưa đạt'))
-        : null;
+    // Official homework scores are shown on 0–10 (stored 0–100), same as the homework screens.
+    const gradeLabel = gradeScore != null ? formatHomeworkScore(gradeScore) : null;
 
     const isCompleted = status.kind === 'graded' || status.kind === 'submitted';
     const isOverdue = status.kind === 'overdue';
@@ -951,7 +951,7 @@ export function reconcileCalendarScheduleNotifications(notifications = [], { fal
   const seen = new Set();
   const list = [];
   (Array.isArray(notifications) ? notifications : []).forEach((n) => {
-    if (!n || n.isRead || !isScheduleNotification(n)) return;
+    if (!n || n.isRead || isRetiredSessionNotification(n) || !isScheduleNotification(n)) return;
     // SRS review state on Calendar is owned by canonical Yellow SRS cards (Priority 1/2/3);
     // never emit duplicate or stale Blue SRS cards from reminder history.
     if (isSrsActivityNotification(n)) return;
@@ -965,6 +965,7 @@ export function reconcileCalendarScheduleNotifications(notifications = [], { fal
 
 export function isScheduleNotification(item) {
   if (!item) return false;
+  if (isRetiredSessionNotification(item)) return false;
   if (item.type === 'SrsReminder' && item.isRead) return false;
   const hay = `${item.linkUrl || ''} ${item.title || ''} ${item.message || ''}`;
   return SCHEDULE_NOTIF_RE.test(hay);
@@ -1032,7 +1033,9 @@ export function buildUpcomingHeaderSummary({
 
   events.forEach((ev) => {
     if (!ev.dayKey) return;
-    if (ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.isCancelled) return;
+    if (ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.isCancelled || ev.isCompleted) return;
+    // Notification creation time is not the time of the underlying lesson.
+    if (ev.eventType === 'reminder') return;
     if (ev.eventType === 'homework' && (ev.isCompleted || ev.homeworkStatusKind === 'graded' || ev.homeworkStatusKind === 'submitted')) {
       return;
     }
@@ -1050,41 +1053,34 @@ export function buildUpcomingHeaderSummary({
       addDayTone(ev.dayKey, 'reminder');
       return;
     }
-    addDayTone(ev.dayKey, ev.tone || 'notStarted');
+    addDayTone(ev.dayKey, ev.eventType === 'session' ? 'class' : (ev.tone || 'notStarted'));
   });
 
   const scheduleNotifications = reconcileCalendarScheduleNotifications(notifications, { fallbackDayKey: todayKey });
-  scheduleNotifications.forEach((n) => {
-    const rawIso = n.scheduledAt || n.createdAt;
-    if (rawIso) {
-      const dk = toVnDateKey(rawIso);
-      if (dk) addDayTone(dk, 'reminder');
-    }
-  });
 
   const sessions = events.filter((ev) => ev.eventType === 'session');
+  const sessionStart = (ev) => parseUtcDate(ev.scheduledAt)?.getTime() || 0;
+  const sessionEnd = (ev) => parseUtcDate(ev.endTime)?.getTime()
+    || sessionStart(ev) + (Number(ev.sessionMinutes) || 90) * 60_000;
   const liveSessions = sessions
-    .filter((ev) => !ev.isTentative && (
-      ev.tone === 'workLive'
-      || (ev.canJoin && ev.tone !== 'workCompleted' && ev.tone !== 'present' && ev.tone !== 'cancelled' && ev.tone !== 'workCancelled' && !ev.isCompleted)
-    ))
-    .sort((a, b) => (a.tone === 'workLive' ? -1 : 0) - (b.tone === 'workLive' ? -1 : 0));
+    .filter((ev) => !ev.isTentative && !ev.isCompleted && !ev.isCancelled
+      && ev.isLive && sessionStart(ev) <= nowMs && sessionEnd(ev) > nowMs)
+    .sort((a, b) => sessionStart(a) - sessionStart(b));
   const upcomingSessions = sessions
     .filter((ev) => {
-      if (ev.isTentative || ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.tone === 'workCompleted' || ev.tone === 'present' || ev.isCompleted) {
+      if (ev.isTentative || ev.isCancelled || ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.tone === 'workCompleted' || ev.tone === 'present' || ev.isCompleted) {
         return false;
       }
-      const start = parseUtcDate(ev.scheduledAt)?.getTime() || 0;
-      const end = start + 90 * 60_000;
-      return end >= nowMs - 30 * 60_000;
+      return sessionStart(ev) > nowMs;
     })
-    .sort((a, b) => (parseUtcDate(a.scheduledAt)?.getTime() || 0) - (parseUtcDate(b.scheduledAt)?.getTime() || 0));
+    .sort((a, b) => sessionStart(a) - sessionStart(b));
   const upcoming7DaysSessions = upcomingSessions.filter((ev) => ev.dayKey <= sevenDaysEnd);
 
   const pendingHomeworks = (Array.isArray(homeworks) ? homeworks : [])
     .filter((hw) => {
       const kind = classifyHomeworkItem(hw, nowMs);
-      return kind === 'pending' || kind === 'dueSoon' || kind === 'overdue';
+      // Overdue homework can no longer be submitted (no late submission), so it is not an open to-do.
+      return kind === 'pending' || kind === 'dueSoon';
     })
     .sort((a, b) => {
       const ta = parseUtcDate(a.dueAt)?.getTime() || Number.MAX_SAFE_INTEGER;
@@ -1094,10 +1090,10 @@ export function buildUpcomingHeaderSummary({
 
   const todayEvents = events.filter((ev) => ev.dayKey === todayKey);
   const todayActionCount = todayEvents.filter((ev) => {
-    if (ev.isTentative || ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.tone === 'workCompleted' || ev.isCompleted) return false;
+    if (ev.isTentative || ev.isCancelled || ev.tone === 'cancelled' || ev.tone === 'workCancelled' || ev.tone === 'workCompleted' || ev.isCompleted || ev.eventType === 'reminder') return false;
     if (ev.eventType === 'srs') return ev.canReviewNow || ev.srsState === 'due_later_today';
     if (ev.eventType === 'homework') return ev.homeworkStatusKind !== 'submitted' && ev.homeworkStatusKind !== 'graded';
-    return true;
+    return ev.eventType === 'session' && (sessionStart(ev) > nowMs || liveSessions.includes(ev));
   }).length;
 
   return {

@@ -67,7 +67,7 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
           </div>
         ))}</div>}
       </SmartDataBoundary>
-      <Modal open={open} onClose={() => !pending && setOpen(false)} title={tr('Gửi góp ý')} footer={<><Button variant="secondary" onClick={() => setOpen(false)}>{tr('Hủy')}</Button><Button disabled={pending || !message.trim()} onClick={() => execute(async () => {
+      <Modal variant="form" open={open} onClose={() => !pending && setOpen(false)} title={tr('Gửi góp ý')} footer={<><Button variant="secondary" onClick={() => setOpen(false)}>{tr('Hủy')}</Button><Button disabled={pending || !message.trim()} onClick={() => execute(async () => {
         const form = new FormData(); form.append('topic', topic); form.append('message', message); form.append('idempotencyKey', key);
         if (sessionId) form.append('courseSessionId', sessionId);
         if (files[0]) form.append('evidence', files[0]);
@@ -81,7 +81,7 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
           <Field label={tr('Minh chứng (không bắt buộc)')}><FileUpload files={files} onChange={setFiles} accept={['application/pdf', 'image/png', 'image/jpeg']} maxBytes={10 * 1024 * 1024} /></Field>
         </div>
       </Modal>
-      <Modal open={Boolean(reply)} onClose={() => !pending && setReply(null)} title={tr('Phản hồi góp ý')} footer={<><Button variant="secondary" onClick={() => setReply(null)}>{tr('Hủy')}</Button><Button disabled={pending || !response.trim()} onClick={() => execute(async () => {
+      <Modal variant="info" open={Boolean(reply)} onClose={() => !pending && setReply(null)} title={tr('Phản hồi góp ý')} footer={<><Button variant="secondary" onClick={() => setReply(null)}>{tr('Hủy')}</Button><Button disabled={pending || !response.trim()} onClick={() => execute(async () => {
         await api.post(`${root}/learning-feedback/${reply.id}/reply`, { response, expectedRevision: reply.revision });
         setReply(null); await query.refetch();
       })}>{tr('Gửi phản hồi')}</Button></>}>

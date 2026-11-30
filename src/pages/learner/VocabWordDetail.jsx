@@ -268,6 +268,7 @@ export default function VocabWordDetail() {
         </div>
 
         <Modal
+          variant="list"
           open={pickerOpen}
           onClose={() => !save.isPending && setPickerOpen(false)}
           title="Chọn sổ từ để lưu"

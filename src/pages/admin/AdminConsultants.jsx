@@ -382,6 +382,7 @@ export default function AdminConsultants({ fillHeight = false } = {}) {
 
       {/* Create Mentor Modal */}
       <Modal
+        variant="form"
         open={createOpen}
         onClose={closeCreateMentor}
         title={tr('Thêm tài khoản Giáo viên')}

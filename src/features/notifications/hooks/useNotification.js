@@ -13,7 +13,7 @@ import {
 } from '@/features/notifications/api/notificationApi.js';
 import { queryClient } from '@/api/queryClient.js';
 import { createNotificationDeduper, normalizeRealtimeNotification } from '@/features/notifications/utils/notificationDedupe.js';
-import { resolveInvalidationKeysForNotification } from '@/features/notifications/utils/notificationModel.js';
+import { isRetiredSessionNotification, resolveInvalidationKeysForNotification } from '@/features/notifications/utils/notificationModel.js';
 import { scheduleDebouncedSidebarCounterRefresh } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
 export const notificationKeys = {
@@ -83,7 +83,8 @@ export function useNotificationsQuery(params = { page: 1, pageSize: 20, onlyUnre
     const enabled = options.enabled !== undefined ? options.enabled : true;
     return useQuery({
         queryKey: [...notificationKeys.list(params), session?.userId ?? 'anon', session?.role ?? 'Learner'],
-        queryFn: session?.isPreview ? () => ({ items: [], totalCount: 0 }) : () => getNotifications(params),
+        queryFn: session?.isPreview ? () => ({ items: [], totalCount: 0 }) : ({ signal }) => getNotifications(params, { signal }),
+        staleTime: 60_000,
         ...options,
         enabled: Boolean(enabled && session?.accessToken),
     });
@@ -95,6 +96,7 @@ export function useUnreadCountQuery() {
         queryKey: [...notificationKeys.unreadCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
         queryFn: session?.isPreview ? () => ({ unreadCount: 0, count: 0 }) : getUnreadNotificationCount,
         enabled: Boolean(session?.accessToken),
+        staleTime: 60_000,
     });
 }
 
@@ -104,6 +106,7 @@ export function useActionableCountQuery() {
         queryKey: [...notificationKeys.actionableCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
         queryFn: session?.isPreview ? () => 0 : getActionableNotificationCount,
         enabled: Boolean(session?.accessToken),
+        staleTime: 60_000,
     });
 }
 
@@ -199,7 +202,6 @@ export function useMarkAllAsReadMutation() {
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: notificationKeys.all });
-            queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'notifications'] });
         },
     });
 }
@@ -220,22 +222,49 @@ function setConnectionStatus(next) {
     for (const fn of statusListeners) fn(next);
 }
 
-function refreshLists() {
-    queryClient.invalidateQueries({ queryKey: notificationKeys.all });
-    queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] });
+function refreshLists({ counts = true } = {}) {
+    queryClient.invalidateQueries({ queryKey: ['notifications', 'list'], refetchType: 'active' });
+    if (counts) {
+        queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+        queryClient.invalidateQueries({ queryKey: notificationKeys.actionableCount });
+    }
+}
+
+let lastHomeworkNotificationSync = { ownerKey: null, at: 0 };
+
+/** Refresh only the homework action state after a successful submission.
+ * The realtime event and mutation response can arrive close together, so coalesce them.
+ */
+export function syncHomeworkNotificationState() {
+    const session = getSession();
+    const ownerKey = `${session?.userId ?? 'anon'}:${session?.role ?? 'Learner'}`;
+    const now = Date.now();
+    if (lastHomeworkNotificationSync.ownerKey === ownerKey && now - lastHomeworkNotificationSync.at < 1500) return;
+    lastHomeworkNotificationSync = { ownerKey, at: now };
+    queryClient.invalidateQueries({ queryKey: ['notifications', 'list'], refetchType: 'active' });
+    queryClient.invalidateQueries({ queryKey: notificationKeys.actionableCount });
 }
 
 function surface(raw) {
-    refreshLists();
-    scheduleDebouncedSidebarCounterRefresh(queryClient);
     const item = normalizeRealtimeNotification(raw);
     if (!item || !shouldSurface(item)) return;
+    // Homework persistence broadcasts authoritative unread/actionable count events
+    // immediately after NotificationReceived, so only the active list needs refresh.
+    refreshLists({ counts: String(item.type || '').toLowerCase() !== 'homework' });
+    scheduleDebouncedSidebarCounterRefresh(queryClient);
 
     // Selectively invalidate affected domain caches so business screens & Global Calendar update live.
     const domainKeys = resolveInvalidationKeysForNotification(item);
     for (const key of domainKeys) {
+        if (key[0] === 'homework-hub') {
+            queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'homework-hub' && query.queryKey[3] === 'items' });
+            continue;
+        }
         queryClient.invalidateQueries({ queryKey: key });
     }
+
+    // Legacy realtime lifecycle events still refresh business data, without a notification toast.
+    if (isRetiredSessionNotification(item)) return;
 
     if (item.type === 'MentorVerification') {
         window.dispatchEvent(new CustomEvent('rikipath:mentor-verification', { detail: raw }));
@@ -285,32 +314,44 @@ function acquireConnection(ownerKey) {
     connection.on('NotificationReceived', surface);
 
     // Read/unread state sync across tabs and devices (never re-toasts).
-    connection.on('NotificationRead', refreshLists);
-    connection.on('NotificationUnread', refreshLists);
-    connection.on('NotificationsMarkedAllRead', refreshLists);
+    connection.on('NotificationRead', () => refreshLists({ counts: false }));
+    connection.on('NotificationUnread', () => refreshLists({ counts: false }));
+    connection.on('NotificationsMarkedAllRead', () => refreshLists({ counts: false }));
     connection.on('UnreadCountChanged', (nextCount) => {
         if (typeof nextCount === 'number' && Number.isFinite(nextCount)) {
             patchCachedUnreadCount(() => nextCount);
         }
-        refreshLists();
     });
 
     connection.on('ActionableCountChanged', (nextCount) => {
         if (typeof nextCount === 'number' && Number.isFinite(nextCount)) {
             patchCachedActionableCount(() => nextCount);
         }
-        refreshLists();
     });
 
     // Authoritative sidebar counter & workflow lifecycle sync signal from backend.
     // Immediately reconciles actionable notifications, counts, and open admin/mentor queues across all tabs & admins.
-    connection.on('SidebarCountersChanged', () => {
+    connection.on('SidebarCountersChanged', (payload) => {
         scheduleDebouncedSidebarCounterRefresh(queryClient);
-        refreshLists();
+        // NotificationReceived and the pushed count events reconcile notification data.
+        // A sidebar-only change must not refetch the notification list and both counters.
+        // Session start/end no longer creates a notification, so use the existing
+        // lifecycle sync event to refresh the same class and schedule queries.
+        const reason = String(payload?.reason ?? payload?.Reason ?? '').toLowerCase();
+        if (reason === 'homework_submitted'
+            && String(getSession()?.role || '').toLowerCase() === 'learner') {
+            syncHomeworkNotificationState();
+        }
+        if (reason === 'class_session_lifecycle') {
+            for (const key of resolveInvalidationKeysForNotification({ type: 'CohortLifecycle', linkUrl: '/my-courses' })) {
+                queryClient.invalidateQueries({ queryKey: key });
+            }
+            queryClient.invalidateQueries({ queryKey: ['session-detail-capability'] });
+            queryClient.invalidateQueries({ queryKey: ['mentor-overview-cohorts'] });
+        }
     });
-    connection.on('NotificationsSynced', () => {
-        refreshLists();
-    });
+    // Backend emits NotificationsSynced together with SidebarCountersChanged.
+    // Revalidating twice here would duplicate every active notification request.
 
     connection.onreconnecting(() => {
         setConnectionStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnecting');
@@ -370,8 +411,11 @@ function acquireConnection(ownerKey) {
         }
     };
 
+    // Tab return resync is throttled: rapid visibility toggles must not refetch notifications + calendar each time.
+    let lastVisibleSyncAt = Date.now();
     const onVisibility = () => {
-        if (document.visibilityState === 'visible') {
+        if (document.visibilityState === 'visible' && Date.now() - lastVisibleSyncAt >= 30_000) {
+            lastVisibleSyncAt = Date.now();
             refreshLists();
             scheduleDebouncedSidebarCounterRefresh(queryClient);
         }
@@ -408,6 +452,7 @@ function acquireConnection(ownerKey) {
 
     // Fallback reconciliation only when socket is disconnected & browser is online.
     state.timer = window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         if (connection.state !== signalR.HubConnectionState.Connected) {
             refreshLists();

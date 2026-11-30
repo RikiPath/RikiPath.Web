@@ -40,6 +40,7 @@ import {
 import { ADMIN_KEYS, invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { AdminToolbar } from '@/features/admin/components/AdminPrimitives.jsx';
+import { useNotificationConnectionStatus } from '@/features/notifications/hooks/useNotification.js';
 import { useLocale } from '@/locales/locale.js';
 
 const STATUS_META = {
@@ -56,6 +57,7 @@ const fullName = (row) =>
 export default function AdminMentorVerifications() {
   const { tr, trf } = useLocale();
   const queryClient = useQueryClient();
+  const connectionStatus = useNotificationConnectionStatus();
   const [params, setParams] = useSearchParams();
 
   const selectedId = Number(params.get('mentorId')) || null;
@@ -73,7 +75,11 @@ export default function AdminMentorVerifications() {
   const listQuery = useQuery({
     queryKey: ADMIN_KEYS.mentorVerifications,
     queryFn: async () => unwrapApiList(await getAdminMentorVerifications()),
-    refetchInterval: 30000,
+    staleTime: 60_000,
+    refetchInterval: connectionStatus !== 'connected'
+      && (typeof document === 'undefined' || document.visibilityState === 'visible')
+      && (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ? 90_000 : false,
   });
 
   const detailQuery = useQuery({

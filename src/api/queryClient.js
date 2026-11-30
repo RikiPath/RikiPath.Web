@@ -31,6 +31,9 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: shouldRetryQuery,
+      retryDelay: (attempt, error) => error?.status === 429 && Number.isFinite(error.retryAfterMs)
+        ? error.retryAfterMs
+        : Math.min(1000 * 2 ** attempt, 8000),
       refetchOnWindowFocus: false,
     },
     mutations: {

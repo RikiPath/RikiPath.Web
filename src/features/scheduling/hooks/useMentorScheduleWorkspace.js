@@ -27,7 +27,7 @@ export function useMentorScheduleWorkspace({
   includeAvailability = true,
   includeHistoricalWorkStatuses = false,
   enabled = true,
-  refetchSlotsMs = 15000,
+  refetchSlotsMs = 90_000,
 } = {}) {
   const queryClient = useQueryClient();
   const currentTimeMs = useNow();
@@ -46,6 +46,7 @@ export function useMentorScheduleWorkspace({
     queryKey: slotsKey,
     queryFn: getMyAvailabilitySlots,
     enabled: enabled && includeAvailability,
+    staleTime: 60_000,
     refetchInterval: enabled && includeAvailability ? refetchSlotsMs : false,
   });
 
@@ -53,14 +54,16 @@ export function useMentorScheduleWorkspace({
     queryKey: ['mentor-scheduling-cohorts', uid],
     queryFn: () => getCohorts(),
     enabled,
-    refetchInterval: enabled ? 30000 : false,
+    staleTime: 60_000,
+    refetchInterval: enabled ? 90_000 : false,
   });
 
   const coursesQuery = useQuery({
     queryKey: ['mentor-scheduling-courses', uid],
     queryFn: () => courseGet(),
     enabled,
-    refetchInterval: enabled ? 15000 : false,
+    staleTime: 60_000,
+    refetchInterval: enabled ? 90_000 : false,
   });
 
   const plansQuery = useQuery({
@@ -284,7 +287,8 @@ export function useMentorScheduleWorkspace({
       timer = setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-cohorts', uid] });
         queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-courses', uid] });
-        queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] });
+        queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'courses'] });
+        queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-cohorts'] });
       }, 200);
     };
     window.addEventListener('rikipath:payment-updated', onScheduleSyncEvent);

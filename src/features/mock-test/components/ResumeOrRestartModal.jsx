@@ -32,6 +32,7 @@ export default function ResumeOrRestartModal({
   if (confirmRestart) {
     return (
       <Modal
+        variant="confirm"
         open={open}
         onClose={() => !loading && setConfirmRestart(false)}
         size="sm"
@@ -77,6 +78,7 @@ export default function ResumeOrRestartModal({
 
   return (
     <Modal
+      variant="confirm"
       open={open}
       onClose={handleClose}
       size="sm"

@@ -360,10 +360,18 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   useEffect(() => {
     if (!hasAwaitingPayment) return undefined;
     let count = 0;
+    let inFlight = false;
+    let lastRefreshAt = 0;
     const refresh = () => {
-      loadRef.current().catch((err) => {
-        recordDiagnostic({ scope: 'payment-poll', component: 'StudyCoursesPage', technicalDetail: err?.message });
-      });
+      if (inFlight || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      if (Date.now() - lastRefreshAt < 15_000) return;
+      inFlight = true;
+      lastRefreshAt = Date.now();
+      loadRef.current()
+        .catch((err) => {
+          recordDiagnostic({ scope: 'payment-poll', component: 'StudyCoursesPage', technicalDetail: err?.message });
+        })
+        .finally(() => { inFlight = false; });
     };
     const timer = setInterval(() => {
       count += 1;

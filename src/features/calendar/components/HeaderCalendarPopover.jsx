@@ -7,11 +7,8 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  FolderUp,
   Layers3,
-  PenLine,
   RefreshCw,
-  Video,
 } from 'lucide-react';
 import { CountBadge, Drawer, IconButton, Popover, RefreshButton, SakuraLoader, cx } from '@/components/ui';
 import { SpotArt } from '@/assets/illustrations/SpotArt.jsx';
@@ -19,23 +16,68 @@ import {
   CALENDAR_CATEGORIES,
   CALENDAR_CATEGORY_ORDER,
   buildMonthMatrix,
-  getCalendarCategoryMeta,
   getToneMeta,
   toVnDateKey,
   toVnTimeParts,
 } from '@/features/scheduling/utils/calendarGeometry.js';
 import { classifyNotification } from '@/features/notifications/utils/notificationModel.js';
 import { notificationDestination } from '@/features/notifications/utils/notificationDedupe.js';
+import { normalizeLegacyNotificationText } from '@/features/notifications/utils/normalizeLegacyNotification.js';
 import { currentIntlTag, useLocale } from '@/locales/locale.js';
-import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import { formatDate, formatTime24 } from '@/utils/dateTimeFormat.js';
 import { useWorkspaceCalendar } from '../hooks/useWorkspaceCalendar.js';
-import { homeworkStatusMeta } from '../utils/calendarEventsModel.js';
 import { useSessionDetailModal } from '@/features/cohorts/components/sessionDetailModalContext.js';
 
 const MINI_WEEKDAYS = {
   vi: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
   ja: ['月', '火', '水', '木', '金', '土', '日'],
 };
+
+const QUICK_EVENT_CATEGORIES = {
+  session: { icon: CalendarDays, meta: CALENDAR_CATEGORIES.class, label: 'Lớp học', border: 'border-l-rp-cal-class' },
+  homework: { icon: BookCheck, meta: CALENDAR_CATEGORIES.homework, label: 'Bài tập', border: 'border-l-rp-cal-homework' },
+  srs: { icon: Layers3, meta: CALENDAR_CATEGORIES.srs, label: 'Ôn tập', border: 'border-l-rp-cal-srs' },
+  reminder: { icon: BellRing, meta: CALENDAR_CATEGORIES.reminder, label: 'Nhắc nhở', border: 'border-l-rp-cal-reminder' },
+};
+
+function compactEventTitle(event) {
+  const full = normalizeLegacyNotificationText(event?.title || '');
+  return full.replace(/Lớp cấp tốc ôn thi lấy chứng chỉ\s+(N[1-5])/iu, 'Lớp cấp tốc JLPT $1');
+}
+
+function compactEventTime(value) {
+  const time = formatTime24(value);
+  const date = formatDate(value);
+  return [time, date].filter(Boolean).join(' · ');
+}
+
+function QuickEventCard({ event, onClose, onOpenSession, tr, status, subtitle }) {
+  const category = QUICK_EVENT_CATEGORIES[event.eventType] || QUICK_EVENT_CATEGORIES.session;
+  const Icon = category.icon;
+  const isSession = event.eventType === 'session' && event.cohortId != null && event.sessionId != null;
+  const Action = isSession ? 'button' : Link;
+  const props = isSession
+    ? { type: 'button', onClick: () => onOpenSession(event) }
+    : { to: event.href || '/calendar', onClick: onClose };
+  const fullTitle = normalizeLegacyNotificationText(event.title || '');
+  return (
+    <Action
+      {...props}
+      data-testid={event.eventType === 'srs' ? 'popover-srs-due-link' : undefined}
+      title={fullTitle}
+      className={cx('group rp-focus flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border border-rp-line border-l-[3px] bg-rp-surface px-2.5 py-2 text-left transition-colors hover:bg-rp-bg-2', category.border)}
+    >
+      <Icon aria-hidden="true" className={cx('h-4 w-4 shrink-0', category.meta.iconText)} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12px] font-semibold text-rp-text">{compactEventTitle(event)}</span>
+        <span className="block truncate text-[11px] tabular-nums text-rp-text-muted">
+          {subtitle || compactEventTime(event.scheduledAt)}{status ? ` · ${tr(status)}` : ''}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-text-muted group-hover:text-rp-brand-strong" />
+    </Action>
+  );
+}
 
 function useNarrowHeaderViewport() {
   const [narrow, setNarrow] = useState(
@@ -115,7 +157,10 @@ function MiniCalendarGrid({ monthAnchorKey, selectedDayKey, todayKey, dayTonesMa
             <button
               key={cell.key}
               type="button"
-              onClick={() => onSelectDay(cell.key)}
+              onClick={() => {
+                if (cell.key.slice(0, 7) !== monthAnchorKey.slice(0, 7)) onChangeMonth(`${cell.key.slice(0, 7)}-01`);
+                onSelectDay(cell.key);
+              }}
               className={cx(
                 'rp-focus flex h-[30px] flex-col items-center justify-center rounded-lg text-[11.5px] transition-colors',
                 !cell.inCurrentMonth && 'opacity-40',
@@ -147,41 +192,17 @@ function MiniCalendarGrid({ monthAnchorKey, selectedDayKey, todayKey, dayTonesMa
           );
         })}
       </div>
-      {roleKey === 'Mentor' ? (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-rp-line/60 pt-1.5 text-[10px] font-semibold text-rp-text-2">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#6B7280]" />
-            {tr('Sắp diễn ra')}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
-            {tr('Đang diễn ra')}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
-            {tr('Đã hoàn thành')}
-          </span>
-        </div>
-      ) : (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-rp-line/60 pt-1.5 text-[10px] font-semibold text-rp-text-2">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-rp-cal-class" />
-            {tr('Lớp học')}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-rp-cal-homework" />
-            {tr('Bài tập')}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-rp-cal-srs" />
-            {tr('Ôn tập')}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-rp-cal-reminder" />
-            {tr('Nhắc nhở')}
-          </span>
-        </div>
-      )}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rp-line/60 pt-1.5 text-[10px] font-semibold text-rp-text-2">
+        {(roleKey === 'Mentor' ? ['session'] : ['session', 'homework', 'srs', 'reminder']).map((key) => {
+          const category = QUICK_EVENT_CATEGORIES[key];
+          return (
+            <span key={key} className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className={cx('h-1.5 w-1.5 rounded-full', category.meta.dot)} />
+              {tr(category.label)}
+            </span>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -192,12 +213,6 @@ function roleCalendarTitle(roleKey) {
   if (roleKey === 'ContentAuthor') return 'Tiến độ học liệu';
   return 'Lịch học thông minh';
 }
-
-const AUTHOR_BATCH_META = {
-  Rejected: { label: 'Bị từ chối', badge: 'bg-rp-danger-bg text-rp-danger' },
-  PendingReview: { label: 'Chờ duyệt', badge: 'bg-rp-warning-bg text-rp-warning' },
-  Draft: { label: 'Bản nháp', badge: 'bg-rp-muted text-rp-text-2' },
-};
 
 const SNIPPET_TONE_STYLES = {
   warning: {
@@ -254,8 +269,8 @@ function NotificationSnippetList({ title, items, onClose, fallbackHref, tr }) {
             <>
               <BellRing className={cx('mt-0.5 h-3.5 w-3.5 shrink-0', tone.iconText)} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-rp-text">{tr(n.title)}</p>
-                {n.message && <p className="line-clamp-2 text-rp-text-2">{tr(n.message)}</p>}
+                <p className="truncate font-semibold text-rp-text" title={normalizeLegacyNotificationText(n.title)}>{tr(normalizeLegacyNotificationText(n.title))}</p>
+                {n.message && <p className="truncate text-rp-text-2" title={normalizeLegacyNotificationText(n.message)}>{tr(normalizeLegacyNotificationText(n.message))}</p>}
               </div>
             </>
           );
@@ -267,8 +282,7 @@ function NotificationSnippetList({ title, items, onClose, fallbackHref, tr }) {
                   onClick={onClose}
                   className={cx(
                     'group rp-focus flex items-center gap-2.5 rounded-xl px-3 py-2 text-[11.5px]',
-                    tone.card,
-                    tone.hoverCard,
+                    'border border-rp-line bg-rp-surface transition-colors hover:bg-rp-bg-2',
                   )}
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-2">{inner}</div>
@@ -277,7 +291,7 @@ function NotificationSnippetList({ title, items, onClose, fallbackHref, tr }) {
                   </span>
                 </Link>
               ) : (
-                <div className={cx('flex items-start gap-2 rounded-xl px-3 py-2 text-[11.5px]', tone.card)}>
+                <div className="flex min-w-0 items-start gap-2 overflow-hidden rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-[11.5px]">
                   {inner}
                 </div>
               )}
@@ -287,6 +301,13 @@ function NotificationSnippetList({ title, items, onClose, fallbackHref, tr }) {
       </ul>
     </section>
   );
+}
+
+function isImportantScheduleNotice(notification) {
+  const type = String(notification?.type || '').toLowerCase();
+  const title = String(notification?.title || '').toLowerCase();
+  return /resched|cancel|schedulechange|schedulerequest|attendance/.test(type)
+    || /đổi lịch|dời lịch|thay đổi lịch|hủy lịch|bị hủy|cần xác nhận|điểm danh còn thiếu/.test(title);
 }
 
 function CalendarPopoverBody({
@@ -307,8 +328,7 @@ function CalendarPopoverBody({
     adminCohortRequests,
     adminPendingSlots = [],
     pendingScheduleChanges,
-    authorSummary = { draftCount: 0, pendingReviewCount: 0, rejectedCount: 0, approvedCount: 0, recentAttention: [] },
-    editorialNotifications = [],
+    mentorPendingGrading = [],
     partialErrors,
     hardError,
     isLoading,
@@ -317,6 +337,7 @@ function CalendarPopoverBody({
   } = calendar;
 
   const { todayKey, liveSessions, upcomingSessions, pendingHomeworks, scheduleNotifications, dayTonesMap } = summary;
+  const importantScheduleNotifications = scheduleNotifications.filter(isImportantScheduleNotice);
   const [selectedDayKey, setSelectedDayKey] = useState(todayKey);
   const [trackedTodayKey, setTrackedTodayKey] = useState(todayKey);
   if (todayKey && todayKey !== trackedTodayKey) {
@@ -326,7 +347,10 @@ function CalendarPopoverBody({
   }
 
   const selectedDayEvents = useMemo(
-    () => events.filter((ev) => ev.dayKey === selectedDayKey),
+    () => events.filter((ev) => ev.dayKey === selectedDayKey
+      && ev.eventType !== 'reminder' && !ev.isCompleted && !ev.isCancelled
+      && ev.homeworkStatusKind !== 'submitted' && ev.homeworkStatusKind !== 'graded'
+      && (ev.eventType !== 'srs' || ev.canReviewNow || ev.srsState === 'due_later_today' || ev.srsState === 'scheduled_future')),
     [events, selectedDayKey],
   );
   const isViewingOtherDay = selectedDayKey !== todayKey;
@@ -349,9 +373,6 @@ function CalendarPopoverBody({
         ? '/admin/mentor-schedules'
         : '/author-dashboard';
 
-  const isCohortSessionEvent = (event) => event?.eventType === 'session'
-    && event?.cohortId != null
-    && event?.sessionId != null;
   const openCalendarSession = (event) => {
     onClose();
     openSessionDetail(event, 'calendar');
@@ -364,14 +385,21 @@ function CalendarPopoverBody({
     || (srsState?.dueLaterTodayCount || 0) > 0,
   );
 
+  const quickSessions = [...liveSessions, ...upcomingSessions.filter((ev) => !liveSessions.some((live) => live.id === ev.id))];
+  const adminQuickActions = [
+    { count: adminPendingSlots.length, label: 'Khung giờ Giáo viên chờ duyệt', href: '/admin/mentor-schedules' },
+    { count: adminCohortRequests.length, label: 'Yêu cầu dời buổi lớp', href: '/admin/study-courses?section=requests' },
+    { count: pendingScheduleChanges.length, label: 'Yêu cầu đổi lịch học viên', href: '/admin/study-courses?section=requests' },
+  ].filter((item) => item.count > 0);
   const hasAnyUpcoming = roleKey === 'Admin'
-    ? adminCohortRequests.length > 0 || pendingScheduleChanges.length > 0
+    ? adminQuickActions.length > 0 || importantScheduleNotifications.length > 0
     : roleKey === 'ContentAuthor'
       ? false
-      : upcomingSessions.length > 0 || pendingHomeworks.length > 0 || hasSrsDigest || selectedDayEvents.length > 0;
+      : quickSessions.length > 0 || pendingHomeworks.length > 0 || hasSrsDigest
+        || calendar.mentorPendingGrading?.length > 0 || importantScheduleNotifications.length > 0;
 
   return (
-    <div className="flex max-h-[82vh] flex-col">
+    <div className="flex max-h-[min(82dvh,760px)] w-full min-w-0 flex-col overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-rp-line px-3.5 py-2.5">
         <div className="min-w-0">
@@ -411,7 +439,7 @@ function CalendarPopoverBody({
       )}
 
       {/* Body */}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3.5 py-2.5 text-[12.5px]">
+      <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto px-3.5 py-2.5 text-[12.5px]">
         {isLoading ? (
           <div className="flex min-h-[96px] items-center justify-center">
             <SakuraLoader variant="inline" size={24} context="data" />
@@ -442,70 +470,6 @@ function CalendarPopoverBody({
               </div>
             )}
 
-            {/* Live Room Highlight */}
-            {liveSessions.length > 0 && (() => {
-              const firstLive = liveSessions[0];
-              const isActuallyLive = firstLive.tone === 'workLive';
-              const isCohortSession = isCohortSessionEvent(firstLive);
-              const RoomAction = isCohortSession ? 'button' : Link;
-              const roomActionProps = isCohortSession
-                ? { type: 'button', onClick: () => openCalendarSession(firstLive) }
-                : { to: firstLive.roomHref, onClick: onClose };
-              const toneMeta = getToneMeta(firstLive.tone || 'workLive');
-              if (roleKey === 'Mentor') {
-                return (
-                  <div className={cx('rounded-xl p-3', toneMeta.card)}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide">
-                          <span className={cx('h-2 w-2 rounded-full', toneMeta.dot, isActuallyLive && 'animate-pulse')} />
-                          {isActuallyLive ? tr('Đang diễn ra') : tr('Sắp diễn ra · Phòng đã mở')}
-                        </span>
-                        <p className="mt-0.5 truncate font-bold">{firstLive.title}</p>
-                        <p className="text-[11.5px] opacity-85">{firstLive.detail}</p>
-                      </div>
-                      <RoomAction
-                        {...roomActionProps}
-                        className={cx(
-                          'rp-focus inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95',
-                          isActuallyLive ? 'bg-[#D97706]' : 'bg-rp-brand-pressed',
-                        )}
-                      >
-                        <Video className="h-3.5 w-3.5" />
-                        {isCohortSession
-                          ? tr('Chi tiết buổi học')
-                          : isActuallyLive ? tr('Vào phòng học') : tr('Tham gia phòng học')}
-                      </RoomAction>
-                    </div>
-                  </div>
-                );
-              }
-              return (
-                <div className={cx('rounded-xl p-3', toneMeta.card)}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide">
-                        <span className={cx('h-2 w-2 rounded-full', toneMeta.dot, isActuallyLive && 'animate-pulse')} />
-                        {isActuallyLive ? tr('Đang diễn ra') : tr('Phòng học đang mở')}
-                      </span>
-                      <p className="mt-0.5 truncate font-bold">{firstLive.title}</p>
-                      <p className="text-[11.5px] opacity-85">{firstLive.detail}</p>
-                    </div>
-                    <RoomAction
-                      {...roomActionProps}
-                      className={cx(
-                        'rp-focus inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95',
-                        isActuallyLive ? 'bg-[#D97706]' : 'bg-rp-brand-pressed',
-                      )}
-                    >
-                      <Video className="h-3.5 w-3.5" />
-                      {isCohortSession ? tr('Chi tiết buổi học') : tr('Tham gia')}
-                    </RoomAction>
-                  </div>
-                </div>
-              );
-            })()}
-
             {/* Selected Specific Day View */}
             {roleKey !== 'Admin' && roleKey !== 'ContentAuthor' && isViewingOtherDay ? (
               <section className="space-y-2">
@@ -522,217 +486,52 @@ function CalendarPopoverBody({
                   </button>
                 </div>
                 {selectedDayEvents.length === 0 ? (
-                  <div className="flex flex-col items-center gap-1.5 rounded-xl border border-dashed border-rp-line bg-rp-bg-2/60 px-3 py-3.5 text-center">
-                    <SpotArt name="calendar" size={64} />
-                    <p className="text-xs text-rp-text-muted">
-                      {roleKey === 'Mentor'
-                        ? tr('Chưa có lịch giảng dạy.')
-                        : tr('Không có lớp học, bài tập hay lịch ôn tập trong ngày này.')}
-                    </p>
-                  </div>
+                  <p className="rounded-xl border border-dashed border-rp-line px-3 py-3 text-xs text-rp-text-muted">
+                    {tr('Không có lịch trong ngày này.')}
+                  </p>
                 ) : (
                   <ul className="space-y-1.5">
-                    {selectedDayEvents.map((ev) => {
-                      const catMeta = roleKey === 'Mentor' ? getToneMeta(ev.tone) : getCalendarCategoryMeta(ev);
-                      const catLabel = roleKey === 'Mentor'
-                        ? tr(ev.statusLabel || catMeta.label)
-                        : ev.eventType === 'homework'
-                          ? tr('Bài tập')
-                          : ev.eventType === 'srs'
-                            ? tr('Ôn tập')
-                            : ev.eventType === 'reminder'
-                              ? tr('Nhắc nhở')
-                              : tr('Lớp học');
-                      const CatIcon = ev.eventType === 'homework'
-                        ? BookCheck
-                        : ev.eventType === 'srs'
-                          ? Layers3
-                          : ev.eventType === 'reminder'
-                            ? BellRing
-                            : CalendarDays;
-                      const isCohortSession = isCohortSessionEvent(ev);
-                      const EventAction = isCohortSession ? 'button' : Link;
-                      const eventActionProps = isCohortSession
-                        ? { type: 'button', onClick: () => openCalendarSession(ev) }
-                        : { to: ev.href || fullCalendarRoute, onClick: onClose };
-                      return (
-                        <li key={ev.id}>
-                          <EventAction
-                            {...eventActionProps}
-                            className={cx(
-                              'group rp-focus flex items-center justify-between gap-2.5 rounded-xl px-3 py-2',
-                              catMeta.card,
-                              catMeta.hoverCard,
-                            )}
-                          >
-                            <CatIcon className={cx('h-4 w-4 shrink-0', catMeta.iconText)} />
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-center gap-1.5">
-                                <span className="rounded bg-white/80 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide">
-                                  {catLabel}
-                                </span>
-                                <span className={cx('truncate font-semibold', ev.tone === 'cancelled' && 'line-through opacity-75')}>
-                                  {ev.title}
-                                </span>
-                              </span>
-                              <span className="mt-0.5 block truncate text-[11.5px] opacity-85">
-                                {ev.detail || ev.statusLabel}
-                              </span>
-                            </span>
-                            {ev.eventType === 'srs' && ev.canReviewNow ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rp-cal-srs px-2 py-1 text-[11px] font-semibold text-white transition-transform duration-150 group-hover:scale-[1.03]">
-                                <span>{tr(ev.hrefLabel || 'Ôn ngay')}</span>
-                                <ArrowRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                              </span>
-                            ) : (
-                              <span aria-hidden="true" title={tr(ev.hrefLabel || 'Xem')} className={catMeta.arrowChip}>
-                                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                              </span>
-                            )}
-                          </EventAction>
-                        </li>
-                      );
-                    })}
+                    {selectedDayEvents.slice(0, 3).map((ev) => (
+                      <li key={ev.id}>
+                        <QuickEventCard event={ev} onClose={onClose} onOpenSession={openCalendarSession} tr={tr}
+                          status={ev.eventType === 'session' && liveSessions.some((live) => live.id === ev.id) ? 'Đang diễn ra' : ''} />
+                      </li>
+                    ))}
                   </ul>
+                )}
+                {selectedDayEvents.length > 3 && (
+                  <Link to={fullCalendarRoute} onClick={onClose} className="rp-link text-xs font-semibold">
+                    {trf('Xem thêm ({0})', { 0: selectedDayEvents.length - 3 })}
+                  </Link>
                 )}
               </section>
             ) : roleKey === 'Admin' ? (
-              <div className="space-y-3">
-                <section className="space-y-2">
-                  <p className="text-xs font-bold uppercase tracking-wide text-rp-text-muted">
-                    {tr('Điều phối lịch đang chờ')}
-                  </p>
-                  <div className="grid grid-cols-1 gap-2">
-                    <Link
-                      to="/admin/mentor-schedules"
-                      onClick={onClose}
-                      className="rp-focus flex items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-bg-2/60 px-3 py-2.5 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
-                    >
-                      <span className="text-xs font-medium text-rp-text-2">{tr('Khung giờ Giáo viên chờ duyệt')}</span>
-                      <span className="text-base font-bold tabular-nums text-rp-text">{adminPendingSlots.length}</span>
+              <div className="space-y-2">
+                {adminQuickActions.length > 0 ? <section className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">{tr('Điều phối lịch đang chờ')}</p>
+                  {adminQuickActions.map((item) => (
+                    <Link key={item.label} to={item.href} onClick={onClose}
+                      className="rp-focus flex min-w-0 items-center gap-2 rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-xs hover:bg-rp-bg-2">
+                      <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-cal-class" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{tr(item.label)}</span>
+                      <span className="shrink-0 tabular-nums text-rp-text-muted">{item.count}</span>
+                      <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
                     </Link>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Link
-                        to="/admin/study-courses?section=requests"
-                        onClick={onClose}
-                        className="rp-focus rounded-xl border border-rp-line bg-rp-bg-2/60 p-3 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
-                      >
-                        <p className="text-lg font-bold tabular-nums text-rp-text">{adminCohortRequests.length}</p>
-                        <p className="text-[11.5px] text-rp-text-muted">{tr('Yêu cầu dời buổi lớp')}</p>
-                      </Link>
-                      <Link
-                        to="/admin/study-courses?section=requests"
-                        onClick={onClose}
-                        className="rp-focus rounded-xl border border-rp-line bg-rp-bg-2/60 p-3 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/25"
-                      >
-                        <p className="text-lg font-bold tabular-nums text-rp-text">{pendingScheduleChanges.length}</p>
-                        <p className="text-[11.5px] text-rp-text-muted">{tr('Yêu cầu đổi lịch học viên')}</p>
-                      </Link>
-                    </div>
-                  </div>
-                </section>
+                  ))}
+                </section> : importantScheduleNotifications.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-rp-line px-3 py-3 text-xs text-rp-text-muted">{tr('Bạn không có lịch sắp tới.')}</p>
+                )}
                 <NotificationSnippetList
                   title="Thông báo điều phối"
-                  items={scheduleNotifications.slice(0, 3)}
+                  items={importantScheduleNotifications.slice(0, 2)}
                   onClose={onClose}
                   tr={tr}
                 />
               </div>
             ) : roleKey === 'ContentAuthor' ? (
-              <div className="space-y-3">
-                <div className="rounded-xl border border-rp-line bg-rp-bg-2/60 px-3 py-2.5">
-                  <p className="text-xs font-semibold text-rp-text">{tr('Không dùng lịch giảng dạy nhóm')}</p>
-                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-rp-text-muted">
-                    {tr('Tác giả nội dung theo dõi hàng chờ duyệt học liệu và tiến độ nhập liệu tại bảng điều khiển.')}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <Link
-                    to="/author-dashboard"
-                    onClick={onClose}
-                    className="rp-focus rp-card-hover rounded-xl border border-rp-line bg-rp-surface p-2.5"
-                  >
-                    <p className="text-base font-bold tabular-nums text-rp-danger">{authorSummary.rejectedCount}</p>
-                    <p className="text-[11px] text-rp-text-muted">{tr('Bị từ chối')}</p>
-                  </Link>
-                  <Link
-                    to="/author-dashboard"
-                    onClick={onClose}
-                    className="rp-focus rp-card-hover rounded-xl border border-rp-line bg-rp-surface p-2.5"
-                  >
-                    <p className="text-base font-bold tabular-nums text-rp-warning">{authorSummary.pendingReviewCount}</p>
-                    <p className="text-[11px] text-rp-text-muted">{tr('Chờ duyệt')}</p>
-                  </Link>
-                  <Link
-                    to="/author-dashboard"
-                    onClick={onClose}
-                    className="rp-focus rp-card-hover rounded-xl border border-rp-line bg-rp-surface p-2.5"
-                  >
-                    <p className="text-base font-bold tabular-nums text-rp-text">{authorSummary.draftCount}</p>
-                    <p className="text-[11px] text-rp-text-muted">{tr('Bản nháp')}</p>
-                  </Link>
-                </div>
-
-                {authorSummary.recentAttention.length > 0 && (
-                  <section className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">
-                        {tr('Lô học liệu cần theo dõi')}
-                      </h3>
-                      <span className="text-[11px] font-medium text-rp-text-muted">
-                        {trf('{0} đã duyệt', { 0: authorSummary.approvedCount })}
-                      </span>
-                    </div>
-                    <ul className="space-y-1">
-                      {authorSummary.recentAttention.slice(0, 3).map((batch) => {
-                        const meta = AUTHOR_BATCH_META[batch.status] || AUTHOR_BATCH_META.Draft;
-                        return (
-                          <li key={batch.id}>
-                            <Link
-                              to="/author-dashboard"
-                              onClick={onClose}
-                              className="rp-focus rp-card-hover flex items-center justify-between gap-2 rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-xs"
-                            >
-                              <span className="min-w-0 truncate font-semibold text-rp-text">{batch.title}</span>
-                              <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold', meta.badge)}>
-                                {tr(meta.label)}
-                              </span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    to="/content-manual"
-                    onClick={onClose}
-                    className="rp-focus flex items-center gap-2 rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-xs font-semibold text-rp-text-2 transition-colors hover:border-rp-brand-border hover:text-rp-brand-strong"
-                  >
-                    <PenLine className="h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
-                    <span className="truncate">{tr('Soạn thảo tổng hợp')}</span>
-                  </Link>
-                  <Link
-                    to="/bulk-import"
-                    onClick={onClose}
-                    className="rp-focus flex items-center gap-2 rounded-xl border border-rp-line bg-rp-surface px-3 py-2 text-xs font-semibold text-rp-text-2 transition-colors hover:border-rp-brand-border hover:text-rp-brand-strong"
-                  >
-                    <FolderUp className="h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
-                    <span className="truncate">{tr('Import Excel')}</span>
-                  </Link>
-                </div>
-
-                <NotificationSnippetList
-                  title="Thông báo học liệu"
-                  items={editorialNotifications.slice(0, 2)}
-                  fallbackHref="/author-dashboard"
-                  onClose={onClose}
-                  tr={tr}
-                />
-              </div>
+              <p className="rounded-xl border border-dashed border-rp-line px-3 py-3 text-xs text-rp-text-muted">
+                {tr('Chưa có công việc theo lịch.')}
+              </p>
             ) : !hasAnyUpcoming ? (
               <div className="rounded-xl border border-dashed border-rp-line bg-rp-bg-2/60 px-4 py-5 text-center">
                 <SpotArt name="calendar" size={88} className="mx-auto" />
@@ -752,70 +551,24 @@ function CalendarPopoverBody({
             ) : (
               <>
                 {/* Upcoming Sessions */}
-                {upcomingSessions.length > 0 && (
+                {quickSessions.length > 0 && (
                   <section className="space-y-1.5">
                     <h3 className="text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">
-                      {roleKey === 'Mentor' ? tr('Buổi dạy sắp tới') : tr('Buổi học sắp tới')}
+                      {roleKey === 'Mentor' ? tr('Lịch dạy') : tr('Buổi học sắp tới')}
                     </h3>
                     <ul className="space-y-1.5">
-                      {upcomingSessions.slice(0, 1).map((ev) => {
-                        const evMeta = getCalendarCategoryMeta(ev);
-                        const isCohortSession = isCohortSessionEvent(ev);
-                        const targetHref = !isCohortSession && ev.canJoin && ev.roomHref
-                          ? ev.roomHref
-                          : (ev.href || ev.secondaryHref || fullCalendarRoute);
-                        const EventAction = isCohortSession ? 'button' : Link;
-                        const eventActionProps = isCohortSession
-                          ? { type: 'button', onClick: () => openCalendarSession(ev) }
-                          : { to: targetHref, onClick: onClose };
-                        return (
-                          <li key={ev.id}>
-                            <EventAction
-                              {...eventActionProps}
-                              className={cx(
-                                'group rp-focus flex items-center justify-between gap-2 rounded-xl px-3 py-2',
-                                evMeta.card,
-                                evMeta.hoverCard,
-                              )}
-                            >
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold">
-                                  {ev.title}
-                                </p>
-                                <p className="truncate text-[11.5px] opacity-85">
-                                  {formatVnDateTime(ev.scheduledAt)} · {ev.statusLabel}
-                                </p>
-                              </div>
-                              {isCohortSession ? (
-                                <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold', evMeta.arrowChip)}>
-                                  {tr('Chi tiết buổi học')}
-                                  <ArrowRight className="h-3 w-3" />
-                                </span>
-                              ) : ev.canJoin && ev.roomHref ? (
-                                <span
-                                  className={cx(
-                                    'inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold text-white transition-transform duration-150 group-hover:scale-[1.03]',
-                                    'bg-rp-brand-pressed',
-                                  )}
-                                >
-                                  {/* Same Sakura CTA for every role; access is still verified by the Backend on entry. */}
-                                  <Video aria-hidden="true" className="h-3 w-3" />
-                                  {tr('Tham gia buổi học')}
-                                </span>
-                              ) : (
-                                <span
-                                  title={roleKey === 'Mentor' ? tr(ev.hrefLabel || 'Xem chi tiết lớp') : tr(ev.joinReason)}
-                                  aria-label={tr('Xem chi tiết lớp')}
-                                  className={evMeta.arrowChip}
-                                >
-                                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                                </span>
-                              )}
-                            </EventAction>
-                          </li>
-                        );
-                      })}
+                      {quickSessions.slice(0, 2).map((ev) => (
+                        <li key={ev.id}>
+                          <QuickEventCard event={ev} onClose={onClose} onOpenSession={openCalendarSession} tr={tr}
+                            status={liveSessions.some((live) => live.id === ev.id) ? 'Đang diễn ra' : ''} />
+                        </li>
+                      ))}
                     </ul>
+                    {quickSessions.length > 2 && (
+                      <Link to={fullCalendarRoute} onClick={onClose} className="rp-link text-xs font-semibold">
+                        {trf('Xem thêm ({0})', { 0: quickSessions.length - 2 })}
+                      </Link>
+                    )}
                   </section>
                 )}
 
@@ -835,34 +588,42 @@ function CalendarPopoverBody({
                       </Link>
                     </div>
                     <ul className="space-y-1.5">
-                      {pendingHomeworks.slice(0, 3).map((hw) => {
-                        const meta = homeworkStatusMeta(hw, nowMs);
-                        return (
-                          <li key={hw.id}>
-                            <Link
-                              to={hw.cohortId ? `/homework/?cohortId=${hw.cohortId}` : '/homework'}
-                              onClick={onClose}
-                              className={cx(
-                                'group rp-focus flex items-center justify-between gap-2.5 rounded-xl px-3 py-2',
-                                CALENDAR_CATEGORIES.homework.card,
-                                CALENDAR_CATEGORIES.homework.hoverCard,
-                              )}
-                            >
-                              <BookCheck className="h-4 w-4 shrink-0 text-rp-cal-homework" />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate font-semibold text-rp-cal-homework-text">{hw.title}</span>
-                                <span className="block truncate text-[11px] text-rp-cal-homework-text/80">
-                                  {hw.dueAt ? formatVnDateTime(hw.dueAt) : tr('Chưa đặt hạn')} · {tr(meta.label)}
-                                </span>
-                              </span>
-                              <span aria-hidden="true" className={CALENDAR_CATEGORIES.homework.arrowChip}>
-                                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                              </span>
-                            </Link>
-                          </li>
-                        );
-                      })}
+                      {pendingHomeworks.slice(0, 2).map((hw) => (
+                        <li key={hw.id}>
+                          <QuickEventCard
+                            event={{ ...hw, eventType: 'homework', scheduledAt: hw.dueAt,
+                              href: hw.cohortId ? `/homework/?cohortId=${hw.cohortId}` : '/homework' }}
+                            onClose={onClose}
+                            tr={tr}
+                            subtitle={hw.dueAt ? `${tr('Hạn nộp')}: ${compactEventTime(hw.dueAt)}` : tr('Chưa đặt hạn')}
+                          />
+                        </li>
+                      ))}
                     </ul>
+                  </section>
+                )}
+
+                {roleKey === 'Mentor' && mentorPendingGrading.length > 0 && (
+                  <section className="space-y-1.5">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">{tr('Bài tập cần chấm')}</h3>
+                    <ul className="space-y-1.5">
+                      {mentorPendingGrading.slice(0, 2).map((group) => (
+                        <li key={group.key}>
+                          <QuickEventCard
+                            event={{ id: group.key, eventType: 'homework', title: group.title,
+                              href: group.cohortId ? `/mentor-study-courses/${group.cohortId}/?section=homework` : '/mentor-study-courses/' }}
+                            onClose={onClose}
+                            tr={tr}
+                            subtitle={trf('{0} bài chưa chấm', { 0: group.pendingGrade })}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                    {mentorPendingGrading.length > 2 && (
+                      <Link to="/mentor-study-courses/" onClick={onClose} className="rp-link text-xs font-semibold">
+                        {trf('Xem thêm ({0})', { 0: mentorPendingGrading.length - 2 })}
+                      </Link>
+                    )}
                   </section>
                 )}
 
@@ -872,95 +633,31 @@ function CalendarPopoverBody({
                     <h3 className="text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">
                       {tr('Ôn tập')}
                     </h3>
-                    {hasActiveSrsSession ? (
-                      <Link
-                        to={srsState?.reviewHref || '/daily-srs'}
-                        onClick={onClose}
-                        data-testid="popover-srs-due-link"
-                        aria-label={`${tr('Tiếp tục ôn tập')} — ${trf('Còn {0} thẻ chưa hoàn thành', { 0: srsState.activeSessionPendingCount })} — ${tr('Tiếp tục ôn')}`}
-                        className={cx(
-                          'group rp-focus flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5',
-                          CALENDAR_CATEGORIES.srs.card,
-                          CALENDAR_CATEGORIES.srs.hoverCard,
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Layers3 className="h-4 w-4 shrink-0 text-rp-cal-srs transition-transform duration-150 group-hover:scale-110" />
-                          <div className="min-w-0">
-                            <p className="truncate font-bold text-rp-cal-srs-text">
-                              {tr('Tiếp tục ôn tập')}
-                            </p>
-                            <p className="text-[11px] leading-snug text-rp-cal-srs-text/80">
-                              {trf('Còn {0} thẻ chưa hoàn thành', { 0: srsState.activeSessionPendingCount })}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rp-cal-srs px-2.5 py-1 text-[11.5px] font-semibold text-white transition-transform duration-150 group-hover:scale-[1.03]">
-                          <span>{tr('Tiếp tục ôn')}</span>
-                          <ArrowRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                        </span>
-                      </Link>
-                    ) : srsDueCount > 0 ? (
-                      <Link
-                        to={srsState?.reviewHref || '/daily-srs'}
-                        onClick={onClose}
-                        data-testid="popover-srs-due-link"
-                        aria-label={`${trf('{0} thẻ cần ôn', { 0: srsDueCount })} — ${tr('Ôn ngay')}`}
-                        className={cx(
-                          'group rp-focus flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5',
-                          CALENDAR_CATEGORIES.srs.card,
-                          CALENDAR_CATEGORIES.srs.hoverCard,
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Layers3 className="h-4 w-4 shrink-0 text-rp-cal-srs transition-transform duration-150 group-hover:scale-110" />
-                          <div className="min-w-0">
-                            <p className="truncate font-bold text-rp-cal-srs-text">
-                              {trf('{0} thẻ cần ôn', { 0: srsDueCount })}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rp-cal-srs px-2.5 py-1 text-[11.5px] font-semibold text-white transition-transform duration-150 group-hover:scale-[1.03]">
-                          <span>{tr('Ôn ngay')}</span>
-                          <ArrowRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                        </span>
-                      </Link>
-                    ) : (srsState?.dueLaterTodayCount || 0) > 0 ? (
-                      <Link
-                        to={srsState?.libraryHref || '/daily-srs/library/'}
-                        onClick={onClose}
-                        aria-label={`${trf('{0} thẻ cần ôn', { 0: srsState.dueLaterTodayCount })} — ${tr('Xem thẻ')}`}
-                        className={cx(
-                          'group rp-focus flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5',
-                          CALENDAR_CATEGORIES.srs.card,
-                          CALENDAR_CATEGORIES.srs.hoverCard,
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Layers3 className="h-4 w-4 shrink-0 text-rp-cal-srs transition-transform duration-150 group-hover:scale-110" />
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-rp-cal-srs-text">
-                              {trf('{0} thẻ cần ôn', { 0: srsState.dueLaterTodayCount })}
-                            </p>
-                            <p className="truncate text-[11px] text-rp-cal-srs-text/80">
-                              {srsState.nextDueAtUtc
-                                ? trf('Ôn tiếp lúc {0}', { 0: toVnTimeParts(srsState.nextDueAtUtc).hhmm })
-                                : tr('Dự kiến đến hạn hôm nay')}
-                            </p>
-                          </div>
-                        </div>
-                        <span aria-hidden="true" title={tr('Xem thẻ')} className={CALENDAR_CATEGORIES.srs.arrowChip}>
-                          <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                        </span>
-                      </Link>
-                    ) : null}
+                    <QuickEventCard
+                      event={{
+                        id: 'srs-digest', eventType: 'srs',
+                        title: tr(hasActiveSrsSession ? 'Tiếp tục ôn tập' : 'Ôn tập SRS'),
+                        href: hasActiveSrsSession || srsDueCount > 0
+                          ? (srsState?.reviewHref || '/daily-srs')
+                          : (srsState?.libraryHref || '/daily-srs/library/'),
+                      }}
+                      onClose={onClose}
+                      tr={tr}
+                      subtitle={hasActiveSrsSession
+                        ? trf('Còn {0} thẻ chưa hoàn thành', { 0: srsState.activeSessionPendingCount })
+                        : srsDueCount > 0
+                          ? trf('{0} thẻ cần ôn', { 0: srsDueCount })
+                          : srsState.nextDueAtUtc
+                            ? trf('Ôn tiếp lúc {0}', { 0: toVnTimeParts(srsState.nextDueAtUtc).hhmm })
+                            : tr('Dự kiến đến hạn hôm nay')}
+                    />
                   </section>
                 )}
 
                 {/* Schedule Notifications */}
                 <NotificationSnippetList
                   title="Thông báo lịch học"
-                  items={scheduleNotifications.slice(0, 2)}
+                  items={importantScheduleNotifications.slice(0, 2)}
                   onClose={onClose}
                   tr={tr}
                 />
@@ -971,52 +668,42 @@ function CalendarPopoverBody({
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between gap-2 border-t border-rp-line bg-rp-bg-2/70 px-3.5 py-2">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-t border-rp-line bg-rp-bg-2/70 px-3.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {roleKey === 'Learner' ? (
           <Link
             to="/homework"
             onClick={onClose}
-            className="text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
+            className="min-w-0 truncate text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
           >
             {tr('Bài tập về nhà')}
           </Link>
-        ) : roleKey === 'Mentor' ? (
+        ) : roleKey === 'Mentor' && mentorPendingGrading.length > 0 ? (
           <Link
-            to="/mentor-shift-schedule"
+            to="/mentor-study-courses/"
             onClick={onClose}
-            className="text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
+            className="min-w-0 truncate text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
           >
-            {tr('Đăng ký khung giờ')}
+            {tr('Chấm bài')}
           </Link>
-        ) : roleKey === 'Admin' ? (
+        ) : roleKey === 'Admin' && pendingScheduleChanges.length > 0 ? (
           <Link
             to="/admin/slot-review"
             onClick={onClose}
-            className="text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
+            className="min-w-0 truncate text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
           >
             {tr('Yêu cầu đổi/hủy lịch')}
-          </Link>
-        ) : roleKey === 'ContentAuthor' ? (
-          <Link
-            to="/content-manual"
-            onClick={onClose}
-            className="text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
-          >
-            {tr('Soạn thảo tổng hợp')}
           </Link>
         ) : <span />}
         <Link
           to={fullCalendarRoute}
           onClick={onClose}
-          className="rp-focus inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-rp-brand-pressed px-3 text-xs font-semibold text-white transition-colors hover:bg-rp-brand-strong"
+          className="rp-focus inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-rp-brand-pressed px-3 text-xs font-semibold text-white transition-colors hover:bg-rp-brand-strong"
         >
           {roleKey === 'Learner'
             ? tr('Xem lịch đầy đủ')
             : roleKey === 'ContentAuthor'
-              ? tr('Bảng điều khiển tác giả')
-              : roleKey === 'Admin'
-                ? tr('Duyệt đề xuất mở lớp')
-                : tr('Mở lịch làm việc')}
+              ? tr('Công việc của tôi')
+              : tr('Xem lịch đầy đủ')}
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
@@ -1028,15 +715,16 @@ export default function HeaderCalendarPopover({ roleKey }) {
   const { tr } = useLocale();
   const narrow = useNarrowHeaderViewport();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [monthAnchorKey, setMonthAnchorKey] = useState(() => toVnDateKey(new Date()));
-  const calendar = useWorkspaceCalendar({ roleKey, anchorKey: monthAnchorKey });
+  const calendar = useWorkspaceCalendar({ roleKey, anchorKey: monthAnchorKey, enabled: narrow ? drawerOpen : popoverOpen });
 
   const todayCount = calendar.summary.todayActionCount ?? calendar.summary.todayEvents.length;
   const hasLive = (roleKey === 'Learner' || roleKey === 'Mentor') && calendar.summary.liveSessions.length > 0;
   const badgeCount = roleKey === 'Admin'
     ? (calendar.adminPendingSlots?.length || 0) + (calendar.adminCohortRequests?.length || 0) + (calendar.pendingScheduleChanges?.length || 0)
     : roleKey === 'ContentAuthor'
-      ? (calendar.authorSummary?.activeCount || 0)
+      ? 0
       : (hasLive ? Math.max(todayCount, calendar.summary.liveSessions.length) : todayCount);
 
   const baseTitle = tr(roleCalendarTitle(roleKey));
@@ -1084,6 +772,7 @@ export default function HeaderCalendarPopover({ roleKey }) {
     <Popover
       label={baseTitle}
       align="end"
+      onOpenChange={setPopoverOpen}
       panelClassName="w-[328px] sm:w-[340px] max-w-[calc(100vw-24px)] overflow-hidden p-0"
       trigger={({ toggle, props }) => (
         <IconButton

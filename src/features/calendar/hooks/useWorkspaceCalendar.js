@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/api/client.js';
 import { getSession } from '@/app/auth/session.js';
 import { getPendingMentorSlots } from '@/features/admin/api/adminApi.js';
+import { ADMIN_KEYS } from '@/features/admin/api/adminQueryKeys.js';
 import {
   courseGet,
   getAdminCohortScheduleRequests,
   getCohortHomework,
   getCohorts,
 } from '@/features/cohorts/api/cohortApi.js';
-import { getNotifications } from '@/features/notifications/api/notificationApi.js';
+import { useNotificationsQuery } from '@/features/notifications/hooks/useNotification.js';
+import { groupHomeworkAssignments } from '@/features/homework/utils/homeworkModel.js';
 import { getDailyReviewQueue, getSrsCalendar, getSrsSummary } from '@/features/srs/api/reviewApi.js';
 import { toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
 import { navRoleFor } from '@/layouts/appNav.js';
@@ -27,8 +28,6 @@ import {
   buildUpcomingHeaderSummary,
   extractSrsCalendarState,
   extractSrsDueCount,
-  isContentAuthorNotification,
-  summarizeAuthorApprovals,
 } from '../utils/calendarEventsModel.js';
 
 const NO_RETRY_STATUSES = new Set([401, 403, 404]);
@@ -44,14 +43,6 @@ function normalizeNotificationList(raw) {
   return [];
 }
 
-function normalizeResultList(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.result)) return raw.result;
-  if (Array.isArray(raw?.items)) return raw.items;
-  if (Array.isArray(raw?.result?.items)) return raw.result.items;
-  return [];
-}
-
 /**
  * Shared smart calendar hook backing the Global Header Calendar Popover, /calendar workspace,
  * and dashboard workspace preview cards using only real Backend APIs.
@@ -59,6 +50,7 @@ function normalizeResultList(raw) {
 export function useWorkspaceCalendar({
   roleKey: explicitRoleKey,
   includeSrs = true,
+  includeAuxiliary = true,
   enabled: extraEnabled = true,
   anchorKey = null,
 } = {}) {
@@ -91,7 +83,15 @@ export function useWorkspaceCalendar({
   const homeworksQuery = useQuery({
     queryKey: ['workspace-calendar', 'homeworks', uid],
     queryFn: () => getCohortHomework(),
-    enabled: enabled && isLearner,
+    enabled: enabled && isLearner && includeAuxiliary,
+    staleTime: 60_000,
+    retry: shouldRetry,
+  });
+
+  const mentorHomeworkQuery = useQuery({
+    queryKey: ['workspace-calendar', 'mentor-homework', uid],
+    queryFn: () => getCohortHomework(),
+    enabled: enabled && isMentor,
     staleTime: 60_000,
     retry: shouldRetry,
   });
@@ -99,7 +99,7 @@ export function useWorkspaceCalendar({
   const changeRequestsQuery = useQuery({
     queryKey: ['workspace-calendar', 'change-requests', roleKey, uid],
     queryFn: () => getScheduleChangeRequests(),
-    enabled: enabled && (isLearner || isAdmin),
+    enabled: enabled && (isLearner || isAdmin) && includeAuxiliary,
     staleTime: 60_000,
     retry: shouldRetry,
   });
@@ -181,28 +181,17 @@ export function useWorkspaceCalendar({
   });
 
   const adminPendingSlotsQuery = useQuery({
-    queryKey: ['workspace-calendar', 'admin-pending-slots', uid],
-    queryFn: async () => normalizeResultList(await getPendingMentorSlots()),
+    queryKey: ADMIN_KEYS.pendingSlots,
+    queryFn: getPendingMentorSlots,
     enabled: enabled && isAdmin,
     staleTime: 60_000,
     retry: shouldRetry,
   });
 
-  const authorApprovalsQuery = useQuery({
-    queryKey: ['my-content-approvals', uid],
-    queryFn: async () => normalizeResultList(await api.get('/content-approvals/mine')),
-    enabled: enabled && isContentAuthor,
-    staleTime: 60_000,
-    retry: shouldRetry,
-  });
-
-  const notificationsQuery = useQuery({
-    queryKey: ['workspace-calendar', 'notifications', uid],
-    queryFn: () => getNotifications({ onlyUnread: false, page: 1, pageSize: 15 }),
-    enabled,
-    staleTime: 60_000,
-    retry: shouldRetry,
-  });
+  const notificationsQuery = useNotificationsQuery(
+    { page: 1, pageSize: 20, onlyUnread: false, onlyActionable: false },
+    { enabled: enabled && !isContentAuthor && includeAuxiliary },
+  );
 
   const syncGoogleMutation = useMutation({
     mutationFn: syncMentorCalendar,
@@ -222,13 +211,14 @@ export function useWorkspaceCalendar({
 
   const courses = useMemo(() => (Array.isArray(coursesQuery.data) ? coursesQuery.data : []), [coursesQuery.data]);
   const homeworks = useMemo(() => (Array.isArray(homeworksQuery.data) ? homeworksQuery.data : []), [homeworksQuery.data]);
+  const mentorPendingGrading = useMemo(
+    () => groupHomeworkAssignments(mentorHomeworkQuery.data || [], nowMs).filter((group) => group.pendingGrade > 0),
+    [mentorHomeworkQuery.data, nowMs],
+  );
   const changeRequests = useMemo(() => (Array.isArray(changeRequestsQuery.data) ? changeRequestsQuery.data : []), [changeRequestsQuery.data]);
   const notifications = useMemo(() => normalizeNotificationList(notificationsQuery.data), [notificationsQuery.data]);
   const adminCohortRequests = useMemo(() => (Array.isArray(adminRequestsQuery.data) ? adminRequestsQuery.data : []), [adminRequestsQuery.data]);
   const adminPendingSlots = useMemo(() => (Array.isArray(adminPendingSlotsQuery.data) ? adminPendingSlotsQuery.data : []), [adminPendingSlotsQuery.data]);
-  const authorApprovals = useMemo(() => (Array.isArray(authorApprovalsQuery.data) ? authorApprovalsQuery.data : []), [authorApprovalsQuery.data]);
-  const authorSummary = useMemo(() => summarizeAuthorApprovals(authorApprovals), [authorApprovals]);
-  const editorialNotifications = useMemo(() => notifications.filter(isContentAuthorNotification), [notifications]);
 
   const srsState = useMemo(
     () => extractSrsCalendarState({
@@ -302,21 +292,20 @@ export function useWorkspaceCalendar({
     if (isMentor && cohortsQuery.isError) {
       list.push({ id: 'cohorts', label: tr('Danh sách lớp giảng dạy'), error: cohortsQuery.error, retry: cohortsQuery.refetch });
     }
+    if (isMentor && mentorHomeworkQuery.isError) {
+      list.push({ id: 'mentorHomework', label: tr('Bài tập cần chấm'), error: mentorHomeworkQuery.error, retry: mentorHomeworkQuery.refetch });
+    }
     if (isAdmin && adminRequestsQuery.isError) {
       list.push({ id: 'adminRequests', label: tr('Yêu cầu điều chỉnh lịch lớp'), error: adminRequestsQuery.error, retry: adminRequestsQuery.refetch });
     }
     if (isAdmin && adminPendingSlotsQuery.isError) {
       list.push({ id: 'adminPendingSlots', label: tr('Khung giờ Giáo viên chờ duyệt'), error: adminPendingSlotsQuery.error, retry: adminPendingSlotsQuery.refetch });
     }
-    if (isContentAuthor && authorApprovalsQuery.isError) {
-      list.push({ id: 'authorApprovals', label: tr('Hàng chờ duyệt học liệu'), error: authorApprovalsQuery.error, retry: authorApprovalsQuery.refetch });
-    }
     return list;
   }, [
     isLearner,
     isMentor,
     isAdmin,
-    isContentAuthor,
     coursesQuery.isError,
     coursesQuery.error,
     coursesQuery.refetch,
@@ -329,15 +318,15 @@ export function useWorkspaceCalendar({
     cohortsQuery.isError,
     cohortsQuery.error,
     cohortsQuery.refetch,
+    mentorHomeworkQuery.isError,
+    mentorHomeworkQuery.error,
+    mentorHomeworkQuery.refetch,
     adminRequestsQuery.isError,
     adminRequestsQuery.error,
     adminRequestsQuery.refetch,
     adminPendingSlotsQuery.isError,
     adminPendingSlotsQuery.error,
     adminPendingSlotsQuery.refetch,
-    authorApprovalsQuery.isError,
-    authorApprovalsQuery.error,
-    authorApprovalsQuery.refetch,
     tr,
   ]);
 
@@ -347,18 +336,16 @@ export function useWorkspaceCalendar({
       ? coursesQuery.isLoading && cohortsQuery.isLoading
       : isAdmin
         ? adminRequestsQuery.isLoading && changeRequestsQuery.isLoading && adminPendingSlotsQuery.isLoading
-        : isContentAuthor
-          ? authorApprovalsQuery.isLoading
-          : false);
+        : false);
 
   const isFetching = coursesQuery.isFetching
     || homeworksQuery.isFetching
+    || mentorHomeworkQuery.isFetching
     || srsSummaryQuery.isFetching
     || srsQuery.isFetching
     || cohortsQuery.isFetching
     || adminRequestsQuery.isFetching
-    || adminPendingSlotsQuery.isFetching
-    || authorApprovalsQuery.isFetching;
+    || adminPendingSlotsQuery.isFetching;
 
   const hardError = isLearner
     ? coursesQuery.isError && homeworksQuery.isError && events.length === 0
@@ -366,15 +353,15 @@ export function useWorkspaceCalendar({
       ? coursesQuery.isError && cohortsQuery.isError && events.length === 0
       : isAdmin
         ? adminRequestsQuery.isError && changeRequestsQuery.isError && adminPendingSlotsQuery.isError
-        : isContentAuthor
-          ? authorApprovalsQuery.isError && authorApprovals.length === 0
-          : false;
+        : false;
 
   const refetchAll = () => {
     coursesQuery.refetch();
     if (isLearner) {
-      homeworksQuery.refetch();
-      changeRequestsQuery.refetch();
+      if (includeAuxiliary) {
+        homeworksQuery.refetch();
+        changeRequestsQuery.refetch();
+      }
       if (includeSrs) {
         srsSummaryQuery.refetch();
         srsQuery.refetch();
@@ -383,6 +370,7 @@ export function useWorkspaceCalendar({
     }
     if (isMentor) {
       cohortsQuery.refetch();
+      mentorHomeworkQuery.refetch();
       mentorCalendarQuery.refetch();
     }
     if (isAdmin) {
@@ -390,10 +378,7 @@ export function useWorkspaceCalendar({
       changeRequestsQuery.refetch();
       adminPendingSlotsQuery.refetch();
     }
-    if (isContentAuthor) {
-      authorApprovalsQuery.refetch();
-    }
-    notificationsQuery.refetch();
+    if (includeAuxiliary) notificationsQuery.refetch();
   };
 
   return {
@@ -404,17 +389,16 @@ export function useWorkspaceCalendar({
     coursesQuery,
     homeworksQuery,
     homeworks,
+    mentorPendingGrading,
     changeRequests,
     srsQueue: srsQuery.data || null,
     srsSummary: srsSummaryQuery.data || null,
     srsState,
     srsDueCount: extractSrsDueCount(srsQuery.data, srsSummaryQuery.data),
     notifications,
-    editorialNotifications,
     adminCohortRequests,
     adminPendingSlots,
     pendingScheduleChanges: changeRequests.filter((r) => r.status === 'Pending'),
-    authorSummary,
     mentorCalendar: mentorCalendarQuery.data || null,
     syncGoogleMutation,
     connectGoogleMutation,

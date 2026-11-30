@@ -22,7 +22,12 @@ import {
   useSubmitGuard,
 } from '@/components/ui';
 import { IllustratedPageHeader } from '@/features/learner-ui';
-import { classifyHomeworkItem } from '@/features/calendar/utils/calendarEventsModel.js';
+import {
+  ASSIGNMENT_STATUS_FILTERS,
+  HOMEWORK_STATUS_FILTERS,
+  filterAssignmentsByStatus,
+  filterHomeworkByStatus,
+} from '@/features/homework/utils/homeworkModel';
 import { invalidateScheduleAndHomeworkCaches } from '@/features/srs/utils/srsCacheSync.js';
 import { useLocale } from '@/locales/locale.js';
 
@@ -39,7 +44,8 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
   const Shell = admin ? AdminShell : mentor ? MentorShell : LearnerShell;
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const { busy, guard } = useSubmitGuard();
+  // useSubmitGuard returns [run, pending]: one in-flight homework action at a time.
+  const [guard, busy] = useSubmitGuard((task) => task());
   const [error, setError] = useState('');
 
   const coursesQuery = useQuery({ queryKey: ['homework-hub', uid, role, 'courses'], queryFn: () => courseGet() });
@@ -90,15 +96,12 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
     enabled: canQueryAllCohorts ? courses.length > 0 : Boolean(effectiveCohortId),
   });
 
-  const filteredHomeworks = useMemo(() => {
-    const list = Array.isArray(hwQuery.data) ? hwQuery.data : [];
-    if (statusFilter === 'ALL') return list;
-    return list.filter((hw) => {
-      const kind = classifyHomeworkItem(hw);
-      if (statusFilter === 'PENDING') return kind === 'pending' || kind === 'dueSoon' || kind === 'overdue';
-      return kind === statusFilter.toLowerCase();
-    });
-  }, [hwQuery.data, statusFilter]);
+  // Learner filters by their own 4 statuses; Mentor/Admin manage giao bài, so they filter by the assignment status
+  // (Đang mở · Đã hết hạn · Đã hoàn thành) plus the "Cần chấm" work queue.
+  const statusTabs = role === 'Learner' ? HOMEWORK_STATUS_FILTERS : ASSIGNMENT_STATUS_FILTERS;
+  const filteredHomeworks = useMemo(() => (role === 'Learner'
+    ? filterHomeworkByStatus(hwQuery.data, statusFilter)
+    : filterAssignmentsByStatus(hwQuery.data, statusFilter)), [hwQuery.data, statusFilter, role]);
 
   // Single in-flight guard via useSubmitGuard for create / submit / AI draft / grade.
   async function onRun(fn, message = 'Đã lưu thay đổi.') {
@@ -125,10 +128,10 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
   const title = role === 'Mentor' ? 'Bài tập & chấm điểm' : 'Bài tập về nhà';
   const description =
     role === 'Mentor'
-      ? 'Giao bài chung hoặc riêng, xem bài nộp bằng chữ hoặc ảnh/PDF, tham khảo gợi ý chấm bài AI và công bố điểm 0–100 kèm nhận xét.'
+      ? 'Giao bài bằng nội dung hoặc tài liệu, chấm thủ công hoặc dùng AI hỗ trợ, công bố điểm 0–10 kèm nhận xét.'
       : role === 'Admin'
         ? 'Theo dõi bài tập của các lớp nhóm (chỉ xem).'
-        : 'Nộp bài bằng chữ hoặc ảnh/PDF và xem điểm, nhận xét của Giáo viên.';
+        : 'Xem đề bài, nộp bài làm trước hạn và xem điểm, nhận xét Giáo viên đã công bố.';
 
   const isRefreshingAll = (coursesQuery.isFetching || hwQuery.isFetching || cohortsListQuery.isFetching)
     && !coursesQuery.isPending && !hwQuery.isPending;
@@ -142,6 +145,60 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
   const hasAnyHomeworkInScope = allHomeworks.length > 0;
   const showHomeworkToolbar = hasAnyHomeworkInScope || (Boolean(cohortId) && cohorts.length > 1);
   const isStatusFilterZero = hasAnyHomeworkInScope && statusFilter !== 'ALL' && filteredHomeworks.length === 0;
+
+  const renderToolbar = (assignButton) => (showHomeworkToolbar || assignButton ? (
+    <UnifiedToolbar
+      tabs={hasAnyHomeworkInScope ? {
+        label: tr('Lọc trạng thái bài tập'),
+        value: statusFilter,
+        onChange: setStatusFilter,
+        tabs: statusTabs,
+      } : undefined}
+      filters={
+        (canQueryAllCohorts ? cohorts.length >= 1 : cohorts.length > 1) ? (
+          <CustomSelect
+            fitContent
+            size="md"
+            className="max-w-full sm:max-w-[280px]"
+            label={tr('Lớp')}
+            searchable={cohorts.length > 6}
+            value={String(cohortId ?? '')}
+            onChange={(nextVal) => {
+              if (!nextVal || nextVal === 'ALL') setParams({});
+              else setParams({ cohortId: nextVal });
+            }}
+            options={[
+              ...(canQueryAllCohorts ? [{ value: 'ALL', label: tr('Tất cả') }] : []),
+              ...cohorts.map((c) => ({ value: String(c.id), label: `${c.name}${c.level ? ` · ${c.level}` : ''}` })),
+            ]}
+          />
+        ) : null
+      }
+      actions={(
+        <>
+          {effectiveCohortId && cohortMap.get(effectiveCohortId)?.courseId && role === 'Learner' ? (
+            <Link to={`/my-courses/${cohortMap.get(effectiveCohortId).courseId}?section=homework`} className="rp-link text-xs font-semibold">
+              {tr('Mở không gian lớp này')}
+            </Link>
+          ) : effectiveCohortId && role === 'Mentor' ? (
+            <Link to={`/mentor-study-courses/${effectiveCohortId}/?section=homework`} className="rp-link text-xs font-semibold">
+              {tr('Mở không gian lớp này')}
+            </Link>
+          ) : null}
+          {assignButton}
+        </>
+      )}
+      refresh={
+        role !== 'Learner'
+          ? {
+              onRefresh: handleRefresh,
+              refreshing: isRefreshingAll,
+              disabled: hwQuery.isPending,
+            }
+          : undefined
+      }
+    />
+  ) : null);
 
   return (
     <Shell breadcrumb={tr(title)}>
@@ -202,61 +259,6 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
           <Card><ErrorState error={hwQuery.error} onRetry={() => hwQuery.refetch()} retrying={hwQuery.isFetching} /></Card>
         ) : (
           <div className="space-y-4">
-            {showHomeworkToolbar && (
-            <UnifiedToolbar
-              tabs={hasAnyHomeworkInScope ? {
-                label: tr('Lọc trạng thái bài tập'),
-                value: statusFilter,
-                onChange: setStatusFilter,
-                tabs: [
-                  { value: 'ALL', label: 'Tất cả' },
-                  { value: 'PENDING', label: role === 'Mentor' ? 'Chưa nộp' : 'Cần làm' },
-                  { value: 'SUBMITTED', label: role === 'Mentor' ? 'Chờ chấm' : 'Đã nộp' },
-                  { value: 'GRADED', label: 'Đã chấm' },
-                ],
-              } : undefined}
-              filters={
-                (canQueryAllCohorts ? cohorts.length >= 1 : cohorts.length > 1) ? (
-                  <CustomSelect
-                    fitContent
-                    size="md"
-                    className="max-w-full sm:max-w-[280px]"
-                    label={tr('Lớp')}
-                    searchable={cohorts.length > 6}
-                    value={String(cohortId ?? '')}
-                    onChange={(nextVal) => {
-                      if (!nextVal || nextVal === 'ALL') setParams({});
-                      else setParams({ cohortId: nextVal });
-                    }}
-                    options={[
-                      ...(canQueryAllCohorts ? [{ value: 'ALL', label: tr('Tất cả') }] : []),
-                      ...cohorts.map((c) => ({ value: String(c.id), label: `${c.name}${c.level ? ` · ${c.level}` : ''}` })),
-                    ]}
-                  />
-                ) : null
-              }
-              actions={
-                effectiveCohortId && cohortMap.get(effectiveCohortId)?.courseId && role === 'Learner' ? (
-                  <Link to={`/my-courses/${cohortMap.get(effectiveCohortId).courseId}?section=homework`} className="rp-link text-xs font-semibold">
-                    {tr('Mở không gian lớp này')}
-                  </Link>
-                ) : effectiveCohortId && role === 'Mentor' ? (
-                  <Link to={`/mentor-study-courses/${effectiveCohortId}/?section=homework`} className="rp-link text-xs font-semibold">
-                    {tr('Mở không gian lớp này')}
-                  </Link>
-                ) : null
-              }
-              refresh={
-                role !== 'Learner'
-                  ? {
-                      onRefresh: handleRefresh,
-                      refreshing: isRefreshingAll,
-                      disabled: hwQuery.isPending,
-                    }
-                  : undefined
-              }
-            />
-            )}
 
             {isRefreshingAll && (
               <div className="pointer-events-none sticky top-2 z-20 h-0 overflow-visible">
@@ -269,15 +271,19 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
             )}
 
             <CohortHomeworkPanel
+              focusAssignmentId={params.get('assignmentId')}
+              focusAssignmentGroupKey={params.get('assignmentGroupKey')}
               key={cohortId ?? 'all'}
               cohortId={effectiveCohortId}
               cohortName={effectiveCohortId ? (cohorts.find((c) => c.id === effectiveCohortId)?.name || '') : tr('Tất cả lớp')}
+              cohortLevel={effectiveCohortId ? (cohorts.find((c) => c.id === effectiveCohortId)?.level || '') : ''}
               cohortMap={cohortMap}
               coursesInCohort={coursesInCohort}
               items={filteredHomeworks}
               isFiltered={isStatusFilterZero}
               onClearFilter={isStatusFilterZero ? () => setStatusFilter('ALL') : undefined}
               role={role}
+              renderToolbar={renderToolbar}
               busy={busy}
               onRun={onRun}
             />

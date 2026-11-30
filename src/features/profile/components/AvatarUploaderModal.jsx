@@ -154,6 +154,7 @@ export default function AvatarUploaderModal({
   return (
     <>
       <Modal
+        variant="info"
         open={open}
         onClose={handleClose}
         dismissible={!busy}

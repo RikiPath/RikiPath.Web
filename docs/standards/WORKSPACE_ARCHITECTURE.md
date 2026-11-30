@@ -7,20 +7,22 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
 ## 1. Global Header Smart Calendar
 - Vị trí cố định trên top bar (`AppShell.jsx`): `Search → Theme → Home → Calendar → Language → Notifications → Profile`.
 - Desktop sử dụng `Popover` (`align="end"`), Mobile (`< 640px`) chuyển sang `Drawer` (`side="right"`) để không tràn ngang hay bị cắt khung.
+- Header ngày, mini calendar, legend và footer đứng yên; chỉ danh sách công việc cuộn dọc. Card xem nhanh dùng icon theo loại, tiêu đề một dòng có tooltip tên đầy đủ, giờ Việt Nam 24h và chevron; tối đa hai buổi/bài tập mỗi nhóm, phần còn lại dẫn tới lịch hoặc trang nghiệp vụ đầy đủ. Dấu ngày và legend cùng màu theo loại sự kiện (lớp xanh lá, bài tập Sakura, SRS vàng, nhắc nhở xanh dương).
 - Nội dung xem nhanh chỉ hiển thị dữ liệu thật từ Backend (`useWorkspaceCalendar`), theo múi giờ chuẩn `Asia/Ho_Chi_Minh (GMT+7)`:
   - Không dựng sự kiện SRS tương lai hoặc lịch thi JLPT giả lập nếu Backend không trả về.
-  - Nút **Vào phòng** chỉ bật trong cửa sổ phòng học (`[start - 15m, end + 30m]`); ngoài cửa sổ hiển thị lý do ngữ cảnh rõ ràng.
+  - Buổi mở khóa trước giờ học vẫn thuộc nhóm sắp tới; chỉ ghi `Đang diễn ra` khi buổi được Backend mở và thời gian hiện tại nằm trong khoảng học. Click card buổi mở modal chi tiết để xác minh quyền vào phòng trên Backend.
   - Trạng thái tải dùng `SakuraLoader`; khi rỗng hiển thị `"Bạn chưa có lịch học sắp tới."`.
   - Đồng bộ Google Calendar (`GET/POST/DELETE /api/mentor/calendar`) chỉ khả dụng cho **Mentor** khi máy chủ đã cấu hình; không gắn nút giả cho Học viên.
-  - **Content Author** không phụ thuộc lịch giảng dạy nhóm: `HeaderCalendarPopover` không gọi endpoint `Mentor/Admin` gây 403 mà hiển thị tóm tắt trung thực và lối tắt về `/author-dashboard` / `/content-plan`.
+  - Lịch sử thông báo bắt đầu/hoàn thành buổi không lặp trong Smart Calendar. Thông báo đổi/hủy lịch còn liên quan được giữ dưới dạng xem nhanh; Notification Center và lịch đầy đủ giữ lịch sử nghiệp vụ.
+  - **Content Author** chưa có nguồn công việc theo hạn riêng: hiển thị trạng thái trống và lối tắt về `/author-dashboard`, không lấy nội dung học tập của Learner.
 
 ---
 
 ## 2. Hierarchical 2-Level Sidebar Navigation
 - Hỗ trợ cấu trúc cha–con 2 cấp (tối đa 2 cấp) trong `src/layouts/appNav.js` (`item.children`) cho cả 4 vai trò (**Learner**, **Mentor**, **Content Author**, **Admin**):
-  - **Learner**: Thứ tự hành trình từ trên xuống dưới gồm `Tổng quan`, **`Học cùng Giáo viên`** (đặt ngay dưới Tổng quan: `Tổng quan lớp học` `/group-learning`, `Tìm Giáo viên` `/mentors`, `Khám phá lớp học` `/cohorts`, `Lớp của tôi` `/my-courses`, `Lịch học` `/calendar`, `Bài tập về nhà` `/homework`, `Tiến độ học nhóm` `/group-learning/progress`), tiếp theo là `Lộ trình học JLPT`, `Thư viện tiếng Nhật`, `Góc học tập của tôi`, `Luyện tập & Thi thử`, và `Tiện ích & Tài khoản`.
+  - **Learner**: Thứ tự hành trình từ trên xuống dưới gồm `Tổng quan` (giữ `Đánh giá năng lực` `/placement` độc lập), **`Học cùng Giáo viên`** (đặt ngay dưới Tổng quan: `Lớp của tôi` `/my-courses`, `Bài tập về nhà` `/homework`, `Lịch học` `/calendar`, `Khám phá lớp học` `/cohorts`, `Tìm Giáo viên` `/mentors`), tiếp theo là `Lộ trình học JLPT`, `Thư viện tiếng Nhật`, `Góc học tập của tôi`, `Luyện tập & Thi thử`, và `Tiện ích & Tài khoản`.
   - **Mentor**: 3 nhóm chính (`Tổng quan`, `Giảng dạy`, `Chất lượng & Hồ sơ`). Riêng phần lịch của Giáo viên **chỉ giữ 2 trang trực tiếp** để tránh trùng lặp chức năng:
-    1. **Lịch làm việc (`/work-schedule`)** — *"Tôi phải dạy buổi nào?"*: chỉ hiển thị buổi dạy chính thức đã xếp lớp (`Chưa đến lịch` / `Đang mở` / `Đã hoàn thành`), không trộn khung giờ mới đăng ký/chờ duyệt/từ chối và không cho kéo thả.
+    1. **Lịch làm việc (`/work-schedule`)** — *"Tôi phải dạy buổi nào?"*: chỉ hiển thị buổi dạy chính thức đã xếp lớp (`Chưa đến lịch` / `Đang mở` / `Đã hoàn thành`), không trộn khung giờ mới đăng ký/chờ duyệt/từ chối và không cho kéo thả. Trong chế độ Danh sách, mỗi dòng chỉ có nút `Xem` mở cùng modal thông tin buổi của chế độ Lịch; không đặt thêm nút vào lớp/phòng ngay trên dòng.
     2. **Đăng ký lịch dạy (`/mentor-shift-schedule`)** — *"Tôi có thể dạy vào lúc nào?"*: hợp nhất toàn bộ thao tác chọn nhiều khung 90 phút, kéo thả Draft, Điền nhanh theo ca mẫu, xem trạng thái phê duyệt (`Chờ duyệt`, `Đã duyệt`, `Đã xếp lớp`, `Đã hoàn thành`, `Bị từ chối`, `Đã hủy`) và gửi yêu cầu điều chỉnh/hủy. Mọi liên kết cũ tới `/mentor-availability` tự động chuyển hướng về `/mentor-shift-schedule`. Tuyệt đối không tạo thêm trang lịch thứ 3 cho Giáo viên.
   - **Content Author**: `Studio` (`/cms`), `Biên soạn & Kho học liệu` (Soạn thủ công, Soạn với AI, Kho đã duyệt), `Luyện thi` (Đề thi thử, Ngân hàng câu hỏi), `Nhập liệu` (Import Excel, Lịch sử lô nhập).
   - **Admin**: `Bảng điều khiển`, `Học viên & Gói tự học`, `Điều phối lớp học` (Lớp nhóm & Ghi danh, Ngoại lệ & Khiếu nại), `Đội ngũ Mentor` (Hồ sơ Mentor, Xét duyệt hồ sơ, Lịch dạy & chất lượng), `Nội dung & Hệ thống` (Duyệt nội dung, Cấu hình JLPT, Phần thi).
@@ -35,16 +37,17 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
 
 ## 3. Group Learning Workspace Context Separation
 - Tách bạch luồng Học viên thay vì dồn toàn bộ vào một trang cuộn dài:
-  - `/group-learning`: Tổng quan học nhóm, buổi sắp tới, bài tập cần làm, lối tắt 6 chức năng.
+  - `/group-learning`: liên kết cũ chuyển về `/my-courses`; điều hướng hiện tại dùng trực tiếp danh sách lớp, bài tập và lịch học.
   - `/cohorts`: Khám phá & đăng ký lớp nhóm (`LearnerCohortDiscoveryPanel`); không lộ thông tin nội bộ của Admin (`entitlementReference` hay mã `#id` thay cho tên lớp).
-  - `/my-courses`: Danh sách thẻ lớp học nhóm; click mở `/my-courses/:courseId` (nếu query `?cohortId=` cũ không khớp lớp đã ghi danh sẽ điều hướng sạch về `/cohorts`).
-  - `/my-courses/:courseId`: Không gian lớp học 5 tab (`?section=overview|schedule|homework|progress|support`):
-    - **Tổng quan**: thông tin lớp, buổi tiếp theo, thanh toán PayOS chờ xử lý (chỉ hiện khi `Pending`), hủy trước khai giảng (chỉ hiện khi hợp lệ).
-    - **Lịch học**: lịch `CohortSessionsCalendar` và danh sách buổi điểm danh của lớp.
-    - **Bài tập**: `CohortHomeworkPanel` gắn đúng `cohortId`.
-    - **Điểm danh & tiến độ**: thống kê chuyên cần & điều kiện hoàn thành khóa (`CohortCompletionSummary` chỉ xuất hiện ở tab này, không lặp ở tab Hỗ trợ).
-    - **Đánh giá & hỗ trợ**: đánh giá Mentor, chuyển lớp, hỗ trợ trượt JLPT (chỉ hiện khi hợp lệ với trạng thái đã bản địa hóa VI/JA) và mục khiếu nại.
-- Bảo toàn tương thích ngược cho liên kết cũ (`/my-courses?tab=cohorts`, `/my-courses?cohortId=X`, PayOS `orderCode`, thông báo Backend trỏ `/my-courses/{id}`).
+  - `/my-courses`: Danh sách thẻ lớp học nhóm giữ thanh tiến trình buổi học Sakura, xanh lá khi đạt 100%; click mở `/my-courses/:courseId` (nếu query `?cohortId=` cũ không khớp lớp đã ghi danh sẽ điều hướng sạch về `/cohorts`).
+  - `/my-courses/:courseId`: Không gian lớp học 6 tab (`?section=overview|schedule|homework|attendance|review|support`):
+    - **Tổng quan**: lịch và thông tin lớp, thanh tiến trình khóa học Sakura/xanh lá khi 100%.
+    - **Lịch học**: lịch `CohortSessionsCalendar` và trạng thái từng buổi.
+    - **Bài tập**: `CohortHomeworkPanel` và kết quả bài tập của lớp.
+    - **Điểm danh**: số buổi tham gia, lịch sử điểm danh cá nhân theo từng buổi và kết quả hoàn thành cá nhân khi khóa học kết thúc.
+    - **Đánh giá**: nhận xét đã công bố của Giáo viên về Học viên, tách rõ khỏi chức năng Học viên đánh giá Giáo viên và góp ý trong khóa.
+    - **Hỗ trợ**: chuyển lớp, hỗ trợ trượt JLPT và khiếu nại khi đủ điều kiện.
+- Không có trang `Tiến độ học nhóm` riêng hoặc KPI 90 ngày phía Learner; nghiệp vụ và màn hình Mentor/Admin không đổi. Liên kết cũ `/group-learning/progress` chuyển về `/my-courses` hoặc lớp cụ thể nếu có `courseId`; `?section=progress` trong lớp chuyển về Tổng quan. Các liên kết cũ khác (`/my-courses?tab=cohorts`, `/my-courses?cohortId=X`, PayOS `orderCode`, thông báo Backend trỏ `/my-courses/{id}`) tiếp tục hoạt động.
 
 ---
 

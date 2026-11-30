@@ -67,10 +67,11 @@ const PAGES = {
   LearnerMyCoursesPage: page(() => import('@/pages/learner/LearnerMyCoursesPage.jsx')),
   CohortWorkspacePage: page(() => import('@/pages/learner/CohortWorkspacePage.jsx')),
   LearnerCalendarPage: page(() => import('@/pages/learner/LearnerCalendarPage.jsx')),
-  GroupLearningProgressPage: page(() => import('@/pages/learner/GroupLearningProgressPage.jsx')),
+  LegacyGroupLearningProgressRedirect,
   StudyCoursesPage: page(() => import('@/pages/shared/StudyCoursesPage.jsx')),
   MentorClassWorkspace: page(() => import('@/pages/mentor/MentorClassWorkspace.jsx')),
   MentorLearnerCompetencyPage: page(() => import('@/pages/mentor/MentorLearnerCompetencyPage.jsx')),
+  MentorHomeworkGradingPage: page(() => import('@/pages/mentor/MentorHomeworkGradingPage.jsx')),
   // mentor & shared meeting
   MentorPublicProfile: page(() => import('@/pages/learner/MentorPublicProfile.jsx')),
   ConsultationRoom: page(() => import('@/pages/shared/MeetingRoom.jsx')),
@@ -136,6 +137,27 @@ function NormalizePath() {
     return <Navigate to={`${pathname}/${search}${hash}`} replace />;
   }
   return null;
+}
+
+function LegacyGroupLearningProgressRedirect() {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  const rawCourseId = params.get('courseId') || params.get('id') || '';
+  const courseId = /^\d+$/.test(rawCourseId) && Number.isSafeInteger(Number(rawCourseId)) && Number(rawCourseId) > 0
+    ? Number(rawCourseId)
+    : null;
+  const section = params.get('section') || params.get('tab');
+  params.delete('courseId');
+  params.delete('id');
+  params.delete('tab');
+  if (!courseId || !['schedule', 'homework', 'attendance', 'review', 'support'].includes(section)) {
+    params.delete('section');
+  } else {
+    params.set('section', section);
+  }
+  const destination = courseId ? `/my-courses/${courseId}/` : '/my-courses/';
+  const query = params.toString();
+  return <Navigate to={`${destination}${query ? `?${query}` : ''}${hash}`} replace />;
 }
 
 /** 401 from any API call → clear session, keep the return path, one toast (deduped). 403 never lands here. */

@@ -674,6 +674,7 @@ export const jaMentor = {
   'Điểm danh bổ sung': '出欠を追記',
   'Buổi học chưa có học viên trong danh sách điểm danh': 'この授業の出欠対象の学習者はいません',
   'Chưa hoàn tất điểm danh': '出欠記録が完了していません',
+  'Buổi học đã kết thúc.': '授業が終了しました。',
   'Điểm danh ngay': '今すぐ出欠を記録',
   'Buổi học còn {0} học viên chưa được điểm danh. Bạn có thể bổ sung kết quả sau khi kết thúc buổi học.': 'この授業には出欠未記録の学習者が{0}名います。授業終了後に結果を追記できます。',
   'buổi học cần điểm danh bổ sung': '出欠の追記が必要な授業',

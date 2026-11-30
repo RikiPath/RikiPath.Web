@@ -189,6 +189,22 @@ function resolveWarningIcon(type, link, text) {
   return 'alert-triangle';
 }
 
+/** Retired per-session notices remain in audit history but never enter the center. */
+export function isRetiredSessionNotification(item) {
+  const type = String(item?.type || '').trim().toLowerCase();
+  const title = String(item?.title || '').trim().toLowerCase();
+  return ['sessionstarted', 'sessioncompleted', 'nextsessionopened'].includes(type)
+    || ['buổi học đã bắt đầu', 'buổi học đã hoàn thành', 'buổi học tiếp theo đã mở']
+      .some((prefix) => title.startsWith(prefix));
+}
+
+function isHomeworkAssignmentNotice(item) {
+  if (String(item?.type || '').trim().toLowerCase() !== 'homework') return false;
+  const entityStatus = String(item?.entityStatus || '').trim().toLowerCase();
+  const link = String(item?.linkUrl || '').trim();
+  return entityStatus === 'assigned' || /[?&]assignmentGroupKey=/i.test(link);
+}
+
 /**
  * Classifies any notification into the 7 standardized semantic categories:
  * - success (emerald — approved, enrolled, opened enrollment, completed)
@@ -214,6 +230,19 @@ export function classifyNotification(item) {
   if (isUnavailable) {
     const statusBadge = buildStatusBadge('unavailable', item?.entityStatusLabel || 'Không còn khả dụng', 'neutral');
     return buildClassifiedMeta('neutral', false, 'bell', statusBadge);
+  }
+
+  // Homework assignment notices always represent work the learner may need to do.
+  // Keep that meaning even when an older API response still carries success styling.
+  if (isHomeworkAssignmentNotice(item)) {
+    const pending = rawActionStatus !== 'resolved';
+    const category = pending ? 'sakura' : 'neutral';
+    const statusBadge = buildStatusBadge(
+      pending ? 'pending' : 'resolved',
+      item?.entityStatusLabel || (pending ? 'Cần nộp bài' : 'Đã xử lý'),
+      category,
+    );
+    return buildClassifiedMeta(category, pending, 'clipboard-list', statusBadge);
   }
 
   // Open-class and upcoming-session notices share Sakura presentation, including
@@ -327,7 +356,10 @@ export function classifyNotification(item) {
  * - Resolved DB items disappear from "Cần xử lý" even if still unread.
  */
 export function isNotificationActionable(item) {
-  if (!item) return false;
+  if (!item || isRetiredSessionNotification(item)) return false;
+  if (isHomeworkAssignmentNotice(item)) {
+    return classifyNotification(item).actionRequired;
+  }
   if (typeof item.actionRequired === 'boolean') return item.actionRequired;
   const cls = classifyNotification(item);
   return Boolean(cls.actionRequired);
@@ -501,20 +533,37 @@ export function resolveNotificationNavigation(item, currentRole = null) {
  */
 export function resolveInvalidationKeysForNotification(item) {
   const type = String(item?.type || '').trim().toLowerCase();
-  const link = String(item?.linkUrl || '').trim().toLowerCase();
-  const keys = [['workspace-calendar'], ['admin-dashboard']];
+  // Query parameters such as ?cohortId=5 describe navigation, not a cohort mutation.
+  const path = String(item?.linkUrl || '').trim().toLowerCase().split(/[?#]/, 1)[0];
+  const keys = [];
+
+  if (type === 'homework' || path.startsWith('/homework') || path.startsWith('/mentor-homework')
+    || path.startsWith('/mentor-grading')) {
+    return [
+      ['homework-hub'], ['learner-cohort-workspace', 'homeworks'],
+      ['mentor-overview-homework'], ['learner', 'analytics-feed', 'homework'],
+      ['workspace-calendar', 'homeworks'], ['workspace-calendar', 'mentor-homework'],
+    ];
+  }
+
+  if (type === 'cohortcomplaint' || type === 'cohortcomplaintdecision' || path.includes('complaints')) {
+    return [['admin-cohort-complaints'], ['mentor-complaints'], ['learner-complaints']];
+  }
 
   if (
     type === 'mentorschedule'
     || type.includes('attendance')
     || type.includes('meeting')
-    || link.includes('mentor-schedules')
-    || link.includes('mentor-shift-schedule')
-    || link.includes('mentor-proposal-history')
-    || link.includes('mentor-requests')
-    || link.includes('work-schedule')
+    || path.includes('mentor-schedules')
+    || path.includes('mentor-shift-schedule')
+    || path.includes('mentor-proposal-history')
+    || path.includes('mentor-requests')
+    || path.includes('work-schedule')
   ) {
     keys.push(
+      ['workspace-calendar', 'courses'],
+      ['workspace-calendar', 'mentor-cohorts'],
+      ['admin-dashboard'],
       ['mentor-teaching-proposals-context'],
       ['my-mentor-schedule'],
       ['my-availability-slots'],
@@ -529,63 +578,47 @@ export function resolveInvalidationKeysForNotification(item) {
     );
   }
 
-  if (type === 'mentorverification' || type === 'mentorverificationresult' || link.includes('mentor-verifications') || link.includes('mentor-profile')) {
-    keys.push(['admin-mentor-verifications'], ['admin-mentors'], ['mentor-profile']);
+  if (type === 'mentorverification' || type === 'mentorverificationresult' || path.includes('mentor-verifications') || path.includes('mentor-profile')) {
+    keys.push(['admin-mentor-verifications'], ['admin-mentors'], ['mentor-profile'], ['admin-dashboard']);
   }
 
-  if (type === 'cohortcomplaint' || type === 'cohortcomplaintdecision' || link.includes('complaints')) {
-    keys.push(['admin-cohort-complaints'], ['mentor-complaints'], ['learner-complaints']);
+  if (type === 'cohorttransfer' || path.includes('cohort-transfers')) {
+    keys.push(['admin-cohort-transfers'], ['admin-cohorts'], ['learner-cohort-workspace'], ['mentor-cohorts']);
   }
 
-  if (type === 'cohorttransfer' || link.includes('cohort-transfers')) {
-    keys.push(['admin-cohort-transfers'], ['admin-cohorts']);
+  if (type === 'cohortschedulerequest' || type === 'courseschedulerequest' || path.includes('schedule-requests')) {
+    keys.push(['admin-cohort-schedule-requests'], ['admin-course-schedule-requests'], ['admin-cohorts'], ['workspace-calendar', 'change-requests']);
   }
 
-  if (type === 'cohortschedulerequest' || type === 'courseschedulerequest' || link.includes('schedule-requests')) {
-    keys.push(['admin-cohort-schedule-requests'], ['admin-course-schedule-requests'], ['admin-cohorts']);
+  if (type === 'paymentreview' || type === 'cohortpaymentreconciliation' || path.includes('/admin/payments')) {
+    keys.push(['admin-payments'], ['admin-cohorts'], ['admin-dashboard']);
   }
 
-  if (type === 'paymentreview' || type === 'cohortpaymentreconciliation' || link.includes('/admin/payments')) {
-    keys.push(['admin-payments'], ['admin-cohorts']);
-  }
-
-  if (type === 'srsreminder' || link.startsWith('/daily-srs')) {
+  if (type === 'srsreminder' || path.startsWith('/daily-srs')) {
     keys.push(['srs-summary'], ['srs-queue'], ['srs-calendar']);
   }
 
-  if (type === 'homework' || link.includes('/homework') || link.includes('mentor-grading')) {
-    keys.push(['learner-homework'], ['mentor-homework'], ['cohort-homework']);
-  }
-
-  if (type.startsWith('content_') || link.includes('content-review') || link.includes('author-dashboard')) {
-    keys.push(['content-approvals'], ['author-dashboard']);
+  if (type.startsWith('content_') || path.includes('content-review') || path.includes('author-dashboard')) {
+    keys.push(['content-approvals'], ['author-dashboard'], ['admin-dashboard']);
   }
 
   if (
-    link.includes('study-courses')
-    || link.includes('my-courses')
-    || link.includes('cohort')
-    || type.includes('cohort')
+    path.includes('study-courses')
+    || path.includes('my-courses')
+    || path.includes('/cohorts')
+    || type === 'cohortlifecycle'
     || type.includes('enrollment')
-    || type.includes('payment')
-    || type.includes('reschedule')
-    || type.includes('cancel')
+    || type === 'cohortpayment'
   ) {
     keys.push(
       ['learner-cohort-workspace'],
-      ['homework-hub'],
       ['admin-cohorts'],
       ['mentor-cohorts'],
       ['learner-courses-summary'],
-      ['mentor-teaching-proposals-context'],
-      ['mentor-scheduling-cohorts'],
-      ['mentor-scheduling-courses'],
-      ['mentor-work-schedule-cohorts'],
-      ['mentor-work-schedule-courses'],
-      ['my-availability-slots'],
-      ['my-mentor-schedule'],
+      ['workspace-calendar', 'courses'],
+      ['workspace-calendar', 'mentor-cohorts'],
     );
   }
 
-  return keys;
+  return [...new Map(keys.map((key) => [JSON.stringify(key), key])).values()];
 }

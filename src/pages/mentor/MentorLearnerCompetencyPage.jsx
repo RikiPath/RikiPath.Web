@@ -394,7 +394,7 @@ export default function MentorLearnerCompetencyPage() {
                   : row.passed === false
                     ? tr('Chưa đạt')
                     : row.submittedAtUtc
-                      ? tr('Chờ chấm')
+                      ? tr('Đã nộp')
                       : tr('Chưa nộp')
               }
             />

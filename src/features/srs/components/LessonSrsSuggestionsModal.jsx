@@ -111,6 +111,7 @@ export default function LessonSrsSuggestionsModal({
 
   return (
     <Modal
+      variant="list"
       open={open}
       onClose={onClose}
       title={tr('Thẻ gợi ý từ bài học')}

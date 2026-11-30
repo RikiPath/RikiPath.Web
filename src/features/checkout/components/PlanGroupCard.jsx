@@ -208,6 +208,7 @@ export default function PlanGroupCard({
 
       {fallbackModalOpen && (
         <Modal
+          variant="info"
           open={fallbackModalOpen}
           onClose={() => setFallbackModalOpen(false)}
           title={title}

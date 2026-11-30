@@ -114,6 +114,39 @@ statuses and are not affected.
 - Participation progress (`ParticipationProgressCell`): Sakura fill, green at 100%; locked `Present` ÷ valid required class sessions (cancelled and rescheduled slots excluded). Never meeting-join counts, homework completion or JLPT competency.
 - The Mentor **Học viên** tab's red `CountBadge` counts only completed sessions still needing `Điểm danh bổ sung` (server `canSupplementAttendance`). Learner totals, session counts and ratios never use red count badges.
 
+#### 2.4.2 Homework (`features/homework/utils/homeworkModel.js`)
+
+Exactly four per-learner statuses, identical for Learner, Mentor and Admin (badges, status filter tabs, calendar
+`homeworkStatusMeta`). Presentation-only mapping over the existing Backend `HomeworkAssignment.Status`
+(`Assigned` / `Submitted` / `Graded`), `Submission`, `DueAt` and `PublishedGrade`; no new enum. There is no
+"Chờ chấm", "Yêu cầu làm lại", "Nộp muộn" or draft-assignment state.
+
+| Status (`SUBMISSION_STATUS_META`) | Tone | Rule |
+|---|---|---|
+| `Chưa nộp` | `neutral` (grey) | No submission and the deadline has not passed. Never shown as score `0`. |
+| `Đã nộp` | `warning` (yellow) | Submission exists, no published grade. Stays `Đã nộp` after the deadline until graded. AI drafts never change it. |
+| `Đã chấm` | `success` (pastel green) | Only after the Mentor publishes (`publishedGrade`). |
+| `Quá hạn` | `danger` (red) | Deadline passed and the learner never submitted. |
+
+- Deadline rule (Backend `HOMEWORK_DEADLINE_PASSED`): no submission or edit after `DueAt`, including attached practice
+  attempts; Mentor grading and publishing stay allowed after the deadline. Time Skip never changes `DueAt`.
+- Learner CTA: `Chưa nộp` → Làm bài; `Đã nộp` → Xem bài đã nộp (edit only before the deadline);
+  `Đã chấm` → Xem kết quả; `Quá hạn` → Xem đề bài (read-only).
+- Đáp án / hướng dẫn chấm attachments (`AnswerKey`) are Mentor/Admin-only and never change any status.
+- Official score is shown on **0–10** everywhere (stored 0–100 = score × 10, so older grades and reports stay valid).
+  No Đạt/Chưa đạt for class homework; manual and AI-assisted grading are indistinguishable for learners.
+
+| Overall giao bài status, Mentor/Admin table (`ASSIGNMENT_STATUS_META`) | Tone | Rule |
+|---|---|---|
+| `Đang mở` | `brand` (Sakura) | Before the deadline and not completed. |
+| `Đã hết hạn` | `danger` (red) | Past the deadline with submissions still to publish, or nobody submitted. |
+| `Đã hoàn thành` | `success` (pastel green) | Everyone submitted and all published; or past the deadline, ≥1 submission and all submissions published. Wins over the others. |
+
+This status never replaces the per-learner status, and the submitted ratio stays visible next to it.
+- "Đã nộp" progress cell uses `ProgressBar` Sakura (`brand`) until all recipients submitted, then `success`.
+- "Đã chấm" counts published results only — never AI drafts or unsaved grading input.
+- AI states (generating, unavailable reason, suggestion) are Mentor-internal and never reach Learner payloads or badges.
+
 ### 2.5 Notifications & Role Badges
 
 - **Notifications (`notificationModel.js` `NOTIFICATION_CATEGORY_STYLES`):** 6 dedicated CSS variable categories (`success`, `warning`, `sakura`, `info`, `danger`, `neutral`), decoupled from read/unread state (unread adds semantic row tint + dot indicator; read stays clean white/neutral hover).

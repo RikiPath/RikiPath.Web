@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNotificationConnectionStatus } from '@/features/notifications/hooks/useNotification.js';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -129,6 +130,7 @@ export default function AdminTeachingProposalReviewPanel({
   const { tr, trf } = useLocale();
   const [, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const connectionStatus = useNotificationConnectionStatus();
   const { user } = useAuth();
   const authOwnerKey = user?.id ?? 'anon';
   const lastHandledUrlProposalIdRef = useRef(null);
@@ -242,7 +244,11 @@ export default function AdminTeachingProposalReviewPanel({
   const proposalsQuery = useQuery({
     queryKey: [...ADMIN_KEYS.teachingProposals, 'PendingReview'],
     queryFn: () => getAdminTeachingProposals({ status: 'PendingReview' }),
-    refetchInterval: 20000,
+    staleTime: 60_000,
+    refetchInterval: connectionStatus !== 'connected'
+      && (typeof document === 'undefined' || document.visibilityState === 'visible')
+      && (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ? 90_000 : false,
   });
 
   const detailQuery = useQuery({

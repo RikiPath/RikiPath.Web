@@ -187,6 +187,7 @@ export default function MentorClassWorkspace() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const refreshSeqRef = useRef(0);
   const inFlightRefreshRef = useRef(null);
+  const loadAllInFlightRef = useRef(null);
   const expiredHoldSyncedIdsRef = useRef(new Set());
   const refreshFromEventsRef = useRef(null);
 
@@ -257,19 +258,27 @@ export default function MentorClassWorkspace() {
     );
   }
 
-  async function loadAll() {
-    const [coursesData, cohortsData, complaintsRes] = await Promise.all([
+  function loadAll() {
+    if (loadAllInFlightRef.current) return loadAllInFlightRef.current;
+    const request = Promise.all([
       courseGet(),
       getCohorts(),
       getCohortComplaints()
         .then((res) => ({ ok: true, data: res }))
         .catch(() => ({ ok: false, data: [] })),
-    ]);
-    setCourses(Array.isArray(coursesData) ? coursesData : []);
-    setCohorts(Array.isArray(cohortsData) ? cohortsData : []);
-    setComplaintsError(!complaintsRes.ok);
-    setComplaints(Array.isArray(complaintsRes.data) ? complaintsRes.data : []);
-    setLoadError(null);
+    ]).then(([coursesData, cohortsData, complaintsRes]) => {
+      setCourses(Array.isArray(coursesData) ? coursesData : []);
+      setCohorts(Array.isArray(cohortsData) ? cohortsData : []);
+      setComplaintsError(!complaintsRes.ok);
+      setComplaints(Array.isArray(complaintsRes.data) ? complaintsRes.data : []);
+      setLoadError(null);
+    });
+    loadAllInFlightRef.current = request;
+    const clear = () => {
+      if (loadAllInFlightRef.current === request) loadAllInFlightRef.current = null;
+    };
+    request.then(clear, clear);
+    return request;
   }
 
   useEffect(() => {
@@ -787,36 +796,51 @@ export default function MentorClassWorkspace() {
   });
   useEffect(() => {
     let timerId;
+    let lastRefreshAt = Date.now();
     const scheduleRefresh = () => {
       if (document.visibilityState === 'hidden') return;
       clearTimeout(timerId);
       timerId = setTimeout(() => {
-        setNowMs(Date.now());
+        lastRefreshAt = Date.now();
+        setNowMs(lastRefreshAt);
         void refreshFromEventsRef.current?.();
       }, 250);
+    };
+    // Returning to the tab (focus / visibility) only resyncs when data is older than 30s, so rapid
+    // focus/visibility toggles never cause a refetch storm or a flickering refresh indicator.
+    const RETURN_REFRESH_MIN_MS = 30_000;
+    const onReturn = () => {
+      if (Date.now() - lastRefreshAt < RETURN_REFRESH_MIN_MS) return;
+      scheduleRefresh();
     };
     const onStorage = (event) => {
       if (event.key === 'rikipath:payment-updated') scheduleRefresh();
     };
     const onNotification = (event) => {
       const detail = event?.detail;
-      const hay = `${detail?.type || ''} ${detail?.linkUrl || ''} ${detail?.link || ''}`.toLowerCase();
-      if (!hay.trim() || ['payment', 'cohort', 'study-course', 'enrollment'].some((word) => hay.includes(word))) {
+      const type = String(detail?.type || '').toLowerCase();
+      const path = String(detail?.linkUrl || detail?.link || '').toLowerCase().split(/[?#]/, 1)[0];
+      if (!type && !path) {
+        scheduleRefresh();
+      } else if (!type.includes('homework') && (
+        ['payment', 'cohort', 'study-course', 'enrollment'].some((word) => type.includes(word))
+        || ['/my-courses', '/mentor-study-courses', '/cohorts'].some((prefix) => path.startsWith(prefix))
+      )) {
         scheduleRefresh();
       }
     };
     window.addEventListener(NOTIFICATION_EVENT, onNotification);
     window.addEventListener('rikipath:payment-updated', scheduleRefresh);
     window.addEventListener('storage', onStorage);
-    window.addEventListener('focus', scheduleRefresh);
-    document.addEventListener('visibilitychange', scheduleRefresh);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
     return () => {
       clearTimeout(timerId);
       window.removeEventListener(NOTIFICATION_EVENT, onNotification);
       window.removeEventListener('rikipath:payment-updated', scheduleRefresh);
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('focus', scheduleRefresh);
-      document.removeEventListener('visibilitychange', scheduleRefresh);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
     };
   }, []);
 
@@ -827,9 +851,12 @@ export default function MentorClassWorkspace() {
     const toastId = opts.silentLoading ? null : notify.loading(opts.loading || 'Đang xử lý…', '', { key });
     try {
       const result = await fn();
-      await loadAll();
-      invalidateSidebarCounters(queryClient);
-      if (selectedCohort?.cohortId) setHomeworkTick((t) => t + 1);
+      if (opts.refresh === 'homework') {
+        if (selectedCohort?.cohortId) setHomeworkTick((t) => t + 1);
+      } else {
+        await loadAll();
+      }
+      void invalidateSidebarCounters(queryClient);
       const resolved = typeof message === 'function' ? message(result) : message;
       if (resolved) {
         notify.success(resolved, '', { id: toastId || undefined, key, replace: true });
@@ -2245,6 +2272,7 @@ export default function MentorClassWorkspace() {
                   key={selectedCohort.cohortId}
                   cohortId={selectedCohort.cohortId}
                   cohortName={selectedCohort.name}
+                  cohortLevel={selectedCohort.level}
                   coursesInCohort={selectedCohort.enrolledCourses}
                   items={cohortHomework}
                   role="Mentor"
@@ -2253,7 +2281,8 @@ export default function MentorClassWorkspace() {
                   assignBlockedTitle={homeworkBlockMeta.title}
                   assignBlockedReason={homeworkBlockMeta.reason}
                   busy={busy}
-                  onRun={runAction}
+                  onRun={(fn, message, opts) => runAction(fn, message, { ...opts, refresh: 'homework' })}
+                  focusAssignmentId={searchParams.get('assignmentId')}
                 />
               )
             )}
@@ -2321,6 +2350,7 @@ export default function MentorClassWorkspace() {
 
         {/* JLPT Retake Support Plan Modal */}
         <Modal
+          variant="form"
           open={Boolean(supportModal)}
           onClose={() => !busy && setSupportModal(null)}
           title="Lộ trình hỗ trợ ôn lại JLPT của Giáo viên"
@@ -2377,6 +2407,7 @@ export default function MentorClassWorkspace() {
 
         {/* Mentor Cancel Empty Recruiting Cohort Modal */}
         <Modal
+          variant="form"
           open={Boolean(cancelRecruitingState)}
           onClose={() => !busy && setCancelRecruitingState(null)}
           title={tr('Hủy mở tuyển sinh lớp học')}
@@ -2413,7 +2444,8 @@ export default function MentorClassWorkspace() {
                     await Promise.allSettled([
                       queryClient.invalidateQueries({ queryKey: ['mentor-teaching-proposals-context'] }),
                       queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-cohorts'] }),
-                      queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
+                      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'courses'] }),
+                      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-cohorts'] }),
                     ]);
                   },
                   'Đã hủy mở tuyển sinh lớp học.',

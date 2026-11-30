@@ -17,7 +17,7 @@ export function useCompanionContext({ active = false } = {}) {
   const enabled = Boolean(active && isAuthenticated && isLearner && !currentSession?.isPreview);
   const scope = learnerScopeKey(currentSession);
 
-  const profileQuery = useLearnerProfile();
+  const profileQuery = useLearnerProfile({ enabled });
   const roadmapAccess = useLearningPathAccess({ enabled });
 
   const streakQuery = useQuery({

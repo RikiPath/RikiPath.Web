@@ -73,19 +73,96 @@ export const getCohortHomework = async (cohortId, learnerId) => {
   return (await api.get('/homework', { params })).result || [];
 };
 
+/** Returns the created assignment ids (one per recipient; all share the same giao bài group). */
 export const createCohortHomework = async (cohortId, body) =>
   (await api.post(`/homework/cohorts/${cohortId}`, body)).result;
+
+/**
+ * Giao bài in one multipart request: content, deadline, recipients, đề bài files and the private đáp án (text/files).
+ * Nothing is created when an upload fails, so a retry never duplicates the homework.
+ */
+export const createCohortHomeworkWithFiles = async (cohortId, {
+  title, instructions, dueAt, targetLearnerIds, answerGuide, promptFiles = [], answerFiles = [],
+} = {}, { onProgress } = {}) => {
+  const form = new FormData();
+  form.append('title', title || '');
+  if (instructions) form.append('instructions', instructions);
+  if (dueAt) form.append('dueAt', dueAt);
+  (targetLearnerIds || []).forEach((id) => form.append('targetLearnerIds', String(id)));
+  if (answerGuide) form.append('answerGuide', answerGuide);
+  promptFiles.forEach((file) => form.append('promptFiles', file));
+  answerFiles.forEach((file) => form.append('answerFiles', file));
+  return (await api.post(`/homework/cohorts/${cohortId}/with-files`, form, multipartConfig(onProgress))).result;
+};
+
+/* Homework files — private storage, accessed only through these authenticated endpoints by public file key. */
+
+/** Mentor attachments for the whole giao bài. kind: 'Prompt' (đề bài, learners see it) | 'AnswerKey' (Mentor only). */
+export const addHomeworkAttachments = async (assignmentId, files, kind = 'Prompt', { onProgress } = {}) => {
+  const form = new FormData();
+  (files || []).forEach((file) => form.append('files', file));
+  form.append('kind', kind);
+  return (await api.post(`/homework/${assignmentId}/attachments`, form, multipartConfig(onProgress))).result || [];
+};
+
+export const removeHomeworkAttachment = async (assignmentId, fileKey) =>
+  (await api.delete(`/homework/${assignmentId}/attachments/${fileKey}`)).result;
+
+export const fetchHomeworkAttachmentBlob = async (assignmentId, fileKey, { download = false } = {}) =>
+  api.get(`/homework/${assignmentId}/attachments/${fileKey}`, {
+    params: download ? { download: true } : undefined,
+    responseType: 'blob',
+  });
+
+/** Multi-file submission: new files + keys of previously submitted files to keep (edit before the deadline). */
+export const submitHomeworkFiles = async (assignmentId, { files = [], textContent = '', keepFileKeys = [] } = {}, { onProgress } = {}) => {
+  const form = new FormData();
+  files.forEach((file) => form.append('files', file));
+  keepFileKeys.forEach((key) => form.append('keepFileKeys', key));
+  if (textContent) form.append('textContent', textContent);
+  return (await api.post(`/homework/${assignmentId}/submit-files`, form, multipartConfig(onProgress))).result;
+};
+
+export const fetchHomeworkSubmissionFileBlob = async (assignmentId, fileKey, { download = false } = {}) =>
+  api.get(`/homework/${assignmentId}/submission-files/${fileKey}`, {
+    params: download ? { download: true } : undefined,
+    responseType: 'blob',
+  });
 
 export const submitHomeworkText = async (assignmentId, body) =>
   (await api.post(`/homework/${assignmentId}/submit`, body)).result;
 
-export const submitHomeworkScan = async (assignmentId, form) =>
-  (await api.post(`/homework/${assignmentId}/submit-scan`, form, {
-    transformRequest: [(data, headers) => {
-      delete headers['Content-Type'];
-      return data;
-    }],
-  })).result;
+const multipartConfig = (onProgress) => ({
+  transformRequest: [(data, headers) => {
+    delete headers['Content-Type'];
+    return data;
+  }],
+  // Real upload progress (bytes sent) for the learner submit UI; no simulated percentages.
+  onUploadProgress: typeof onProgress === 'function'
+    ? (event) => {
+        if (event?.total) onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    : undefined,
+  // Large scans on slow networks must not hit the default JSON timeout.
+  timeout: 120000,
+});
+
+export const submitHomeworkScan = async (assignmentId, form, { onProgress } = {}) =>
+  (await api.post(`/homework/${assignmentId}/submit-scan`, form, multipartConfig(onProgress))).result;
+
+/** Online multiple-choice answers (one option index per question). */
+export const submitHomeworkAnswers = async (assignmentId, selectedOptions) =>
+  (await api.post(`/homework/${assignmentId}/submit`, { selectedOptions })).result;
+
+/** Speaking homework recording (WAV/MP3/M4A/WEBM, ≤ 5 MB; signature checked by Backend). */
+export const submitHomeworkAudio = async (assignmentId, file, { onProgress } = {}) => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.post(`/homework/${assignmentId}/audio`, form, multipartConfig(onProgress))).result;
+};
+
+export const fetchHomeworkAudioBlob = async (assignmentId) =>
+  api.get(`/homework/${assignmentId}/audio`, { responseType: 'blob' });
 
 export const fetchHomeworkScanBlob = async (assignmentId, { download = false } = {}) =>
   api.get(`/homework/${assignmentId}/submission-scan`, {
@@ -99,16 +176,18 @@ export async function openHomeworkScan(assignmentId, { download = true } = {}) {
   downloadBlobFile(blob, `Homework-${assignmentId}.${ext}`);
 }
 
-// PR #70: AI/OCR lỗi trả 502/503 + HOMEWORK_AI_DRAFT_UNAVAILABLE (bài nộp không đổi). Coi đó là kết quả đã xử lý
-// để trang tải lại danh sách và hiển thị lý do đã lưu, thay vì báo lỗi chung.
-export const generateHomeworkAiDraft = async (assignmentId) => {
+// AI grading draft (Mentor only). Backend canonical route is the batch endpoint `POST /homework/ai-drafts`
+// (the single `{id}/ai-draft` route is disabled), which requires a Mentor grading prompt (1–1200 chars).
+// AI/OCR failures are an expected outcome: the reason is stored on the assignment and the Mentor grades manually.
+export const generateHomeworkAiDraft = async (assignmentId, { mentorPrompt, jlptLevel } = {}) => {
   try {
     const response = await api.post('/homework/ai-drafts', {
       assignmentIds: [Number(assignmentId)],
-      mentorPrompt: null,
-      jlptLevel: null,
+      mentorPrompt: mentorPrompt || null,
+      jlptLevel: jlptLevel || null,
     });
-    const item = Array.isArray(response.result) ? response.result[0] : response.result;
+    const items = Array.isArray(response.result) ? response.result : [response.result];
+    const item = items.find((candidate) => Number(candidate?.assignmentId) === Number(assignmentId)) || items[0];
     if (!item?.draft) {
       return {
         available: false,

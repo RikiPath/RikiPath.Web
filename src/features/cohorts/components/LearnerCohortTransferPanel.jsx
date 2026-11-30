@@ -90,6 +90,7 @@ export default function LearnerCohortTransferPanel({ course, cohorts, busy, onRu
       </div>
 
       <Modal
+        variant="info"
         open={infoOpen}
         onClose={() => setInfoOpen(false)}
         title={tr('Thông tin chuyển lớp')}

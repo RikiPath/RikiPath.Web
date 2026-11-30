@@ -495,6 +495,7 @@ function AdminAvailabilityWorkspace({ embedded = false }) {
         {/* Batch Review Modal */}
         {batchReviewModalOpen && (
           <Modal
+            variant="list"
             open={batchReviewModalOpen}
             onClose={() => setBatchReviewModalOpen(false)}
             title={trf('Lịch chờ duyệt ({0})', { 0: pending.length })}
@@ -601,6 +602,7 @@ function AdminAvailabilityWorkspace({ embedded = false }) {
         {/* Split Legacy Slots Modal */}
         {splitModalOpen && (
           <Modal
+            variant="list"
             open={splitModalOpen}
             onClose={() => setSplitModalOpen(false)}
             title={tr('Chia khung rảnh theo thời lượng buổi')}

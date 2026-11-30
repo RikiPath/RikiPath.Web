@@ -136,6 +136,7 @@ export default function ProposalResubmitModal({
   return (
     <>
       <Modal
+        variant="form"
         open={open}
         onClose={submitting ? undefined : onClose}
         dismissible={!submitting}
@@ -214,7 +215,7 @@ export default function ProposalResubmitModal({
               />
             </Field>
 
-            <div className="flex flex-col gap-2 rounded-xl border border-rp-line bg-white p-3.5">
+            <div className="flex flex-col gap-2 border-t border-rp-line pt-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-rp-text">
                   <Paperclip className="h-4 w-4 text-rp-brand" aria-hidden="true" />

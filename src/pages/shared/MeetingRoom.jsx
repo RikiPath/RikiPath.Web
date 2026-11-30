@@ -45,6 +45,18 @@ import BrandMark from '@/components/brand/BrandMark.jsx';
 
 const ROOM_GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const SESSION_CHANGE_KEYS = [
+  ['learner-cohort-workspace'], ['learner-courses-summary'], ['mentor-cohorts'],
+  ['mentor-overview-cohorts'], ['workspace-calendar', 'courses'],
+  ['workspace-calendar', 'mentor-cohorts'], ['session-detail-capability'],
+];
+
+function refreshClassSessionData() {
+  for (const queryKey of SESSION_CHANGE_KEYS) {
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
+  }
+}
+
 const ROLE_LABELS = {
   mentor: 'Giáo viên',
   consultant: 'Giáo viên',
@@ -589,7 +601,7 @@ export default function ConsultationRoom() {
     const cohortId = sessionRef?.cohortId ?? roomInfo?.cohortId;
     const sessionId = sessionRef?.sessionId ?? roomInfo?.sessionId;
     if (cohortId && sessionId) publishAttendanceSignal({ type: 'session-ended', cohortId, sessionId });
-    void queryClient.invalidateQueries();
+    refreshClassSessionData();
     void invalidateSidebarCounters(queryClient);
     if (message) notify.success(message, '', { key: 'class-session-ended' });
     navigate(cohortId ? `/mentor-study-courses/${cohortId}/?section=overview` : returnPath, { replace: true });
@@ -621,7 +633,7 @@ export default function ConsultationRoom() {
   useEffect(() => {
     if (isUserMentor || !sessionEnded || learnerRefreshRef.current) return;
     learnerRefreshRef.current = true;
-    void queryClient.invalidateQueries();
+    refreshClassSessionData();
   });
 
   // ---------------------------------------------------------------- End session

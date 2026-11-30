@@ -13,8 +13,9 @@ import {
   sidebarCountersQueryKey,
 } from '../api/sidebarCountersApi.js';
 import { computeNextDueDelayMs } from '../sidebarCounterModel.js';
+import { useNotificationConnectionStatus } from '@/features/notifications/hooks/useNotification.js';
 
-const POLL_INTERVAL_MS = 45_000;
+const FALLBACK_POLL_INTERVAL_MS = 90_000;
 
 /**
  * Single centralized sidebar counter hook mounted once at the top of AppShell.
@@ -27,6 +28,7 @@ export function useSidebarCounters() {
   const userId = user?.userId ?? null;
   const isPreview = Boolean(session?.isPreview);
   const enabled = Boolean(isAuthenticated && userId && !isPreview);
+  const notificationConnectionStatus = useNotificationConnectionStatus();
 
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
@@ -102,18 +104,19 @@ export function useSidebarCounters() {
 
   const query = useQuery({
     queryKey: sidebarCountersQueryKey(userId, primaryRole),
-    queryFn: () => fetchSidebarCountersForScope(userId, primaryRole),
+    queryFn: ({ signal }) => fetchSidebarCountersForScope(userId, primaryRole, { signal }),
     enabled,
-    staleTime: 15_000,
+    staleTime: 60_000,
     gcTime: 5 * 60_000,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     retry: (failureCount, error) => shouldRetryQuery(failureCount, error) && failureCount < 2,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
     refetchInterval: () => {
+      if (!enabled || notificationConnectionStatus === 'connected') return false;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-      return POLL_INTERVAL_MS;
+      return FALLBACK_POLL_INTERVAL_MS;
     },
   });
 
@@ -126,13 +129,15 @@ export function useSidebarCounters() {
     const onVisibility = () => {
       const visible = document.visibilityState === 'visible';
       setIsTabVisible(visible);
-      if (enabled && visible && navigator.onLine !== false) {
+      // Only refetch on return when the cached counters are older than their staleTime (no refetch storm on toggles).
+      const updatedAt = queryClient.getQueryState(sidebarCountersQueryKey(userId, primaryRole))?.dataUpdatedAt || 0;
+      if (enabled && visible && navigator.onLine !== false && Date.now() - updatedAt >= 60_000) {
         scheduleDebouncedSidebarCounterRefresh(queryClient, 250);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [enabled, queryClient]);
+  }, [enabled, queryClient, userId, primaryRole]);
 
   // Learner SRS time-due precision timer: updates due badge automatically when a scheduled card matures.
   const nextDueAtUtc = resolvedData?.nextDueAtUtc || null;

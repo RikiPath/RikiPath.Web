@@ -826,7 +826,7 @@ function ContentImportPreviewPage() {
 
     async function pickFile(f) {
         if (busy) return;
-        if (hasChanges && !(await confirmAction({ title: 'Đổi tệp Excel?', description: 'Các ô bạn đã sửa nhưng chưa áp dụng sẽ bị bỏ.', confirmLabel: 'Đổi tệp', tone: 'warning' }))) return;
+        if (hasChanges && !(await confirmAction({ title: 'Đổi tệp Excel?', description: 'Các ô bạn đã sửa nhưng chưa áp dụng sẽ bị bỏ.', confirmLabel: 'Đổi tệp', tone: 'brand' }))) return;
         setChanges({});
         setHasEditedFile(false);
         applyWorkbook.reset();

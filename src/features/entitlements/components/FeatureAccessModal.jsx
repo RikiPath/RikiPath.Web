@@ -228,6 +228,7 @@ export default function FeatureAccessModal({
   }
   return (
     <Modal
+      variant="info"
       open={open}
       onClose={onClose}
       title={title}

@@ -369,6 +369,7 @@ export function NotebookCreateModal({
 
   return (
     <Modal
+      variant="form"
       open={open}
       onClose={submitting ? undefined : handleClose}
       size="md"
@@ -567,6 +568,7 @@ export function NotebookRenameMoveModal({
 
   return (
     <Modal
+      variant="form"
       open={Boolean(target)}
       onClose={submitting ? undefined : onClose}
       size="sm"

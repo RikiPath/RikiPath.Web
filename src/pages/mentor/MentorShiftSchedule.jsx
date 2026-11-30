@@ -194,7 +194,8 @@ export default function MentorShiftSchedule() {
   const contextQuery = useQuery({
     queryKey: contextKey,
     queryFn: getTeachingProposalContext,
-    refetchInterval: 30000,
+    staleTime: 60_000,
+    refetchInterval: 90_000,
   });
 
   const ctx = contextQuery.data;

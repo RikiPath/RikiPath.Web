@@ -15,6 +15,7 @@ function PlanDetailModal({ plan, features, onClose }) {
 
   return (
     <Modal
+      variant="info"
       open={Boolean(plan)}
       onClose={onClose}
       title={plan?.name}

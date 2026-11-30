@@ -14,7 +14,7 @@ const NO_RETRY = new Set([401, 403, 404]);
 
 /**
  * Shared state + mutation runner for the Learner Group Learning workspace pages
- * (/group-learning, /cohorts, /my-courses, /my-courses/:courseId, /group-learning/progress).
+ * (/group-learning, /cohorts, /my-courses, /my-courses/:courseId).
  */
 export function useLearnerCohortWorkspace({
   includeCohorts = false,
@@ -70,9 +70,10 @@ export function useLearnerCohortWorkspace({
   const invalidateAll = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['learner-cohort-workspace'] }),
-      queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
-      queryClient.invalidateQueries({ queryKey: ['homework-hub'] }),
       queryClient.invalidateQueries({ queryKey: ['learner-courses-summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'homeworks'] }),
+      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'change-requests'] }),
+      queryClient.invalidateQueries({ queryKey: ['homework-hub'] }),
     ]);
   }, [queryClient]);
 

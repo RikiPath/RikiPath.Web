@@ -463,9 +463,7 @@ export default function SrsReviewPlayer({
       const updatedStats = applyResultToProgress(res, stepToken);
       if (!isPractice) {
         queryClient.invalidateQueries({ queryKey: ['srs-summary'] });
-        queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] });
         queryClient.invalidateQueries({ queryKey: ['srs-calendar'] });
-        queryClient.invalidateQueries({ queryKey: ['notifications'] });
       }
       return { ...res, _updatedStats: updatedStats };
     } catch (err) {

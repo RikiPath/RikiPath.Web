@@ -219,9 +219,16 @@ export function formatNotificationTime(value, fallback = '') {
 }
 
 /**
- * Notification DateTime alias — 12-hour `hh:mm A - dd/MM/yyyy`.
+ * Notification timestamp: Vietnamese uses 24-hour `HH:mm - dd/MM/yyyy`;
+ * other locales keep the established 12-hour notification format.
  */
-export function formatNotificationDateTime(value, fallback = '') {
+export function formatNotificationDateTime(value, fallback = '', localeOverride = null) {
+  const locale = localeOverride || readLocale() || 'vi';
+  if (locale === 'vi') {
+    const time = formatTime24(value);
+    const date = formatDate(value);
+    return time && date ? `${time} - ${date}` : fallback;
+  }
   return formatDateTime(value, fallback);
 }
 

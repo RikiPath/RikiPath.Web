@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, Clock, Timer, Video } from 'lucide-react';
 import { Button, Modal } from '@/components/ui';
-import { getCohorts } from '@/features/cohorts/api/cohortApi.js';
+import { courseGet, getCohorts } from '@/features/cohorts/api/cohortApi.js';
 import { checkRoomAccess } from '@/features/mentor/api/mentorProfileApi.js';
+import { getSession } from '@/app/auth/session.js';
 import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge.jsx';
 import { parseUtcDate, sessionStatusLabel } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
@@ -65,6 +66,7 @@ export default function SessionDetailModalProvider({ children }) {
       session,
       source,
       cohortId,
+      courseId: event?.courseId ?? session?.courseId ?? null,
       sessionId,
       sessionNumber: event?.sessionNumber ?? event?.number ?? session?.number ?? session?.sessionNumber,
       cohortName: event?.cohortName || event?.courseTitle || event?.className || session?.cohortName || session?.className || '',
@@ -87,20 +89,30 @@ export default function SessionDetailModalProvider({ children }) {
     return true;
   }, []);
   const contextValue = useMemo(() => ({ openSessionDetail }), [openSessionDetail]);
-  // Refresh the same cohort capability for every entry point. An enrollment session ID
-  // is not a class-session ID: match availability first, without matching by number/time.
+  // Learners' active/completed classes are absent from the public cohort discovery list.
+  // Refresh their owned course detail instead; Mentor/Admin can use their cohort list.
+  // An enrollment session ID is not a class-session ID: match availability first.
   const accessQuery = useQuery({
-    queryKey: ['session-detail-capability', selection?.cohortId, selection?.sessionId],
+    queryKey: ['session-detail-capability', selection?.cohortId, selection?.courseId, selection?.sessionId],
     enabled: Boolean(selection),
     staleTime: 0,
     retry: false,
     queryFn: async () => {
-      const cohorts = await getCohorts();
-      const cohort = cohorts.find((item) => String(item.id) === String(selection.cohortId));
+      const isLearner = String(getSession()?.role || '').toLowerCase() === 'learner';
+      let sessions;
+      if (isLearner) {
+        if (!selection.courseId) throw new Error('SESSION_COURSE_UNAVAILABLE');
+        const course = await courseGet(`/${selection.courseId}`);
+        if (String(course?.cohortId) !== String(selection.cohortId)) throw new Error('SESSION_COHORT_MISMATCH');
+        sessions = course.sessions;
+      } else {
+        const cohorts = await getCohorts();
+        sessions = cohorts.find((item) => String(item.id) === String(selection.cohortId))?.sessions;
+      }
       const availabilityId = selection.session?.availabilityId ?? selection.event?.availabilityId;
-      const session = cohort?.sessions?.find((item) => availabilityId != null
+      const session = sessions?.find((item) => availabilityId != null
         ? String(item.availabilityId) === String(availabilityId)
-        : String(item.id) === String(selection.session?.classSessionId ?? selection.sessionId));
+        : String(item.classSessionId ?? item.id) === String(selection.session?.classSessionId ?? selection.sessionId));
       if (!session || typeof session.canJoinRoom !== 'boolean') throw new Error('SESSION_CAPABILITY_UNAVAILABLE');
       const roomHref = resolveRoomHref({}, session);
       if (session.canJoinRoom && !roomHref) throw new Error('SESSION_ROOM_UNAVAILABLE');

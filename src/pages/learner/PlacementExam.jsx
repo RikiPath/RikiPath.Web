@@ -113,7 +113,7 @@ export default function PlacementExam() {
     submitRef.current = submit;
   }, [submit]);
 
-  useUnsavedGuard(Boolean(attempt && !submit.isSuccess && Object.keys(answers).length > 0));
+  useUnsavedGuard(Boolean(attempt && !submit.isSuccess && Object.keys(answers).length > 0), { tone: 'warning' });
 
   const choose = (question, optionId) => {
     setError('');
@@ -212,6 +212,7 @@ export default function PlacementExam() {
         )}
 
         <Modal
+          variant="confirm"
           open={confirmOpen}
           onClose={() => !submit.isPending && setConfirmOpen(false)}
           title="Xác nhận nộp bài đánh giá?"

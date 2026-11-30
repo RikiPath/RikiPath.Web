@@ -1336,6 +1336,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       {/* Single-Card Section Edit Modal */}
       {sectionEditor && sectionEditorMeta && (
         <Modal
+          variant="form"
           open={Boolean(sectionEditor)}
           onClose={closeSectionModal}
           size={sectionEditor.sectionKey === 'structure' ? 'lg' : 'md'}

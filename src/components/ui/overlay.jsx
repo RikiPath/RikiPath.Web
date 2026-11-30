@@ -56,7 +56,16 @@ const MODAL_SIZES = { sm: 'max-w-[420px]', md: 'max-w-lg', lg: 'max-w-2xl', wiza
 export function Modal(props) {
   // `bare`: no header bar — a floating close button and the body owns its own heading (guides, illustrations).
   // `surface`: 'clean' (default: White Header + Soft Neutral Gray Body + White Footer) or 'white' (flat pure white body).
-  const { open, onClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, describedBy, bare = false, labelledBy, surface = 'clean' } = props;
+  // `variant` (optional, purpose-based — see docs/standards/COMPONENT_REGISTRY.md "Modal background by purpose"):
+  //   'form'                     → neutral body, the whole form inside ONE white OverlayCard (no loose fields on gray).
+  //   'confirm' | 'info' | 'list'→ flat white body, no intermediate card.
+  //   'detail' | 'workspace'     → neutral body; the content groups itself with OverlayCards per real business group.
+  // Omitted → legacy behaviour driven by `surface` (backward compatible).
+  const { open, onClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, describedBy, bare = false, labelledBy, variant } = props;
+  const surface = variant === 'confirm' || variant === 'info' || variant === 'list'
+    ? 'white'
+    : variant ? 'clean' : (props.surface || 'clean');
+  const wrapInFormCard = variant === 'form' && !bare;
   const { tr } = useLocale();
   // While the exit animation plays, keep showing what was on screen: parents often clear the data that fed
   // the dialog (selected item, unlock target) in the same tick they close it.
@@ -119,7 +128,9 @@ export function Modal(props) {
           )}
           {/* Non-scrolling band under the header (wizard steppers, filters): the body scrolls below it, never under it. */}
           {subheader && <div className="shrink-0 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-3 sm:px-6">{subheader}</div>}
-          <div className={cx('rp-neutral-scroll min-h-0 flex-1 overflow-y-auto', useNeutralBody && 'bg-[var(--rp-overlay-body-bg)]', surface === 'white' && 'bg-[var(--rp-popup-header-bg)]', bare ? 'px-6 pb-6 pt-7' : 'px-5 py-4 sm:px-6', bodyClassName)}>{children}</div>
+          <div className={cx('rp-neutral-scroll min-h-0 flex-1 overflow-y-auto', useNeutralBody && 'bg-[var(--rp-overlay-body-bg)]', surface === 'white' && 'bg-[var(--rp-popup-header-bg)]', bare ? 'px-6 pb-6 pt-7' : 'px-5 py-4 sm:px-6', bodyClassName)}>
+            {wrapInFormCard ? <div data-rp-surface="true" className="rp-overlay-card min-w-0 p-4 sm:p-5">{children}</div> : children}
+          </div>
           {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--rp-popup-divider)] bg-[var(--rp-popup-footer-bg)] px-5 py-3.5 sm:px-6">{footer}</div>}
         </div>
       </div>
@@ -424,7 +435,7 @@ export function AlertDialog({
   const resolvedTone = tone === 'confirm' ? 'success' : tone;
   const Icon = resolvedTone === 'danger'
     ? TriangleAlert
-    : resolvedTone === 'warning'
+    : resolvedTone === 'warning' || resolvedTone === 'brand'
       ? CircleAlert
       : resolvedTone === 'success'
         ? CircleCheck

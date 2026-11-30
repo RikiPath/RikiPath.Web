@@ -79,7 +79,6 @@ export const ROLE_NAV = {
               { to: '/my-courses', label: 'Lớp của tôi', icon: GroupClassIcon, tone: 'group', prefix: true },
               { to: '/homework', label: 'Bài tập về nhà', icon: ClipboardList, tone: 'writing', counterKey: SIDEBAR_COUNTER_KEYS.LEARNER_HOMEWORK_PENDING },
               { to: '/calendar', label: 'Lịch học', icon: CalendarDays, tone: 'calendar' },
-              { to: '/group-learning/progress', label: 'Tiến độ học nhóm', icon: ChartNoAxesCombined, tone: 'present' },
               { to: '/cohorts', label: 'Khám phá lớp học', icon: Compass, tone: 'group' },
               { to: '/mentors', label: 'Tìm Giáo viên', icon: UsersRound, tone: 'mentor', prefix: true },
             ],

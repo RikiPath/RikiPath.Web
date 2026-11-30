@@ -51,7 +51,7 @@ export default function ComplaintWorkflowControls({ item, role, busy, onRun, onS
           setAction(value); setMessage(''); setFiles([]); setShareEvidence(false);
         }}>{tr(LABELS[value])}</Button>)}
       </div>
-      <Modal open={Boolean(action)} title={tr(LABELS[action] || 'Khiếu nại')} onClose={() => !disabled && setAction(null)} footer={(
+      <Modal variant="info" open={Boolean(action)} title={tr(LABELS[action] || 'Khiếu nại')} onClose={() => !disabled && setAction(null)} footer={(
         <><Button variant="secondary" disabled={disabled} onClick={() => setAction(null)}>{tr('Hủy')}</Button>
           <Button disabled={disabled || (requiresMessage && !message.trim())} loading={saving} onClick={submit}>{tr('Xác nhận')}</Button></>
       )}>

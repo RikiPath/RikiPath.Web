@@ -25,16 +25,17 @@ export function learnerProfileQueryKey(session = getSession()) {
 
 const learnerQuery = {
   retry: (count, err) => err?.status !== 401 && count < 1,
+  staleTime: 60_000,
 };
 
 export async function prefetchLearnerHome(session = getSession()) {
   const scope = learnerScopeKey(session);
   await Promise.all([
-    queryClient.prefetchQuery({ queryKey: [...learnerKeys.profile, ...scope], queryFn: getMyProfile }),
-    queryClient.prefetchQuery({ queryKey: [...learnerKeys.streak, ...scope], queryFn: getStudyStreak }),
-    queryClient.prefetchQuery({ queryKey: [...learnerKeys.completion, ...scope], queryFn: getCompletionStats }),
-    queryClient.prefetchQuery({ queryKey: [...learnerKeys.skills, ...scope], queryFn: getSkillBreakdown }),
-    queryClient.prefetchQuery({ queryKey: [...learnerKeys.srs, ...scope], queryFn: getDailyReviewQueue }),
+    queryClient.prefetchQuery({ queryKey: [...learnerKeys.profile, ...scope], queryFn: getMyProfile, staleTime: 5 * 60_000 }),
+    queryClient.prefetchQuery({ queryKey: [...learnerKeys.streak, ...scope], queryFn: getStudyStreak, staleTime: 60_000 }),
+    queryClient.prefetchQuery({ queryKey: [...learnerKeys.completion, ...scope], queryFn: getCompletionStats, staleTime: 60_000 }),
+    queryClient.prefetchQuery({ queryKey: [...learnerKeys.skills, ...scope], queryFn: getSkillBreakdown, staleTime: 60_000 }),
+    queryClient.prefetchQuery({ queryKey: [...learnerKeys.srs, ...scope], queryFn: getDailyReviewQueue, staleTime: 60_000 }),
   ]);
 }
 
@@ -46,13 +47,14 @@ const previewFns = {
   srs: async () => MOCK_SRS,
 };
 
-export function useLearnerProfile() {
+export function useLearnerProfile({ enabled = true } = {}) {
   const session = getSession();
   return useQuery({
     queryKey: learnerProfileQueryKey(session),
     queryFn: session?.isPreview ? previewFns.profile : getMyProfile,
-    enabled: Boolean(session?.accessToken),
+    enabled: Boolean(enabled && session?.accessToken),
     ...learnerQuery,
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -67,6 +69,7 @@ export function useLearnerHome() {
     queryFn: preview ? previewFns.profile : getMyProfile,
     enabled,
     ...learnerQuery,
+    staleTime: 5 * 60_000,
   });
   const streakQuery = useQuery({
     queryKey: [...learnerKeys.streak, ...scope],

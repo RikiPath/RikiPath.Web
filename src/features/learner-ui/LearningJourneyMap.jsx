@@ -491,12 +491,12 @@ export default function LearningJourneyMap({ targetLevel, roadmapAccess = {}, ha
         </div>
       </div>
 
-      {/* Map and detail share one row height on desktop (grid stretch); the map grows its sky to fill. */}
-      <div className="mt-3.5 grid gap-4 lg:grid-cols-12 lg:items-stretch">
+      {/* Keep the illustrated viewport bounded when DevTools changes the responsive width. */}
+      <div className="mt-3.5 grid gap-4 lg:grid-cols-12 lg:items-start">
         <div className="flex min-w-0 flex-col lg:col-span-7 xl:col-span-8">
           <div
             ref={viewportRef}
-            className="rp-journey-viewport relative h-[clamp(250px,18vw,300px)] overflow-hidden rounded-2xl lg:h-auto lg:min-h-[clamp(250px,18vw,300px)] lg:flex-1"
+            className="rp-journey-viewport relative h-[clamp(250px,18vw,300px)] overflow-hidden rounded-2xl"
             role="region"
             aria-roledescription={tr('băng chuyền')}
             aria-label={scene?.caption || tr('Bản đồ lộ trình học')}

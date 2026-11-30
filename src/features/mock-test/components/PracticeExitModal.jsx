@@ -15,6 +15,7 @@ export default function PracticeExitModal({
 
   return (
     <Modal
+      variant="confirm"
       open={open}
       onClose={() => !exiting && onClose?.()}
       size="sm"
