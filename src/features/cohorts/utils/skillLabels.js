@@ -80,17 +80,18 @@ export function formatPercent(value, maximumFractionDigits = 1) {
 }
 
 /**
- * Formats a percentage-point delta (`+40 điểm %`, `-5,5 điểm %`, `0 điểm %`) so it is never confused with relative growth rate.
+ * Formats the absolute change between two correct rates (final − baseline), compact: `+40%`, `+33,3%`, `−10%`, `0%`.
+ * It is a percentage-point difference, never a relative growth rate; callers explain that in a tooltip.
  */
-export function formatPercentagePointDelta(delta, tr = translateText) {
+export function formatPercentagePointDelta(delta, unit = '%') {
   const num = Number(delta);
   if (!Number.isFinite(num)) return '—';
   const rounded = Math.round(num * 10) / 10;
   const absFormatted = new Intl.NumberFormat(currentIntlTag(), { maximumFractionDigits: 1 }).format(Math.abs(rounded));
-  const translateFn = typeof tr === 'function' ? tr : translateText;
-  if (rounded > 0) return `+${absFormatted} ${translateFn('điểm phần trăm')}`;
-  if (rounded < 0) return `-${absFormatted} ${translateFn('điểm phần trăm')}`;
-  return `0 ${translateFn('điểm phần trăm')}`;
+  const suffix = unit === '%' ? '%' : ` ${unit}`;
+  if (rounded > 0) return `+${absFormatted}${suffix}`;
+  if (rounded < 0) return `−${absFormatted}${suffix}`;
+  return `0${suffix}`;
 }
 
 /**

@@ -147,6 +147,71 @@ This status never replaces the per-learner status, and the submitted ratio stays
 - "Đã chấm" counts published results only — never AI drafts or unsaved grading input.
 - AI states (generating, unavailable reason, suggestion) are Mentor-internal and never reach Learner payloads or badges.
 
+#### 2.4.3 In-class Quiz (`features/class-quiz/classQuizModel.js`)
+
+Per-learner status (`QUIZ_STATUS_META`), identical for Learner and Mentor; derived by the Backend from the
+assignment, its attempt, `DueAtUtc` and the class lifecycle (no client clock):
+
+| Status | Tone | Rule |
+|---|---|---|
+| `Chưa làm` | `neutral` | No attempt and the deadline has not passed. |
+| `Đang làm` | `brand` (Sakura) | Attempt started, not submitted, before deadline/time limit. |
+| `Đã hoàn thành` | `success` | Attempt graded (submitted or finalized by the server at expiry). |
+| `Quá hạn` | `danger` | Deadline passed with no attempt, or the class is completed before the learner finished. |
+
+Overall quiz status for the Mentor list (`QUIZ_LIST_STATUS_META`): `Đang mở` → `brand`; `Đã đóng` → `neutral`
+(deadline passed or class completed). `CountBadge` never counts completed, overdue or closed quizzes.
+
+#### 2.4.4 Completed class ⇒ read-only learning records
+
+When `StudyCohort.Status = Completed`, homework, quiz, attendance, schedule and in-course competency records are
+view-only for every role (Backend `CLASS_COMPLETED_READ_ONLY`, 409). Edit CTAs (`Sửa kết quả`, `Chấm bài`,
+`Giao bài tập`, `Giao bài kiểm tra`, attendance supplements) are hidden; status colors are unchanged.
+
+#### 2.4.5 Competency profile — "Trong khóa học" tab (scoped exception)
+
+Inside the in-course competency tab only (`InClassPanel.jsx`), summary progress bars (attendance, homework,
+quizzes) stay Sakura (`brand`) **including at 100%**; they show participation, not a pass/fail result. This does
+not change the Completion rule in §2.6 or the homework/attendance progress cells elsewhere. Skill-delta values use
+`+40%` / `−10%` / `0%` with numeric text, and baseline/final comparison keeps green (baseline) vs Sakura (final).
+
+#### 2.4.6 JLPT retake support (`features/cohorts/utils/retakeSupportModel.js`)
+
+Eligibility is computed only by the Backend (`CourseRetakePolicy`, exact numerator/denominator, always `>=`) from the
+class policy version pinned to the enrollment. UI never derives it from rounded percentages.
+
+| Criterion state | Tone | Rule |
+|---|---|---|
+| `Đạt` | `success` | Rate ≥ policy threshold. |
+| `Chưa đạt` | `danger` | All data recorded and rate < threshold. |
+| `Chưa xác định` | `neutral` | No homework assigned, or unmarked sessions could still change the result — never shown as "not met". |
+
+| Request status | Tone |
+|---|---|
+| `Chờ xét duyệt` | `warning` |
+| `Đã phê duyệt` | `success` (only after Admin approval) |
+| `Từ chối` | `danger` |
+
+Thresholds are displayed as `≥ 90%`. Approval never creates a class, sessions or payments; the Mentor publishes a
+"Kế hoạch ôn lại". Star ratings (`RatingStars`, `StarRatingInput`) use amber/yellow fill only.
+
+#### 2.4.7 Chấm công & KPI Giáo viên (`features/mentor-kpi/mentorKpiModel.js`)
+
+Timesheet status of a class session (Backend `MentorKpiDashboardService`, never derived from learner attendance):
+
+| Status | Tone | Rule |
+|---|---|---|
+| `Chưa đến lịch` | `neutral` | Scheduled, not started. Not an obligation yet. |
+| `Đang giảng dạy` | `brand` | Session open (InProgress). |
+| `Đã giảng dạy` | `success` | Completed with Mentor + ≥1 learner in the room (scheduled minutes, covers Time Skip), or presence ≥ policy minimum (min(presence, scheduled)), or Admin reconciliation. |
+| `Chờ xác nhận` | `warning` | Ended/overdue without enough evidence — never shown as absence. |
+| `Vắng mặt` | `danger` | Only after Admin reconciliation with a reason. |
+| `Đã hủy` | `neutral` | Cancelled or rescheduled slot; not counted. |
+
+KPI result badges: `Đạt` success, `Chưa đạt` danger, `Chờ xác nhận` warning, `Chưa có dữ liệu` / `Không áp dụng`
+neutral; an unfinished month adds "· tạm tính". Missing data is never rendered as 0% or 100%. Charts use the shared
+`CHART_PALETTE` (Sakura primary); star ratings are amber.
+
 ### 2.5 Notifications & Role Badges
 
 - **Notifications (`notificationModel.js` `NOTIFICATION_CATEGORY_STYLES`):** 6 dedicated CSS variable categories (`success`, `warning`, `sakura`, `info`, `danger`, `neutral`), decoupled from read/unread state (unread adds semantic row tint + dot indicator; read stays clean white/neutral hover).

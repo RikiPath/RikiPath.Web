@@ -101,9 +101,10 @@ export function isHomeworkOverdue(item, nowMs = Date.now()) {
   return isHomeworkPastDue(item, nowMs) && !item?.submission && !item?.publishedGrade && item?.status === 'Assigned';
 }
 
-/** Learner may submit or edit only before the deadline and before the Mentor publishes a grade. */
+/** Learner may submit or edit only before the deadline, before the Mentor publishes a grade, and while the class runs. */
 export function canLearnerSubmitHomework(item, nowMs = Date.now()) {
   return Boolean(item)
+    && !item.classCompleted
     && !item.publishedGrade
     && (item.status === 'Assigned' || item.status === 'Submitted')
     && !isHomeworkPastDue(item, nowMs);
@@ -195,6 +196,8 @@ export function groupHomeworkAssignments(items = [], nowMs = Date.now()) {
       answerGuide: head.answerGuide || '',
       cohortId: head.cohortId,
       cohortName: head.cohortName,
+      // Completed class: read-only learning records (Backend capability).
+      classCompleted: rows.some((row) => row.classCompleted),
       assignmentScope: head.assignmentScope,
       jlptLevel: head.jlptLevel,
       questions: head.questions,

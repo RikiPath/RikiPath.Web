@@ -185,9 +185,6 @@ export default function AssessmentResultDashboard({
                   {translateBackendAssessmentMessage(result.assessmentMessage, tr, trf)}
                 </p>
               )}
-              <p className="text-[11px] leading-4 text-rp-text-muted">
-                {tr('Kết quả đánh giá nội bộ giúp cá nhân hóa lộ trình trên RikiPath, không thay thế điểm thi JLPT chính thức.')}
-              </p>
               {showAiCta && (
                 <Button
                   as={Link}

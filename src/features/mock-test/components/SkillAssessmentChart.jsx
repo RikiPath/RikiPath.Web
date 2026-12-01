@@ -229,9 +229,6 @@ export default function SkillAssessmentChart({ result, targetLevel, visibleLevel
           <h3 id="assessment-radar-title" className="text-base font-bold text-rp-text">
             {tr('Phân tích kỹ năng')}
           </h3>
-          <p className="text-xs text-rp-text-muted">
-            {tr('So sánh tỷ lệ câu đúng và trạng thái từng kỹ năng theo cấp độ đã đánh giá.')}
-          </p>
         </div>
         <Tabs
           variant="pill"

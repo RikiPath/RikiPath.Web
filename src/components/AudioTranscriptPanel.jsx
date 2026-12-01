@@ -14,7 +14,7 @@ const labels = {
   Failed: 'Chưa tạo được bản chép lời',
 };
 
-export default function AudioTranscriptPanel({ audioUrl }) {
+export default function AudioTranscriptPanel({ audioUrl, active = true }) {
   const { user } = useAuth();
   const client = useQueryClient();
 
@@ -27,10 +27,11 @@ export default function AudioTranscriptPanel({ audioUrl }) {
   const query = useQuery({
     queryKey,
     queryFn: () => getAudioTranscript(audioUrl),
-    enabled: Boolean(audioUrl),
+    enabled: Boolean(audioUrl && active),
     retry: false,
 
     refetchInterval: (entry) => {
+      if (!active) return false;
       const status = entry.state.data?.status;
 
       if (status === 'WaitingConfiguration') {

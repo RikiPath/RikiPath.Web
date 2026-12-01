@@ -4,6 +4,12 @@ import { isAiDraftUnavailable } from '@/features/homework/utils/homeworkModel.js
 import { downloadBlobFile } from '@/features/scheduling/utils/attachmentHelpers.js';
 
 const root = '/study-courses';
+const multipart = {
+  transformRequest: [(data, headers) => {
+    delete headers['Content-Type'];
+    return data;
+  }],
+};
 
 export const courseGet = async (path = '') => (await api.get(root + path)).result;
 export const coursePost = async (path, body = {}) => (await api.post(root + path, body)).result;
@@ -45,8 +51,10 @@ export const uploadRetakeEvidence = async (id, form) =>
     }],
   })).result;
 
-export const saveRetakeSupportPlan = async (courseId, requestId, supportPlan) =>
-  (await api.post(`${root}/${courseId}/retake/${requestId}/support-plan`, { supportPlan })).result;
+/** Mentor plan: structured object (goal, focusSkills, content, materials, timeline, guidance) or legacy text. */
+export const saveRetakeSupportPlan = async (courseId, requestId, plan) =>
+  (await api.post(`${root}/${courseId}/retake/${requestId}/support-plan`,
+    typeof plan === 'string' ? { supportPlan: plan } : plan)).result;
 
 export const fetchCohortAttachmentBlob = async (cohortId, index, { download = false } = {}) =>
   api.get(`${root}/cohorts/${cohortId}/attachments/${index}`, {
@@ -210,52 +218,6 @@ export const getMentorLearnerSkillProfile = async (learnerId, cohortId) =>
     params: cohortId ? { cohortId } : undefined,
   })).result;
 
-// ── Chuyển lớp có kiểm soát (Học viên gửi yêu cầu, Admin duyệt; không tự đổi lớp/Mentor) ──
-const multipart = {
-  transformRequest: [(data, headers) => {
-    delete headers['Content-Type'];
-    return data;
-  }],
-};
-
-export const requestCohortTransfer = async (courseId, { targetCohortId, reason, evidence, idempotencyKey }) => {
-  const form = new FormData();
-  form.append('idempotencyKey', idempotencyKey);
-  form.append('reason', String(reason || '').trim());
-  if (targetCohortId) form.append('targetCohortId', String(targetCohortId));
-  if (evidence && evidence.size > 0) form.append('evidence', evidence);
-  return (await api.post(`${root}/${courseId}/transfer-requests`, form, multipart)).result;
-};
-export const getTransferRequests = async (status) =>
-  (await api.get(`${root}/transfer-requests`, { params: status ? { status } : undefined })).result || [];
-export const getTransferRequest = async (requestId) =>
-  (await api.get(`${root}/transfer-requests/${requestId}`)).result;
-export const getTransferEligibility = async (requestId, targetCohortId) =>
-  (await api.get(`${root}/transfer-requests/${requestId}/eligibility`, { params: { targetCohortId } })).result;
-export const approveTransfer = async (requestId, { targetCohortId, note, expectedRevision } = {}) =>
-  (await api.post(`${root}/transfer-requests/${requestId}/approve`, {
-    targetCohortId: targetCohortId ? Number(targetCohortId) : null,
-    note: note || null,
-    expectedRevision: expectedRevision ?? null,
-  })).result;
-export const rejectTransfer = async (requestId, reason, expectedRevision) =>
-  (await api.post(`${root}/transfer-requests/${requestId}/reject`, { reason, expectedRevision: expectedRevision ?? null })).result;
-export const withdrawTransfer = async (requestId) =>
-  (await api.post(`${root}/transfer-requests/${requestId}/withdraw`)).result;
-export async function openTransferEvidence(requestId) {
-  const blob = await api.get(`${root}/transfer-requests/${requestId}/evidence`, { responseType: 'blob' });
-  const url = URL.createObjectURL(blob);
-  window.open(url, '_blank', 'noopener');
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
-// ── Admin thay cố vấn chính cho phần còn lại của lớp ──
-export const previewMentorReplacement = async (cohortId, mentorId, fromSessionNumber) =>
-  (await api.get(`${root}/cohorts/${cohortId}/mentor-replacement/preview`, {
-    params: fromSessionNumber ? { mentorId, fromSessionNumber } : { mentorId },
-  })).result;
-export const replaceCohortMentor = async (cohortId, body) =>
-  (await api.post(`${root}/cohorts/${cohortId}/mentor-replacement`, body)).result;
 export const getMentorAssignments = async (cohortId) =>
   (await api.get(`${root}/cohorts/${cohortId}/mentor-assignments`)).result || [];
 

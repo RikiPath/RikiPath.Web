@@ -1,18 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   CheckCircle2,
   Download,
-  Eye,
   GitBranch,
   HelpCircle,
   Pencil,
   Plus,
-  Send,
   Sparkles,
-  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -26,20 +23,25 @@ import {
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
+  DataPanel,
   DataRefreshBoundary,
-  RichQuestionText,
-  DataTable,
-  FeatureIcon,
-  IconButton,
   Modal,
   OverlayCard,
   PageContainer,
-  PageHeader,
+  RichQuestionText,
   SakuraLoader,
   UnifiedToolbar,
   confirmAction,
   notify,
+  useDebouncedValue,
 } from '@/components/ui';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import {
+  AdminDataTable,
+  AdminIconAction,
+  AdminRowActions,
+  AdminStatusBadge,
+} from '@/features/admin/components/AdminPrimitives.jsx';
 import { getQuestionDetail, searchQuestions } from '@/features/content-author/api/sharedBankApi.js';
 import {
   createQuestionNewVersionV2,
@@ -58,43 +60,39 @@ import {
   createBlankPassageGroup,
 } from '@/features/content-author/utils/canonicalQuestionTemplates.js';
 import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
-import { statuses } from '@/features/content-author/utils/contentModel.js';
+import {
+  CONTENT_STATUS_META,
+  formatQuestionTypeLabel,
+  formatSkillLabel,
+  formatSourceTypeLabel,
+  formatTemplateKindLabel,
+  getContentStatusMeta,
+} from '@/features/content-author/utils/contentStatusModel.js';
 import { useLocale } from '@/locales/locale.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
-const QUESTION_TYPE_LABELS = {
-  SingleChoice: 'Trắc nghiệm 1 đáp án',
-  MultipleChoice: 'Nhiều đáp án',
-  FillBlank: 'Điền khuyết',
-  FillInBlank: 'Điền khuyết',
-  Ordering: 'Sắp xếp câu',
-  VisualMultipleChoice: 'Trắc nghiệm hình ảnh',
-  TrueFalse: 'Đúng / Sai',
-  Listening: 'Nghe hiểu',
-};
+const QUESTION_TYPE_KEYS = [
+  'SingleChoice',
+  'MultipleChoice',
+  'FillBlank',
+  'Ordering',
+  'VisualMultipleChoice',
+  'ReadingComprehension',
+  'Listening',
+];
 
-const PUBLISH_STATUS_BADGES = {
-  Draft: { label: 'Bản nháp', tone: 'neutral' },
-  PendingReview: { label: 'Chờ duyệt', tone: 'warning' },
-  ChangesRequested: { label: 'Cần bổ sung', tone: 'warning' },
-  Approved: { label: 'Đã duyệt', tone: 'info' },
-  Published: { label: 'Đã xuất bản', tone: 'success' },
-  Rejected: { label: 'Bị từ chối', tone: 'danger' },
-};
+const SOURCE_TYPE_KEYS = ['Manual', 'AiAssisted', 'Excel', 'Json', 'Pdf', 'CurriculumV2'];
 
-const STATUS_BADGE_TONES = {
-  Draft: 'neutral',
-  PendingReview: 'warning',
-  Approved: 'success',
-  Rejected: 'danger',
-};
+const FILTER_STATUS_KEYS = ['Draft', 'PendingReview', 'ChangesRequested', 'Approved', 'Published', 'Rejected'];
 
 export default function QuestionBank() {
   const { tr, trf } = useLocale();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('v2-bank');
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword, 300);
   const [levelId, setLevelId] = useState('ALL');
   const [skillId, setSkillId] = useState('ALL');
   const [questionType, setQuestionType] = useState('ALL');
@@ -104,6 +102,7 @@ export default function QuestionBank() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [openingEditId, setOpeningEditId] = useState(null);
 
   const [selectedQuestion, setSelectedQuestion] = useState(null);
   const [selectedV2Question, setSelectedV2Question] = useState(null);
@@ -114,7 +113,7 @@ export default function QuestionBank() {
   const v2Query = useQuery({
     queryKey: [
       'question-bank-v2',
-      keyword.trim(),
+      debouncedKeyword.trim(),
       levelId,
       skillId,
       questionType,
@@ -127,7 +126,7 @@ export default function QuestionBank() {
     ],
     queryFn: () =>
       searchQuestionBankV2({
-        keyword: keyword.trim() || undefined,
+        keyword: debouncedKeyword.trim() || undefined,
         certificateLevelId: levelId !== 'ALL' ? Number(levelId) : undefined,
         languageSkillId: skillId !== 'ALL' ? Number(skillId) : undefined,
         questionType: questionType !== 'ALL' ? questionType : undefined,
@@ -143,22 +142,22 @@ export default function QuestionBank() {
   });
 
   const passagesQuery = useQuery({
-    queryKey: ['passages-v2', levelId, skillId, publishStatus, keyword.trim()],
+    queryKey: ['passages-v2', levelId, skillId, publishStatus, debouncedKeyword.trim()],
     queryFn: () =>
       listPassagesV2({
         levelId: levelId !== 'ALL' ? Number(levelId) : undefined,
         skillId: skillId !== 'ALL' ? Number(skillId) : undefined,
         status: publishStatus !== 'ALL' ? publishStatus : undefined,
-        keyword: keyword.trim() || undefined,
+        keyword: debouncedKeyword.trim() || undefined,
       }),
     enabled: activeTab === 'passages',
   });
 
   const approvedQuery = useQuery({
-    queryKey: ['question-bank-approved', keyword.trim(), levelId, skillId, questionType, page, pageSize],
+    queryKey: ['question-bank-approved', debouncedKeyword.trim(), levelId, skillId, questionType, page, pageSize],
     queryFn: () =>
       searchQuestions({
-        keyword: keyword.trim(),
+        keyword: debouncedKeyword.trim(),
         jlptLevelId: levelId !== 'ALL' ? Number(levelId) : undefined,
         languageSkillId: skillId !== 'ALL' ? Number(skillId) : undefined,
         questionType: questionType !== 'ALL' ? questionType : undefined,
@@ -230,7 +229,7 @@ export default function QuestionBank() {
     void queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] });
     void queryClient.invalidateQueries({ queryKey: ['passages-v2'] });
     void queryClient.invalidateQueries({ queryKey: ['question-bank-approved'] });
-    void queryClient.invalidateQueries({ queryKey: ['my-content-approvals'] });
+    void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
     void invalidateSidebarCounters(queryClient);
   };
 
@@ -267,6 +266,8 @@ export default function QuestionBank() {
   });
 
   async function openV2Edit(row) {
+    if (openingEditId === row.id) return;
+    setOpeningEditId(row.id);
     try {
       if (row.passageId) {
         await openPassageEditor(row.passageId);
@@ -282,7 +283,7 @@ export default function QuestionBank() {
               certificateLevelCode: detail.certificateLevelCode,
               languageSkillId: detail.languageSkillId,
               skillName: detail.skillName,
-              title: detail.questionGroupTitle || detail.topic || 'Nhóm câu hỏi',
+              title: detail.questionGroupTitle || detail.topic || tr('Nhóm câu hỏi'),
               audioUrl: detail.audioUrl || '',
               audioTranscript: detail.audioTranscript || '',
               playbackPolicy: detail.playbackPolicy || { maxReplays: 2, allowPause: true, allowSeek: false, showTranscriptAfterSubmit: true },
@@ -298,15 +299,20 @@ export default function QuestionBank() {
       }
     } catch (err) {
       notify.apiError(err, tr('Không mở được trình biên soạn câu hỏi'), { key: 'qb-edit-err' });
+    } finally {
+      setOpeningEditId(null);
     }
   }
 
   async function openPassageEditor(passageId) {
+    setOpeningEditId(`passage-${passageId}`);
     try {
       const detail = await getPassageGroupV2(passageId);
       setEditorModal({ mode: 'passage', passageGroup: detail });
     } catch (err) {
       notify.apiError(err, tr('Không tải được chi tiết đoạn đọc / nhóm nghe'), { key: 'pg-edit-err' });
+    } finally {
+      setOpeningEditId(null);
     }
   }
 
@@ -338,7 +344,7 @@ export default function QuestionBank() {
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone="neutral" size="sm" icon={false}>v{row.version || 1}</Badge>
             {row.passageCode && <Badge tone="info" size="sm" icon={false}>{row.passageCode}</Badge>}
-            {row.audioUrl && <Badge tone="brand" size="sm" icon={false}>Audio</Badge>}
+            {row.audioUrl && <Badge tone="brand" size="sm" icon={false}>{tr('Âm thanh')}</Badge>}
             {row.aiProvenance?.aiAssisted && (
               <Badge tone="warning" size="sm" icon={false}>{tr('AI hỗ trợ')}</Badge>
             )}
@@ -360,7 +366,7 @@ export default function QuestionBank() {
       render: (row) => (
         <div className="space-y-1">
           <Badge tone="neutral" size="sm" icon={false}>{row.certificateLevelCode || '—'}</Badge>
-          <p className="text-xs text-rp-text-muted">{row.skillName || '—'}</p>
+          <p className="text-xs text-rp-text-muted">{formatSkillLabel(row.skillName, tr)}</p>
         </div>
       ),
     },
@@ -371,9 +377,9 @@ export default function QuestionBank() {
       compact: true,
       render: (row) => (
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-rp-text">{row.templateKind}</p>
+          <p className="text-xs font-semibold text-rp-text">{formatTemplateKindLabel(row.templateKind, tr)}</p>
           <Badge tone="brand" size="sm" icon={false}>
-            {tr(QUESTION_TYPE_LABELS[row.questionType] || row.questionType)}
+            {formatQuestionTypeLabel(row.questionType, tr)}
           </Badge>
         </div>
       ),
@@ -384,11 +390,11 @@ export default function QuestionBank() {
       align: 'center',
       compact: true,
       render: (row) => {
-        const meta = PUBLISH_STATUS_BADGES[row.publishStatus] || { label: row.publishStatus, tone: 'neutral' };
+        const meta = getContentStatusMeta(row.publishStatus);
         return (
           <div className="space-y-1">
-            <Badge tone={meta.tone} size="sm" icon={false}>{tr(meta.label)}</Badge>
-            <p className="text-[11px] text-rp-text-muted">{row.sourceType || 'Manual'}</p>
+            <AdminStatusBadge status={row.publishStatus} label={tr(meta.label)} tone={meta.tone} />
+            <p className="text-[11px] text-rp-text-muted">{formatSourceTypeLabel(row.sourceType, tr)}</p>
           </div>
         );
       },
@@ -403,7 +409,7 @@ export default function QuestionBank() {
         <div className="max-w-[420px] space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone="neutral" size="sm" icon={false}>{row.passageCode}</Badge>
-            <Badge tone="info" size="sm" icon={false}>{row.skillName}</Badge>
+            <Badge tone="info" size="sm" icon={false}>{formatSkillLabel(row.skillName, tr)}</Badge>
             <Badge tone="neutral" size="sm" icon={false}>{row.certificateLevelCode}</Badge>
           </div>
           <p className="font-semibold text-rp-text">{row.title}</p>
@@ -418,8 +424,8 @@ export default function QuestionBank() {
       align: 'center',
       compact: true,
       render: (row) => {
-        const meta = PUBLISH_STATUS_BADGES[row.publishStatus] || { label: row.publishStatus, tone: 'neutral' };
-        return <Badge tone={meta.tone} size="sm" icon={false}>{tr(meta.label)}</Badge>;
+        const meta = getContentStatusMeta(row.publishStatus);
+        return <AdminStatusBadge status={row.publishStatus} label={tr(meta.label)} tone={meta.tone} />;
       },
     },
   ];
@@ -453,7 +459,7 @@ export default function QuestionBank() {
       align: 'center',
       compact: true,
       render: (row) => (
-        row.skillName ? <Badge tone="info" size="sm" icon={false}>{row.skillName}</Badge> : '—'
+        row.skillName ? <Badge tone="info" size="sm" icon={false}>{formatSkillLabel(row.skillName, tr)}</Badge> : '—'
       ),
     },
     {
@@ -463,7 +469,7 @@ export default function QuestionBank() {
       compact: true,
       render: (row) => (
         <Badge tone="brand" size="sm" icon={false}>
-          {tr(QUESTION_TYPE_LABELS[row.questionType] || row.questionType)}
+          {formatQuestionTypeLabel(row.questionType, tr)}
         </Badge>
       ),
     },
@@ -489,7 +495,7 @@ export default function QuestionBank() {
       compact: true,
       render: (row) => (
         <Badge tone="brand" size="sm" icon={false}>
-          {row.entityType === 'MockTest' ? tr('Đề thi thử') : tr('Bài luyện tập')}
+          {row.entityType === 'MockTest' ? tr('Đề thi thử JLPT') : tr('Bài luyện tập')}
         </Badge>
       ),
     },
@@ -508,11 +514,10 @@ export default function QuestionBank() {
       header: tr('Trạng thái'),
       align: 'center',
       compact: true,
-      render: (row) => (
-        <Badge tone={STATUS_BADGE_TONES[row.status] || 'neutral'} size="sm" icon={false}>
-          {tr(statuses[row.status]?.label ?? row.status)}
-        </Badge>
-      ),
+      render: (row) => {
+        const meta = getContentStatusMeta(row.status);
+        return <AdminStatusBadge status={row.status} label={tr(meta.label)} tone={meta.tone} />;
+      },
     },
     {
       key: 'updatedAt',
@@ -530,18 +535,16 @@ export default function QuestionBank() {
   return (
     <ContentAuthorShell pathname="/question-bank" breadcrumb={tr('Ngân hàng câu hỏi')}>
       <PageContainer as="div" data-page="QuestionBank" width="default" className="space-y-5">
-        <PageHeader
+        <AuthorPageHeaderCard
+          feature="mock"
           eyebrow={tr('Kho câu hỏi chuẩn & Nhóm bài Đọc/Nghe')}
-          title={
-            <span className="inline-flex items-center gap-2.5">
-              <FeatureIcon feature="mock" size="lg" />
-              <span>{tr('Ngân hàng câu hỏi')}</span>
-              {!v2Query.isPending && activeTab === 'v2-bank' && (
-                <Badge tone="neutral" size="sm" icon={false}>{totalCount}</Badge>
-              )}
-            </span>
+          title={tr('Ngân hàng câu hỏi')}
+          badges={
+            !v2Query.isPending && activeTab === 'v2-bank' ? (
+              <Badge tone="neutral" size="sm" icon={false}>{totalCount}</Badge>
+            ) : null
           }
-          description={tr('Quản lý câu hỏi 5 kỹ năng, đoạn đọc & nhóm nghe, phát hiện trùng lặp, versioning an toàn và tái sử dụng vào đề thi.')}
+          description={tr('Quản lý câu hỏi 5 kỹ năng, đoạn đọc & nhóm nghe, phát hiện trùng lặp, quản lý phiên bản an toàn và tái sử dụng vào đề thi.')}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -598,8 +601,8 @@ export default function QuestionBank() {
                     setKeyword('');
                     setPage(1);
                   },
-                  placeholder: 'Tìm nội dung câu hỏi, từ vựng, grammar…',
-                  ariaLabel: 'Tìm câu hỏi',
+                  placeholder: tr('Tìm nội dung câu hỏi, từ vựng, ngữ pháp…'),
+                  ariaLabel: tr('Tìm câu hỏi'),
                   className: 'sm:max-w-[230px]',
                 }
               : undefined
@@ -609,7 +612,7 @@ export default function QuestionBank() {
               <>
                 <CustomSelect
                   fitContent
-                  size="sm"
+                  size="md"
                   value={levelId}
                   aria-label={tr('Cấp độ')}
                   onChange={(v) => {
@@ -617,7 +620,7 @@ export default function QuestionBank() {
                     setPage(1);
                   }}
                   options={[
-                    { value: 'ALL', label: tr('Tất cả') },
+                    { value: 'ALL', label: tr('Tất cả cấp độ') },
                     ...levels.map((lvl) => ({
                       value: String(lvl.id),
                       label: lvl.code,
@@ -627,7 +630,7 @@ export default function QuestionBank() {
 
                 <CustomSelect
                   fitContent
-                  size="sm"
+                  size="md"
                   value={skillId}
                   aria-label={tr('Kỹ năng')}
                   onChange={(v) => {
@@ -635,15 +638,15 @@ export default function QuestionBank() {
                     setPage(1);
                   }}
                   options={[
-                    { value: 'ALL', label: tr('Tất cả') },
-                    ...skills.map((s) => ({ value: String(s.id), label: s.name })),
+                    { value: 'ALL', label: tr('Tất cả kỹ năng') },
+                    ...skills.map((s) => ({ value: String(s.id), label: formatSkillLabel(s.name, tr) })),
                   ]}
                 />
 
                 {activeTab !== 'passages' && (
                   <CustomSelect
                     fitContent
-                    size="sm"
+                    size="md"
                     value={questionType}
                     aria-label={tr('Dạng câu hỏi')}
                     onChange={(v) => {
@@ -651,10 +654,10 @@ export default function QuestionBank() {
                       setPage(1);
                     }}
                     options={[
-                      { value: 'ALL', label: tr('Tất cả') },
-                      ...Object.entries(QUESTION_TYPE_LABELS).map(([k, label]) => ({
+                      { value: 'ALL', label: tr('Tất cả dạng câu') },
+                      ...QUESTION_TYPE_KEYS.map((k) => ({
                         value: k,
-                        label: tr(label),
+                        label: formatQuestionTypeLabel(k, tr),
                       })),
                     ]}
                   />
@@ -663,7 +666,7 @@ export default function QuestionBank() {
                 {(activeTab === 'v2-bank' || activeTab === 'passages') && (
                   <CustomSelect
                     fitContent
-                    size="sm"
+                    size="md"
                     value={publishStatus}
                     aria-label={tr('Trạng thái')}
                     onChange={(v) => {
@@ -671,10 +674,10 @@ export default function QuestionBank() {
                       setPage(1);
                     }}
                     options={[
-                      { value: 'ALL', label: tr('Tất cả') },
-                      ...Object.entries(PUBLISH_STATUS_BADGES).map(([k, meta]) => ({
+                      { value: 'ALL', label: tr('Tất cả trạng thái') },
+                      ...FILTER_STATUS_KEYS.map((k) => ({
                         value: k,
-                        label: tr(meta.label),
+                        label: tr(CONTENT_STATUS_META[k]?.label || k),
                       })),
                     ]}
                   />
@@ -684,7 +687,7 @@ export default function QuestionBank() {
                   <>
                     <CustomSelect
                       fitContent
-                      size="sm"
+                      size="md"
                       value={sourceType}
                       aria-label={tr('Nguồn')}
                       onChange={(v) => {
@@ -692,12 +695,11 @@ export default function QuestionBank() {
                         setPage(1);
                       }}
                       options={[
-                        { value: 'ALL', label: tr('Tất cả') },
-                        { value: 'Manual', label: 'Manual' },
-                        { value: 'AiAssisted', label: 'AiAssisted' },
-                        { value: 'Excel', label: 'Excel' },
-                        { value: 'Json', label: 'Json' },
-                        { value: 'Pdf', label: 'Pdf' },
+                        { value: 'ALL', label: tr('Tất cả nguồn') },
+                        ...SOURCE_TYPE_KEYS.map((src) => ({
+                          value: src,
+                          label: formatSourceTypeLabel(src, tr),
+                        })),
                       ]}
                     />
 
@@ -785,75 +787,70 @@ export default function QuestionBank() {
                 }
               />
             ) : (
-              <DataTable
-                columns={v2Columns}
-                rows={v2Rows}
-                keyField="id"
-                page={page}
-                pageSize={pageSize}
-                total={v2TotalCount}
-                itemLabel="câu hỏi"
-                onPageChange={setPage}
-                onPageSizeChange={(nextSize) => {
-                  setPageSize(nextSize);
-                  setPage(1);
-                }}
-                onRowClick={(row) => setSelectedV2Question(row)}
-                rowActions={(row) => (
-                  <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                    <IconButton
-                      icon={Eye}
-                      size="sm"
-                      variant="ghost"
-                      label={tr('Xem chi tiết')}
-                      onClick={() => setSelectedV2Question(row)}
-                    />
-                    {['Draft', 'Rejected', 'ChangesRequested'].includes(row.publishStatus) && (
-                      <>
-                        <IconButton
-                          icon={Pencil}
-                          size="sm"
-                          variant="ghost"
-                          label={tr('Chỉnh sửa')}
-                          onClick={() => openV2Edit(row)}
-                        />
-                        <IconButton
-                          icon={Send}
-                          size="sm"
-                          variant="ghost"
-                          label={tr('Gửi duyệt')}
-                          onClick={() => submitMutation.mutate(row.id)}
-                        />
-                        <IconButton
-                          icon={Trash2}
-                          size="sm"
-                          variant="ghost"
-                          label={tr('Xóa nháp')}
-                          onClick={async () => {
-                            const ok = await confirmAction({
-                              title: tr('Xóa bản nháp câu hỏi?'),
-                              description: tr('Bản nháp câu hỏi sẽ bị xóa khỏi ngân hàng và không thể khôi phục.'),
-                              confirmLabel: tr('Xóa bản nháp'),
-                              cancelLabel: tr('Giữ lại'),
-                              tone: 'danger',
-                            });
-                            if (ok) deleteMutation.mutate(row.id);
-                          }}
-                        />
-                      </>
-                    )}
-                    {['Published', 'Approved'].includes(row.publishStatus) && (
-                      <IconButton
-                        icon={GitBranch}
-                        size="sm"
-                        variant="ghost"
-                        label={tr('Tạo phiên bản mới')}
-                        onClick={() => versionMutation.mutate(row.id)}
+              <DataPanel noPadding>
+                <AdminDataTable
+                  columns={v2Columns}
+                  rows={v2Rows}
+                  keyField="id"
+                  page={page}
+                  pageSize={pageSize}
+                  total={v2TotalCount}
+                  itemLabel={tr('câu hỏi')}
+                  onPageChange={setPage}
+                  onPageSizeChange={(nextSize) => {
+                    setPageSize(nextSize);
+                    setPage(1);
+                  }}
+                  onRowClick={(row) => setSelectedV2Question(row)}
+                  rowActions={(row) => (
+                    <AdminRowActions>
+                      <AdminIconAction
+                        action="view"
+                        label={tr('Xem chi tiết')}
+                        onClick={() => setSelectedV2Question(row)}
                       />
-                    )}
-                  </div>
-                )}
-              />
+                      {['Draft', 'Rejected', 'ChangesRequested'].includes(row.publishStatus) && (
+                        <>
+                          <AdminIconAction
+                            action="edit"
+                            label={tr('Chỉnh sửa')}
+                            disabled={openingEditId === row.id}
+                            onClick={() => openV2Edit(row)}
+                          />
+                          <AdminIconAction
+                            action="submit"
+                            tone="brand"
+                            label={tr('Gửi duyệt')}
+                            onClick={() => submitMutation.mutate(row.id)}
+                          />
+                          <AdminIconAction
+                            action="delete"
+                            tone="danger"
+                            label={tr('Xóa nháp')}
+                            onClick={async () => {
+                              const ok = await confirmAction({
+                                title: tr('Xóa bản nháp câu hỏi?'),
+                                description: tr('Bản nháp câu hỏi sẽ bị xóa khỏi ngân hàng và không thể khôi phục.'),
+                                confirmLabel: tr('Xóa bản nháp'),
+                                cancelLabel: tr('Giữ lại'),
+                                tone: 'danger',
+                              });
+                              if (ok) deleteMutation.mutate(row.id);
+                            }}
+                          />
+                        </>
+                      )}
+                      {['Published', 'Approved'].includes(row.publishStatus) && (
+                        <AdminIconAction
+                          action="version"
+                          label={tr('Tạo phiên bản mới')}
+                          onClick={() => versionMutation.mutate(row.id)}
+                        />
+                      )}
+                    </AdminRowActions>
+                  )}
+                />
+              </DataPanel>
             )}
           </DataRefreshBoundary>
         )}
@@ -870,7 +867,7 @@ export default function QuestionBank() {
               <ContextualEmptyState
                 illustration="book"
                 title={tr('Chưa có đoạn đọc hoặc nhóm nghe hiểu')}
-                description={tr('Tạo Passage Đọc hiểu hoặc Nhóm Audio Nghe hiểu liên kết nhiều câu hỏi mà không cần sao chép đoạn văn.')}
+                description={tr('Tạo đoạn đọc hiểu hoặc nhóm nghe hiểu liên kết nhiều câu hỏi mà không cần sao chép đoạn văn.')}
                 action={
                   <Button
                     variant="primary"
@@ -882,25 +879,24 @@ export default function QuestionBank() {
                 }
               />
             ) : (
-              <DataTable
-                columns={passageColumns}
-                rows={passageRows}
-                keyField="id"
-                onRowClick={(row) => openPassageEditor(row.id)}
-                rowActions={(row) => (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    icon={Pencil}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openPassageEditor(row.id);
-                    }}
-                  >
-                    {tr('Mở nhóm câu hỏi')}
-                  </Button>
-                )}
-              />
+              <DataPanel noPadding>
+                <AdminDataTable
+                  columns={passageColumns}
+                  rows={passageRows}
+                  keyField="id"
+                  onRowClick={(row) => openPassageEditor(row.id)}
+                  rowActions={(row) => (
+                    <AdminRowActions>
+                      <AdminIconAction
+                        action="edit"
+                        label={tr('Mở nhóm câu hỏi')}
+                        disabled={openingEditId === `passage-${row.id}`}
+                        onClick={() => openPassageEditor(row.id)}
+                      />
+                    </AdminRowActions>
+                  )}
+                />
+              </DataPanel>
             )}
           </DataRefreshBoundary>
         )}
@@ -920,30 +916,32 @@ export default function QuestionBank() {
                 description={tr('Hãy sử dụng tab "Kho câu hỏi chuẩn" để quản lý ngân hàng câu hỏi hợp nhất.')}
               />
             ) : (
-              <DataTable
-                columns={approvedColumns}
-                rows={approvedRows}
-                keyField="id"
-                page={page}
-                pageSize={pageSize}
-                total={approvedTotalCount}
-                itemLabel="câu hỏi"
-                onPageChange={setPage}
-                onPageSizeChange={(nextSize) => {
-                  setPageSize(nextSize);
-                  setPage(1);
-                }}
-                onRowClick={(row) => setSelectedQuestion(row)}
-                rowActions={(row) => (
-                  <IconButton
-                    icon={Eye}
-                    size="sm"
-                    variant="ghost"
-                    label={tr('Xem đáp án & chi tiết')}
-                    onClick={() => setSelectedQuestion(row)}
-                  />
-                )}
-              />
+              <DataPanel noPadding>
+                <AdminDataTable
+                  columns={approvedColumns}
+                  rows={approvedRows}
+                  keyField="id"
+                  page={page}
+                  pageSize={pageSize}
+                  total={approvedTotalCount}
+                  itemLabel={tr('câu hỏi')}
+                  onPageChange={setPage}
+                  onPageSizeChange={(nextSize) => {
+                    setPageSize(nextSize);
+                    setPage(1);
+                  }}
+                  onRowClick={(row) => setSelectedQuestion(row)}
+                  rowActions={(row) => (
+                    <AdminRowActions>
+                      <AdminIconAction
+                        action="view"
+                        label={tr('Xem đáp án & chi tiết')}
+                        onClick={() => setSelectedQuestion(row)}
+                      />
+                    </AdminRowActions>
+                  )}
+                />
+              </DataPanel>
             )}
           </DataRefreshBoundary>
         )}
@@ -960,26 +958,31 @@ export default function QuestionBank() {
               <ContextualEmptyState
                 illustration="homework"
                 title={tr('Chưa có bài luyện hay đề thi cũ nào')}
-                description={tr('Các đề mới xây dựng bằng Trình tạo đề thi (V2) sẽ hiển thị trực tiếp trong trang Xây đề thi.')}
+                description={tr('Các đề mới xây dựng bằng Trình tạo đề thi chuẩn sẽ hiển thị trực tiếp trong trang Xây đề thi.')}
               />
             ) : (
-              <DataTable
-                columns={draftColumns}
-                rows={draftExerciseRows}
-                keyField="id"
-                rowActions={(row) => (
-                  <Link
-                    to={
-                      row.entityType === 'MockTest'
-                        ? `/exam-builder/?editId=${row.targetEntityId}`
-                        : `/content-manual/?type=PracticeExercise&editId=${row.targetEntityId}`
-                    }
-                    className="rp-link text-xs font-semibold text-rp-brand-strong"
-                  >
-                    {tr('Mở trình soạn')} →
-                  </Link>
-                )}
-              />
+              <DataPanel noPadding>
+                <AdminDataTable
+                  columns={draftColumns}
+                  rows={draftExerciseRows}
+                  keyField="id"
+                  rowActions={(row) => (
+                    <AdminRowActions>
+                      <AdminIconAction
+                        action="edit"
+                        label={tr('Mở trình soạn')}
+                        onClick={() =>
+                          navigate(
+                            row.entityType === 'MockTest'
+                              ? `/exam-builder/?editId=${row.targetEntityId}`
+                              : `/content-manual/?type=PracticeExercise&editId=${row.targetEntityId}`,
+                          )
+                        }
+                      />
+                    </AdminRowActions>
+                  )}
+                />
+              </DataPanel>
             )}
           </DataRefreshBoundary>
         )}
@@ -990,6 +993,7 @@ export default function QuestionBank() {
           onClose={() => setSelectedV2Question(null)}
           title={tr('Chi tiết câu hỏi chuẩn')}
           size="lg"
+          variant="detail"
           footer={
             <div className="flex flex-wrap items-center justify-end gap-2">
               {selectedV2Question && ['Draft', 'Rejected', 'ChangesRequested'].includes(selectedV2Question.publishStatus) && (
@@ -1027,13 +1031,15 @@ export default function QuestionBank() {
               <OverlayCard className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="neutral" size="sm" icon={false}>{selectedV2Question.certificateLevelCode}</Badge>
-                  <Badge tone="info" size="sm" icon={false}>{selectedV2Question.skillName}</Badge>
-                  <Badge tone="brand" size="sm" icon={false}>{selectedV2Question.templateKind}</Badge>
-                  <Badge tone={PUBLISH_STATUS_BADGES[selectedV2Question.publishStatus]?.tone || 'neutral'} size="sm" icon={false}>
-                    {tr(PUBLISH_STATUS_BADGES[selectedV2Question.publishStatus]?.label || selectedV2Question.publishStatus)} · v{selectedV2Question.version || 1}
-                  </Badge>
+                  <Badge tone="info" size="sm" icon={false}>{formatSkillLabel(selectedV2Question.skillName, tr)}</Badge>
+                  <Badge tone="brand" size="sm" icon={false}>{formatTemplateKindLabel(selectedV2Question.templateKind, tr)}</Badge>
+                  <AdminStatusBadge
+                    status={selectedV2Question.publishStatus}
+                    label={`${tr(getContentStatusMeta(selectedV2Question.publishStatus).label)} · v${selectedV2Question.version || 1}`}
+                    tone={getContentStatusMeta(selectedV2Question.publishStatus).tone}
+                  />
                   {selectedV2Question.aiProvenance?.aiAssisted && (
-                    <Badge tone="warning" size="sm" icon={false}>AI: {selectedV2Question.aiProvenance.model || 'Assisted'}</Badge>
+                    <Badge tone="warning" size="sm" icon={false}>{tr('Trợ lý AI')}: {selectedV2Question.aiProvenance.model || tr('Hỗ trợ biên soạn')}</Badge>
                   )}
                 </div>
 
@@ -1050,12 +1056,12 @@ export default function QuestionBank() {
                   <div className="rp-overlay-inset space-y-1 p-3">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-rp-text-muted">
                       <Volume2 className="h-4 w-4" />
-                      <span>{tr('File nghe')}</span>
+                      <span>{tr('Tệp âm thanh')}</span>
                     </div>
                     <audio controls src={selectedV2Question.audioUrl} className="w-full" />
                     {selectedV2Question.audioTranscript && (
                       <p className="mt-2 whitespace-pre-wrap text-xs text-rp-text-2">
-                        <strong>{tr('Transcript')}:</strong> {selectedV2Question.audioTranscript}
+                        <strong>{tr('Lời thoại')}:</strong> {selectedV2Question.audioTranscript}
                       </p>
                     )}
                   </div>
@@ -1086,7 +1092,7 @@ export default function QuestionBank() {
               )}
 
               {selectedV2Question.skillMetadata?.orderingAnswer?.filter(Boolean).length > 0 && (
-                <Banner tone="success" title={tr('Thứ tự đúng (Ordering ★)')}>
+                <Banner tone="success" title={tr('Thứ tự đúng (Sắp xếp ★)')}>
                   {selectedV2Question.skillMetadata.orderingAnswer.join(' / ')}
                 </Banner>
               )}
@@ -1107,6 +1113,7 @@ export default function QuestionBank() {
           onClose={() => setSelectedQuestion(null)}
           title={tr('Chi tiết câu hỏi')}
           size="lg"
+          variant="detail"
           footer={
             <div className="flex justify-end">
               <Button onClick={() => setSelectedQuestion(null)}>{tr('Đóng')}</Button>
@@ -1127,9 +1134,9 @@ export default function QuestionBank() {
               <OverlayCard className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {detailData.jlptLevelName && <Badge tone="neutral" size="sm" icon={false}>{detailData.jlptLevelName}</Badge>}
-                  {detailData.skillName && <Badge tone="info" size="sm" icon={false}>{detailData.skillName}</Badge>}
+                  {detailData.skillName && <Badge tone="info" size="sm" icon={false}>{formatSkillLabel(detailData.skillName, tr)}</Badge>}
                   <Badge tone="brand" size="sm" icon={false}>
-                    {tr(QUESTION_TYPE_LABELS[detailData.questionType] || detailData.questionType)}
+                    {formatQuestionTypeLabel(detailData.questionType, tr)}
                   </Badge>
                 </div>
                 <p className="rp-jp whitespace-pre-wrap text-base font-medium text-rp-text">{detailData.questionText}</p>
@@ -1164,6 +1171,7 @@ export default function QuestionBank() {
               : tr('Biên soạn câu hỏi chuẩn (5 kỹ năng + AI)')
           }
           size="xl"
+          variant="workspace"
         >
           {editorModal && (
             <SkillQuestionEditor

@@ -21,11 +21,12 @@ import {
   notify,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import { formatQuestionTypeLabel, formatTemplateKindLabel } from '@/features/content-author/utils/contentStatusModel.js';
 
 const AI_ACTIONS = [
   { value: 'GenerateQuestions', label: 'Sinh câu hỏi mới', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: false },
   { value: 'SuggestReadingQuestionsFromPassage', label: 'Sinh câu hỏi từ đoạn đọc', skills: ['Reading'], needsCurrent: false },
-  { value: 'SuggestListeningQuestionsFromTranscript', label: 'Sinh câu hỏi từ transcript', skills: ['Listening'], needsCurrent: false },
+  { value: 'SuggestListeningQuestionsFromTranscript', label: 'Sinh câu hỏi từ lời thoại', skills: ['Listening'], needsCurrent: false },
   { value: 'SuggestOptions', label: 'Đề xuất 4 phương án trả lời', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
   { value: 'SuggestDistractors', label: 'Gợi ý 3 phương án nhiễu', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
   { value: 'SuggestExplanation', label: 'Viết giải thích chi tiết', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
@@ -231,8 +232,8 @@ export default function InlineAiAssistantDrawer({
           )}
 
           {result.before?.questionText && suggestions.length > 0 && (
-            <div className="rounded-lg border border-rp-line bg-rp-bg p-3 text-xs">
-              <div className="font-semibold text-rp-text-muted">{tr('Nội dung trước khi sửa (Before)')}</div>
+            <div className="rp-overlay-inset p-3 text-xs">
+              <div className="font-semibold text-rp-text-muted">{tr('Nội dung gốc trước khi chỉnh sửa')}</div>
               <p className="mt-1 whitespace-pre-wrap text-rp-text">{result.before.questionText}</p>
             </div>
           )}
@@ -247,7 +248,7 @@ export default function InlineAiAssistantDrawer({
               <div
                 key={idx}
                 className={`space-y-2 rounded-xl border p-3 text-xs ${
-                  val?.isValid === false ? 'border-rose-300 bg-rose-50/40' : 'border-rp-line bg-white'
+                  val?.isValid === false ? 'border-rose-300 bg-rose-50/40' : 'border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -257,7 +258,10 @@ export default function InlineAiAssistantDrawer({
                     onChange={() => toggleIndex(idx)}
                     label={
                       <span className="font-semibold text-rp-text">
-                        {trf('Gợi ý #{0} ({1})', { 0: idx + 1, 1: q.templateKind || q.questionType })}
+                        {trf('Gợi ý #{0} ({1})', {
+                          0: idx + 1,
+                          1: q.templateKind ? formatTemplateKindLabel(q.templateKind, tr) : formatQuestionTypeLabel(q.questionType, tr),
+                        })}
                       </span>
                     }
                   />

@@ -26,5 +26,9 @@ import { jaLearningJourney } from './learningJourney.js';
 import { jaSidebarCounters } from './sidebarCounters.js';
 import { jaTerminology } from './terminology.js';
 import { jaLearnerSetup } from './learnerSetup.js';
+import { jaCompetency } from './competency.js';
+import { jaRetakeSupport } from './retakeSupport.js';
+import { jaMentorKpi } from './mentorKpi.js';
+import { jaPlacementWorkspace } from './placementWorkspace.js';
 
-export const JA_DICTIONARIES = [jaAppCore, jaErrors, jaLanding, jaWorkspace, jaGroupLearning, jaCourses, jaMentor, jaAdmin, jaAuthor, jaPublicPages, jaLearnerScreens, jaTemplates, jaAccountProfile, jaWorkspaceV7, jaTeachingProposals, jaSrsV41, jaNotebookV3, jaSrsV5, jaLearningMoments, jaPaymentFlow, jaPlanManagement, jaGrammarBank, jaLearningJourney, jaSidebarCounters, jaTerminology, jaLearnerSetup];
+export const JA_DICTIONARIES = [jaAppCore, jaErrors, jaLanding, jaWorkspace, jaGroupLearning, jaCourses, jaMentor, jaAdmin, jaAuthor, jaPublicPages, jaLearnerScreens, jaTemplates, jaAccountProfile, jaWorkspaceV7, jaTeachingProposals, jaSrsV41, jaNotebookV3, jaSrsV5, jaLearningMoments, jaPaymentFlow, jaPlanManagement, jaGrammarBank, jaLearningJourney, jaSidebarCounters, jaTerminology, jaLearnerSetup, jaCompetency, jaRetakeSupport, jaMentorKpi, jaPlacementWorkspace];

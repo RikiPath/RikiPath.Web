@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { AdminShell } from '@/layouts';
 import { NOTIFICATION_EVENT } from '@/features/notifications/hooks/useNotification.js';
 import {
@@ -16,20 +16,17 @@ import { getCurrentMentorGroupPolicy } from '@/features/admin/api/adminApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import AdminCohortConsolePanel from '@/features/cohorts/components/AdminCohortConsolePanel.jsx';
 import AdminRetakeSupportPanel from '@/features/cohorts/components/AdminRetakeSupportPanel.jsx';
-import AdminCohortTransferQueuePanel from '@/features/cohorts/components/AdminCohortTransferQueuePanel.jsx';
 import AdminCohortScheduleRequestsPanel from '@/features/scheduling/components/AdminCohortScheduleRequestsPanel.jsx';
 import AdminCohortComplaintsPanel from '@/features/complaints/components/AdminCohortComplaintsPanel.jsx';
-import AdminMentorReplacementPanel from '@/features/cohorts/components/AdminMentorReplacementPanel.jsx';
 import '@/pages/shared/studyCourses.css';
 import { useLocale } from '@/locales/locale.js';
 
 const LEGACY_SECTION_IDS = ['cohorts', 'enrollments', 'requests', 'cases'];
 
-async function fetchAdminGroupSnapshot(includeMentors = false) {
+async function fetchAdminGroupSnapshot() {
   return Promise.all([
     courseGet(),
     getCohorts(),
-    includeMentors ? courseGet('/mentors').catch(() => []) : Promise.resolve([]),
   ]);
 }
 
@@ -54,10 +51,7 @@ export default function AdminGroupWorkspace() {
           ? 'cases'
           : 'cohorts';
 
-  const includeMentors = activeSection === 'requests';
-
   const [courses, setCourses] = useState([]);
-  const [mentors, setMentors] = useState([]);
   const [cohorts, setCohorts] = useState([]);
   const [selectedCourseId, setSelectedCourseId] = useState(() => (courseIdParam ? Number(courseIdParam) : null));
   const [groupPolicy, setGroupPolicy] = useState(null);
@@ -70,11 +64,10 @@ export default function AdminGroupWorkspace() {
   const initialAppliedRef = useRef(false);
   const refreshSeqRef = useRef(0);
 
-  function applySnapshot([c, ch, m]) {
+  function applySnapshot([c, ch]) {
     const list = Array.isArray(c) ? c : [];
     setCourses(list);
     setCohorts(Array.isArray(ch) ? ch : []);
-    setMentors(Array.isArray(m) ? m : []);
     setLoadError(null);
 
     if (!initialAppliedRef.current && courseIdParam) {
@@ -87,7 +80,7 @@ export default function AdminGroupWorkspace() {
   }
 
   async function loadSnapshot() {
-    applySnapshot(await fetchAdminGroupSnapshot(includeMentors));
+    applySnapshot(await fetchAdminGroupSnapshot());
   }
 
   async function refreshSnapshot() {
@@ -96,7 +89,7 @@ export default function AdminGroupWorkspace() {
     setRefreshing(true);
     try {
       const [snapshotData, policyData] = await Promise.all([
-        fetchAdminGroupSnapshot(includeMentors),
+        fetchAdminGroupSnapshot(),
         getCurrentMentorGroupPolicy().catch(() => groupPolicy),
       ]);
       if (seq !== refreshSeqRef.current) return;
@@ -173,7 +166,7 @@ export default function AdminGroupWorkspace() {
   useEffect(() => {
     let alive = true;
     Promise.all([
-      fetchAdminGroupSnapshot(includeMentors).then((data) => { if (alive) applySnapshot(data); }),
+      fetchAdminGroupSnapshot().then((data) => { if (alive) applySnapshot(data); }),
       getCurrentMentorGroupPolicy()
         .then((p) => { if (alive) { setGroupPolicy(p || null); setPolicyError(null); } })
         .catch((e) => { if (alive) { setGroupPolicy(null); setPolicyError(e); } }),
@@ -182,7 +175,7 @@ export default function AdminGroupWorkspace() {
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [includeMentors]);
+  }, []);
 
   async function runAction(fn, message = 'Đã lưu thay đổi.', opts = {}) {
     if (busy) return;
@@ -215,9 +208,13 @@ export default function AdminGroupWorkspace() {
     activeSection === 'enrollments'
       ? courses.length > 0
       : activeSection === 'requests'
-        ? cohorts.length > 0 || mentors.length > 0
+        ? cohorts.length > 0
         : false
   );
+
+  if (transferReqIdParam) {
+    return <Navigate to="/admin/study-courses/?section=cohorts" replace />;
+  }
 
   return (
     <AdminShell breadcrumb={tr('Lớp học & ghi danh')}>
@@ -290,17 +287,11 @@ export default function AdminGroupWorkspace() {
               )}
 
               {activeSection === 'requests' && (
-                <div className="space-y-5">
-                  <AdminCohortScheduleRequestsPanel busy={busy} initialRequestId={scheduleReqIdParam} onRun={runAction} />
-                  <AdminMentorReplacementPanel cohorts={cohorts} mentors={mentors} busy={busy} onRun={runAction} />
-                </div>
+                <AdminCohortScheduleRequestsPanel busy={busy} initialRequestId={scheduleReqIdParam} onRun={runAction} />
               )}
 
               {activeSection === 'cases' && (
-                <div className="space-y-5">
-                  <AdminCohortTransferQueuePanel busy={busy} initialTransferId={transferReqIdParam} onRun={runAction} />
-                  <AdminCohortComplaintsPanel busy={busy} initialComplaintId={complaintIdParam} onRun={runAction} />
-                </div>
+                <AdminCohortComplaintsPanel busy={busy} initialComplaintId={complaintIdParam} onRun={runAction} />
               )}
             </>
           )}

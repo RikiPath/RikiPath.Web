@@ -84,8 +84,8 @@ export async function confirmContentImport(payload) {
 }
 
 export async function uploadListeningAudio(file) {
-  if (!/\.mp3$/i.test(file.name) || file.size < 4 || file.size > 500 * 1024 * 1024) {
-    throw new Error('Chọn file MP3 có dữ liệu, tối đa 500 MB.');
+  if (!/\.(mp3|wav)$/i.test(file.name) || file.size < 4 || file.size > 500 * 1024 * 1024) {
+    throw new Error('Chọn file âm thanh MP3 hoặc WAV có dữ liệu, tối đa 500 MB.');
   }
   const formData = new FormData();
   formData.append('file', file);
@@ -140,4 +140,19 @@ export async function retryAudioTranscript(audioUrl) {
 
 export async function getMyAudioUploads() {
   return (await api.get('/content-import/listening-audio/uploads')).result ?? [];
+}
+
+export async function getCurriculumPackageInventory() {
+  const response = await api.get('/content-import/curriculum-package/inventory');
+  return response?.result ?? response;
+}
+
+export async function previewCurriculumPackage(payload) {
+  const response = await api.post('/content-import/curriculum-package/preview', payload);
+  return response?.result ?? response;
+}
+
+export async function confirmCurriculumPackage(payload) {
+  const response = await api.post('/content-import/curriculum-package/confirm', payload);
+  return response?.result ?? response;
 }

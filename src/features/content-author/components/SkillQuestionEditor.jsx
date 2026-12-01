@@ -40,7 +40,9 @@ import {
   notify,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
-import { formatApprovalStatusLabel } from '@/utils/terminology.js';
+import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
+import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { getContentStatusMeta } from '@/features/content-author/utils/contentStatusModel.js';
 
 export default function SkillQuestionEditor({
   initialQuestion = null,
@@ -50,6 +52,11 @@ export default function SkillQuestionEditor({
   onSubmitted,
 }) {
   const { tr, trf } = useLocale();
+  const { levels } = useAuthorLookups();
+  const levelOptions = useMemo(
+    () => (levels.length ? levels.map((l) => ({ value: l.code, label: l.code })) : ['N5', 'N4', 'N3', 'N2', 'N1'].map((c) => ({ value: c, label: c }))),
+    [levels],
+  );
   const [editorMode, setEditorMode] = useState(mode);
   const [question, setQuestion] = useState(() => initialQuestion || createBlankCanonicalQuestion());
   const [group, setGroup] = useState(() => initialPassageGroup || createBlankPassageGroup(mode === 'passage' ? 'Reading' : 'Listening'));
@@ -445,8 +452,8 @@ export default function SkillQuestionEditor({
                 { value: 'Vocabulary', label: tr('Kỹ năng: Từ vựng') },
                 { value: 'Kanji', label: tr('Kỹ năng: Hán tự') },
                 { value: 'Grammar', label: tr('Kỹ năng: Ngữ pháp') },
-                { value: 'Reading', label: tr('Kỹ năng: Đọc hiểu (Passage)') },
-                { value: 'Listening', label: tr('Kỹ năng: Nghe hiểu (Audio)') },
+                { value: 'Reading', label: tr('Kỹ năng: Đọc hiểu theo đoạn văn') },
+                { value: 'Listening', label: tr('Kỹ năng: Nghe hiểu theo tệp') },
               ]}
             />
             <CustomSelect
@@ -457,13 +464,20 @@ export default function SkillQuestionEditor({
                 if (isPassageMode) setGroupPassageField({ certificateLevelCode: lvl });
                 else setQuestionField({ certificateLevelCode: lvl });
               }}
-              options={['N5', 'N4', 'N3', 'N2'].map((c) => ({ value: c, label: c }))}
+              options={levelOptions}
             />
-            <Badge tone="neutral" size="sm" icon={false}>
-              {isPassageMode
-                ? `v${group.passage.version || 1} · ${formatApprovalStatusLabel(group.passage.publishStatus || 'Draft', tr)}`
-                : `v${question.version || 1} · ${formatApprovalStatusLabel(question.publishStatus || 'Draft', tr)}`}
-            </Badge>
+            {(() => {
+              const rawStatus = (isPassageMode ? group.passage.publishStatus : question.publishStatus) || 'Draft';
+              const version = isPassageMode ? group.passage.version : question.version;
+              const statusMeta = getContentStatusMeta(rawStatus);
+              return (
+                <AdminStatusBadge
+                  status={rawStatus}
+                  label={`v${version || 1} · ${tr(statusMeta.label)}`}
+                  tone={statusMeta.tone}
+                />
+              );
+            })()}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -571,7 +585,7 @@ export default function SkillQuestionEditor({
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rp-line bg-white px-3 py-1.5 text-xs font-medium text-rp-text hover:bg-rp-brand-tint/40">
                       <Upload className="h-3.5 w-3.5" />
-                      {tr('Upload file Audio (.mp3, .wav, .m4a)')}
+                      {tr('Tải tệp âm thanh (.mp3, .wav, .m4a)')}
                       <input type="file" accept="audio/*" className="hidden" onChange={handleUploadGroupAudio} />
                     </label>
                     <div className="min-w-[220px] flex-1">
@@ -579,7 +593,7 @@ export default function SkillQuestionEditor({
                         size="sm"
                         value={group.passage.audioUrl || ''}
                         onChange={(e) => setGroupPassageField({ audioUrl: e.target.value })}
-                        placeholder={tr('Hoặc dán URL audio hợp lệ…')}
+                        placeholder={tr('Hoặc dán đường dẫn âm thanh hợp lệ…')}
                       />
                     </div>
                   </div>
@@ -624,14 +638,14 @@ export default function SkillQuestionEditor({
                             playbackPolicy: { ...(group.passage.playbackPolicy || {}), showTranscriptAfterSubmit: e.target.checked },
                           })
                         }
-                        label={tr('Hiện transcript sau khi nộp')}
+                        label={tr('Hiện lời thoại sau khi nộp')}
                       />
                     </div>
                   </div>
 
                   <Textarea
                     rows={3}
-                    label={tr('Transcript (ẩn khỏi học viên khi đang thi)')}
+                    label={tr('Lời thoại (ẩn khỏi học viên khi đang thi)')}
                     value={group.passage.audioTranscript || ''}
                     onChange={(e) => setGroupPassageField({ audioTranscript: e.target.value })}
                     placeholder={tr('Lời thoại hội thoại Nghe hiểu (dùng cho Quản trị viên duyệt & AI gợi ý câu hỏi)…')}

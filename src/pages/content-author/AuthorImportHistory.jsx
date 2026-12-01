@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
-  Eye,
   FileSpreadsheet,
-  Pencil,
   Send,
   X,
 } from 'lucide-react';
@@ -23,41 +21,45 @@ import {
   AlertDialog,
   Badge,
   Button,
-  Card,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
+  DataPanel,
   DataRefreshBoundary,
-  DataTable,
-  FeatureIcon,
   Modal,
   PageContainer,
-  PageHeader,
   RefreshButton,
   SakuraLoader,
   UnifiedToolbar,
   notify,
+  useDebouncedValue,
 } from '@/components/ui';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import {
+  AdminDataTable,
+  AdminIconAction,
+  AdminRowActions,
+  AdminStatusBadge,
+} from '@/features/admin/components/AdminPrimitives.jsx';
+import {
+  formatEntityTypeLabel,
+  getContentStatusMeta,
+} from '@/features/content-author/utils/contentStatusModel.js';
 import { ContentForm } from './ManualContentPage.jsx';
-import { normalizeKeys, statuses } from '@/features/content-author/utils/contentModel.js';
+import { normalizeKeys } from '@/features/content-author/utils/contentModel.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { useLocale } from '@/locales/locale.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 
 const endpoint = '/content-author/manual';
-const labels = Object.fromEntries(CONTENT_IMPORT_TYPES.map(({ value, label }) => [value, label.split(' (')[0]]));
-
-const STATUS_BADGE_TONES = {
-  Draft: 'neutral',
-  PendingReview: 'warning',
-  Approved: 'success',
-  Rejected: 'danger',
-};
+const STATUS_SUMMARY_ORDER = ['Draft', 'PendingReview', 'ChangesRequested', 'Approved', 'Published', 'Rejected'];
 
 function BatchContents({ batchId, batch, userId }) {
   const { tr, trf } = useLocale();
   const [activeItem, setActiveItem] = useState(null);
   const [type, setType] = useState('ALL');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
 
   const queryClient = useQueryClient();
@@ -79,6 +81,7 @@ function BatchContents({ batchId, batch, userId }) {
       queryClient.invalidateQueries({ queryKey: ['author-import-batches', userId] }),
       queryClient.invalidateQueries({ queryKey: ['manual-content-items', userId] }),
       queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] }),
+      invalidateSidebarCounters(queryClient),
     ]);
 
   const save = useMutation({
@@ -119,7 +122,7 @@ function BatchContents({ batchId, batch, userId }) {
   );
 
   const draftCount = counts.Draft ?? 0;
-  const query = search.trim().toLocaleLowerCase('vi');
+  const query = debouncedSearch.trim().toLocaleLowerCase('vi');
   const typesPresent = CONTENT_IMPORT_TYPES.filter((opt) => (items.data || []).some((item) => item.entityType === opt.value));
 
   const visibleItems = useMemo(
@@ -152,7 +155,7 @@ function BatchContents({ batchId, batch, userId }) {
       compact: true,
       render: (item) => (
         <Badge tone="brand" size="sm" icon={false}>
-          {tr(labels[item.entityType] ?? item.entityType)}
+          {formatEntityTypeLabel(item.entityType, tr)}
         </Badge>
       ),
     },
@@ -161,43 +164,50 @@ function BatchContents({ batchId, batch, userId }) {
       header: tr('Trạng thái'),
       align: 'center',
       compact: true,
-      render: (item) => (
-        <Badge tone={STATUS_BADGE_TONES[item.status] || 'neutral'} size="sm" icon={false}>
-          {tr(statuses[item.status]?.label ?? item.status)}
-        </Badge>
-      ),
+      render: (item) => {
+        const meta = getContentStatusMeta(item.status);
+        return <AdminStatusBadge status={item.status} label={tr(meta.label)} tone={meta.tone} />;
+      },
     },
   ];
 
   return (
     <div className="space-y-4">
-      <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
-        <div className="min-w-0 space-y-1">
-          <h2 className="break-words text-base font-bold text-rp-text">
-            {batch?.sourceFileName ?? items.data?.[0]?.sourceFileName ?? tr('Chi tiết lô Excel')}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(statuses)
-              .filter(([status]) => counts[status])
-              .map(([status, meta]) => (
-                <Badge key={status} tone={STATUS_BADGE_TONES[status] || 'neutral'} size="sm" icon={false}>
-                  {tr(meta.label)}: {counts[status]}
-                </Badge>
-              ))}
+      <DataPanel compact padding="sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <h2 className="break-words text-base font-bold text-rp-text">
+              {batch?.sourceFileName ?? items.data?.[0]?.sourceFileName ?? tr('Chi tiết lô dữ liệu')}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {STATUS_SUMMARY_ORDER
+                .filter((status) => counts[status])
+                .map((status) => {
+                  const meta = getContentStatusMeta(status);
+                  return (
+                    <AdminStatusBadge
+                      key={status}
+                      status={status}
+                      label={`${tr(meta.label)}: ${counts[status]}`}
+                      tone={meta.tone}
+                    />
+                  );
+                })}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {draftCount > 0 && (
+              <Button
+                icon={Send}
+                disabled={save.isPending || submit.isPending || Boolean(activeItem)}
+                onClick={() => setConfirmSubmit(true)}
+              >
+                {trf('Gửi toàn bộ lô ({0} bản nháp)', { 0: draftCount })}
+              </Button>
+            )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {draftCount > 0 && (
-            <Button
-              icon={Send}
-              disabled={save.isPending || submit.isPending || Boolean(activeItem)}
-              onClick={() => setConfirmSubmit(true)}
-            >
-              {trf('Gửi toàn bộ lô ({0} bản nháp)', { 0: draftCount })}
-            </Button>
-          )}
-        </div>
-      </Card>
+      </DataPanel>
 
       {items.isSuccess && (items.data || []).length > 0 && (
         <UnifiedToolbar
@@ -205,21 +215,21 @@ function BatchContents({ batchId, batch, userId }) {
             value: search,
             onChange: (e) => setSearch(e.target.value),
             onClear: () => setSearch(''),
-            placeholder: 'Tìm mục trong lô này…',
-            ariaLabel: 'Tìm mục trong lô',
+            placeholder: tr('Tìm mục trong lô này…'),
+            ariaLabel: tr('Tìm mục trong lô'),
           }}
           filters={
             <CustomSelect
               fitContent
-              size="sm"
+              size="md"
               value={type}
               aria-label={tr('Loại nội dung')}
               onChange={setType}
               options={[
-                { value: 'ALL', label: tr('Tất cả') },
+                { value: 'ALL', label: tr('Tất cả loại') },
                 ...typesPresent.map((opt) => ({
                   value: opt.value,
-                  label: tr(opt.label.split(' (')[0]),
+                  label: formatEntityTypeLabel(opt.value, tr),
                 })),
               ]}
             />
@@ -262,24 +272,25 @@ function BatchContents({ batchId, batch, userId }) {
             action={(items.data || []).length > 0 ? <Button variant="outline" size="sm" onClick={() => { setType('ALL'); setSearch(''); }}>{tr('Xóa bộ lọc')}</Button> : null}
           />
         ) : (
-          <DataTable
-            columns={columns}
-            rows={visibleItems}
-            keyField="id"
-            rowActions={(item) => (
-              <Button
-                size="sm"
-                variant={item.status === 'Draft' || item.status === 'Rejected' ? 'outline' : 'ghost'}
-                icon={item.status === 'Draft' || item.status === 'Rejected' ? Pencil : Eye}
-                onClick={() => {
-                  save.reset();
-                  setActiveItem(item);
-                }}
-              >
-                {item.status === 'Draft' || item.status === 'Rejected' ? tr('Sửa') : tr('Xem')}
-              </Button>
-            )}
-          />
+          <DataPanel noPadding>
+            <AdminDataTable
+              columns={columns}
+              rows={visibleItems}
+              keyField="id"
+              rowActions={(item) => (
+                <AdminRowActions>
+                  <AdminIconAction
+                    action={item.status === 'Draft' || item.status === 'Rejected' ? 'edit' : 'view'}
+                    label={item.status === 'Draft' || item.status === 'Rejected' ? tr('Chỉnh sửa') : tr('Xem chi tiết')}
+                    onClick={() => {
+                      save.reset();
+                      setActiveItem(item);
+                    }}
+                  />
+                </AdminRowActions>
+              )}
+            />
+          </DataPanel>
         )}
       </DataRefreshBoundary>
 
@@ -288,6 +299,7 @@ function BatchContents({ batchId, batch, userId }) {
         onClose={() => !save.isPending && setActiveItem(null)}
         title={activeItem ? `${tr('Chi tiết mục')}: ${activeItem.rowKey}` : ''}
         size="xl"
+        variant="workspace"
       >
         {activeItem && (detail.isPending ? (
           <SakuraLoader variant="section" context="lesson" delay={120} />
@@ -318,7 +330,7 @@ function BatchContents({ batchId, batch, userId }) {
         onConfirm={() => submit.mutate()}
         loading={submit.isPending}
         tone="success"
-        title={tr('Gửi toàn bộ lô Excel cho Quản trị viên duyệt?')}
+        title={tr('Gửi toàn bộ lô nội dung cho Quản trị viên duyệt?')}
         description={trf('{0} bản nháp trong lô này sẽ được chuyển sang trạng thái Chờ duyệt.', { 0: draftCount })}
         confirmLabel={tr('Xác nhận gửi')}
         cancelLabel={tr('Quay lại')}
@@ -330,6 +342,7 @@ function BatchContents({ batchId, batch, userId }) {
 export default function AuthorImportHistory() {
   const { tr, trf } = useLocale();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const userId = user?.userId ?? user?.id;
   const [params] = useSearchParams();
   const batchId = params.get('batchId');
@@ -343,7 +356,7 @@ export default function AuthorImportHistory() {
   const batchColumns = [
     {
       key: 'sourceFileName',
-      header: tr('Tệp Excel nguồn'),
+      header: tr('Tệp nguồn'),
       align: 'left',
       render: (batch) => (
         <div className="space-y-0.5">
@@ -365,10 +378,10 @@ export default function AuthorImportHistory() {
       align: 'left',
       render: (batch) => (
         <div className="flex flex-wrap gap-1.5 text-xs">
-          {batch.draftCount > 0 && <Badge tone="neutral" size="sm" icon={false}>{tr('Nháp')}: {batch.draftCount}</Badge>}
-          {batch.pendingCount > 0 && <Badge tone="warning" size="sm" icon={false}>{tr('Chờ')}: {batch.pendingCount}</Badge>}
-          {batch.approvedCount > 0 && <Badge tone="success" size="sm" icon={false}>{tr('Duyệt')}: {batch.approvedCount}</Badge>}
-          {batch.rejectedCount > 0 && <Badge tone="danger" size="sm" icon={false}>{tr('Từ chối')}: {batch.rejectedCount}</Badge>}
+          {batch.draftCount > 0 && <AdminStatusBadge status="Draft" label={`${tr('Nháp')}: ${batch.draftCount}`} tone="neutral" />}
+          {batch.pendingCount > 0 && <AdminStatusBadge status="PendingReview" label={`${tr('Chờ duyệt')}: ${batch.pendingCount}`} tone="warning" />}
+          {batch.approvedCount > 0 && <AdminStatusBadge status="Approved" label={`${tr('Đã duyệt')}: ${batch.approvedCount}`} tone="info" />}
+          {batch.rejectedCount > 0 && <AdminStatusBadge status="Rejected" label={`${tr('Từ chối')}: ${batch.rejectedCount}`} tone="danger" />}
         </div>
       ),
     },
@@ -377,15 +390,11 @@ export default function AuthorImportHistory() {
   return (
     <ContentAuthorShell pathname="/bulk-import/?view=history" breadcrumb={tr('Lịch sử nhập liệu')}>
       <PageContainer as="div" data-page="author-import-history" width="default" className="space-y-5">
-        <PageHeader
-          eyebrow={tr('Lịch sử nhập Excel')}
-          title={
-            <span className="inline-flex items-center gap-2.5">
-              <FeatureIcon feature="stats" size="lg" />
-              <span>{tr('Lịch sử nhập liệu')}</span>
-            </span>
-          }
-          description={tr('Theo dõi các lô Excel đã lưu bản nháp, chỉnh sửa dòng cần bổ sung và gửi Quản trị viên duyệt theo lô.')}
+        <AuthorPageHeaderCard
+          feature="stats"
+          eyebrow={tr('Lịch sử nhập dữ liệu')}
+          title={tr('Lịch sử nhập liệu')}
+          description={tr('Theo dõi các lô đã lưu bản nháp, chỉnh sửa dòng cần bổ sung và gửi Quản trị viên duyệt theo lô.')}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {!batchId && history.isSuccess && (history.data || []).length > 0 && (
@@ -409,7 +418,7 @@ export default function AuthorImportHistory() {
                 className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white hover:bg-rp-brand-deep"
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                <span>{tr('Nhập Excel mới')}</span>
+                <span>{tr('Nhập dữ liệu mới')}</span>
               </Link>
             </div>
           }
@@ -433,32 +442,35 @@ export default function AuthorImportHistory() {
             {!history.data?.length ? (
               <ContextualEmptyState
                 illustration="table"
-                title={tr('Bạn chưa lưu lô Excel nào')}
-                description={tr('Tải tệp .xlsx ở trang Nhập Excel để kiểm tra đối chiếu và lưu thành lô bản nháp.')}
+                title={tr('Bạn chưa lưu lô dữ liệu nào')}
+                description={tr('Tải tệp hoặc chọn gói giáo trình ở trang Nhập dữ liệu để kiểm tra và lưu thành lô bản nháp.')}
                 action={
                   <Link
                     to="/bulk-import/"
                     className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white"
                   >
                     <FileSpreadsheet className="h-4 w-4" />
-                    <span>{tr('Mở Nhập Excel')}</span>
+                    <span>{tr('Mở trang Nhập dữ liệu')}</span>
                   </Link>
                 }
               />
             ) : (
-              <DataTable
-                columns={batchColumns}
-                rows={history.data}
-                keyField="batchId"
-                rowActions={(batch) => (
-                  <Link
-                    to={`?view=history&batchId=${encodeURIComponent(batch.batchId)}`}
-                    className="rp-link text-sm font-semibold text-rp-brand-strong"
-                  >
-                    {tr('Mở lô')} ({trf('{0} mục', { 0: batch.itemCount })}) →
-                  </Link>
-                )}
-              />
+              <DataPanel noPadding>
+                <AdminDataTable
+                  columns={batchColumns}
+                  rows={history.data}
+                  keyField="batchId"
+                  rowActions={(batch) => (
+                    <AdminRowActions>
+                      <AdminIconAction
+                        action="view"
+                        label={trf('Mở lô ({0} mục)', { 0: batch.itemCount })}
+                        onClick={() => navigate(`?view=history&batchId=${encodeURIComponent(batch.batchId)}`)}
+                      />
+                    </AdminRowActions>
+                  )}
+                />
+              </DataPanel>
             )}
           </DataRefreshBoundary>
         )}

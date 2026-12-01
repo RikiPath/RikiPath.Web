@@ -1,18 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  AlertTriangle,
-  Bell,
-  CalendarClock,
-  CheckCheck,
-  CheckCircle2,
-  Circle,
-  ClipboardList,
-  Info,
-  Settings,
-  WifiOff,
-  XCircle,
-} from 'lucide-react';
+import { AlertTriangle, Bell, CalendarClock, CheckCheck, CheckCircle2, Circle, ClipboardCheck, ClipboardList, Info, Settings, WifiOff, XCircle } from 'lucide-react';
 import { getSession } from '@/app/auth/session.js';
 import { useLocale } from '@/locales/locale.js';
 import { useRelativeClock } from '@/hooks/useRelativeClock.js';
@@ -96,6 +84,7 @@ function CategoryGlyph({ iconName }) {
   if (iconName === 'x-circle') return <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />;
   if (iconName === 'alert-triangle') return <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />;
   if (iconName === 'clipboard-list') return <ClipboardList aria-hidden="true" className="h-4 w-4 shrink-0" />;
+  if (iconName === 'clipboard-check') return <ClipboardCheck aria-hidden="true" className="h-4 w-4 shrink-0" />;
   if (iconName === 'calendar-clock') return <CalendarClock aria-hidden="true" className="h-4 w-4 shrink-0" />;
   if (iconName === 'bell') return <Bell aria-hidden="true" className="h-4 w-4 shrink-0" />;
   return <Info aria-hidden="true" className="h-4 w-4 shrink-0" />;

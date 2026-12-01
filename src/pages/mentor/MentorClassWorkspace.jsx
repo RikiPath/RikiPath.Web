@@ -70,7 +70,6 @@ import {
   getCohortComplaints,
   getCohortHomework,
   getCohorts,
-  saveRetakeSupportPlan,
 } from '@/features/cohorts/api/cohortApi.js';
 import {
   fetchMentorProposalAttachmentBlob,
@@ -109,6 +108,8 @@ import {
 import { formatDate } from '@/utils/dateTimeFormat.js';
 import { formatVnSlotWindow, parseUtcDate } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
+import RetakePlanModal from '@/features/cohorts/components/RetakePlanModal.jsx';
+import { parseSupportPlan } from '@/features/cohorts/utils/retakeSupportModel.js';
 
 const TABS = [
   { id: 'overview', label: 'Tổng quan', icon: Layers },
@@ -567,7 +568,7 @@ export default function MentorClassWorkspace() {
       const approvedRetakeRequests = entry.allCourses.flatMap((c) =>
         (c.requests || [])
           .filter((r) => r.status === 'Approved')
-          .map((r) => ({ ...r, courseId: c.id, learnerName: c.learnerName })),
+          .map((r) => ({ ...r, courseId: c.id, learnerId: c.learnerId, learnerName: c.learnerName })),
       );
       const classComplaints = complaints.filter((cp) => Number(cp.cohortId) === entry.cohortId);
       const openComplaintsCount = complaintsError
@@ -1344,9 +1345,6 @@ export default function MentorClassWorkspace() {
           <UserAvatar src={c.learnerAvatarUrl} name={c.learnerName || tr('Học viên')} size={32} />
           <div className="min-w-0">
             <p className="truncate font-semibold text-rp-text">{c.learnerName || tr('Học viên')}</p>
-            {c.status === 'Transferred' && (
-              <p className="text-xs text-rp-text-muted">{tr('Đã chuyển lớp')}</p>
-            )}
           </div>
         </div>
       ),
@@ -2324,18 +2322,22 @@ export default function MentorClassWorkspace() {
                                 <strong>{tr('Quyết định của Quản trị viên')}:</strong> {r.response}
                               </p>
                             )}
-                            {r.mentorSupportPlan && (
-                              <p className="rounded-lg border border-rp-line bg-rp-surface px-3 py-2 text-xs text-rp-text">
-                                <strong>{tr('Lộ trình đã lưu')}:</strong> {r.mentorSupportPlan}
-                              </p>
-                            )}
+                            {r.mentorSupportPlan && (() => {
+                              const plan = parseSupportPlan(r.mentorSupportPlan, tr);
+                              return (
+                                <div className="rounded-lg border border-rp-line bg-rp-surface px-3 py-2 text-xs text-rp-text">
+                                  <strong>{tr('Kế hoạch ôn lại')}:</strong>{' '}
+                                  {plan?.text ?? plan?.rows?.find((row) => row.label === 'Mục tiêu củng cố')?.value ?? ''}
+                                </div>
+                              );
+                            })()}
                             <div className="flex justify-end">
                               <Button
                                 variant={r.mentorSupportPlan ? 'secondary' : 'primary'}
                                 size="sm"
                                 onClick={() => setSupportModal({ request: r, plan: r.mentorSupportPlan || '' })}
                               >
-                                {tr(r.mentorSupportPlan ? 'Cập nhật lộ trình' : 'Lập lộ trình hỗ trợ')}
+                                {tr(r.mentorSupportPlan ? 'Cập nhật kế hoạch' : 'Lập kế hoạch ôn lại')}
                               </Button>
                             </div>
                           </div>
@@ -2348,62 +2350,15 @@ export default function MentorClassWorkspace() {
           </>
         )}
 
-        {/* JLPT Retake Support Plan Modal */}
-        <Modal
-          variant="form"
-          open={Boolean(supportModal)}
-          onClose={() => !busy && setSupportModal(null)}
-          title="Lộ trình hỗ trợ ôn lại JLPT của Giáo viên"
-          description={supportModal?.request?.learnerName || tr('Học viên')}
-          size="md"
-          footer={(
-            <>
-              <Button variant="secondary" onClick={() => setSupportModal(null)} disabled={busy}>
-                {tr('Hủy')}
-              </Button>
-              <Button
-                type="submit"
-                form="retake-support-plan-form"
-                variant="primary"
-                loading={busy}
-                disabled={!supportModal?.plan?.trim()}
-              >
-                {tr('Lưu lộ trình hỗ trợ')}
-              </Button>
-            </>
-          )}
-        >
-          {supportModal && (
-            <form
-              id="retake-support-plan-form"
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const val = supportModal.plan.trim();
-                if (!val) return;
-                runAction(
-                  async () => {
-                    await saveRetakeSupportPlan(supportModal.request.courseId, supportModal.request.id, val);
-                    setSupportModal(null);
-                  },
-                  'Đã lưu kế hoạch hỗ trợ ôn lại cho học viên.',
-                );
-              }}
-            >
-              <Field label="Nội dung lộ trình" required counter={`${supportModal.plan.trim().length} / 2000`}>
-                <Textarea
-                  required
-                  rows={5}
-                  disabled={busy}
-                  maxLength={2000}
-                  value={supportModal.plan}
-                  onChange={(e) => setSupportModal((cur) => cur && ({ ...cur, plan: e.target.value }))}
-                  placeholder={tr('Nhập kế hoạch ôn luyện kỹ năng yếu và lịch đồng hành…')}
-                />
-              </Field>
-            </form>
-          )}
-        </Modal>
+        {/* JLPT Retake Support Plan Modal (structured plan, Backend re-checks Mentor + approval) */}
+        {supportModal && (
+          <RetakePlanModal
+            request={supportModal.request}
+            cohortId={selectedCohort?.cohortId}
+            onClose={() => setSupportModal(null)}
+            onSaved={() => runAction(async () => {}, 'Đã lưu kế hoạch ôn lại cho học viên.')}
+          />
+        )}
 
         {/* Mentor Cancel Empty Recruiting Cohort Modal */}
         <Modal

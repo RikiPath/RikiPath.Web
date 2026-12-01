@@ -1,15 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import { CHART_PALETTE } from './chartPalette.js';
 
-const DEFAULT_PALETTE = [
-  '#E05A7A', // Sakura primary
-  '#3B82F6', // Royal blue
-  '#10B981', // Emerald
-  '#F59E0B', // Amber
-  '#8B5CF6', // Violet
-  '#64748B', // Slate
-];
+const DEFAULT_PALETTE = CHART_PALETTE;
 
 function compactAxisValue(val) {
   const num = Number(val || 0);

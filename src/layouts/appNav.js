@@ -1,7 +1,6 @@
 // Role navigation for the unified AppShell. Every `to` must be a real route in
 // App.jsx — every sidebar destination must have a matching route.
 import {
-  ArrowLeftRight,
   BadgeCheck,
   BookOpen,
   BookOpenCheck,
@@ -44,10 +43,10 @@ import {
   SlidersHorizontal,
   SpellCheck,
   Star,
-  UserCheck,
   Users,
   UsersRound,
   Wand2,
+  Gauge,
 } from 'lucide-react';
 import {
   GroupClassIcon,
@@ -358,7 +357,7 @@ export const ROLE_NAV = {
       {
         label: 'Chất lượng & hỗ trợ',
         items: [
-          { to: '/mentor-attendance-kpi', label: 'Điểm danh & KPI', icon: ChartNoAxesCombined, tone: 'reading' },
+          { to: '/mentor-attendance-kpi', label: 'Chấm công & KPI', icon: ChartNoAxesCombined, tone: 'reading' },
           { to: '/mentor-reviews', label: 'Đánh giá học viên', icon: Star, tone: 'grammar', alsoActive: ['/mentor/reviews'] },
           {
             to: '/mentor-disputes',
@@ -470,15 +469,13 @@ export const ROLE_NAV = {
         items: [
           { to: '/admin/mentor-schedules', label: 'Đề xuất mở lớp', icon: CalendarCheck, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=proposals', '/admin/slot-review?tab=review'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_SCHEDULES },
           { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=cancel', '/admin/slot-review?tab=change'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
-          { to: '/admin/mentor-replacements', label: 'Đổi Giáo viên', icon: UserCheck, tone: 'sakura' },
-          { to: '/admin/transfers', label: 'Chuyển lớp', icon: ArrowLeftRight, tone: 'sakura', counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COHORT_TRANSFERS },
         ],
       },
       {
         label: 'Giám sát & hỗ trợ',
         items: [
           { to: '/admin/complaints', label: 'Khiếu nại khóa học', icon: MessageSquareWarning, tone: 'sakura', alsoMatch: ['/admin/mentor-cases?tab=complaints'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COMPLAINTS },
-          { to: '/admin/mentor-quality', label: 'Điểm danh & KPI', icon: ChartNoAxesCombined, tone: 'sakura' },
+          { to: '/admin/mentor-quality', label: 'Chấm công & KPI Giáo viên', icon: ChartNoAxesCombined, tone: 'sakura' },
         ],
       },
       {
@@ -512,8 +509,14 @@ export const ROLE_NAV = {
               'sĩ số',
               'giới hạn lớp',
               'bài tập',
-              'KPI',
             ],
+          },
+          {
+            to: '/admin/kpi-policies',
+            label: 'Chính sách chấm công & KPI',
+            icon: Gauge,
+            tone: 'neutral',
+            keywords: ['KPI', 'chấm công', 'SLA', 'phản hồi', 'giao bài', 'đánh giá'],
           },
         ],
       },

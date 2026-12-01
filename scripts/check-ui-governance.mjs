@@ -292,7 +292,7 @@ const approvedNativeTableExceptions = new Map([
   ['src/pages/content-author/ContentImportPreviewPage.jsx', { components: ['DiffModal', 'ContentImportPreviewPage'], count: 2, reason: 'Import row and field diff previews with row-level review actions.' }],
   ['src/pages/content-author/WorkbookPreview.jsx', { component: 'SheetGrid', count: 1, reason: 'Spreadsheet-like workbook preview with sticky row/column headers.' }],
   ['src/pages/learner/StudyPlans.jsx', { component: 'StudyPlans', count: 1, reason: 'Plan feature comparison matrix.' }],
-  ['src/pages/mentor/MentorLearnerCompetencyPage.jsx', { component: 'MentorLearnerCompetencyPage', count: 3, reason: 'Learner competency and skill-score comparison matrices.' }],
+  ['src/features/competency/components/BaselinePanel.jsx', { component: 'BaselinePanel', count: 1, reason: 'Pre-course skill result matrix shared by Mentor and Learner competency profiles.' }],
   ['src/pages/mentor/MentorProposalHistory.jsx', { component: 'MentorProposalHistory', count: 1, reason: 'Proposal history view with a separate responsive mobile-card presentation.' }],
 ]);
 const componentRegistryDoc = read('docs/standards/COMPONENT_REGISTRY.md');

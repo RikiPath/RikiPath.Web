@@ -5,8 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
   ChartNoAxesCombined,
-  CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
   ClipboardList,
   HelpCircle,
@@ -22,8 +20,6 @@ import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
   courseGet,
   getCourseCompletionSummary,
-  openRetakeEvidence,
-  uploadRetakeEvidence,
 } from '@/features/cohorts/api/cohortApi';
 import { useLearnerCohortWorkspace } from '@/features/cohorts/hooks/useLearnerCohortWorkspace.js';
 import { isConfirmedCourseAccess } from '@/features/cohorts/utils/completionHelpers';
@@ -34,8 +30,11 @@ import AttendanceStatusBadge from '@/features/cohorts/components/AttendanceStatu
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel';
 import CohortMentorReviewSection from '@/features/cohorts/components/CohortMentorReviewSection.jsx';
-import LearnerCohortTransferPanel from '@/features/cohorts/components/LearnerCohortTransferPanel';
+import TeacherFeedbackCard from '@/features/cohorts/components/TeacherFeedbackCard.jsx';
+import RetakeSupportPanel, { RetakeSupportToggle } from '@/features/cohorts/components/RetakeSupportPanel.jsx';
+import { showRetakeSupportEntry } from '@/features/cohorts/utils/retakeSupportModel.js';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel';
+import LearnerCompetencySection from '@/features/competency/components/LearnerCompetencySection.jsx';
 import { displayCourseTitle, getSessionJoinState } from '@/features/calendar/utils/calendarEventsModel.js';
 import {
   computeClassProgress,
@@ -55,19 +54,13 @@ import {
   Banner,
   Button,
   Card,
-  CardHeader,
-  Collapsible,
   ContextualEmptyState,
   ContextualErrorState,
   DataTable,
-  DateInput,
-  Field,
-  FileUpload,
   PageContainer,
   ProgressBar,
   SakuraLoader,
   Tabs,
-  Textarea,
   UserAvatar,
 } from '@/components/ui';
 import '@/pages/shared/studyCourses.css';
@@ -77,6 +70,7 @@ const SECTIONS = [
   { value: 'schedule', label: 'Lịch học', icon: CalendarDays },
   { value: 'homework', label: 'Bài tập', icon: ClipboardList },
   { value: 'attendance', label: 'Điểm danh', icon: ClipboardCheck },
+  { value: 'competency', label: 'Năng lực', icon: ChartNoAxesCombined },
   { value: 'review', label: 'Đánh giá', icon: Star },
   { value: 'support', label: 'Hỗ trợ', icon: HelpCircle },
 ];
@@ -88,12 +82,6 @@ const LEGACY_SECTION_ALIASES = Object.freeze({
 });
 
 const CANCELLED_SESSION_STATUSES = new Set(['Cancelled', 'CancelledByMentor', 'CancelledByLearner', 'TransferredOut']);
-
-function toUtcIsoDate(val) {
-  if (!val) return null;
-  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(val) ? new Date(`${val}T00:00:00Z`) : parseUtcDate(val);
-  return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null;
-}
 
 export default function CohortWorkspacePage() {
   const { tr, trf } = useLocale();
@@ -126,11 +114,7 @@ export default function CohortWorkspacePage() {
     });
   };
 
-  const [showComplaintBox, setShowComplaintBox] = useState(false);
-  const [examDate, setExamDate] = useState('');
-  const [resultPublishedAt, setResultPublishedAt] = useState('');
-  const [retakeReason, setRetakeReason] = useState('');
-  const [retakeFile, setRetakeFile] = useState(null);
+  const [retakeOpen, setRetakeOpen] = useState(() => Boolean(searchParams.get('retakeRequestId')));
 
   const workspace = useLearnerCohortWorkspace({ includeCohorts: true, includeHomework: true });
   const { uid, courses, cohorts, homeworks, coursesQuery, cohortsQuery, busy, actionError, actionNotice, setActionError, setActionNotice, runAction } = workspace;
@@ -739,63 +723,27 @@ export default function CohortWorkspacePage() {
             )}
 
             {/* TAB 5: ĐÁNH GIÁ — nhận xét của Giáo viên và đánh giá do Học viên gửi */}
+            {activeSection === 'competency' && current && (
+              <LearnerCompetencySection enrollmentId={numericId} />
+            )}
+
             {activeSection === 'review' && (
               current.cohortId ? (
-                <div className="space-y-4">
-                  {isStartedOrCompleted && (
-                    <Card className="space-y-4 p-5">
-                      <CardHeader title={tr('Nhận xét Giáo viên về bạn')} />
-                      {completionQuery.isPending ? (
-                        <SakuraLoader variant="inline" size={18} context="data" delay={140} />
-                      ) : completionQuery.isError ? (
-                        <ContextualErrorState
-                          variant="inline"
-                          error={completionQuery.error}
-                          onRetry={() => completionQuery.refetch()}
-                          retrying={completionQuery.isFetching}
-                        />
-                      ) : publishedFeedbackList.length === 0 ? (
-                        <ContextualEmptyState
-                          variant="inline"
-                          size="sm"
-                          illustration="review"
-                          title={tr('Chưa có nhận xét nào được công bố.')}
-                        />
-                      ) : (
-                        <div className="space-y-2.5 text-xs">
-                          {publishedFeedbackList.map((feedback, index) => (
-                            <article key={`${feedback.publishedAtUtc}-${index}`} className="rp-overlay-inset space-y-2 p-3.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <UserAvatar src={feedback.mentorAvatarUrl} name={feedback.mentorName || tr('Giáo viên')} size="xs" />
-                                  <span className="font-semibold text-rp-text">{feedback.mentorName || tr('Giáo viên')}</span>
-                                </div>
-                                <span className="text-[12px] tabular-nums text-rp-text-muted">
-                                  {formatVnDateTime(feedback.publishedAtUtc)}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                {feedback.title && <span className="font-medium text-rp-text-2">{feedback.title}</span>}
-                                {feedback.score != null && (
-                                  <Badge tone="brand" icon={false} size="sm">
-                                    {trf('Điểm {0}', { 0: feedback.score })}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="whitespace-pre-wrap leading-relaxed text-rp-text-2">{feedback.feedback}</p>
-                            </article>
-                          ))}
-                        </div>
-                      )}
-                    </Card>
-                  )}
+                <div className="grid items-start gap-4 lg:grid-cols-2">
+                  <TeacherFeedbackCard
+                    items={publishedFeedbackList}
+                    loading={isStartedOrCompleted && completionQuery.isPending}
+                    error={completionQuery.isError ? completionQuery.error : null}
+                    onRetry={() => completionQuery.refetch()}
+                  />
                   <CohortMentorReviewSection
                     courseId={current.id}
                     summary={completionQuery.data || null}
-                    busy={busy}
-                    onRun={wrappedAction}
+                    cohortName={current.cohortName || title}
                   />
-                  <CohortLearningFeedbackPanel key={current.id} course={current} busy={busy} onRun={wrappedAction} />
+                  <div className="lg:col-span-2">
+                    <CohortLearningFeedbackPanel key={current.id} course={current} busy={busy} onRun={wrappedAction} compact />
+                  </div>
                 </div>
               ) : (
                 <Card className="p-6">
@@ -810,166 +758,24 @@ export default function CohortWorkspacePage() {
 
             {/* TAB 6: HỖ TRỢ (tách độc lập với Đánh giá) */}
             {activeSection === 'support' && (
-              <div className="space-y-5">
-                {current.cohortId && current.status !== 'Completed' && (
-                  <LearnerCohortTransferPanel course={current} cohorts={cohorts} busy={busy} onRun={wrappedAction} />
+              <CohortComplaintPanel
+                role="Learner"
+                course={current}
+                mentors={completionQuery.data?.mentors || []}
+                busy={busy}
+                onRun={wrappedAction}
+                toolbarExtra={(
+                  <RetakeSupportToggle course={current} open={retakeOpen} onToggle={() => setRetakeOpen((v) => !v)} />
                 )}
-
-                {(current.status === 'Completed' || (current.requests || []).length > 0) && (
-                  <Card className="space-y-4 p-5">
-                    <CardHeader title={tr('Hỗ trợ ôn lại khi trượt JLPT chính thức')} />
-                    <p className="text-xs text-rp-text-muted">
-                      {tr('Quản trị viên duyệt minh chứng và điều kiện nộp bài tập. Sau khi Quản trị viên duyệt, Giáo viên lập kế hoạch hỗ trợ ôn lại (không tự cấp buổi học miễn phí).')}
-                    </p>
-
-                    {current.status === 'Completed' && !(current.requests || []).some((r) => r.status === 'Pending') && (
-                      <form
-                        className="space-y-3 rounded-xl border border-rp-line bg-rp-bg-2/60 p-4"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          wrappedAction(async () => {
-                            const payload = new FormData();
-                            const utcExam = toUtcIsoDate(examDate);
-                            const utcPublished = toUtcIsoDate(resultPublishedAt);
-                            if (utcExam) payload.append('examDate', utcExam);
-                            if (utcPublished) payload.append('resultPublishedAt', utcPublished);
-                            payload.append('reason', retakeReason.trim());
-                            if (retakeFile) payload.append('evidence', retakeFile);
-                            await uploadRetakeEvidence(current.id, payload);
-                            setExamDate('');
-                            setResultPublishedAt('');
-                            setRetakeReason('');
-                            setRetakeFile(null);
-                          }, 'Đã gửi yêu cầu hỗ trợ JLPT lên Quản trị viên.');
-                        }}
-                      >
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <Field label={tr('Ngày thi JLPT')} required>
-                            <DateInput value={examDate} onChange={(e) => setExamDate(e.target.value)} required disabled={busy} />
-                          </Field>
-                          <Field label={tr('Ngày công bố kết quả')} required>
-                            <DateInput value={resultPublishedAt} onChange={(e) => setResultPublishedAt(e.target.value)} required disabled={busy} />
-                          </Field>
-                        </div>
-                        <Field label={tr('Lý do / Tường trình kết quả thi')} required>
-                          <Textarea
-                            required
-                            rows={3}
-                            maxLength={1000}
-                            disabled={busy}
-                            value={retakeReason}
-                            onChange={(e) => setRetakeReason(e.target.value)}
-                            placeholder={tr('Trình bày kết quả kỳ thi JLPT vừa qua và phần kỹ năng cần ôn lại…')}
-                          />
-                        </Field>
-                        <Field label={tr('Minh chứng chính thức (PDF/PNG/JPG ≤ 10 MB)')}>
-                          <FileUpload
-                            accept="application/pdf,image/png,image/jpeg"
-                            maxSizeMb={10}
-                            disabled={busy}
-                            value={retakeFile}
-                            onChange={(file) => setRetakeFile(file || null)}
-                          />
-                        </Field>
-                        <div className="flex justify-end">
-                          <Button
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            disabled={busy || !examDate || !resultPublishedAt || !retakeReason.trim()}
-                            loading={busy}
-                          >
-                            {tr('Gửi Quản trị viên xét duyệt')}
-                          </Button>
-                        </div>
-                      </form>
-                    )}
-
-                    {(current.requests || []).map((r) => (
-                      <article className="rp-overlay-inset space-y-2 p-4 text-xs" key={r.id}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Badge
-                            tone={r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'danger' : 'warning'}
-                            size="sm"
-                          >
-                            {tr(
-                              r.status === 'Approved'
-                                ? 'Đã duyệt'
-                                : r.status === 'Rejected'
-                                  ? 'Từ chối'
-                                  : r.status === 'Pending'
-                                    ? 'Chờ duyệt'
-                                    : r.status,
-                            )}
-                          </Badge>
-                          {r.hasEvidence && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => wrappedAction(() => openRetakeEvidence(current.id, r.id), 'Đã tải minh chứng riêng tư.')}
-                            >
-                              {tr('Tải minh chứng riêng tư')}
-                            </Button>
-                          )}
-                        </div>
-                        {r.reason && <p className="whitespace-pre-wrap text-rp-text">{r.reason}</p>}
-                        {r.decisionNote && (
-                          <Banner tone={r.status === 'Rejected' ? 'danger' : 'info'}>
-                            <strong>{tr('Ghi chú xét duyệt:')}</strong>{' '}{r.decisionNote}
-                          </Banner>
-                        )}
-                        {r.mentorSupportPlan && (
-                          <div className="space-y-1 rounded-xl border border-rp-brand-border bg-white p-3">
-                            <p className="font-semibold text-rp-brand-strong">{tr('Kế hoạch hỗ trợ ôn lại từ Giáo viên')}</p>
-                            <p className="whitespace-pre-wrap text-rp-text">{r.mentorSupportPlan}</p>
-                            {r.mentorSupportPlanAtUtc && (
-                              <p className="text-[12px] text-rp-text-muted">
-                                {trf('Cập nhật lúc {0}', { 0: formatVnDateTime(r.mentorSupportPlanAtUtc) })}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </article>
-                    ))}
-                  </Card>
-                )}
-
-                <Card className="p-5">
-                  <button
-                    type="button"
-                    onClick={() => setShowComplaintBox((v) => !v)}
-                    aria-expanded={showComplaintBox}
-                    aria-controls="cohort-complaint-panel"
-                    className="rp-focus flex w-full items-center justify-between gap-3 text-left"
-                  >
-                    <div>
-                      <h3 className="text-sm font-bold text-rp-text">{tr('Khiếu nại & hỗ trợ lớp học')}</h3>
-                      <p className="mt-0.5 text-xs text-rp-text-muted">
-                        {tr('Mở mục này khi bạn cần báo cáo chất lượng buổi học, lịch dạy hoặc cần Quản trị viên hỗ trợ.')}
-                      </p>
-                    </div>
-                    <ChevronDown aria-hidden="true" className="rp-disclosure-chevron h-4 w-4 shrink-0 text-rp-text-muted" />
-                  </button>
-                  <Collapsible open={showComplaintBox} id="cohort-complaint-panel">
-                    <div className="course-page mt-4 border-t border-rp-line pt-4" style={{ padding: '16px 0 0' }}>
-                      <CohortComplaintPanel
-                        role="Learner"
-                        course={current}
-                        mentors={completionQuery.data?.mentors || []}
-                        busy={busy}
-                        onRun={wrappedAction}
-                      />
-                    </div>
-                  </Collapsible>
-                </Card>
-
-                <div className="rp-overlay-inset flex items-center gap-2 px-4 py-3 text-xs text-rp-text-muted">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-rp-brand-strong" />
-                  <span>{tr('Các yêu cầu hỗ trợ và khiếu nại được lưu riêng theo từng lớp học để dễ theo dõi trạng thái xử lý.')}</span>
-                </div>
-              </div>
+                beforeList={showRetakeSupportEntry(current) ? (
+                  <RetakeSupportPanel
+                    course={current}
+                    open={retakeOpen}
+                    busy={busy}
+                    onRun={wrappedAction}
+                  />
+                ) : null}
+              />
             )}
           </>
         )}

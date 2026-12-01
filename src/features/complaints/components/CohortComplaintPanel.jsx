@@ -404,7 +404,7 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
   );
 }
 
-function LearnerComplaints({ course, mentors = [], busy, onRun }) {
+function LearnerComplaints({ course, mentors = [], busy, onRun, toolbarExtra = null, beforeList = null }) {
   const { tr } = useLocale();
   const underReview = course?.paymentState === 'PaidUnderReview' || course?.status === 'PaymentReview';
   const financialOnly = underReview || course?.cohortIsWorkspaceOpen === false;
@@ -465,7 +465,7 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
   };
 
   return (
-    <Card className="relative space-y-4">
+    <section className="relative space-y-4" aria-labelledby="learner-complaints-title">
       {query.isFetching && !query.isPending && (
         <div className="pointer-events-none sticky top-2 z-20 h-0 overflow-visible">
           <div className="flex justify-end">
@@ -478,25 +478,24 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="rp-type-card text-rp-text">
+          <h2 id="learner-complaints-title" className="rp-type-card text-rp-text">
             {tr('Khiếu nại & hỗ trợ')}
-            {query.isSuccess ? ` (${rows.length})` : ''}
           </h2>
-          <p className="mt-1 text-xs text-rp-text-muted">
-            {tr('Theo dõi các yêu cầu hỗ trợ đã gửi hoặc tạo khiếu nại mới khi có vấn đề về buổi học hoặc ghi danh.')}
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {toolbarExtra}
           <Button
             variant="primary"
             size="sm"
             disabled={busy || !course}
             onClick={() => openModal(false)}
           >
-            {tr('Gửi khiếu nại mới')}
+            {tr('Gửi yêu cầu')}
           </Button>
         </div>
       </div>
+
+      {beforeList}
 
       {underReview && (
         <Banner
@@ -635,7 +634,7 @@ function LearnerComplaints({ course, mentors = [], busy, onRun }) {
           </OverlayCard>
         </form>
       </Modal>
-    </Card>
+    </section>
   );
 }
 
@@ -647,6 +646,8 @@ export default function CohortComplaintPanel({
   mentors = [],
   busy = false,
   onRun,
+  toolbarExtra = null,
+  beforeList = null,
 }) {
   if (role === 'Mentor') {
     return (
@@ -665,6 +666,8 @@ export default function CohortComplaintPanel({
       mentors={mentors}
       busy={busy}
       onRun={onRun}
+      toolbarExtra={toolbarExtra}
+      beforeList={beforeList}
     />
   );
 }

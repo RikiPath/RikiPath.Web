@@ -16,7 +16,6 @@ export const jaSidebarCounters = {
   '{0} yêu cầu ôn lại JLPT chờ duyệt': '承認待ちのJLPT再学習申請 {0}件',
   '{0} đề xuất lịch dạy chờ duyệt': '承認待ちの指導スケジュール提案 {0}件',
   '{0} yêu cầu đổi hoặc hủy lịch chờ xử lý': '対応待ちの日程変更・キャンセル申請 {0}件',
-  '{0} yêu cầu chuyển lớp chờ duyệt': '承認待ちのクラス変更申請 {0}件',
   '{0} khiếu nại khóa học cần xử lý': '対応待ちのコース申し立て {0}件',
   '{0} hồ sơ Giáo viên chờ xét duyệt': '審査待ちの講師プロフィール {0}件',
   '{0} mục nội dung chờ duyệt': '承認待ちの教材コンテンツ {0}件',

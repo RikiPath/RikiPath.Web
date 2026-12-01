@@ -18,15 +18,16 @@ import {
   Button,
   Card,
   CustomSelect,
-  FeatureIcon,
   Field,
   IconButton,
   Input,
   PageContainer,
-  PageHeader,
   Textarea,
   notify,
 } from '@/components/ui';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import { formatEntityTypeLabel } from '@/features/content-author/utils/contentStatusModel.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   confirmContentPlan,
   confirmKanjiSuggestions,
@@ -156,7 +157,8 @@ export default function ContentPlanStudio() {
     onSuccess: (data) => {
       setBatchId(data.batchId || '');
       queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
-      queryClient.invalidateQueries({ queryKey: ['manual-content'] });
+      queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
+      void invalidateSidebarCounters(queryClient);
       const msg = trf('Đã lưu {0} bản nháp từ trợ lý. Bạn có thể mở Biên soạn nội dung hoặc Nội dung của tôi để rà soát và gửi duyệt.', {
         0: data.submittedCount,
       });
@@ -209,7 +211,8 @@ export default function ContentPlanStudio() {
     onSuccess: (data) => {
       setBatchId(data.batchId || '');
       queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
-      queryClient.invalidateQueries({ queryKey: ['manual-content'] });
+      queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
+      void invalidateSidebarCounters(queryClient);
       const msg = trf('Đã lưu {0} bản nháp Kanji. Mở Biên soạn nội dung để rà soát và gửi duyệt.', {
         0: data.submittedCount,
       });
@@ -279,15 +282,11 @@ export default function ContentPlanStudio() {
   return (
     <ContentAuthorShell pathname="/content-plan" breadcrumb={tr('Trợ lý biên soạn')}>
       <PageContainer as="div" data-page="content-plan" width="default" className="space-y-5">
-        <PageHeader
+        <AuthorPageHeaderCard
+          feature="ai"
           eyebrow={tr('Hỗ trợ AI · Trợ lý biên soạn')}
-          title={
-            <span className="inline-flex flex-wrap items-center gap-2.5">
-              <FeatureIcon feature="ai" size="lg" />
-              <span>{tr('Trợ lý biên soạn')}</span>
-              <Badge tone="brand" size="sm" icon={false}>{tr('Hỗ trợ AI')}</Badge>
-            </span>
-          }
+          title={tr('Trợ lý biên soạn')}
+          badges={<Badge tone="brand" size="sm" icon={false}>{tr('Hỗ trợ AI')}</Badge>}
           description={tr('Biến mô tả ngắn thành dàn ý và bản nháp học liệu có cấu trúc; bạn kiểm tra trực tiếp rồi lưu thành bản nháp chờ gửi duyệt.')}
           actions={
             <Link
@@ -508,7 +507,7 @@ export default function ContentPlanStudio() {
                       <span className="rp-num-center flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold leading-none text-rp-brand-strong">
                         {index + 1}
                       </span>
-                      <Badge tone="brand" size="sm" icon={false}>{task.type}</Badge>
+                      <Badge tone="brand" size="sm" icon={false}>{formatEntityTypeLabel(task.type, tr)}</Badge>
                     </div>
                     <IconButton
                       icon={Trash2}

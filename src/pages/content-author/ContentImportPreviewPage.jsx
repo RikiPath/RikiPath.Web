@@ -8,8 +8,11 @@ import WorkbookPreview from './WorkbookPreview.jsx';
 import { workbookEditKey } from '@/features/content-author/utils/workbookModel.js';
 
 import { ContentAuthorShell } from '@/layouts';
-import { Button, CustomSelect, EmptyState, FeatureIcon, Modal, PageContainer, PageHeader, RichQuestionText, SakuraLoader, Tabs } from '@/components/ui';
+import { Button, CustomSelect, DataPanel, EmptyState, Modal, PageContainer, RichQuestionText, SakuraLoader, Tabs } from '@/components/ui';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import CurriculumPackageImportPanel from '@/features/content-author/components/CurriculumPackageImportPanel.jsx';
 import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
 import {
@@ -49,7 +52,7 @@ const FIELD_LABELS = {
     onYomi: 'Âm On',
     kunYomi: 'Âm Kun',
     strokeCount: 'Số nét',
-    certificateLevelCode: 'Level',
+    certificateLevelCode: 'Cấp độ',
     certificateLevelId: 'ID Cấp độ',
     lessonTitle: 'Bài học',
     // Vocabulary
@@ -57,7 +60,7 @@ const FIELD_LABELS = {
     reading: 'Cách đọc',
     exampleSentence: 'Câu ví dụ',
     exampleSentenceMeaning: 'Nghĩa câu ví dụ',
-    audioUrl: 'Audio',
+    audioUrl: 'Đường dẫn âm thanh',
     // Grammar & Lesson
     title: 'Tiêu đề',
     structure: 'Cấu trúc',
@@ -117,6 +120,7 @@ function DiffModal({ row, entityType, onClose }) {
       open={Boolean(row)}
       onClose={onClose}
       size="xl"
+      variant="detail"
       title={
         <span className="inline-flex flex-wrap items-center gap-2">
           <span>{tr('So sánh dữ liệu:')} <span className="text-rp-brand-strong">{row.rowKey}</span></span>
@@ -504,7 +508,7 @@ function SummaryCard({ action, value, active, onClick }) {
     );
 }
 
-function ListeningAudioUpload() {
+function ListeningAudioUpload({ active = true }) {
   const { trf, tr } = useLocale();
     const [uploading, setUploading] = useState(false);
     const [files, setFiles] = useState([]);
@@ -515,7 +519,7 @@ function ListeningAudioUpload() {
         if (!selected.length || uploading) return;
         setUploading(true);
         const toastKey = 'import-audio-upload';
-        notify.loading(trf('Đang tải {0} tệp âm thanh MP3…', { 0: selected.length }), '', { key: toastKey, maxWaitMs: 45000 });
+        notify.loading(trf('Đang tải {0} tệp âm thanh…', { 0: selected.length }), '', { key: toastKey, maxWaitMs: 45000 });
         let okCount = 0;
         let failCount = 0;
         try {
@@ -545,16 +549,16 @@ function ListeningAudioUpload() {
     }
 
     return <section className="rounded-xl border border-rp-line bg-white p-5">
-        <h2 className="font-semibold text-rp-text">{tr('Audio Nghe hiểu cho đề JLPT N5–N2')}</h2>
+        <h2 className="font-semibold text-rp-text">{tr('Tệp nghe hiểu cho đề JLPT N5–N2')}</h2>
         <p className="mt-1 text-sm text-slate-600">
-            {tr('Đề cần đủ Từ vựng, Ngữ pháp, Đọc hiểu và Nghe hiểu. Tải MP3 lên rồi dán đường dẫn của từng câu nghe vào cột AudioUrl trong sheet Mock Test. Dùng ImageUrl cho ảnh câu hỏi và Option1ImageUrl đến Option4ImageUrl cho ảnh đáp án.')}
+            {tr('Đề cần đủ Từ vựng, Ngữ pháp, Đọc hiểu và Nghe hiểu. Tải tệp MP3 hoặc WAV lên rồi dán đường dẫn của từng câu nghe vào cột AudioUrl trong bảng đề thi.')}
         </p>
         <label className="mt-3 block text-sm font-medium text-slate-700">
-            {tr('Chọn file MP3')}
-            <input type="file" accept=".mp3,audio/mpeg" multiple disabled={uploading}
+            {tr('Chọn tệp âm thanh (MP3 / WAV)')}
+            <input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" multiple disabled={uploading}
                 onChange={uploadSelected} className="ml-3 max-w-full text-sm" />
         </label>
-        {uploading && <SakuraLoader variant="inline" size={16} context="data" label={tr('Đang tải audio…')} className="mt-2" />}
+        {uploading && <SakuraLoader variant="inline" size={16} context="data" label={tr('Đang tải tệp âm thanh…')} className="mt-2" />}
         {files.length > 0 && <ul className="mt-3 space-y-2 text-sm">
             {files.map((file, index) => <li key={index} className="rounded-lg bg-rp-brand-tint p-2">
                 <span className="font-medium">{file.name}</span>
@@ -562,7 +566,7 @@ function ListeningAudioUpload() {
                     ? <p role="alert" className="mt-1 text-rose-700">{file.error}</p>
                     : <input readOnly aria-label={'AudioUrl của ' + file.name} value={file.url}
                         onFocus={(event) => event.target.select()} className="mt-1 w-full rounded border border-slate-300 bg-white p-2" />}
-                {file.url && <AudioTranscriptPanel audioUrl={file.url} />}
+                {file.url && <AudioTranscriptPanel audioUrl={file.url} active={active} />}
             </li>)}
         </ul>}
     </section>;
@@ -646,7 +650,7 @@ function mediaUrlsFromSheets(sheets, kind) {
     return [...urls];
 }
 
-function ContentImportPreviewPage() {
+function ContentImportPreviewPage({ active = true }) {
   const { tr, trf } = useLocale();
     const { pathname } = useLocation();
     const { user } = useAuth();
@@ -675,6 +679,8 @@ function ContentImportPreviewPage() {
         void queryClient.invalidateQueries({ queryKey: ['author-import-batches', user?.userId] });
         void queryClient.invalidateQueries({ queryKey: ['author-import-batch', user?.userId, savedBatchId] });
         void queryClient.invalidateQueries({ queryKey: ['manual-content-items', user?.userId] });
+        void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+        void invalidateSidebarCounters(queryClient);
     }
 
     const submitReview = useMutation({
@@ -873,15 +879,11 @@ function ContentImportPreviewPage() {
     return (
         <ContentAuthorShell pathname={pathname} breadcrumb={tr('Nhập Excel')}>
         <PageContainer as="div" width="default" className="space-y-5">
-            <PageHeader
+            <AuthorPageHeaderCard
+                feature="overview"
                 eyebrow={tr('Nhập học liệu hàng loạt')}
-                title={
-                    <span className="inline-flex items-center gap-2.5">
-                        <FeatureIcon feature="overview" size="lg" />
-                        <span>{tr('Nhập Excel')}</span>
-                    </span>
-                }
-                description={tr('Tải tệp .xlsx để đối chiếu dữ liệu, chỉnh sửa trực tiếp nếu cần, lưu lô nháp hoặc gửi Quản trị viên duyệt.')}
+                title={tr('Nhập học liệu & Gói giáo trình')}
+                description={tr('Tải tệp Excel, JSON, gói nén, PDF hoặc nhập gói giáo trình chuẩn JLPT N5–N2 để đối chiếu, lưu lô nháp và gửi Quản trị viên duyệt.')}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         <Button as={Link} to="?view=history" variant="secondary" size="sm" icon={History}>
@@ -894,23 +896,30 @@ function ContentImportPreviewPage() {
                 }
             />
 
-            <Tabs
-                variant="pill"
-                value={importMode}
-                onChange={setImportMode}
-                tabs={[
-                    { value: 'unified', label: tr('Nhập đa định dạng & 7 Mẫu chuẩn') },
-                    { value: 'legacy-excel', label: tr('Nhập Excel giáo trình') },
-                ]}
-            />
+            <DataPanel compact padding="sm">
+                <Tabs
+                    variant="pill"
+                    value={importMode}
+                    onChange={setImportMode}
+                    tabs={[
+                        { value: 'unified', label: tr('Nhập đa định dạng & 7 mẫu chuẩn') },
+                        { value: 'curriculum-package', label: tr('Gói giáo trình JLPT N5–N2') },
+                        { value: 'legacy-excel', label: tr('Nhập Excel giáo trình') },
+                    ]}
+                />
+            </DataPanel>
 
             {importMode === 'unified' ? (
                 <UnifiedMultiFormatImportPanel
                     onConfirmed={() => queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] })}
                 />
+            ) : importMode === 'curriculum-package' ? (
+                <CurriculumPackageImportPanel
+                    onBatchChanged={(res) => refreshAuthorContent(res?.batchId)}
+                />
             ) : (
             <>
-            {(!entityType || entityType === 'MockTest') && <ListeningAudioUpload />}
+            {(!entityType || entityType === 'MockTest') && <ListeningAudioUpload active={active} />}
             <ContentImageUpload />
 
             {/* ---- Upload Card ---- */}
@@ -1031,7 +1040,7 @@ function ContentImportPreviewPage() {
                 <p className="mt-2 text-slate-600">Bản chép lời được lưu theo câu nghe để AI phân tích và giải thích đáp án.</p>
                 {importedAudioUrls.map(url => <div key={url} className="mt-3">
                     <p className="break-all text-xs text-slate-500">{url}</p>
-                    <AudioTranscriptPanel audioUrl={url} />
+                    <AudioTranscriptPanel audioUrl={url} active={active} />
                 </div>)}
             </details>}
 
@@ -1303,7 +1312,7 @@ function ImportWorkspace({ visible }) {
     if (!visible && !opened) return null;
 
     // Keep the file, edits, and pending requests mounted when the author switches pages.
-    return <div hidden={!visible}><ContentImportPreviewPage /></div>;
+    return <div hidden={!visible}><ContentImportPreviewPage active={visible} /></div>;
 }
 
 export function PersistentContentImport() {

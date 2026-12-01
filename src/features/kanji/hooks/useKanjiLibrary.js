@@ -119,9 +119,7 @@ export function useKanjiLibrary({ enabled = true } = {}) {
           },
         ];
       });
-      queryClient.invalidateQueries({ queryKey: ['kanji-writing-scores'] });
-      queryClient.invalidateQueries({ queryKey: ['kanji-writing-due'] });
-      queryClient.invalidateQueries({ queryKey: ['learner'] });
+      queryClient.invalidateQueries({ queryKey: ['kanji-writing-due', userKey] });
       queryClient.invalidateQueries({ queryKey: ['streak'] });
       notify.success(translateText('Đã ghi nhận kết quả luyện viết Kanji.'), '', {
         key: `kanji-write-${res.kanjiId}`,

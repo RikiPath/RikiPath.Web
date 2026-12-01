@@ -117,7 +117,9 @@ export default function HomeworkGradingWorkspace({
   }
   const reviewedRevision = item ? (seenRevision[item.id] ?? currentRevision) : null;
   const submissionChanged = Boolean(item && currentRevision != null && reviewedRevision != null && currentRevision !== reviewedRevision);
-  const readOnlyResult = Boolean(item?.publishedGrade && !editingGraded[item.id]);
+  // Completed class: learning records are read-only (Backend capability); no editing, no grading.
+  const classLocked = Boolean(item?.classCompleted || group?.classCompleted || queue.some((row) => row.classCompleted));
+  const readOnlyResult = Boolean(item?.publishedGrade && (classLocked || !editingGraded[item.id]));
 
   const setDraft = (patch) => item && setDrafts((cur) => ({ ...cur, [item.id]: { ...draft, ...patch } }));
   const discardDraft = (rowId) => setDrafts((cur) => {
@@ -279,7 +281,9 @@ export default function HomeworkGradingWorkspace({
       </div>
       {queue.length > 0 && pendingCount === 0 && (
         <Banner tone="success" title={tr('Đã chấm xong các bài đã nộp')}>
-          {tr('Kết quả đã được công bố cho học viên. Học viên khác vẫn có thể nộp bài nếu còn trong hạn.')}
+          {classLocked
+            ? tr('Kết quả đã được công bố cho học viên.')
+            : tr('Kết quả đã được công bố cho học viên. Học viên khác vẫn có thể nộp bài nếu còn trong hạn.')}
         </Banner>
       )}
     </Card>
@@ -348,11 +352,16 @@ export default function HomeworkGradingWorkspace({
         {/* Vùng phải — chấm bài */}
         <div className="min-w-0 lg:sticky lg:top-4">
           <Card>
-            {readOnlyResult ? (
+            {classLocked && !item.publishedGrade ? (
+              <div className="space-y-2">
+                <OverlayCardHeader icon={ClipboardCheck} title="Chưa có kết quả" />
+                <p className="m-0 text-[13px] leading-6 text-rp-text-2">{tr('Lớp học đã hoàn thành; bài này không còn được chấm.')}</p>
+              </div>
+            ) : readOnlyResult ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <OverlayCardHeader icon={ClipboardCheck} title="Kết quả đã công bố" />
-                  {!busy && (
+                  {!busy && !classLocked && (
                     <Button variant="ghost" size="sm" icon={PencilLine} onClick={() => setEditingGraded((cur) => ({ ...cur, [item.id]: true }))}>
                       {tr('Sửa kết quả')}
                     </Button>

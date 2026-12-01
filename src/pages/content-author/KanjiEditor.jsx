@@ -40,7 +40,7 @@ export default function KanjiEditor() {
           align: 'left',
           render: (row) => (
             <span className="rp-jp text-xs text-rp-text-2">
-              {[row.onYomi && `On: ${row.onYomi}`, row.kunYomi && `Kun: ${row.kunYomi}`].filter(Boolean).join(' · ') || '—'}
+              {[row.onYomi && `Âm On: ${row.onYomi}`, row.kunYomi && `Âm Kun: ${row.kunYomi}`].filter(Boolean).join(' · ') || '—'}
             </span>
           ),
         },

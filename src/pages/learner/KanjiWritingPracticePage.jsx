@@ -1,221 +1,399 @@
-import { useState } from 'react';
-import { PenLine, PlayCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { LearnerShell } from '@/layouts';
+import { PageContainer } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import KanjiLesson from '@/features/kanji/components/KanjiLesson.jsx';
-import KanaStrokeDialog from '@/features/kanji/components/KanaStrokeDialog.jsx';
-import KanaAudioButton from '@/features/kanji/components/KanaAudioButton.jsx';
-import { kanaFamily } from '@/features/kanji/components/kanaFamilies.js';
+import KanaLibraryView from '@/features/kanji/components/KanaLibraryView.jsx';
+import KanaDetailView from '@/features/kanji/components/KanaDetailView.jsx';
+import CharacterPracticeModal from '@/features/kanji/components/CharacterPracticeModal.jsx';
+import HandwritingSearchModal from '@/features/kanji/components/HandwritingSearchModal.jsx';
+import { getAllKanaVariants, getGojuonRows, getKanaMeta } from '@/features/kanji/components/kanaFamilies.js';
 import { useKanjiLibrary } from '@/features/kanji/hooks/useKanjiLibrary.js';
-import { playKanaAudio } from '@/features/kanji/utils/kanaAudio.js';
-import { hasKanaStrokeData } from '@/features/kanji/utils/kanaCharData.js';
-import { Button, ContextualErrorState, EmptyState, SakuraLoader, Tabs } from '@/components/ui';
-import { IllustratedPageHeader } from '@/features/learner-ui';
 import { useKanaWritingPractice } from '@/features/kanji/hooks/useKanaWritingPractice.js';
+import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
 
+function getScriptFromParams(searchParams) {
+  const raw = searchParams.get('type');
+  if (raw === 'hiragana' || raw === 'katakana') return raw;
+  return 'kanji';
+}
+
+function buildFilterSnapshot(script, params) {
+  if (script === 'kanji') {
+    return {
+      level: params.get('level') || 'ALL',
+      status: params.get('status') || 'all',
+      q: params.get('q') || '',
+      page: Math.max(1, Number(params.get('page')) || 1),
+    };
+  }
+  return {
+    scope: params.get('scope') === 'due' ? 'due' : 'all',
+    q: params.get('q') || '',
+  };
+}
+
+function applySnapshotToParams(nextParams, script, snap) {
+  if (script === 'kanji') {
+    if (snap?.level && snap.level !== 'ALL') nextParams.set('level', snap.level);
+    if (snap?.status && snap.status !== 'all') nextParams.set('status', snap.status);
+    if (snap?.q) nextParams.set('q', snap.q);
+    if (snap?.page > 1) nextParams.set('page', String(snap.page));
+  } else {
+    if (snap?.scope === 'due') nextParams.set('scope', 'due');
+    if (snap?.q) nextParams.set('q', snap.q);
+  }
+}
 
 export default function KanjiWritingPracticePage() {
-  const { trf, locale, tr } = useLocale();
-  const [searchParams] = useSearchParams();
-  const [kanaScope, setKanaScope] = useState('all');
-  const requestedType = searchParams.get('type');
-  const isKana = requestedType === 'hiragana' || requestedType === 'katakana';
-  const kanaType = requestedType === 'katakana' ? 'Katakana' : requestedType === 'hiragana' ? 'Hiragana' : null;
+  const { tr } = useLocale();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const script = getScriptFromParams(searchParams);
+  const isKana = script === 'hiragana' || script === 'katakana';
+  const selectedChar = searchParams.get('char') || '';
+
+  // Script-scoped filter values stored in URL query params (browser Back/Forward friendly).
+  const kanaScope = isKana && searchParams.get('scope') === 'due' ? 'due' : 'all';
+  const kanaKeyword = isKana ? (searchParams.get('q') || '') : '';
+  const kanjiKeyword = !isKana ? (searchParams.get('q') || '') : '';
+  const kanjiLevel = !isKana ? (searchParams.get('level') || 'ALL') : 'ALL';
+  const kanjiStatus = !isKana ? (searchParams.get('status') || 'all') : 'all';
+  const kanjiPage = !isKana ? Math.max(1, Number(searchParams.get('page')) || 1) : 1;
+
+  // Preserve per-script filters & scroll positions when entering detail or jumping scripts via Handwriting Search.
+  const scrollByScriptRef = useRef({ hiragana: 0, katakana: 0, kanji: 0 });
+  const filtersByScriptRef = useRef({});
+  const prevLocationKeyRef = useRef(`${script}:${Boolean(selectedChar)}`);
+
+  const [handwritingOpen, setHandwritingOpen] = useState(false);
+  const [handwritingScope, setHandwritingScope] = useState(script);
+
+  const [practiceModal, setPracticeModal] = useState({ open: false, script: null, mode: 'guide' });
+
+  const kanaType = script === 'katakana' ? 'Katakana' : script === 'hiragana' ? 'Hiragana' : null;
   const kana = useKanaWritingPractice(kanaType, kanaScope);
-  const [pickedKana, setPickedKana] = useState(null);
-  const [openedKana, setOpenedKana] = useState(null);
-  const [writingTab, setWritingTab] = useState('guide');
-  const kanaLabel = requestedType === 'katakana' ? 'Katakana' : 'Hiragana';
-  const kanjiLibrary = useKanjiLibrary({ enabled: !isKana });
 
-  function changeScope(value) {
-    setPickedKana(null);
-    setOpenedKana(null);
-    setKanaScope(value);
-  }
-  function openKana(character, index, openModal = false, tab = 'guide') {
-    kana.selectItem(index);
-    const selection = { id: character.kanaCharacterId, type: kanaType, scope: kanaScope };
-    setPickedKana(selection);
-    setWritingTab(tab);
-    setOpenedKana(openModal ? selection : null);
-  }
+  // Lazy-enable Kanji catalog on Hiragana/Katakana ONLY when user switches Handwriting Search into Kanji.
+  const kanjiLibrary = useKanjiLibrary({
+    enabled: !isKana || (handwritingOpen && handwritingScope === 'kanji'),
+  });
 
-  function handleFamilyTileClick(tile) {
-    const matchIndex = kana.queue.findIndex((row) => row.character === tile.kana);
-    if (matchIndex >= 0 && hasKanaStrokeData(tile.kana)) {
-      const target = kana.queue[matchIndex];
-      openKana(target, matchIndex, true, writingTab);
-      return;
+  // Persist latest script filter snapshot synchronously in ref.
+  useEffect(() => {
+    filtersByScriptRef.current[script] = buildFilterSnapshot(script, searchParams);
+  }, [script, searchParams]);
+
+  // Restore scroll when returning from Character Detail -> Library (including browser Back button).
+  useEffect(() => {
+    const nextKey = `${script}:${Boolean(selectedChar)}`;
+    const prevKey = prevLocationKeyRef.current;
+    prevLocationKeyRef.current = nextKey;
+
+    if (prevKey !== nextKey && !selectedChar) {
+      const savedY = scrollByScriptRef.current[script] || 0;
+      const frame = requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'auto' });
+      });
+      return () => cancelAnimationFrame(frame);
     }
-    playKanaAudio(null, tile.kana);
-  }
+    if (prevKey !== nextKey && selectedChar) {
+      const frame = requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    return undefined;
+  }, [script, selectedChar]);
 
-  const scopeSwitch = (
-    <Tabs
-      variant="pill"
-      size="md"
-      label={tr('Phạm vi luyện tập')}
-      value={kanaScope}
-      onChange={changeScope}
-      tabs={[
-        { value: 'due', label: 'Cần ôn' },
-        { value: 'all', label: 'Cả bảng' },
-      ]}
-    />
+  const updateParams = (mutator, { replace = false } = {}) => {
+    const next = new URLSearchParams(searchParams);
+    mutator(next);
+    setSearchParams(next, { replace });
+  };
+
+  // Enrich active Kana items for detail & practice stepping
+  const kanaQueueByChar = useMemo(() => {
+    const map = new Map();
+    for (const row of kana.queue || []) {
+      if (row?.character) map.set(row.character, row);
+    }
+    return map;
+  }, [kana.queue]);
+
+  const resolveKanaItem = (char) => {
+    if (!char) return null;
+    const apiRow = kanaQueueByChar.get(char);
+    const meta = getKanaMeta(char);
+    if (!apiRow && !meta) return null;
+    return {
+      character: char,
+      romaji: apiRow?.romaji || meta?.romaji || '',
+      audioUrl: apiRow?.audioUrl || null,
+      kanaCharacterId: apiRow?.kanaCharacterId ?? null,
+      strokeCount: apiRow?.strokeCount ?? null,
+      isNew: apiRow ? Boolean(apiRow.isNew) : true,
+      practiced: Boolean(
+        kana.practicedLocal?.has(char) ||
+        apiRow?.practiced ||
+        (apiRow && apiRow.isNew === false),
+      ),
+    };
+  };
+
+  const activeKanaItem = isKana && selectedChar ? resolveKanaItem(selectedChar) : null;
+
+  // Ordered Kana list for Prev/Next navigation inside Detail and Shared Practice Modal
+  const kanaNavList = useMemo(() => {
+    if (!isKana) return [];
+    const q = kanaKeyword.trim().toLowerCase();
+    if (kanaScope === 'due') {
+      const list = (kana.queue || [])
+        .filter((row) => !q || row.character.includes(q) || String(row.romaji || '').toLowerCase().includes(q))
+        .map((row) => row.character);
+      return list;
+    }
+    if (q) {
+      return getAllKanaVariants(script)
+        .filter((entry) => entry.character.includes(q) || String(entry.romaji || '').toLowerCase().includes(q))
+        .map((entry) => entry.character);
+    }
+    const meta = selectedChar ? getKanaMeta(selectedChar) : null;
+    if (meta && meta.variantType !== 'basic') {
+      return getAllKanaVariants(script).map((entry) => entry.character);
+    }
+    return getGojuonRows(script).flatMap((row) => row.cells.filter(Boolean).map((cell) => cell.character));
+  }, [isKana, script, kanaScope, kanaKeyword, kana.queue, selectedChar]);
+
+  const filteredKanjiList = useMemo(
+    () => (
+      isKana
+        ? []
+        : filterKanjiCatalog(kanjiLibrary.items, {
+            keyword: kanjiKeyword,
+            level: kanjiLevel,
+            status: kanjiStatus,
+          })
+    ),
+    [isKana, kanjiLibrary.items, kanjiKeyword, kanjiLevel, kanjiStatus],
   );
 
-  let content;
-  if (isKana) {
-    const item = pickedKana?.type === kanaType && pickedKana?.scope === kanaScope
-      ? kana.queue.find((row) => row.kanaCharacterId === pickedKana.id) || null : null;
-    const dialogItem = openedKana?.type === kanaType && openedKana?.scope === kanaScope
-      ? kana.queue.find((row) => row.kanaCharacterId === openedKana.id) || null : null;
-    const family = item ? kanaFamily(item.character, requestedType === 'katakana' ? 'kata' : 'hira') : null;
-    const dialogIndex = dialogItem ? kana.queue.findIndex((row) => row.kanaCharacterId === dialogItem.kanaCharacterId) : -1;
-    const nextKana = dialogIndex >= 0 ? kana.queue[dialogIndex + 1] : null;
-    content = (
-      <section className="rp-container-reading rp-cq space-y-5 py-[var(--rp-space-page-y)]">
-        <IllustratedPageHeader
-          icon="kana"
-          tone="sakura"
-          compact
-          eyebrow={tr('Bảng chữ cái tiếng Nhật')}
-          title={locale === 'ja' ? `${kanaLabel}の練習` : trf('Luyện {0}', { 0: kanaLabel })}
-          description={item ? (family?.name || item.romaji) : tr('Chọn một chữ trên bảng để xem tenten, maru và âm ghép.')}
-          actions={
-            item ? (
-              <Button variant="secondary" size="md" onClick={() => { setPickedKana(null); setOpenedKana(null); }}>
-                {tr('Về bảng')}
-              </Button>
-            ) : scopeSwitch
-          }
-        />
-        {kana.loading && !kana.queue.length && <SakuraLoader variant="section" context="writing" delay={160} />}
-        {kana.error && !kana.queue.length && (
-          <ContextualErrorState
-            className="mt-6"
-            error={kana.rawError}
-            title={tr('Chưa tải được bảng Kana')}
-            description={kana.error}
-            onRetry={() => kana.reload()}
-            retrying={kana.retrying}
-          />
-        )}
-        {!kana.loading && !kana.error && !kana.queue.length && (
-          <EmptyState
-            variant="card"
-            illustration="kanji"
-            title={tr('Chưa có chữ cần ôn.')}
-            className="mx-auto mt-6 max-w-xl"
-            action={kanaScope === 'due' && (
-              <Button variant="soft" size="md" onClick={() => changeScope('all')}>
-                {tr('Mở cả bảng Kana')}
-              </Button>
-            )}
-          />
-        )}
-        {!kana.loading && !item && kana.queue.length > 0 && (
-          <div
-            style={kanaScope === 'all' ? undefined : { '--rp-grid-min': '8.25rem' }}
-            className={
-              kanaScope === 'all'
-                ? 'mt-6 grid grid-cols-2 gap-3 min-[420px]:grid-cols-3 sm:grid-cols-5'
-                : 'rp-fluid-grid-fill mt-6'
-            }
-          >
-            {kana.queue.map((character, index) => (
-              <div key={character.kanaCharacterId} className="rounded-2xl border border-rp-line bg-white p-2 text-center shadow-rp-xs transition-colors hover:border-rp-brand-border">
-                <button
-                  type="button"
-                  onClick={() => openKana(character, index, false)}
-                  aria-label={trf('Xem cách viết {0} ({1})', { 0: character.character, 1: character.romaji })}
-                  className="rp-focus block w-full rounded-xl px-2 py-3"
-                >
-                  <span className="block text-[32px] leading-none text-rp-text" style={{ fontFamily: '"Yu Gothic", sans-serif' }}>{character.character}</span>
-                  <span className="mt-1 block text-[12px] text-rp-text-muted">{character.romaji}</span>
-                </button>
-                <KanaAudioButton audioUrl={character.audioUrl} character={character.character} compact />
-              </div>
-            ))}
-          </div>
-        )}
-        {item && (
-          <div className="mt-6 space-y-5">
-            <div className="flex items-center gap-4">
-              <p className="text-[72px] leading-none text-rp-text" style={{ fontFamily: '"Yu Gothic", sans-serif' }}>{item.character}</p>
-              <div>
-                <p className="text-[18px] font-semibold text-rp-text">{item.romaji}</p>
-                <p className="text-[13px] text-rp-text-muted">{family?.name || kanaLabel}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" onClick={() => { setWritingTab('practice'); setOpenedKana(pickedKana); }} icon={PenLine}>
-                {tr('Bắt đầu luyện viết')}
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => { setWritingTab('guide'); setOpenedKana(pickedKana); }} icon={PlayCircle}>
-                {tr('Xem hướng dẫn từng nét')}
-              </Button>
-              <KanaAudioButton audioUrl={item.audioUrl} character={item.character} />
-            </div>
-            {(family?.sections || []).map((section) => (
-              <section key={section.title}>
-                <div className="flex items-baseline gap-2">
-                  <h2 className="text-[15px] font-semibold text-rp-text">{tr(section.title)}</h2>
-                  {section.hint ? <p className="text-[12px] text-rp-text-muted">{tr(section.hint)}</p> : null}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {section.items.map((tile) => {
-                    const current = tile.kana === item.character;
-                    return (
-                      <button
-                        key={`${section.title}-${tile.kana}`}
-                        type="button"
-                        onClick={() => handleFamilyTileClick(tile)}
-                        aria-label={trf('Nghe hoặc luyện chữ {0} ({1})', { 0: tile.kana, 1: tile.romaji })}
-                        className={`rp-focus grid h-[76px] w-[76px] place-items-center rounded-2xl border transition-colors ${
-                          current
-                            ? 'border-rp-brand-pressed bg-rp-brand-pressed text-white'
-                            : 'border-rp-line bg-white text-rp-text hover:border-rp-brand-border hover:bg-rp-brand-tint/40'
-                        }`}
-                      >
-                        <span className="text-[28px] leading-none" style={{ fontFamily: '"Yu Gothic", sans-serif' }}>{tile.kana}</span>
-                        <span className={`text-[11px] ${current ? 'text-white/80' : 'text-rp-text-muted'}`}>{tile.romaji}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-            {family && family.sections.length === 1 ? (
-              <p className="text-[13px] text-rp-text-muted">{tr('Chữ này không thêm tenten, maru hay âm ghép.')}</p>
-            ) : null}
-          </div>
-        )}
-        {dialogItem && (
-          <KanaStrokeDialog
-            key={kanaType + '-' + dialogItem.kanaCharacterId}
-            item={dialogItem}
-            type={kanaLabel}
-            tab={writingTab}
-            onTabChange={setWritingTab}
-            onClose={() => setOpenedKana(null)}
-            onSubmitResult={kana.submitResult}
-            lastResult={kana.lastResult}
-            saveError={kana.error}
-            onNext={nextKana ? () => openKana(nextKana, dialogIndex + 1, true, writingTab) : undefined}
-          />
-        )}
-      </section>
-    );
-  } else {
-    content = <KanjiLesson library={kanjiLibrary} />;
-  }
+  const activeKanjiItem = useMemo(() => {
+    if (isKana || !selectedChar) return null;
+    return kanjiLibrary.items.find((row) => row.character === selectedChar) || null;
+  }, [isKana, selectedChar, kanjiLibrary.items]);
+
+  const kanjiNavItems = useMemo(() => {
+    if (!activeKanjiItem) return [];
+    const inFiltered = filteredKanjiList.some((row) => row.character === activeKanjiItem.character);
+    return inFiltered ? filteredKanjiList : kanjiLibrary.items;
+  }, [activeKanjiItem, filteredKanjiList, kanjiLibrary.items]);
+
+  const selectCharacter = (targetChar, { replace = false } = {}) => {
+    if (!selectedChar) {
+      scrollByScriptRef.current[script] = window.scrollY || 0;
+    }
+    updateParams((next) => {
+      next.set('type', script);
+      next.set('char', targetChar);
+    }, { replace });
+  };
+
+  const clearCharacterSelection = () => {
+    kana.clearFeedback?.();
+    kanjiLibrary.clearFeedback?.();
+    updateParams((next) => {
+      next.delete('char');
+    });
+  };
+
+  const handleOpenHandwritingModal = () => {
+    setHandwritingScope(script);
+    setHandwritingOpen(true);
+  };
+
+  const handleHandwritingSelect = (candidate) => {
+    setHandwritingOpen(false);
+    if (!candidate?.char) return;
+    const targetScript = candidate.script || script;
+
+    if (!selectedChar) {
+      scrollByScriptRef.current[script] = window.scrollY || 0;
+    }
+    filtersByScriptRef.current[script] = buildFilterSnapshot(script, searchParams);
+
+    const nextParams = new URLSearchParams();
+    nextParams.set('type', targetScript);
+    if (targetScript === script) {
+      applySnapshotToParams(nextParams, targetScript, buildFilterSnapshot(script, searchParams));
+    } else {
+      applySnapshotToParams(nextParams, targetScript, filtersByScriptRef.current[targetScript]);
+    }
+    nextParams.set('char', candidate.char);
+    setSearchParams(nextParams);
+  };
+
+  const openPracticeModal = (targetScript, mode = 'guide') => {
+    if (targetScript === 'kanji') kanjiLibrary.clearFeedback?.();
+    else kana.clearFeedback?.();
+    setPracticeModal({ open: true, script: targetScript, mode });
+  };
+
+  // Resolve current item & prev/next controls for the Shared Character Practice Modal
+  const practiceScript = practiceModal.script || script;
+  const isPracticeKana = practiceScript === 'hiragana' || practiceScript === 'katakana';
+  const practiceItem = isPracticeKana ? activeKanaItem : activeKanjiItem;
+  const practiceNavChars = isPracticeKana
+    ? kanaNavList
+    : kanjiNavItems.map((row) => row.character);
+  const practiceIdx = practiceItem ? practiceNavChars.findIndex((c) => c === practiceItem.character) : -1;
+  const practiceHasPrev = practiceIdx > 0;
+  const practiceHasNext = practiceIdx >= 0 && practiceIdx < practiceNavChars.length - 1;
+
+  const handlePracticeStep = (delta) => {
+    if (practiceIdx < 0) return;
+    const nextChar = practiceNavChars[practiceIdx + delta];
+    if (!nextChar) return;
+    kana.clearFeedback?.();
+    kanjiLibrary.clearFeedback?.();
+    selectCharacter(nextChar, { replace: true });
+  };
+
+  const handlePracticeSubmit = async ({ item, totalMistakes, score, practiceMode }) => {
+    if (isPracticeKana) {
+      return kana.submitResult({ item, totalMistakes });
+    }
+    return kanjiLibrary.submitResult({ item, totalMistakes, score, practiceMode });
+  };
 
   return (
-    <LearnerShell breadcrumb={tr("Riki - Viết")}>
-      <div className="min-w-0">{content}</div>
+    <LearnerShell breadcrumb={tr('Riki - Viết')}>
+      <PageContainer width="default" density="comfortable" className="pb-16 text-rp-text">
+        {isKana ? (
+          selectedChar ? (
+            <KanaDetailView
+              script={script}
+              character={selectedChar}
+              item={activeKanaItem}
+              navList={kanaNavList}
+              onBack={clearCharacterSelection}
+              onSelectChar={(char) => selectCharacter(char, { replace: Boolean(selectedChar) })}
+              onOpenPractice={(mode) => openPracticeModal(script, mode)}
+            />
+          ) : (
+            <KanaLibraryView
+              script={script}
+              kana={kana}
+              scope={kanaScope}
+              keyword={kanaKeyword}
+              onScopeChange={(val) => {
+                updateParams((next) => {
+                  next.set('type', script);
+                  if (val === 'due') next.set('scope', 'due');
+                  else next.delete('scope');
+                  next.delete('char');
+                });
+              }}
+              onKeywordChange={(val) => {
+                updateParams((next) => {
+                  next.set('type', script);
+                  if (val) next.set('q', val);
+                  else next.delete('q');
+                }, { replace: true });
+              }}
+              onResetFilters={() => {
+                updateParams((next) => {
+                  next.set('type', script);
+                  next.delete('scope');
+                  next.delete('q');
+                });
+              }}
+              onSelectChar={(row) => selectCharacter(row.character)}
+              onOpenHandwritingSearch={handleOpenHandwritingModal}
+            />
+          )
+        ) : (
+          <KanjiLesson
+            library={kanjiLibrary}
+            keyword={kanjiKeyword}
+            levelFilter={kanjiLevel}
+            statusFilter={kanjiStatus}
+            page={kanjiPage}
+            selectedChar={selectedChar}
+            onKeywordChange={(val) => {
+              updateParams((next) => {
+                next.set('type', 'kanji');
+                if (val) next.set('q', val);
+                else next.delete('q');
+                next.delete('page');
+              }, { replace: true });
+            }}
+            onLevelChange={(val) => {
+              updateParams((next) => {
+                next.set('type', 'kanji');
+                if (val && val !== 'ALL') next.set('level', val);
+                else next.delete('level');
+                next.delete('page');
+              });
+            }}
+            onStatusChange={(val) => {
+              updateParams((next) => {
+                next.set('type', 'kanji');
+                if (val && val !== 'all') next.set('status', val);
+                else next.delete('status');
+                next.delete('page');
+              });
+            }}
+            onPageChange={(nextPage) => {
+              updateParams((next) => {
+                next.set('type', 'kanji');
+                if (nextPage > 1) next.set('page', String(nextPage));
+                else next.delete('page');
+              });
+            }}
+            onResetFilters={() => {
+              updateParams((next) => {
+                next.set('type', 'kanji');
+                next.delete('q');
+                next.delete('level');
+                next.delete('status');
+                next.delete('page');
+              });
+            }}
+            onSelectChar={(char, opts) => selectCharacter(char, opts)}
+            onClearSelection={clearCharacterSelection}
+            onOpenHandwritingSearch={handleOpenHandwritingModal}
+            onOpenPractice={(_item, mode) => openPracticeModal('kanji', mode)}
+          />
+        )}
+      </PageContainer>
+
+      <HandwritingSearchModal
+        open={handwritingOpen}
+        onClose={() => setHandwritingOpen(false)}
+        defaultScript={script}
+        kanjiCatalog={kanjiLibrary.items}
+        onScopeChange={setHandwritingScope}
+        onSelectResult={handleHandwritingSelect}
+      />
+
+      <CharacterPracticeModal
+        open={Boolean(practiceModal.open && practiceItem)}
+        onClose={() => setPracticeModal((prev) => ({ ...prev, open: false }))}
+        script={practiceScript}
+        item={practiceItem}
+        mode={practiceModal.mode}
+        onModeChange={(mode) => setPracticeModal((prev) => ({ ...prev, mode }))}
+        hasPrev={practiceHasPrev}
+        hasNext={practiceHasNext}
+        onPrev={() => handlePracticeStep(-1)}
+        onNext={() => handlePracticeStep(1)}
+        onSubmitPractice={handlePracticeSubmit}
+        submitting={isPracticeKana ? false : kanjiLibrary.submitting}
+        lastResult={isPracticeKana ? kana.lastResult : kanjiLibrary.lastResult}
+        saveError={isPracticeKana ? kana.saveError : kanjiLibrary.saveError}
+      />
     </LearnerShell>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Badge, EmptyState, Tooltip, cx } from '@/components/ui';
 import {
   COMPARE_SERIES_COLORS,
+  LEVEL_SERIES_COLORS,
   examSkills,
   formatSkillDiffNumber,
   formatSkillPercent,
@@ -14,8 +15,9 @@ import {
 } from '@/features/mock-test/utils/examSkillScores.js';
 import { useLocale } from '@/locales/locale.js';
 
-const CENTER = { x: 220, y: 158 };
-const RADIUS = 98;
+const CENTER = { x: 0, y: 0 };
+const RADIUS = 150;
+const LABEL_GAP = 14;
 const TICKS = [20, 40, 60, 80, 100];
 const CHART_SURFACE = 'var(--color-rp-surface, #FFFFFF)';
 
@@ -30,6 +32,42 @@ function radarPoint(axis, pct) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
   const distance = (RADIUS * clamped) / 100;
   return { x: CENTER.x + axis.x * distance, y: CENTER.y + axis.y * distance };
+}
+
+function axisLabelPlacement(axis) {
+  if (axis.y < -0.9) {
+    return { x: 0, y: -RADIUS - 16, anchor: 'middle', baseline: 'auto' };
+  }
+  if (axis.y > 0.9) {
+    return { x: 0, y: RADIUS + 21, anchor: 'middle', baseline: 'auto' };
+  }
+  const dy = axis.y > 0.35 ? 12 : axis.y < -0.35 ? -4 : 4;
+  return {
+    x: axis.x * (RADIUS + LABEL_GAP),
+    y: axis.y * (RADIUS + LABEL_GAP) + dy,
+    anchor: axis.x > 0.15 ? 'start' : axis.x < -0.15 ? 'end' : 'middle',
+    baseline: 'auto',
+  };
+}
+
+/**
+ * Tight symmetric SVG frame derived from active axes (3, 4, 5, or N skills) so the radar stays balanced
+ * at ~10-15% tighter scale than full bleed while centering cleanly with the right-hand breakdown.
+ */
+function buildRadarFrame(axes) {
+  if (!axes.length) return { viewBox: '-230 -188 460 310' };
+  const maxAbsX = Math.max(...axes.map((a) => Math.abs(a.x) * RADIUS));
+  const minY = Math.min(...axes.map((a) => a.y * RADIUS));
+  const maxY = Math.max(...axes.map((a) => a.y * RADIUS));
+  const hasBottomSpoke = axes.some((a) => a.y > 0.9);
+  const sidePad = 100;
+  const topPad = 36;
+  const bottomPad = hasBottomSpoke ? 34 : 30;
+  const vbX = -(maxAbsX + sidePad);
+  const vbW = (maxAbsX + sidePad) * 2;
+  const vbY = minY - topPad;
+  const vbH = maxY + bottomPad - vbY;
+  return { viewBox: `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}` };
 }
 
 function polygonString(points) {
@@ -47,17 +85,17 @@ function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeC
   return (
     <g
       stroke={color}
-      strokeWidth={isBaseline ? '2.25' : '2.5'}
+      strokeWidth={isBaseline ? '2.2' : '2.6'}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={animate ? 'rp-radar-reveal' : undefined}
-      style={animate ? { transformOrigin: `${CENTER.x}px ${CENTER.y}px` } : undefined}
+      style={animate ? { transformBox: 'view-box', transformOrigin: `${CENTER.x}px ${CENTER.y}px` } : undefined}
     >
       {activeMarks.length >= 3 ? (
         <polygon
           points={polygonString(activeMarks)}
           fill={color}
-          fillOpacity={isBaseline ? '0.15' : '0.18'}
+          fillOpacity={isBaseline ? '0.14' : '0.20'}
           strokeDasharray={isBaseline ? '6 3.5' : undefined}
         />
       ) : (
@@ -78,9 +116,9 @@ function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeC
       {marks.map((mark) => {
         if (!mark) return null;
         const isHovered = activeCode === mark.axis.code;
-        // Distinct outer ring for Baseline (green) and solid core for After (Sakura)
-        // ensures overlapping equal data points remain visibly distinguishable.
-        const r = isBaseline ? (isHovered ? 7 : 5.5) : (isHovered ? 5 : 3.75);
+        // Distinct hollow ring for Baseline (green) and white-halo solid dot for primary/after
+        // ensures overlapping equal points remain clearly distinguishable at balanced visual scale.
+        const r = isBaseline ? (isHovered ? 7.2 : 5.5) : (isHovered ? 6.5 : 4.75);
         return (
           <circle
             key={mark.axis.code}
@@ -88,7 +126,7 @@ function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeC
             cy={mark.y}
             r={r}
             fill={isBaseline ? CHART_SURFACE : color}
-            stroke={color}
+            stroke={isBaseline ? color : CHART_SURFACE}
             strokeWidth={isBaseline ? '2.5' : '1.75'}
             className="cursor-pointer transition-[r] duration-150"
             onMouseEnter={() => onHoverAxis?.(mark.axis.code)}
@@ -100,23 +138,21 @@ function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeC
   );
 }
 
-function ScoreCell({ value, unevaluatedReason }) {
+// Learners only see "Chưa đánh giá"; technical causes (e.g. missing audio) stay in diagnostics, never in the UI.
+function ScoreCell({ value }) {
   const { tr, trf } = useLocale();
   return isValidSkillScore(value) ? (
     <div className="space-y-0.5">
-      <strong className="whitespace-nowrap font-bold tabular-nums text-rp-text">
+      <strong className="whitespace-nowrap text-[13px] font-bold tabular-nums text-rp-text">
         {formatSkillPercent(value)}
       </strong>
-      <span className="block whitespace-nowrap text-[11.5px] tabular-nums text-rp-text-muted">
+      <span className="block whitespace-nowrap text-[11.5px] font-medium leading-4 tabular-nums text-rp-text-2">
         {trf('{0}/{1} câu đúng', { 0: String(value.correct), 1: String(value.count) })}
       </span>
     </div>
   ) : (
     <span className="inline-flex flex-col items-center gap-0.5 text-xs text-rp-text-muted">
       <Badge tone="neutral" size="sm" icon={false}>{tr('Chưa đánh giá')}</Badge>
-      {unevaluatedReason === 'missing_audio' && (
-        <span className="text-[11px] text-rp-text-muted">{tr('Thiếu audio')}</span>
-      )}
     </span>
   );
 }
@@ -159,13 +195,7 @@ function ChartLegend({ lines, tr }) {
 }
 
 function RadarTooltipStrip({ activeSkill, lines, compare, tr, trf }) {
-  if (!activeSkill) {
-    return (
-      <p className="text-center text-[11px] text-rp-text-muted">
-        {tr('Di chuột vào trục kỹ năng để xem chi tiết tỷ lệ và chênh lệch.')}
-      </p>
-    );
-  }
+  if (!activeSkill) return null;
   const s0 = lines[0]?.scores?.[activeSkill.code];
   const s1 = lines[1]?.scores?.[activeSkill.code];
   const diff = compare ? scoreDifference(s0, s1) : null;
@@ -348,16 +378,22 @@ export default function ExamSkillRadar({
   unevaluatedNotes = {},
   animate = false,
   hideSummary = false,
+  chartOnly = false,
+  tableOnly = false,
 }) {
   const { tr, trf } = useLocale();
   const [hoveredCode, setHoveredCode] = useState(null);
 
+  // Compare: baseline green vs compared Sakura. Single result with several levels: clearly distinct colours per level
+  // (never two near-identical Sakura series).
   const lines = series.map((item, index) => {
     const isBaseline = compare && series.length > 1 && index === 0;
     return {
       ...item,
       isBaseline,
-      color: isBaseline ? COMPARE_SERIES_COLORS.before : COMPARE_SERIES_COLORS.after,
+      color: compare
+        ? (isBaseline ? COMPARE_SERIES_COLORS.before : COMPARE_SERIES_COLORS.after)
+        : LEVEL_SERIES_COLORS[index % LEVEL_SERIES_COLORS.length],
     };
   });
 
@@ -383,106 +419,143 @@ export default function ExamSkillRadar({
     };
   });
 
+  // Overlay only on axes valid in EVERY compared series (no polygon silently skipping a missing axis).
   const radarSkills = chartMode === 'radar'
-    ? (compare ? evaluatedSkills : evaluatedSkills)
+    ? (compare ? commonSkills : evaluatedSkills)
     : [];
   const axes = chartMode === 'radar' ? buildAxes(radarSkills) : [];
+  const radarFrame = chartMode === 'radar' ? buildRadarFrame(axes) : null;
   const activeAxisSkill = hoveredCode ? axes.find((a) => a.code === hoveredCode) ?? null : null;
 
   const isCompactBarLayout = chartMode === 'bars-1' || chartMode === 'bars-2' || chartMode === 'bars-single';
 
   return (
-    <div className="space-y-3" aria-live="polite" data-chart-mode={chartMode}>
+    <div className={cx('space-y-3', chartOnly && 'h-full')} aria-live="polite" data-chart-mode={chartMode}>
       <div
         className={cx(
           'grid min-w-0 gap-4',
-          isCompactBarLayout
-            ? 'items-start lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.2fr)]'
-            : 'items-stretch lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+          // Chart-only: the single grid row takes the host's height (not the SVG's intrinsic height) so the chart
+          // shrinks to fit instead of overflowing.
+          chartOnly && 'h-full grid-rows-[minmax(0,1fr)]',
+          chartOnly || tableOnly
+            ? 'grid-cols-1'
+            : isCompactBarLayout
+              ? 'items-start lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.2fr)]'
+              : 'items-stretch lg:grid-cols-2',
         )}
       >
-        {/* Left: Adaptive Visualization */}
-        {chartMode === 'radar' ? (
+        {/* Left: Adaptive Visualization (hosts may render chart and table in separate columns) */}
+        {!tableOnly && (chartMode === 'radar' ? (
           <figure
             data-testid="comparison-radar-chart"
-            className="mx-auto flex h-full w-full max-w-[460px] flex-col items-center justify-between gap-2.5 rounded-rp-card border border-rp-line bg-rp-bg-2/50 px-3 pt-2.5 pb-3.5 text-rp-text lg:max-w-none"
+            className={cx(
+              'relative mx-auto flex h-full min-h-0 w-full flex-col items-center justify-center gap-2.5 rounded-rp-card border border-rp-line bg-rp-bg-2/50 px-3 pt-3 pb-3 text-rp-text',
+              !chartOnly && 'min-h-[340px]',
+            )}
           >
-            <svg viewBox="0 0 440 306" aria-hidden="true" className="my-auto block w-full max-w-[400px]">
-              {TICKS.map((tick) => (
-                <polygon
-                  key={tick}
-                  points={polygonString(axes.map((axis) => radarPoint(axis, tick)))}
-                  fill="none"
-                  stroke={tick === 100 ? 'var(--color-rp-line-strong, #DEC9CE)' : 'var(--color-rp-line, #EAE3E4)'}
-                  strokeWidth={tick === 100 ? 1.5 : 1}
-                />
-              ))}
-              {axes.map((axis) => {
-                const end = radarPoint(axis, 100);
-                const labelPos = radarPoint(axis, 121);
-                const isHovered = hoveredCode === axis.code;
-                return (
-                  <g
-                    key={axis.code}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredCode(axis.code)}
-                    onMouseLeave={() => setHoveredCode(null)}
-                  >
-                    <line
-                      x1={CENTER.x}
-                      y1={CENTER.y}
-                      x2={end.x}
-                      y2={end.y}
-                      stroke={isHovered ? '#CC4B6B' : 'var(--color-rp-line-strong, #DEC9CE)'}
-                      strokeWidth={isHovered ? 1.6 : 1}
-                    />
-                    <text
-                      x={labelPos.x}
-                      y={labelPos.y + 4}
-                      fill={isHovered ? 'var(--color-rp-brand-strong, #B53D5C)' : 'var(--color-rp-text, #2D282A)'}
-                      fontSize="13"
-                      fontWeight={isHovered ? '700' : '600'}
-                      textAnchor={axis.x > 0.15 ? 'start' : axis.x < -0.15 ? 'end' : 'middle'}
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+              <svg
+                viewBox={radarFrame.viewBox}
+                aria-hidden="true"
+                className={cx(
+                  'block w-full max-w-full overflow-visible select-none',
+                  chartOnly ? 'h-full max-h-full' : 'h-auto max-h-[360px]',
+                )}
+              >
+                {TICKS.map((tick) => (
+                  <polygon
+                    key={tick}
+                    points={polygonString(axes.map((axis) => radarPoint(axis, tick)))}
+                    fill="none"
+                    stroke={tick === 100 ? 'var(--color-rp-line-strong, #DEC9CE)' : 'var(--color-rp-line, #EAE3E4)'}
+                    strokeWidth={tick === 100 ? 1.6 : 1}
+                  />
+                ))}
+                {axes.map((axis) => {
+                  const end = radarPoint(axis, 100);
+                  const labelPos = axisLabelPlacement(axis);
+                  const isHovered = hoveredCode === axis.code;
+                  return (
+                    <g
+                      key={axis.code}
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredCode(axis.code)}
+                      onMouseLeave={() => setHoveredCode(null)}
                     >
-                      {tr(axis.label)}
+                      <line
+                        x1={CENTER.x}
+                        y1={CENTER.y}
+                        x2={end.x}
+                        y2={end.y}
+                        stroke={isHovered ? '#CC4B6B' : 'var(--color-rp-line-strong, #DEC9CE)'}
+                        strokeWidth={isHovered ? 1.75 : 1}
+                      />
+                      <text
+                        x={labelPos.x}
+                        y={labelPos.y}
+                        fill={isHovered ? 'var(--color-rp-brand-strong, #B53D5C)' : 'var(--color-rp-text, #2D282A)'}
+                        fontSize="13"
+                        fontWeight="700"
+                        textAnchor={labelPos.anchor}
+                        dominantBaseline={labelPos.baseline}
+                      >
+                        {tr(axis.label)}
+                      </text>
+                    </g>
+                  );
+                })}
+                {/* Percent ticks sit on the top vertical spoke intersections (20%–100%) for exact grid alignment across 3+ axes. */}
+                {axes[0] && TICKS.map((tick) => {
+                  const p = radarPoint(axes[0], tick);
+                  return (
+                    <text
+                      key={tick}
+                      x={p.x + 7}
+                      y={p.y}
+                      fontSize="10"
+                      fontWeight="600"
+                      textAnchor="start"
+                      dominantBaseline="middle"
+                      paintOrder="stroke"
+                      stroke={CHART_SURFACE}
+                      strokeWidth="3.2"
+                      strokeOpacity="0.9"
+                      strokeLinejoin="round"
+                      fill="var(--color-rp-text-2, #5E5458)"
+                      className="pointer-events-none tabular-nums"
+                    >
+                      {tick}%
                     </text>
-                  </g>
-                );
-              })}
-              {TICKS.map((tick) => (
-                <text
-                  key={tick}
-                  x={CENTER.x + 7}
-                  y={radarPoint(axes[0], tick).y + 3}
-                  fontSize="10"
-                  fill="var(--color-rp-text-muted, #776C70)"
-                >
-                  {tick}%
-                </text>
-              ))}
-              {lines.map((item) => (
-                <ScoreSeries
-                  key={item.label}
-                  axes={axes}
-                  scores={item.scores}
-                  color={item.color}
-                  isBaseline={item.isBaseline}
-                  animate={animate}
-                  activeCode={hoveredCode}
-                  onHoverAxis={setHoveredCode}
+                  );
+                })}
+                {lines.map((item) => (
+                  <ScoreSeries
+                    key={item.label}
+                    axes={axes}
+                    scores={item.scores}
+                    color={item.color}
+                    isBaseline={item.isBaseline}
+                    animate={animate}
+                    activeCode={hoveredCode}
+                    onHoverAxis={setHoveredCode}
+                  />
+                ))}
+              </svg>
+            </div>
+
+            {activeAxisSkill && (
+              <div className="pointer-events-none absolute inset-x-3 bottom-10 z-20 flex justify-center">
+                <RadarTooltipStrip
+                  activeSkill={activeAxisSkill}
+                  lines={lines}
+                  compare={compare}
+                  tr={tr}
+                  trf={trf}
                 />
-              ))}
-            </svg>
+              </div>
+            )}
 
-            <RadarTooltipStrip
-              activeSkill={activeAxisSkill}
-              lines={lines}
-              compare={compare}
-              tr={tr}
-              trf={trf}
-            />
-
-            <figcaption>
+            <figcaption className="shrink-0">
               <ChartLegend lines={lines} tr={tr} />
             </figcaption>
           </figure>
@@ -516,10 +589,10 @@ export default function ExamSkillRadar({
               title={tr('Chưa có đủ dữ liệu kỹ năng hợp lệ để vẽ biểu đồ.')}
             />
           </div>
-        )}
+        ))}
 
-        {/* Right: Synced Skill Breakdown Table */}
-        <div
+        {/* Right: Synced Skill Breakdown Table (omitted when the host renders its own skill panel) */}
+        {!chartOnly && <div
           className={cx(
             'flex min-w-0 flex-col overflow-x-auto rounded-rp-card border border-rp-line bg-rp-surface',
             isCompactBarLayout ? 'self-start' : 'justify-center',
@@ -528,14 +601,14 @@ export default function ExamSkillRadar({
           role="region"
           aria-label={tr('Bảng điểm theo kỹ năng')}
         >
-          <table aria-label={tr('Tỷ lệ câu đúng theo kỹ năng')} className="w-full min-w-[24rem] text-center text-xs sm:text-sm">
-            <thead className="bg-rp-bg-2 text-rp-text-2">
-              <tr className="border-b border-rp-line">
-                <th scope="col" className="whitespace-nowrap px-4 py-3 text-left align-middle font-semibold">
+          <table aria-label={tr('Tỷ lệ câu đúng theo kỹ năng')} className="w-full min-w-[23rem] text-center text-[13px]">
+            <thead className="bg-rp-brand-tint/60 text-[12.5px] text-rp-brand-strong">
+              <tr className="divide-x divide-rp-line/70 border-b border-rp-brand-border/70">
+                <th scope="col" className="whitespace-nowrap px-3.5 py-2 text-left align-middle font-bold">
                   {tr('Kỹ năng')}
                 </th>
                 {lines.map((item) => (
-                  <th scope="col" key={item.label} className="whitespace-nowrap px-3 py-3 align-middle font-semibold">
+                  <th scope="col" key={item.label} className="whitespace-nowrap px-3 py-2 align-middle font-bold">
                     <span className="inline-flex items-center justify-center gap-1.5">
                       {compare && (
                         <span
@@ -549,43 +622,42 @@ export default function ExamSkillRadar({
                   </th>
                 ))}
                 {!compare && (
-                  <th scope="col" className="whitespace-nowrap px-3 py-3 align-middle font-semibold">
+                  <th scope="col" className="whitespace-nowrap px-3 py-2 align-middle font-bold">
                     {tr('Trạng thái')}
                   </th>
                 )}
                 {compare && (
-                  <th scope="col" className="whitespace-nowrap px-3 py-3 align-middle font-semibold">
+                  <th scope="col" className="whitespace-nowrap px-3 py-2 align-middle font-bold">
                     {tr('Chênh lệch')}
                   </th>
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-rp-line">
-              {rows.map(({ skill, scores, status, difference, unevaluatedReason }) => {
+            <tbody className="divide-y divide-rp-line/80">
+              {rows.map(({ skill, scores, status, difference }) => {
                 const diffText = difference ? formatSkillDiffNumber(difference, true, 1) : null;
                 return (
                   <tr
                     key={skill.code}
                     className={cx(
-                      'transition-colors hover:bg-rp-bg-2/60',
+                      'divide-x divide-rp-line/70 transition-colors hover:bg-rp-bg-2/60',
                       hoveredCode === skill.code && 'bg-rp-brand-tint/30',
                     )}
                     onMouseEnter={() => chartMode === 'radar' && setHoveredCode(skill.code)}
                     onMouseLeave={() => chartMode === 'radar' && setHoveredCode(null)}
                   >
-                    <th scope="row" className="whitespace-nowrap px-4 py-3 text-left align-middle font-semibold text-rp-text">
+                    <th scope="row" className="whitespace-nowrap px-3.5 py-2 text-left align-middle font-semibold text-rp-text">
                       {tr(skill.label)}
                     </th>
                     {scores.map((value, index) => (
-                      <td key={series[index].label} className="px-3 py-3 align-middle">
+                      <td key={series[index].label} className="px-3 py-2 align-middle">
                         <ScoreCell
                           value={value}
-                          unevaluatedReason={!isValidSkillScore(value) ? unevaluatedReason : null}
                         />
                       </td>
                     ))}
                     {!compare && status && (
-                      <td className="px-3 py-3 align-middle">
+                      <td className="px-3 py-2 align-middle">
                         <Badge tone={status.tone} size="sm" icon={false} className="whitespace-nowrap">
                           {tr(status.label)}
                         </Badge>
@@ -594,7 +666,7 @@ export default function ExamSkillRadar({
                     {compare && (
                       <td
                         className={cx(
-                          'whitespace-nowrap px-3 py-3 font-semibold tabular-nums',
+                          'whitespace-nowrap px-3 py-2 font-semibold tabular-nums',
                           difference?.correct > 0n
                             ? 'text-rp-success'
                             : difference?.correct < 0n
@@ -617,9 +689,9 @@ export default function ExamSkillRadar({
               })}
             </tbody>
           </table>
-        </div>
+        </div>}
       </div>
-      {compare && !hideSummary && series[1] && (
+      {compare && !hideSummary && !chartOnly && series[1] && (
         <Differences rows={rows} comparedLabel={tr(series[1].label)} />
       )}
     </div>

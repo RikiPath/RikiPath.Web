@@ -1,13 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import {
-  ArrowRight,
-  Eye,
-  Plus,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Volume2, X } from 'lucide-react';
 import { ContentAuthorShell } from '@/layouts';
 import {
   Badge,
@@ -16,14 +10,19 @@ import {
   ContextualErrorState,
   CustomSelect,
   DataRefreshBoundary,
-  DataTable,
-  FeatureIcon,
-  IconButton,
-  Modal,
+  OverlayCard,
   PageContainer,
   SakuraLoader,
   UnifiedToolbar,
+  useDebouncedValue,
 } from '@/components/ui';
+import {
+  AdminDataTable,
+  AdminIconAction,
+  AdminRowActions,
+  DetailModal,
+} from '@/features/admin/components/AdminPrimitives.jsx';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
 import {
   getSharedBankDetail,
   searchSharedBank,
@@ -52,79 +51,83 @@ function DefaultBankDetail({ data, detailEndpoint }) {
         ) : null}
       </div>
 
-      {isKanji ? (
-        <div className="flex flex-wrap items-start gap-4 rounded-2xl border border-rp-line bg-rp-bg-2/50 p-4">
-          <div className="rp-jp flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-rp-brand-border bg-white text-4xl font-bold text-rp-brand-strong">
-            {data.character}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-            <p className="text-base font-bold text-rp-text">{data.meaning}</p>
-            {data.sinoVietnamese && (
-              <p className="text-xs text-rp-text-2">
-                <strong>{tr('Âm Hán Việt')}:</strong> {data.sinoVietnamese}
-              </p>
-            )}
-            {data.onYomi && (
-              <p className="rp-jp text-xs text-rp-text-2">
-                <strong>On:</strong> {data.onYomi}
-              </p>
-            )}
-            {data.kunYomi && (
-              <p className="rp-jp text-xs text-rp-text-2">
-                <strong>Kun:</strong> {data.kunYomi}
-              </p>
-            )}
-          </div>
-        </div>
-      ) : isGrammar ? (
-        <div className="space-y-3">
-          <div className="rounded-2xl border border-rp-line bg-white p-4">
-            <p className="text-xs font-medium text-rp-brand-strong">{tr('Cấu trúc')}</p>
-            <p className="rp-jp mt-1 text-lg font-bold text-rp-text">{data.structure || data.title}</p>
-            {data.title && data.structure && data.title !== data.structure && (
-              <p className="mt-1 text-sm text-rp-text-2">{data.title}</p>
-            )}
-          </div>
-          {data.explanation && (
-            <div className="rounded-2xl border border-rp-line bg-white p-4">
-              <p className="text-xs font-semibold text-rp-text-muted">{tr('Giải thích & cách dùng')}</p>
-              <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-rp-text">{data.explanation}</p>
+      <OverlayCard>
+        {isKanji ? (
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="rp-jp flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-rp-brand-border bg-rp-brand-tint/40 text-4xl font-bold text-rp-brand-strong">
+              {data.character}
             </div>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-3 rounded-2xl border border-rp-line bg-rp-bg-2/50 p-4">
-          <p className="rp-jp text-2xl font-bold text-rp-text">{data.word}</p>
-          {data.reading && (
-            <p className="rp-jp text-sm font-semibold text-rp-brand-strong">{data.reading}</p>
-          )}
-          <p className="text-sm leading-6 text-rp-text">{data.meaning}</p>
-        </div>
-      )}
+            <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+              <p className="text-base font-bold text-rp-text">{data.meaning}</p>
+              {data.sinoVietnamese && (
+                <p className="text-xs text-rp-text-2">
+                  <strong>{tr('Âm Hán Việt')}:</strong> {data.sinoVietnamese}
+                </p>
+              )}
+              {data.onYomi && (
+                <p className="rp-jp text-xs text-rp-text-2">
+                  <strong>{tr('Âm On')}:</strong> {data.onYomi}
+                </p>
+              )}
+              {data.kunYomi && (
+                <p className="rp-jp text-xs text-rp-text-2">
+                  <strong>{tr('Âm Kun')}:</strong> {data.kunYomi}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : isGrammar ? (
+          <div className="space-y-3">
+            <div>
+              <p className="text-xs font-semibold text-rp-brand-strong">{tr('Cấu trúc')}</p>
+              <p className="rp-jp mt-1 text-lg font-bold text-rp-text">{data.structure || data.title}</p>
+              {data.title && data.structure && data.title !== data.structure && (
+                <p className="mt-1 text-sm text-rp-text-2">{data.title}</p>
+              )}
+            </div>
+            {data.explanation && (
+              <div className="border-t border-rp-line/70 pt-3">
+                <p className="text-xs font-semibold text-rp-text-muted">{tr('Giải thích & cách dùng')}</p>
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-rp-text">{data.explanation}</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <p className="rp-jp text-2xl font-bold text-rp-text">{data.word}</p>
+            {data.reading && (
+              <p className="rp-jp text-sm font-semibold text-rp-brand-strong">{data.reading}</p>
+            )}
+            <p className="text-sm leading-6 text-rp-text">{data.meaning}</p>
+          </div>
+        )}
+      </OverlayCard>
 
       {data.exampleSentence && (
-        <div className="rounded-2xl border border-rp-line bg-white p-4">
+        <OverlayCard>
           <p className="text-xs font-semibold text-rp-text-muted">{tr('Câu ví dụ')}</p>
           <p className="rp-jp mt-1.5 text-sm font-medium text-rp-text">{data.exampleSentence}</p>
-        </div>
+        </OverlayCard>
       )}
 
       {data.strokeOrderUrl && (
-        <div className="rounded-2xl border border-rp-line bg-white p-4">
+        <OverlayCard>
           <p className="mb-2 text-xs font-semibold text-rp-text-muted">{tr('Thứ tự nét viết')}</p>
           <img
             src={data.strokeOrderUrl}
             alt={data.character || ''}
             className="max-h-40 rounded-lg border border-rp-line bg-white object-contain p-2"
           />
-        </div>
+        </OverlayCard>
       )}
 
       {data.audioUrl && (
-        <div className="flex items-center gap-3 rounded-2xl border border-rp-line bg-rp-bg-2/40 p-3">
-          <Volume2 className="h-4 w-4 shrink-0 text-rp-brand-strong" />
-          <audio controls src={data.audioUrl} className="h-8 w-full" />
-        </div>
+        <OverlayCard>
+          <div className="flex items-center gap-3">
+            <Volume2 className="h-4 w-4 shrink-0 text-rp-brand-strong" />
+            <audio controls src={data.audioUrl} className="h-8 w-full" />
+          </div>
+        </OverlayCard>
       )}
     </div>
   );
@@ -140,11 +143,12 @@ export default function ApprovedBankPage({
   manualType = 'Vocabulary',
   endpoint,
   detailEndpoint,
-  secondaryLink,
   columns,
 }) {
   const { tr } = useLocale();
+  const navigate = useNavigate();
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword.trim(), 300);
   const [levelId, setLevelId] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -153,10 +157,10 @@ export default function ApprovedBankPage({
   const { levels } = useAuthorLookups();
 
   const listQuery = useQuery({
-    queryKey: ['approved-bank', endpoint, keyword.trim(), levelId, page, pageSize],
+    queryKey: ['approved-bank', endpoint, debouncedKeyword, levelId, page, pageSize],
     queryFn: () =>
       searchSharedBank(endpoint, {
-        keyword: keyword.trim(),
+        keyword: debouncedKeyword,
         jlptLevelId: levelId !== 'ALL' ? Number(levelId) : undefined,
         page,
         pageSize,
@@ -171,6 +175,7 @@ export default function ApprovedBankPage({
     queryKey: ['approved-bank-detail', resolvedDetailEndpoint, selectedRow?.id],
     queryFn: () => getSharedBankDetail(resolvedDetailEndpoint, selectedRow.id),
     enabled: Boolean(selectedRow?.id),
+    staleTime: 60_000,
   });
 
   const rows = listQuery.data?.items || [];
@@ -200,41 +205,24 @@ export default function ApprovedBankPage({
 
   return (
     <ContentAuthorShell pathname={pathname} breadcrumb={tr(breadcrumb)}>
-      <PageContainer as="div" data-page={pageName} width="default" className="space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-rp-brand-strong">
-              {tr('Kho học liệu đã duyệt')}
-            </p>
-            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-rp-text">
-              <FeatureIcon feature={feature} size="lg" />
-              <span>{tr(title)}</span>
-              {!listQuery.isPending && (
-                <Badge tone="neutral" size="sm" icon={false}>{totalCount}</Badge>
-              )}
-            </h1>
-            {hint && <p className="max-w-2xl text-sm text-rp-text-muted">{tr(hint)}</p>}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {secondaryLink && (
-              <Link
-                to={secondaryLink.to}
-                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text-2 hover:border-rp-brand-border"
-              >
-                <span>{tr(secondaryLink.label)}</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            )}
-            <Link
-              to={`/content-manual/?type=${encodeURIComponent(manualType)}`}
-              className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white hover:bg-rp-brand-deep"
+      <PageContainer as="div" data-page={pageName} width="default" className="space-y-4 sm:space-y-5">
+        <AuthorPageHeaderCard
+          feature={feature}
+          eyebrow="Kho học liệu đã xuất bản"
+          title={title}
+          badges={!listQuery.isPending ? <Badge tone="neutral" size="sm" icon={false}>{totalCount}</Badge> : null}
+          description={hint}
+          actions={
+            <Button
+              variant="primary"
+              size="md"
+              icon={Plus}
+              onClick={() => navigate(`/content-manual/?type=${encodeURIComponent(manualType)}`)}
             >
-              <Plus className="h-4 w-4" />
-              <span>{tr('Soạn bổ sung')}</span>
-            </Link>
-          </div>
-        </div>
+              {tr('Soạn bổ sung')}
+            </Button>
+          }
+        />
 
         {showToolbar && (
           <UnifiedToolbar
@@ -254,7 +242,7 @@ export default function ApprovedBankPage({
             filters={
               <CustomSelect
                 fitContent
-                size="sm"
+                size="md"
                 value={levelId}
                 aria-label={tr('Cấp độ')}
                 onChange={(val) => {
@@ -272,7 +260,7 @@ export default function ApprovedBankPage({
             }
             actions={
               hasFilters ? (
-                <Button variant="ghost" size="sm" icon={X} onClick={resetFilters}>
+                <Button variant="ghost" size="md" icon={X} onClick={resetFilters}>
                   {tr('Xóa bộ lọc')}
                 </Button>
               ) : null
@@ -289,8 +277,8 @@ export default function ApprovedBankPage({
           query={listQuery}
           hasData={rows.length > 0}
           context="lesson"
-          loadingLabel={tr('Đang tải kho học liệu đã duyệt…')}
-          errorTitle={tr('Chưa tải được dữ liệu từ kho đã duyệt')}
+          loadingLabel={tr('Đang tải kho học liệu đã xuất bản…')}
+          errorTitle={tr('Chưa tải được dữ liệu từ kho học liệu')}
         >
           {rows.length === 0 ? (
             <ContextualEmptyState
@@ -300,24 +288,24 @@ export default function ApprovedBankPage({
               description={
                 hasFilters
                   ? tr('Thử thay đổi từ khóa hoặc chọn cấp độ khác.')
-                  : tr('Các mục bạn soạn và được Quản trị viên duyệt sẽ xuất hiện tại đây.')
+                  : tr('Các mục được Quản trị viên duyệt và xuất bản sẽ hiển thị tại đây.')
               }
               action={
                 hasFilters ? (
                   <Button variant="outline" onClick={resetFilters}>{tr('Xóa bộ lọc')}</Button>
                 ) : (
-                  <Link
-                    to={`/content-manual/?type=${encodeURIComponent(manualType)}`}
-                    className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white"
+                  <Button
+                    variant="primary"
+                    icon={Plus}
+                    onClick={() => navigate(`/content-manual/?type=${encodeURIComponent(manualType)}`)}
                   >
-                    <Plus className="h-4 w-4" />
-                    <span>{tr('Soạn nội dung mới')}</span>
-                  </Link>
+                    {tr('Soạn nội dung mới')}
+                  </Button>
                 )
               }
             />
           ) : (
-            <DataTable
+            <AdminDataTable
               columns={tableColumns}
               rows={rows}
               keyField="id"
@@ -332,28 +320,23 @@ export default function ApprovedBankPage({
               }}
               onRowClick={(row) => setSelectedRow(row)}
               rowActions={(row) => (
-                <IconButton
-                  icon={Eye}
-                  size="sm"
-                  variant="ghost"
-                  label={tr('Xem chi tiết')}
-                  onClick={() => setSelectedRow(row)}
-                />
+                <AdminRowActions>
+                  <AdminIconAction
+                    kind="view"
+                    tooltip="Xem chi tiết"
+                    onClick={() => setSelectedRow(row)}
+                  />
+                </AdminRowActions>
               )}
             />
           )}
         </DataRefreshBoundary>
 
-        <Modal
+        <DetailModal
           open={Boolean(selectedRow)}
           onClose={() => setSelectedRow(null)}
           title={selectedRow ? `${tr('Chi tiết')}: ${selectedRow.word || selectedRow.character || selectedRow.title || selectedRow.structure || ''}` : ''}
           size="md"
-          footer={
-            <div className="flex justify-end">
-              <Button onClick={() => setSelectedRow(null)}>{tr('Đóng')}</Button>
-            </div>
-          }
         >
           {detailQuery.isPending ? (
             <SakuraLoader variant="section" context="lesson" delay={120} />
@@ -370,7 +353,7 @@ export default function ApprovedBankPage({
               detailEndpoint={resolvedDetailEndpoint}
             />
           )}
-        </Modal>
+        </DetailModal>
       </PageContainer>
     </ContentAuthorShell>
   );

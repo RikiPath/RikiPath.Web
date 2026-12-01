@@ -8,20 +8,20 @@ const columnsPerPage = 12;
 const buttonClass = 'rounded-lg border border-rp-line px-3 py-1.5 text-sm font-semibold text-rp-brand-strong disabled:opacity-45';
 
 function PageControls({ label, page, total, change }) {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   if (total <= 1) return null;
   return <div role="group" aria-label={label} className="flex items-center gap-2 text-xs text-slate-600">
-    <button type="button" className={buttonClass} aria-label={label + ' trước'} disabled={page <= 0}
+    <button type="button" className={buttonClass} aria-label={trf('{0} trước', { 0: label })} disabled={page <= 0}
       onClick={() => change(page - 1)}>{tr('Trước')}</button>
     <span>{tr(label)} {page + 1}/{total}</span>
-    <button type="button" className={buttonClass} aria-label={label + ' sau'} disabled={page + 1 >= total}
+    <button type="button" className={buttonClass} aria-label={trf('{0} sau', { 0: label })} disabled={page + 1 >= total}
       onClick={() => change(page + 1)}>{tr('Sau')}</button>
   </div>;
 }
 
 
 function SheetGrid({ sheet, editing, changes, onCellChange }) {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   const [rowPage, setRowPage] = useState(0);
   const [columnPage, setColumnPage] = useState(0);
   const [activeCell, setActiveCell] = useState(null);
@@ -31,13 +31,13 @@ function SheetGrid({ sheet, editing, changes, onCellChange }) {
   if (sheet.rows.length === 0) {
     return (
       <div className="p-4">
-        <EmptyState variant="compact" illustration="table" title={tr('Sheet này chưa có dữ liệu.')} />
+        <EmptyState variant="compact" illustration="table" title={tr('Trang tính này chưa có dữ liệu.')} />
       </div>
     );
   }
 
   return <>
-    <div tabIndex={0} role="region" aria-label={'Bảng dữ liệu ' + sheet.name} className="max-h-[32rem] overflow-auto">
+    <div tabIndex={0} role="region" aria-label={trf('Bảng dữ liệu {0}', { 0: sheet.name })} className="max-h-[32rem] overflow-auto">
       <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
@@ -57,7 +57,7 @@ function SheetGrid({ sheet, editing, changes, onCellChange }) {
               const original = row.numericValues?.[column.index] ?? row.cells[column.index] ?? '';
               const change = changes[key];
               const value = change?.value ?? row.cells[column.index] ?? '';
-              const label = 'Ô ' + column.label + row.number;
+              const label = trf('Ô {0}{1}', { 0: column.label, 1: row.number });
               const formula = row.formulaColumns?.includes(column.index);
               return <td key={column.index} className={'max-w-72 min-w-28 whitespace-pre-wrap break-words border-b border-r border-rp-line px-3 py-2 align-top ' + (change ? 'bg-amber-50' : '')}>
                 {editing && !formula ? (activeCell === key ? (
@@ -74,7 +74,7 @@ function SheetGrid({ sheet, editing, changes, onCellChange }) {
                         event.currentTarget.blur();
                       }
                     }} />
-                ) : <button type="button" aria-label={'Sửa ' + label.toLowerCase()}
+                ) : <button type="button" aria-label={trf('Sửa {0}', { 0: label.toLowerCase() })}
                   className="block min-h-6 w-full whitespace-pre-wrap break-words rounded text-left hover:bg-rp-brand-soft"
                   onClick={() => setActiveCell(key)}>{value || <span className="text-slate-400">—</span>}</button>) : value}
                 {editing && formula && <span className="ml-1 text-xs text-slate-500">{tr('Công thức')}</span>}
@@ -117,11 +117,11 @@ export default function WorkbookPreview({ workbook, changes, onCellChange, onApp
       {workbook.isTruncated && <p role="status" className="text-sm text-amber-900">{tr('File lớn, chỉ hiển thị một phần dữ liệu xem trước.')}</p>}
       {sheet && (
         <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          <span>Sheet</span>
+          <span>{tr('Trang tính')}</span>
           <div className="w-56 max-w-full">
             <CustomSelect
               size="sm"
-              aria-label="Sheet"
+              aria-label={tr('Trang tính')}
               value={String(activeSheet)}
               onChange={(val) => setActiveSheet(Number(val))}
               options={workbook.sheets.map((item, index) => ({ value: String(index), label: item.name }))}
@@ -133,7 +133,7 @@ export default function WorkbookPreview({ workbook, changes, onCellChange, onApp
     {sheet ? <SheetGrid key={activeSheet + ':' + editing} sheet={sheet} editing={editing && !busy}
       changes={changes} onCellChange={onCellChange} /> : (
         <div className="p-4">
-          <EmptyState variant="compact" illustration="table" title={tr('File chưa có sheet hiển thị.')} />
+          <EmptyState variant="compact" illustration="table" title={tr('Tệp chưa có trang tính hiển thị.')} />
         </div>
       )}
   </section>;

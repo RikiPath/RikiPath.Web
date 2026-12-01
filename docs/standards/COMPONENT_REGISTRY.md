@@ -57,6 +57,26 @@
 | Meeting Room lifecycle UI (`MentorLeaveMenu`, `EndSessionDialog`, `SessionEndedScreen`) | `src/pages/shared/MeetingRoom.jsx` | — | Dark leave menu (`rp-meeting-menu`): `Rời phòng` vs `Kết thúc buổi học` (Mentor of a class session only). End always goes through the shared `Modal` (Sakura when attendance is complete, amber reminder with `Điểm danh ngay` otherwise) and the existing end API. Completion screen replaces any disconnect/retry UI after an official end. | Native `confirm`, ending on first click, re-join of an ended room, a second lifecycle path. |
 | `ParticipationProgressCell` | `@/features/cohorts/components/ParticipationProgressCell.jsx` | `attended`, `total`, `percent` (from `computeParticipationProgress`) | Single "Số buổi tham gia" cell: `x/y buổi` + `%` row above a shared `ProgressBar` (Sakura, green at 100%). | Separate count and progress columns, KPI cards, attendance scores, hardcoded totals. |
 
+### Feature components — competency & in-class quiz (reuse, do not fork)
+
+| Component | Location | Use |
+|---|---|---|
+| `CompetencyProfileView` (+ `BaselinePanel`, `InClassPanel`, `ProgressPanel`) | `src/features/competency/components/` | One profile for Mentor and Learner (3 tabs); `role` only hides Mentor-only support data. |
+| `SummaryCard`, `MetricTile`, `SectionCard`, `DeltaValue`, `PhaseBar`, `InfoHint` | `src/features/competency/components/CompetencyParts.jsx` | Competency summary cards / deltas; built on `Card`, `ProgressBar`, `Tooltip`. |
+| `HomeworkScoreChart`, `SkillTrendChart` | `src/features/competency/components/` | SVG charts using `chartPalette.js` (`CHART_PALETTE`); never hardcode series colors. |
+| `HomeworkRecordModal` | `src/features/competency/components/` | Read-only homework detail (`Modal variant="info"`). |
+| `AssessmentAttemptForm` | `src/features/placement/components/` | Shared timed attempt runner for Placement, course final assessment and class quizzes. |
+| `ClassQuizPanel`, `MentorQuizBoard`, `QuizComposerModal`, `LearnerQuizList`, `QuizResultView` | `src/features/class-quiz/components/` | "Bài kiểm tra" sub-tab of every homework placement (`hwTab=quiz`). |
+| `StarRatingInput` | `src/components/ui/RatingStars.jsx` | Interactive 1–5 star radio group (hover, click, Arrow/Home/End); read-only display stays `RatingStars`. |
+| `MentorReviewModal` | `src/features/cohorts/components/` | The one "Đánh giá Giáo viên" modal (Class Workspace review tab and "Lớp của tôi" ClassCard CTA). |
+| `TeacherFeedbackCard` | `src/features/cohorts/components/` | "Nhận xét của Giáo viên" summary card + read-only list modal of published homework feedback (scores 0–100 shown /10). |
+| `RetakeSupportPanel`, `RetakeSupportToggle`, `CriterionTile`, `RequestSummary` | `src/features/cohorts/components/RetakeSupportPanel.jsx` | Progressive-disclosure JLPT retake support (Learner) and the shared criteria tiles reused by the Admin console. |
+| `RetakePlanModal` | `src/features/cohorts/components/` | Mentor "Kế hoạch ôn lại" structured form for an approved request. |
+| `MentorKpiWorkspace` | `src/features/mentor-kpi/components/` | One Chấm công & KPI dashboard for a Mentor (Mentor page and Admin › Giáo viên detail); filters in the URL. |
+| `PlacementResultView`, `PlacementComparisonView` | `src/features/placement/components/` | Placement workspace: one attempt's result (graded scope only) and Lần 1 vs Lần 2 comparison; data from `placementResultModel.js`. |
+| `ExamSkillRadar` (`chartOnly`, distinct level colours, common axes in compare) | `src/features/mock-test/components/` | The one skill radar: 3+ graded skills → radar, 1–2 → bars, none → empty; "Chưa đánh giá" never plotted as 0%. |
+| `TeachingDonutCard`, `RatingCard`, `HomeworkCard`, `ResponseCard`, `KpiChartCard`, `KpiStatusBadge` | `src/features/mentor-kpi/components/KpiChartCards.jsx` | KPI chart cards; values/targets/status come only from the Backend aggregate. |
+
 ### Approved Special-Purpose Native Tables
 
 Use `DataTable` for ordinary entity management lists. A native semantic `<table>` is approved only for the following reviewed, purpose-specific layouts; keep column headers scoped and provide a bounded horizontal-scroll region where the content requires it.
@@ -70,7 +90,7 @@ Use `DataTable` for ordinary entity management lists. A native semantic `<table>
 | `src/pages/content-author/ContentImportPreviewPage.jsx` | `DiffModal`, `ContentImportPreviewPage` | 2 | Import-row and field-diff previews with row-level review actions. |
 | `src/pages/content-author/WorkbookPreview.jsx` | `SheetGrid` | 1 | Spreadsheet-like preview with sticky row and column headers. |
 | `src/pages/learner/StudyPlans.jsx` | `StudyPlans` | 1 | Plan-feature comparison matrix. |
-| `src/pages/mentor/MentorLearnerCompetencyPage.jsx` | `MentorLearnerCompetencyPage` | 3 | Learner competency and skill-score comparison matrices. |
+| `src/features/competency/components/BaselinePanel.jsx` | `BaselinePanel` | 1 | Pre-course skill result matrix (skill · correct rate bar · questions · level · comment), shared by Mentor and Learner competency profiles. |
 | `src/pages/mentor/MentorProposalHistory.jsx` | `MentorProposalHistory` | 1 | Proposal history with a separate responsive mobile-card presentation. |
 
 The UI Governance checker verifies the exact table count and owning component for these nine reviewed exceptions. Any additional table in one of these files is unreviewed. New native tables remain warnings (or strict-mode failures) until their purpose and scope are documented here. Static AST recognition does not verify keyboard behavior, responsive appearance, computed styles, or screen-reader output; those still require browser QA.
