@@ -7,6 +7,7 @@ import {
   BookOpenText,
   CalendarCheck,
   CalendarClock,
+  CalendarPlus,
   CalendarDays,
   ChartNoAxesCombined,
   CalendarCheck2,
@@ -311,6 +312,13 @@ export const ROLE_NAV = {
             keywords: ['cohort', 'lớp học', 'học viên', 'điểm danh'],
           },
           {
+            to: '/mentor/cohort-invitations',
+            label: 'Lời mời dạy lớp',
+            icon: CalendarClock,
+            tone: 'group',
+            counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_COHORT_INVITATIONS_PENDING,
+          },
+          {
             to: '/mentor-homework',
             label: 'Bài tập & chấm điểm',
             icon: ClipboardList,
@@ -333,22 +341,6 @@ export const ROLE_NAV = {
                 tone: 'calendar',
                 alsoActive: ['/mentor/schedule', '/mentor/bookings'],
                 keywords: ['lịch tuần', 'buổi dạy', 'đã xếp lớp', 'đã hoàn thành'],
-              },
-              {
-                to: '/mentor-shift-schedule',
-                label: 'Đăng ký khung giờ',
-                icon: CalendarClock,
-                tone: 'calendar',
-                alsoActive: ['/mentor-availability', '/mentor/availability'],
-                keywords: ['khung giờ', 'mẫu lịch tuần', 'đề xuất mở lớp'],
-              },
-              {
-                to: '/mentor-proposal-history',
-                label: 'Danh sách đăng ký',
-                icon: ClipboardList,
-                tone: 'calendar',
-                counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_PROPOSALS_ACTION_REQUIRED,
-                keywords: ['đề xuất', 'mở tuyển sinh', 'cần bổ sung', 'đã duyệt', 'bị từ chối'],
               },
             ],
           },
@@ -522,7 +514,8 @@ export const ROLE_NAV = {
       {
         label: 'Lớp học & ghi danh',
         items: [
-          { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' } },
+          { to: '/admin/cohorts/create', label: 'Tạo lịch & lớp học', icon: CalendarPlus, tone: 'sakura' },
+          { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' }, counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COHORT_MENTOR_CHANGES },
           { to: '/admin/retake-support', label: 'Ghi danh & ôn lại JLPT', icon: RefreshCw, tone: 'sakura', alsoMatch: ['/admin/study-courses?section=enrollments'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_RETAKE_REQUESTS },
           { to: '/admin/mentor-template', label: 'Lịch cố định tuần', icon: Repeat, tone: 'sakura' },
         ],
@@ -530,7 +523,6 @@ export const ROLE_NAV = {
       {
         label: 'Lịch dạy & điều phối',
         items: [
-          { to: '/admin/mentor-schedules', label: 'Đề xuất mở lớp', icon: CalendarCheck, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=proposals', '/admin/slot-review?tab=review'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_SCHEDULES },
           { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=cancel', '/admin/slot-review?tab=change'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
         ],
       },
@@ -557,6 +549,7 @@ export const ROLE_NAV = {
         label: 'Cấu hình hệ thống',
         items: [
           { to: '/admin/study-catalog', label: 'Chứng chỉ & cấp độ', icon: GraduationCap, tone: 'neutral' },
+          { to: '/admin/ai-configuration', label: 'Cấu hình AI', icon: Wand2, tone: 'neutral' },
           { to: '/admin/certificate-sections', label: 'Cấu trúc đề thi', icon: Library, tone: 'neutral' },
           { to: '/admin/plans', label: 'Gói học & học phí', icon: Package, tone: 'neutral' },
           {

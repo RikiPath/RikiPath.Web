@@ -18,6 +18,7 @@ import AdminLearnerProfileModal from './AdminLearnerProfileModal.jsx';
 import CohortDetailDrawer from './CohortDetailDrawer.jsx';
 import { EnrollmentCapacityCell } from './OccupancyProgressBar.jsx';
 import ClassStatusBadge from './ClassStatusBadge.jsx';
+import AdminCohortInvitationControls from './AdminCohortInvitationControls.jsx';
 import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
@@ -480,7 +481,7 @@ export default function AdminCohortConsolePanel({
 
   return (
     <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col gap-4' : 'space-y-4'}>
-      {(toolbarTabs || hasAnyCohorts) && (
+      {(
         <AdminToolbar
           tabs={toolbarTabs}
           refresh={
@@ -552,6 +553,7 @@ export default function AdminCohortConsolePanel({
               )}
             </>
           )}
+          <AdminCohortInvitationControls onRefresh={onRefresh} busy={busy} />
         </AdminToolbar>
       )}
 
@@ -563,7 +565,7 @@ export default function AdminCohortConsolePanel({
           description={
             hasAnyCohorts && hasFilters
               ? tr('Thử thay đổi bộ lọc cấp độ, giáo viên, trạng thái hoặc xóa từ khóa tìm kiếm.')
-              : tr('Lớp học sẽ được tạo khi Giáo viên chọn hạn tuyển sinh để mở lớp từ các đề xuất đã được Quản trị viên phê duyệt.')
+              : tr('Tạo lớp nhóm và gửi lịch học cho Giáo viên xác nhận.')
           }
           action={
             hasAnyCohorts && hasFilters ? (

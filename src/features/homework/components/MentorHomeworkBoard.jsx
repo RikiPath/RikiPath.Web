@@ -19,6 +19,7 @@ import HomeworkFileList from '@/features/homework/components/HomeworkFileList.js
 import {
   addHomeworkAttachments,
   fetchHomeworkAttachmentBlob,
+  fetchHomeworkAttachmentPreview,
   fetchHomeworkScanBlob,
   fetchHomeworkSubmissionFileBlob,
   removeHomeworkAttachment,
@@ -384,6 +385,7 @@ function AssignmentAttachments({ assignmentId, attachments = [], answerGuide = '
   const prompt = attachments.filter((a) => a.kind !== 'AnswerKey');
   const answerKey = showAnswerKey ? attachments.filter((a) => a.kind === 'AnswerKey') : [];
   const fetchBlob = (file, options) => fetchHomeworkAttachmentBlob(assignmentId, file.key, options);
+  const fetchPreview = (file) => fetchHomeworkAttachmentPreview(assignmentId, file.key);
   const remove = readOnly ? null : (file) => onRun(
     () => removeHomeworkAttachment(assignmentId, file.key),
     'Đã gỡ tệp đính kèm.',
@@ -400,7 +402,7 @@ function AssignmentAttachments({ assignmentId, attachments = [], answerGuide = '
       {prompt.length > 0 && (
         <div className="space-y-1.5">
           <p className="m-0 text-xs font-semibold text-rp-text-2">{tr('Tài liệu bài tập')}</p>
-          <HomeworkFileList files={prompt} fetchBlob={fetchBlob} onOpenPreview={onOpenPreview} onRemove={remove} disabled={busy} />
+          <HomeworkFileList files={prompt} fetchBlob={fetchBlob} fetchPreview={fetchPreview} onOpenPreview={onOpenPreview} onRemove={remove} disabled={busy} />
         </div>
       )}
       {(answerKey.length > 0 || (showAnswerKey && answerGuide)) && (
@@ -409,7 +411,7 @@ function AssignmentAttachments({ assignmentId, attachments = [], answerGuide = '
           {showAnswerKey && answerGuide && (
             <p className="rp-overlay-inset m-0 whitespace-pre-wrap p-2.5 text-[13px] leading-6 text-rp-text" lang="ja">{answerGuide}</p>
           )}
-          <HomeworkFileList files={answerKey} fetchBlob={fetchBlob} onOpenPreview={onOpenPreview} onRemove={remove} disabled={busy} />
+          <HomeworkFileList files={answerKey} fetchBlob={fetchBlob} fetchPreview={fetchPreview} onOpenPreview={onOpenPreview} onRemove={remove} disabled={busy} />
         </div>
       )}
       {!readOnly && (

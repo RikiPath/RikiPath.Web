@@ -27,7 +27,7 @@ import {
   confirmAction,
   useUnsavedGuard,
 } from '@/components/ui';
-import { fetchHomeworkAttachmentBlob, generateHomeworkAiDraft, gradeHomeworkAssignment } from '@/features/cohorts/api/cohortApi';
+import { fetchHomeworkAttachmentBlob, fetchHomeworkAttachmentPreview, generateHomeworkAiDraft, gradeHomeworkAssignment } from '@/features/cohorts/api/cohortApi';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import HomeworkSubmissionView from '@/features/homework/components/HomeworkSubmissionView.jsx';
 import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
@@ -318,14 +318,14 @@ export default function HomeworkGradingWorkspace({
               {group.instructions && (
                 <p className="m-0 whitespace-pre-wrap text-[13px] leading-6 text-rp-text-2" lang="ja">{group.instructions}</p>
               )}
-              <HomeworkFileList files={promptFiles} fetchBlob={fetchAttachment} onOpenPreview={onOpenPreview} />
+              <HomeworkFileList files={promptFiles} fetchBlob={fetchAttachment} fetchPreview={(file) => fetchHomeworkAttachmentPreview(group.id, file.key)} onOpenPreview={onOpenPreview} />
               {hasAnswer && (
                 <div className="space-y-2 border-t border-rp-line pt-3">
                   <p className="m-0 text-xs font-semibold text-rp-text-2">{tr('Đáp án / hướng dẫn chấm (chỉ Giáo viên xem)')}</p>
                   {group.answerGuide && (
                     <p className="rp-overlay-inset m-0 whitespace-pre-wrap p-2.5 text-[13px] leading-6 text-rp-text" lang="ja">{group.answerGuide}</p>
                   )}
-                  <HomeworkFileList files={answerKeyFiles} fetchBlob={fetchAttachment} onOpenPreview={onOpenPreview} />
+                  <HomeworkFileList files={answerKeyFiles} fetchBlob={fetchAttachment} fetchPreview={(file) => fetchHomeworkAttachmentPreview(group.id, file.key)} onOpenPreview={onOpenPreview} />
                 </div>
               )}
             </Card>

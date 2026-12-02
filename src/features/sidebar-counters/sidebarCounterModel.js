@@ -5,6 +5,7 @@ export const SIDEBAR_COUNTER_KEYS = Object.freeze({
   LEARNER_HOMEWORK_PENDING: 'learner.homework_pending',
 
   MENTOR_COHORT_ATTENDANCE_PENDING: 'mentor.cohort_attendance_pending',
+  MENTOR_COHORT_INVITATIONS_PENDING: 'mentor.cohort_invitations_pending',
   MENTOR_HOMEWORK_TO_GRADE: 'mentor.homework_to_grade',
   MENTOR_PROPOSALS_ACTION_REQUIRED: 'mentor.proposals_action_required',
   MENTOR_COMPLAINTS_AWAITING_RESPONSE: 'mentor.complaints_awaiting_response',
@@ -14,6 +15,7 @@ export const SIDEBAR_COUNTER_KEYS = Object.freeze({
   ADMIN_PAYMENTS_REVIEW: 'admin.payments_review',
   ADMIN_RETAKE_REQUESTS: 'admin.retake_requests',
   ADMIN_MENTOR_SCHEDULES: 'admin.mentor_schedules',
+  ADMIN_COHORT_MENTOR_CHANGES: 'admin.cohort_mentor_changes',
   ADMIN_SCHEDULE_REQUESTS: 'admin.schedule_requests',
   ADMIN_COMPLAINTS: 'admin.complaints',
   ADMIN_MENTOR_VERIFICATIONS: 'admin.mentor_verifications',
@@ -31,6 +33,7 @@ export const COUNTER_TOOLTIP_TEMPLATES = Object.freeze({
   [SIDEBAR_COUNTER_KEYS.LEARNER_HOMEWORK_PENDING]: '{0} bài tập cần hoàn thành',
 
   [SIDEBAR_COUNTER_KEYS.MENTOR_COHORT_ATTENDANCE_PENDING]: '{0} buổi học cần điểm danh',
+  [SIDEBAR_COUNTER_KEYS.MENTOR_COHORT_INVITATIONS_PENDING]: '{0} lời mời dạy lớp đang chờ',
   [SIDEBAR_COUNTER_KEYS.MENTOR_HOMEWORK_TO_GRADE]: '{0} bài tập chờ chấm điểm',
   [SIDEBAR_COUNTER_KEYS.MENTOR_PROPOSALS_ACTION_REQUIRED]: '{0} đăng ký cần xử lý',
   [SIDEBAR_COUNTER_KEYS.MENTOR_COMPLAINTS_AWAITING_RESPONSE]: '{0} khiếu nại cần phản hồi',
@@ -40,6 +43,7 @@ export const COUNTER_TOOLTIP_TEMPLATES = Object.freeze({
   [SIDEBAR_COUNTER_KEYS.ADMIN_PAYMENTS_REVIEW]: '{0} giao dịch cần xem xét',
   [SIDEBAR_COUNTER_KEYS.ADMIN_RETAKE_REQUESTS]: '{0} yêu cầu ôn lại JLPT chờ duyệt',
   [SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_SCHEDULES]: '{0} đề xuất lịch dạy chờ duyệt',
+  [SIDEBAR_COUNTER_KEYS.ADMIN_COHORT_MENTOR_CHANGES]: '{0} lớp cần chọn Giáo viên',
   [SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS]: '{0} yêu cầu đổi hoặc hủy lịch chờ xử lý',
   [SIDEBAR_COUNTER_KEYS.ADMIN_COMPLAINTS]: '{0} khiếu nại khóa học cần xử lý',
   [SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_VERIFICATIONS]: '{0} hồ sơ Giáo viên chờ xét duyệt',
@@ -288,6 +292,5 @@ export function computeNextDueDelayMs(nextDueAtUtc, nowMs = Date.now()) {
   if (!Number.isFinite(targetMs)) return null;
   const delta = targetMs - nowMs;
   if (delta <= 0) return MIN_SRS_TIMER_MS;
-  if (delta > MAX_SRS_TIMER_MS) return null;
-  return Math.max(MIN_SRS_TIMER_MS, delta + 500);
+  return Math.max(MIN_SRS_TIMER_MS, Math.min(MAX_SRS_TIMER_MS, delta + 500));
 }

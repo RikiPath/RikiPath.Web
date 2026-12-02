@@ -8,7 +8,7 @@ import { useLocale } from '@/locales/locale.js';
  * `AttachmentItemRow`. `fetchBlob(file, { download })` loads through the authenticated API; preview reuses the
  * panel's `AttachmentPreviewModal` via `onOpenPreview`.
  */
-export default function HomeworkFileList({ files = [], fetchBlob, onOpenPreview, onRemove, disabled = false, compact = true, className }) {
+export default function HomeworkFileList({ files = [], fetchBlob, fetchPreview, onOpenPreview, onRemove, disabled = false, compact = true, className }) {
   const { tr, trf } = useLocale();
   if (!files.length) return null;
   return (
@@ -27,6 +27,7 @@ export default function HomeworkFileList({ files = [], fetchBlob, onOpenPreview,
               contentType: file.contentType,
               fetchBlob: () => fetchBlob(file, { download: false }),
               fetchDownloadBlob: () => fetchBlob(file, { download: true }),
+              fetchPreview: fetchPreview ? () => fetchPreview(file) : undefined,
             }) : null}
             onDownload={async () => downloadBlobFile(await fetchBlob(file, { download: true }), file.fileName, file.contentType)}
             trailingExtra={onRemove ? (

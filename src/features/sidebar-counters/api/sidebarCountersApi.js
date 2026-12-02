@@ -1,5 +1,6 @@
 import { api } from '@/api/client.js';
 import { getSession } from '@/app/auth/session.js';
+import { normalizeRole } from '@/app/auth/jwt.js';
 import {
   attachCounterIncreaseMetadata,
   normalizeSidebarCountersResponse,
@@ -9,6 +10,7 @@ import {
 export const SIDEBAR_COUNTERS_ROOT_KEY = ['sidebar-counters'];
 export const SIDEBAR_COUNTER_CHANNEL_NAME = 'rikipath:sidebar-counters';
 export const SIDEBAR_COUNTER_STORAGE_KEY = 'rikipath:sidebar-counters:sync';
+export const SIDEBAR_COUNTER_SYNC_EVENT = 'rikipath:sidebar-counters:request-sync';
 
 const TAB_INSTANCE_ID = (() => {
   try {
@@ -32,6 +34,7 @@ export function sidebarCountersQueryKey(userId, role) {
 // Per-scope high-water cache preventing out-of-order slow responses or transient failures
 // from regressing counts, while preserving strict isolation across userId/role switches.
 const scopedSnapshotMemory = new Map();
+const lastPushedAtByScope = new Map();
 
 export function scopeKeyFor(userId, role) {
   return `${String(userId || 'anon')}:${String(role || 'Learner')}`;
@@ -40,11 +43,17 @@ export function scopeKeyFor(userId, role) {
 export function clearSidebarCounterSnapshots(userId = null) {
   if (userId == null) {
     scopedSnapshotMemory.clear();
+    lastPushedAtByScope.clear();
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = null;
     return;
   }
   const prefix = `${String(userId)}:`;
   for (const key of scopedSnapshotMemory.keys()) {
     if (key.startsWith(prefix)) scopedSnapshotMemory.delete(key);
+  }
+  for (const key of lastPushedAtByScope.keys()) {
+    if (key.startsWith(prefix)) lastPushedAtByScope.delete(key);
   }
 }
 
@@ -63,6 +72,26 @@ export async function fetchSidebarCountersForScope(userId, role, { signal } = {}
   const enriched = attachCounterIncreaseMetadata(prev, normalized, Date.now());
   scopedSnapshotMemory.set(scopeKey, enriched);
   return enriched;
+}
+
+export function applySidebarCounterSnapshot(queryClient, userId, role, raw) {
+  if (!queryClient || !userId || !role) return false;
+  const normalized = normalizeSidebarCountersResponse(raw);
+  if (normalized.role.toLowerCase() !== String(role).toLowerCase()) return false;
+  const scopeKey = scopeKeyFor(userId, role);
+  const previous = scopedSnapshotMemory.get(scopeKey)
+    || queryClient.getQueryData(sidebarCountersQueryKey(userId, role))
+    || null;
+  if (!shouldAcceptCounterResponse(previous, normalized)) return false;
+  const next = attachCounterIncreaseMetadata(previous, normalized, Date.now());
+  scopedSnapshotMemory.set(scopeKey, next);
+  lastPushedAtByScope.set(scopeKey, Date.now());
+  queryClient.setQueryData(sidebarCountersQueryKey(userId, role), next);
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  return true;
 }
 
 function broadcastInvalidation() {
@@ -94,23 +123,29 @@ function broadcastInvalidation() {
   }
 }
 
-export function invalidateSidebarCounters(queryClient, { broadcast = true } = {}) {
+export function invalidateSidebarCounters(queryClient, { broadcast = false } = {}) {
   if (broadcast) broadcastInvalidation();
   if (!queryClient) return Promise.resolve();
-  return queryClient.invalidateQueries({ queryKey: SIDEBAR_COUNTERS_ROOT_KEY, refetchType: 'active' });
+  scheduleDebouncedSidebarCounterRefresh(queryClient);
+  return Promise.resolve();
 }
 
 let debounceTimer = null;
 
 /**
- * Coalesces duplicate realtime notifications / SignalR event bursts into a single
- * authoritative server refetch without mutating counts optimistically.
+ * Coalesces local mutation sync requests into one hub invocation.
  */
-export function scheduleDebouncedSidebarCounterRefresh(queryClient, delayMs = 350) {
+export function scheduleDebouncedSidebarCounterRefresh(queryClient, delayMs = 750) {
   if (!queryClient) return;
+  const session = getSession();
+  const scopeKey = scopeKeyFor(session?.userId, normalizeRole(session?.role));
+  if (Date.now() - (lastPushedAtByScope.get(scopeKey) || 0) < 500) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    queryClient.invalidateQueries({ queryKey: SIDEBAR_COUNTERS_ROOT_KEY });
+    if (Date.now() - (lastPushedAtByScope.get(scopeKey) || 0) < 500) return;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SIDEBAR_COUNTER_SYNC_EVENT));
+    }
   }, delayMs);
 }

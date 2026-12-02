@@ -7,6 +7,8 @@ import {
   ChartNoAxesCombined,
   ClipboardCheck,
   ClipboardList,
+  Download,
+  FileArchive,
   HelpCircle,
   Info,
   LayoutDashboard,
@@ -20,6 +22,7 @@ import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
   courseGet,
   getCourseCompletionSummary,
+  getCohortPreparationZip,
 } from '@/features/cohorts/api/cohortApi';
 import { useLearnerCohortWorkspace } from '@/features/cohorts/hooks/useLearnerCohortWorkspace.js';
 import { isConfirmedCourseAccess } from '@/features/cohorts/utils/completionHelpers';
@@ -48,6 +51,7 @@ import { formatDate, formatTimeRange } from '@/utils/dateTimeFormat.js';
 import { formatVnDateTime, parseUtcDate } from '@/utils/vnDateTime.js';
 import { useNow } from '@/hooks/useNow.js';
 import { useLocale } from '@/locales/locale.js';
+import { describeApiError } from '@/api/apiErrors.js';
 import {
   BackButton,
   Badge,
@@ -171,6 +175,29 @@ export default function CohortWorkspacePage() {
     staleTime: 60_000,
     retry: false,
   });
+
+  const [preparationDownloading, setPreparationDownloading] = useState(false);
+  const [preparationError, setPreparationError] = useState('');
+  const preparationZipQuery = useQuery({
+    queryKey: ['cohort-preparation-zip', current?.cohortId, uid],
+    queryFn: () => getCohortPreparationZip(current.cohortId),
+    enabled: Boolean(current?.cohortId && isConfirmedCourseAccess(current)),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const downloadPreparationZip = async () => {
+    if (!current?.cohortId || preparationDownloading) return;
+    setPreparationDownloading(true);
+    setPreparationError('');
+    try {
+      const file = await getCohortPreparationZip(current.cohortId);
+      window.location.assign(file.downloadUrl);
+    } catch (error) {
+      setPreparationError(describeApiError(error));
+    } finally {
+      setPreparationDownloading(false);
+    }
+  };
 
   const wrappedAction = async (fn, message, opts) => {
     const res = await runAction(fn, message, opts);
@@ -505,6 +532,23 @@ export default function CohortWorkspacePage() {
 
                 {/* Right Column (~33%): Natural-height overview cards */}
                 <div className="min-w-0 space-y-4 lg:col-span-4">
+                  {preparationZipQuery.data && <Card className="space-y-3 p-4 sm:p-5">
+                    <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
+                      <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
+                      <span>{tr('Tài liệu chuẩn bị trước buổi học')}</span>
+                    </h2>
+                    <p className="text-xs leading-5 text-rp-text-2">{tr('Tải ZIP nội dung bài học để xem trước và chuẩn bị cho lớp.')}</p>
+                    <Button variant="outline" size="sm" icon={Download} loading={preparationDownloading}
+                      onClick={() => void downloadPreparationZip()}>
+                      {tr('Tải ZIP tài liệu')}
+                    </Button>
+                    {preparationError && <p role="alert" className="text-xs text-rp-danger">{preparationError}</p>}
+                  </Card>}
+                  {preparationZipQuery.isError && preparationZipQuery.error?.status !== 404 &&
+                    <Card className="space-y-2 p-4 sm:p-5">
+                      <p className="text-xs text-rp-danger">{tr('Chưa tải được thông tin tài liệu chuẩn bị.')}</p>
+                      <Button variant="secondary" size="sm" onClick={() => preparationZipQuery.refetch()}>{tr('Thử lại')}</Button>
+                    </Card>}
                   {/* Card 1: Tiến trình khóa học */}
                   <Card className="space-y-3 p-4 sm:p-5">
                     <div className="flex items-center justify-between gap-2">

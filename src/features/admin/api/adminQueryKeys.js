@@ -6,6 +6,7 @@ import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sideb
  */
 export const ADMIN_KEYS = {
   dashboard: ['admin-dashboard'],
+  aiConfiguration: ['admin-ai-configuration'],
   users: ['admin-users', 'all'],
   userDetail: (id) => ['admin-user-detail', Number(id)],
   mentors: ['admin-mentors', 'list'],

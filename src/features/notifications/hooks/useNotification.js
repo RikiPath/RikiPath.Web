@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import * as signalR from '@microsoft/signalr';
 import { getSession } from '@/app/auth/session.js';
+import { normalizeRole } from '@/app/auth/jwt.js';
 import { hubEndpoint } from '@/config/backend.js';
 import {
     getActionableNotificationCount,
@@ -14,7 +15,11 @@ import {
 import { queryClient } from '@/api/queryClient.js';
 import { createNotificationDeduper, normalizeRealtimeNotification } from '@/features/notifications/utils/notificationDedupe.js';
 import { isRetiredSessionNotification, resolveInvalidationKeysForNotification } from '@/features/notifications/utils/notificationModel.js';
-import { scheduleDebouncedSidebarCounterRefresh } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import {
+    SIDEBAR_COUNTER_SYNC_EVENT,
+    applySidebarCounterSnapshot,
+    scheduleDebouncedSidebarCounterRefresh,
+} from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
 export const notificationKeys = {
     all: ['notifications'],
@@ -96,7 +101,8 @@ export function useUnreadCountQuery() {
         queryKey: [...notificationKeys.unreadCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
         queryFn: session?.isPreview ? () => ({ unreadCount: 0, count: 0 }) : getUnreadNotificationCount,
         enabled: Boolean(session?.accessToken),
-        staleTime: 60_000,
+        staleTime: Infinity,
+        refetchOnReconnect: false,
     });
 }
 
@@ -106,7 +112,8 @@ export function useActionableCountQuery() {
         queryKey: [...notificationKeys.actionableCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
         queryFn: session?.isPreview ? () => 0 : getActionableNotificationCount,
         enabled: Boolean(session?.accessToken),
-        staleTime: 60_000,
+        staleTime: Infinity,
+        refetchOnReconnect: false,
     });
 }
 
@@ -141,7 +148,7 @@ export function useMarkAsReadMutation() {
             broadcastNotificationSync('read', { notificationId });
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
         },
     });
 }
@@ -177,7 +184,7 @@ export function useMarkAsUnreadMutation() {
             broadcastNotificationSync('unread', { notificationId });
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
         },
     });
 }
@@ -201,7 +208,7 @@ export function useMarkAllAsReadMutation() {
             broadcastNotificationSync('mark-all-read');
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
         },
     });
 }
@@ -222,12 +229,8 @@ function setConnectionStatus(next) {
     for (const fn of statusListeners) fn(next);
 }
 
-function refreshLists({ counts = true } = {}) {
+function refreshLists() {
     queryClient.invalidateQueries({ queryKey: ['notifications', 'list'], refetchType: 'active' });
-    if (counts) {
-        queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
-        queryClient.invalidateQueries({ queryKey: notificationKeys.actionableCount });
-    }
 }
 
 let lastHomeworkNotificationSync = { ownerKey: null, at: 0 };
@@ -248,9 +251,8 @@ export function syncHomeworkNotificationState() {
 function surface(raw) {
     const item = normalizeRealtimeNotification(raw);
     if (!item || !shouldSurface(item)) return;
-    // Homework persistence broadcasts authoritative unread/actionable count events
-    // immediately after NotificationReceived, so only the active list needs refresh.
-    refreshLists({ counts: String(item.type || '').toLowerCase() !== 'homework' });
+    // The backend follows NotificationReceived with authoritative count events.
+    refreshLists();
     scheduleDebouncedSidebarCounterRefresh(queryClient);
 
     // Selectively invalidate affected domain caches so business screens & Global Calendar update live.
@@ -275,15 +277,21 @@ function surface(raw) {
 
 function teardownShared(state) {
     if (!state) return;
-    if (state.timer) window.clearInterval(state.timer);
+    state.closed = true;
+    if (state.retryTimer) window.clearTimeout(state.retryTimer);
     if (state.channel) {
         try { state.channel.close(); } catch { /* ignore */ }
     }
     if (state.onStorage) window.removeEventListener('storage', state.onStorage);
     if (state.onOnline) window.removeEventListener('online', state.onOnline);
     if (state.onOffline) window.removeEventListener('offline', state.onOffline);
+    if (state.onSidebarSyncRequest) window.removeEventListener(SIDEBAR_COUNTER_SYNC_EVENT, state.onSidebarSyncRequest);
     if (state.onVisibility) document.removeEventListener('visibilitychange', state.onVisibility);
-    state.started.finally(() => state.connection.stop().catch(() => {}));
+    if (state.startPromise) {
+        state.startPromise.finally(() => state.connection.stop().catch(() => {}));
+    } else {
+        state.connection.stop().catch(() => {});
+    }
 }
 
 function acquireConnection(ownerKey) {
@@ -303,36 +311,82 @@ function acquireConnection(ownerKey) {
     const connection = new signalR.HubConnectionBuilder()
         .withUrl(hubEndpoint('/hubs/notification'), {
             accessTokenFactory: () => getSession()?.accessToken || '',
-            transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
+            transport: signalR.HttpTransportType.WebSockets,
         })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .configureLogging(signalR.LogLevel.Warning)
         .build();
+    let state = null;
+
+    function scheduleReconnect() {
+        if (!state || state.closed || state.retryTimer || navigator.onLine === false) return;
+        const delay = Math.min(1000 * 2 ** state.retryAttempt, 30_000);
+        state.retryAttempt = Math.min(state.retryAttempt + 1, 5);
+        state.retryTimer = window.setTimeout(() => {
+            state.retryTimer = null;
+            startConnection();
+        }, delay);
+    }
+
+    function startConnection() {
+        if (!state || state.closed || state.startPromise
+            || connection.state !== signalR.HubConnectionState.Disconnected
+            || navigator.onLine === false) return;
+        setConnectionStatus('reconnecting');
+        state.startPromise = connection.start()
+            .then(() => {
+                if (state.closed) return;
+                if (state.hasConnected) {
+                    connection.invoke('RequestSidebarCounters').catch(() => {});
+                }
+                state.hasConnected = true;
+                state.retryAttempt = 0;
+                setConnectionStatus('connected');
+            })
+            .catch(() => {
+                if (state.closed) return;
+                setConnectionStatus(navigator.onLine === false ? 'offline' : 'reconnecting');
+                scheduleReconnect();
+            })
+            .finally(() => { state.startPromise = null; });
+    }
+    let unreadCountRevision = 0;
+    let actionableCountRevision = 0;
 
     // New notifications (two event names exist on the Backend) → deduplicated surface.
     connection.on('ReceiveNotification', surface);
     connection.on('NotificationReceived', surface);
 
     // Read/unread state sync across tabs and devices (never re-toasts).
-    connection.on('NotificationRead', () => refreshLists({ counts: false }));
-    connection.on('NotificationUnread', () => refreshLists({ counts: false }));
-    connection.on('NotificationsMarkedAllRead', () => refreshLists({ counts: false }));
+    connection.on('NotificationRead', refreshLists);
+    connection.on('NotificationUnread', refreshLists);
+    connection.on('NotificationsMarkedAllRead', refreshLists);
     connection.on('UnreadCountChanged', (nextCount) => {
         if (typeof nextCount === 'number' && Number.isFinite(nextCount)) {
-            patchCachedUnreadCount(() => nextCount);
+            const revision = ++unreadCountRevision;
+            // An initial HTTP response must not overwrite a newer hub count.
+            queryClient.cancelQueries({ queryKey: notificationKeys.unreadCount })
+                .then(() => { if (!state?.closed && revision === unreadCountRevision) patchCachedUnreadCount(() => nextCount); })
+                .catch(() => {});
         }
     });
 
     connection.on('ActionableCountChanged', (nextCount) => {
         if (typeof nextCount === 'number' && Number.isFinite(nextCount)) {
-            patchCachedActionableCount(() => nextCount);
+            const revision = ++actionableCountRevision;
+            queryClient.cancelQueries({ queryKey: notificationKeys.actionableCount })
+                .then(() => { if (!state?.closed && revision === actionableCountRevision) patchCachedActionableCount(() => nextCount); })
+                .catch(() => {});
         }
     });
 
     // Authoritative sidebar counter & workflow lifecycle sync signal from backend.
     // Immediately reconciles actionable notifications, counts, and open admin/mentor queues across all tabs & admins.
     connection.on('SidebarCountersChanged', (payload) => {
-        scheduleDebouncedSidebarCounterRefresh(queryClient);
+        const session = getSession();
+        if (payload?.snapshot && session?.userId && session?.role) {
+            applySidebarCounterSnapshot(queryClient, session.userId, normalizeRole(session.role), payload.snapshot);
+        }
         // NotificationReceived and the pushed count events reconcile notification data.
         // A sidebar-only change must not refetch the notification list and both counters.
         // Session start/end no longer creates a notification, so use the existing
@@ -350,23 +404,25 @@ function acquireConnection(ownerKey) {
             queryClient.invalidateQueries({ queryKey: ['mentor-overview-cohorts'] });
         }
     });
-    // Backend emits NotificationsSynced together with SidebarCountersChanged.
-    // Revalidating twice here would duplicate every active notification request.
+    // The sidebar snapshot is applied directly above; no HTTP refetch is needed.
 
     connection.onreconnecting(() => {
+        if (state?.closed) return;
         setConnectionStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnecting');
     });
 
     connection.onclose(() => {
+        if (state?.closed) return;
         setConnectionStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnecting');
+        scheduleReconnect();
     });
 
-    // Reconnect: reconcile silently (never replay historical notifications as toasts).
+    // The hub pushes authoritative counts in OnConnectedAsync after every reconnect.
     connection.onreconnected(() => {
+        if (state?.closed) return;
         setConnectionStatus('connected');
         refreshLists();
-        scheduleDebouncedSidebarCounterRefresh(queryClient);
-        connection.invoke('RequestSync').catch(() => {});
+        connection.invoke('RequestSidebarCounters').catch(() => {});
     });
 
     // Multi-tab BroadcastChannel + storage fallback listener
@@ -374,7 +430,10 @@ function acquireConnection(ownerKey) {
         const curUserId = getSession()?.userId;
         if (!msg || !curUserId || String(msg.userId) !== String(curUserId)) return;
         refreshLists();
-        scheduleDebouncedSidebarCounterRefresh(queryClient);
+        if (connection.state !== signalR.HubConnectionState.Connected) {
+            queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+            queryClient.invalidateQueries({ queryKey: notificationKeys.actionableCount });
+        }
     };
 
     let channel = null;
@@ -396,71 +455,71 @@ function acquireConnection(ownerKey) {
         }
     };
 
-    const onOffline = () => setConnectionStatus('offline');
+    const onOffline = () => {
+        if (state?.retryTimer) window.clearTimeout(state.retryTimer);
+        if (state) state.retryTimer = null;
+        setConnectionStatus('offline');
+    };
     const onOnline = () => {
-        setConnectionStatus(connection.state === signalR.HubConnectionState.Connected ? 'connected' : 'reconnecting');
-        refreshLists();
-        scheduleDebouncedSidebarCounterRefresh(queryClient);
+        if (state?.closed) return;
         if (connection.state === signalR.HubConnectionState.Disconnected) {
-            connection.start()
-                .then(() => {
-                    setConnectionStatus('connected');
-                    return connection.invoke('RequestSync').catch(() => {});
-                })
-                .catch(() => {});
+            if (state.retryTimer) window.clearTimeout(state.retryTimer);
+            state.retryTimer = null;
+            startConnection();
+        } else if (connection.state === signalR.HubConnectionState.Connected) {
+            setConnectionStatus('connected');
+            connection.invoke('RequestSync').catch(() => {});
+            connection.invoke('RequestSidebarCounters').catch(() => {});
         }
     };
 
-    // Tab return resync is throttled: rapid visibility toggles must not refetch notifications + calendar each time.
+    const onSidebarSyncRequest = () => {
+        if (!state?.closed && connection.state === signalR.HubConnectionState.Connected) {
+            connection.invoke('RequestSidebarCounters').catch(() => {});
+        }
+    };
+
+    // A visible tab reconnects promptly; active notification lists reconcile on return.
     let lastVisibleSyncAt = Date.now();
     const onVisibility = () => {
-        if (document.visibilityState === 'visible' && Date.now() - lastVisibleSyncAt >= 30_000) {
+        if (document.visibilityState !== 'visible' || state?.closed) return;
+        if (connection.state === signalR.HubConnectionState.Disconnected) {
+            if (state.retryTimer) window.clearTimeout(state.retryTimer);
+            state.retryTimer = null;
+            startConnection();
+        }
+        if (Date.now() - lastVisibleSyncAt >= 30_000) {
             lastVisibleSyncAt = Date.now();
             refreshLists();
-            scheduleDebouncedSidebarCounterRefresh(queryClient);
         }
     };
 
     window.addEventListener('storage', onStorage);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener(SIDEBAR_COUNTER_SYNC_EVENT, onSidebarSyncRequest);
     document.addEventListener('visibilitychange', onVisibility);
 
-    const state = {
+    state = {
         ownerKey,
         connection,
         refs: 1,
-        timer: null,
-        started: null,
+        retryTimer: null,
+        retryAttempt: 0,
+        hasConnected: false,
+        startPromise: null,
+        closed: false,
         channel,
         onStorage,
         onOnline,
         onOffline,
+        onSidebarSyncRequest,
         onVisibility,
     };
 
     setConnectionStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnecting');
-    state.started = connection.start()
-        .then(() => {
-            setConnectionStatus('connected');
-            return connection.invoke('RequestSync').catch(() => {});
-        })
-        .catch(() => {
-            setConnectionStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnecting');
-            refreshLists();
-        });
-
-    // Fallback reconciliation only when socket is disconnected & browser is online.
-    state.timer = window.setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        if (connection.state !== signalR.HubConnectionState.Connected) {
-            refreshLists();
-            scheduleDebouncedSidebarCounterRefresh(queryClient);
-        }
-    }, 60000);
-
     shared = state;
+    startConnection();
     return state;
 }
 

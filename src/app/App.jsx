@@ -73,6 +73,7 @@ const PAGES = {
   LegacyGroupLearningProgressRedirect,
   StudyCoursesPage: page(() => import('@/pages/shared/StudyCoursesPage.jsx')),
   MentorClassWorkspace: page(() => import('@/pages/mentor/MentorClassWorkspace.jsx')),
+  MentorCohortInvitationsPage: page(() => import('@/pages/mentor/MentorCohortInvitationsPage.jsx')),
   MentorLearnerCompetencyPage: page(() => import('@/pages/mentor/MentorLearnerCompetencyPage.jsx')),
   MentorHomeworkGradingPage: page(() => import('@/pages/mentor/MentorHomeworkGradingPage.jsx')),
   // mentor & shared meeting
@@ -107,6 +108,7 @@ const PAGES = {
   ContentImportPreviewPage: page(() => import('@/pages/content-author/ContentImportPreviewPage.jsx')),
   // admin
   AdminDashboard: page(() => import('@/pages/admin/AdminDashboard.jsx')),
+  AdminAiConfiguration: page(() => import('@/pages/admin/AdminAiConfiguration.jsx')),
   AdminUsers: page(() => import('@/pages/admin/AdminUsers.jsx')),
   AdminUserDetail: page(() => import('@/pages/admin/AdminUserDetail.jsx')),
   AdminContentReview: page(() => import('@/pages/admin/AdminContentReview.jsx')),
@@ -116,6 +118,7 @@ const PAGES = {
   AdminPaymentsWorkspace: page(() => import('@/pages/admin/AdminPaymentsWorkspace.jsx')),
   AdminLearningPolicies: page(() => import('@/pages/admin/AdminLearningPolicies.jsx')),
   AdminGroupWorkspace: page(() => import('@/pages/admin/AdminGroupWorkspace.jsx')),
+  AdminCohortCreatePage: page(() => import('@/pages/admin/AdminCohortCreatePage.jsx')),
   AdminRetakeSupport: page(() => import('@/pages/admin/AdminRetakeSupport.jsx')),
   AdminScheduleRequests: page(() => import('@/pages/admin/AdminScheduleRequests.jsx')),
   AdminComplaints: page(() => import('@/pages/admin/AdminComplaints.jsx')),
