@@ -99,6 +99,7 @@ export const ROUTES = [
   // Mentor
   { path: '/mentor-overview', page: 'ConsultantOverview', roles: MA },
   { path: '/mentor-study-courses', page: 'MentorClassWorkspace', roles: M },
+  { path: '/mentor/cohort-invitations', page: 'MentorCohortInvitationsPage', roles: M },
   { path: '/mentor-study-courses/:cohortId', page: 'MentorClassWorkspace', roles: M },
   { path: '/mentor-study-courses/:cohortId/learners/:learnerId/competency', page: 'MentorLearnerCompetencyPage', roles: M },
   { path: '/mentor/cohorts/:cohortId', page: 'MentorClassWorkspace', roles: M },
@@ -136,6 +137,7 @@ export const ROUTES = [
 
   // Admin
   { path: '/admin/dashboard', page: 'AdminDashboard', roles: A },
+  { path: '/admin/ai-configuration', page: 'AdminAiConfiguration', roles: A },
   { path: '/admin/users', page: 'AdminUsers', roles: A },
   { path: '/admin/users/detail', page: 'AdminUserDetail', roles: A },
   { path: '/admin/content-review', page: 'AdminContentReview', roles: A },
@@ -146,6 +148,7 @@ export const ROUTES = [
   { path: '/admin/policies', page: 'AdminLearningPolicies', roles: A },
   { path: '/admin/payments', page: 'AdminPaymentsWorkspace', roles: A },
   { path: '/admin/study-courses', page: 'AdminGroupWorkspace', roles: A },
+  { path: '/admin/cohorts/create', page: 'AdminCohortCreatePage', roles: A },
   { path: '/admin/retake-support', page: 'AdminRetakeSupport', roles: A },
   { path: '/admin/schedule-requests', page: 'AdminScheduleRequests', roles: A },
   { path: '/admin/mentor-replacements', page: 'AdminMentorReplacements', roles: A },

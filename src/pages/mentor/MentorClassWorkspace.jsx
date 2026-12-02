@@ -84,6 +84,7 @@ import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessi
 import ClassStatusBadge from '@/features/cohorts/components/ClassStatusBadge.jsx';
 import AdminLearnerProfileModal from '@/features/cohorts/components/AdminLearnerProfileModal.jsx';
 import CohortDetailDrawer from '@/features/cohorts/components/CohortDetailDrawer.jsx';
+import MentorCohortInvitationPanel from '@/features/cohorts/components/MentorCohortInvitationPanel.jsx';
 import LearnerDetailedScheduleSection from '@/features/cohorts/components/LearnerDetailedScheduleSection.jsx';
 import { EnrollmentCapacityCell } from '@/features/cohorts/components/OccupancyProgressBar.jsx';
 import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge.jsx';
@@ -1572,6 +1573,7 @@ export default function MentorClassWorkspace() {
   return (
     <MentorShell breadcrumb={selectedCohort ? selectedCohort.name : tr('Quản lý lớp học')}>
       <PageContainer width="default" className="relative space-y-4 text-rp-text">
+        <MentorCohortInvitationPanel onChanged={loadAll} />
         {refreshing && (
           <div className="pointer-events-none sticky top-2 z-30 h-0 overflow-visible">
             <div className="flex justify-end">
@@ -1682,7 +1684,7 @@ export default function MentorClassWorkspace() {
                   description={
                     mentorCohortEntries.length > 0 && hasFilters
                       ? tr('Thử thay đổi bộ lọc cấp độ, trạng thái hoặc từ khóa tìm kiếm.')
-                      : tr('Lớp học mới sẽ xuất hiện tại đây sau khi bạn chọn hạn tuyển sinh để mở lớp từ đề xuất đã được duyệt.')
+                      : tr('Lớp học sẽ xuất hiện sau khi bạn đồng ý lời mời dạy lớp.')
                   }
                   action={
                     mentorCohortEntries.length > 0 && hasFilters ? (
@@ -1690,8 +1692,8 @@ export default function MentorClassWorkspace() {
                         {tr('Xóa bộ lọc')}
                       </Button>
                     ) : (
-                      <Button as={Link} to="/mentor-shift-schedule/" variant="primary">
-                        {tr('Đăng ký khung giờ')}
+                      <Button as={Link} to="/mentor/cohort-invitations" variant="primary">
+                        {tr('Xem lời mời dạy lớp')}
                       </Button>
                     )
                   }

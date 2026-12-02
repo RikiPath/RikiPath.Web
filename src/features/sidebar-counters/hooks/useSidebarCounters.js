@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/auth/authContext.js';
-import { shouldRetryQuery } from '@/api/queryClient.js';
 import {
   SIDEBAR_COUNTER_CHANNEL_NAME,
   SIDEBAR_COUNTER_STORAGE_KEY,
@@ -13,14 +12,11 @@ import {
   sidebarCountersQueryKey,
 } from '../api/sidebarCountersApi.js';
 import { computeNextDueDelayMs } from '../sidebarCounterModel.js';
-import { useNotificationConnectionStatus } from '@/features/notifications/hooks/useNotification.js';
-
-const FALLBACK_POLL_INTERVAL_MS = 90_000;
 
 /**
  * Single centralized sidebar counter hook mounted once at the top of AppShell.
- * Handles visibility-aware polling, SignalR/cross-tab sync, SRS due-time precision refresh,
- * out-of-order response protection, and stale data retention across offline/API failures.
+ * Loads one baseline snapshot per user and role. SignalR updates the cached snapshot;
+ * SRS time boundaries request a fresh snapshot through the existing hub connection.
  */
 export function useSidebarCounters() {
   const { user, primaryRole, isAuthenticated, session } = useAuth();
@@ -28,7 +24,6 @@ export function useSidebarCounters() {
   const userId = user?.userId ?? null;
   const isPreview = Boolean(session?.isPreview);
   const enabled = Boolean(isAuthenticated && userId && !isPreview);
-  const notificationConnectionStatus = useNotificationConnectionStatus();
 
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
@@ -47,7 +42,6 @@ export function useSidebarCounters() {
     if (typeof window === 'undefined') return undefined;
     const onOnline = () => {
       setIsOnline(true);
-      if (enabled) scheduleDebouncedSidebarCounterRefresh(queryClient, 150);
     };
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
@@ -106,38 +100,26 @@ export function useSidebarCounters() {
     queryKey: sidebarCountersQueryKey(userId, primaryRole),
     queryFn: ({ signal }) => fetchSidebarCountersForScope(userId, primaryRole, { signal }),
     enabled,
-    staleTime: 60_000,
-    gcTime: 5 * 60_000,
+    staleTime: Infinity,
+    gcTime: Infinity,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: true,
-    retry: (failureCount, error) => shouldRetryQuery(failureCount, error) && failureCount < 2,
-    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
-    refetchInterval: () => {
-      if (!enabled || notificationConnectionStatus === 'connected') return false;
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-      return FALLBACK_POLL_INTERVAL_MS;
-    },
+    refetchOnReconnect: false,
+    retry: false,
   });
 
   const cachedSameScope = enabled ? getCachedScopedCounters(userId, primaryRole) : null;
   const resolvedData = enabled ? (query.data || cachedSameScope) : null;
 
-  // Pause badge attention animations when hidden and refetch as soon as tab regains visibility.
+  // Pause badge attention animations when the tab is hidden.
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     const onVisibility = () => {
       const visible = document.visibilityState === 'visible';
       setIsTabVisible(visible);
-      // Only refetch on return when the cached counters are older than their staleTime (no refetch storm on toggles).
-      const updatedAt = queryClient.getQueryState(sidebarCountersQueryKey(userId, primaryRole))?.dataUpdatedAt || 0;
-      if (enabled && visible && navigator.onLine !== false && Date.now() - updatedAt >= 60_000) {
-        scheduleDebouncedSidebarCounterRefresh(queryClient, 250);
-      }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [enabled, queryClient, userId, primaryRole]);
+  }, []);
 
   // Learner SRS time-due precision timer: updates due badge automatically when a scheduled card matures.
   const nextDueAtUtc = resolvedData?.nextDueAtUtc || null;
@@ -146,10 +128,10 @@ export function useSidebarCounters() {
     const delayMs = computeNextDueDelayMs(nextDueAtUtc);
     if (!delayMs) return undefined;
     const timer = setTimeout(() => {
-      queryClient.invalidateQueries({ queryKey: sidebarCountersQueryKey(userId, primaryRole) });
+      scheduleDebouncedSidebarCounterRefresh(queryClient, 150);
     }, delayMs);
     return () => clearTimeout(timer);
-  }, [enabled, primaryRole, nextDueAtUtc, userId, queryClient]);
+  }, [enabled, primaryRole, nextDueAtUtc, resolvedData?.serverVersionMs, userId, queryClient]);
 
   return {
     role: resolvedData?.role || primaryRole,

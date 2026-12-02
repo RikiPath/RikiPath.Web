@@ -67,6 +67,7 @@ export default function CohortHomeworkPanel({
       attachment: { name: spec.name || tr('Bài nộp'), contentType: spec.contentType || '' },
       fetchBlob: spec.fetchBlob,
       fetchDownloadBlob: spec.fetchDownloadBlob,
+      fetchPreview: spec.fetchPreview,
     });
   };
 
@@ -158,6 +159,7 @@ export default function CohortHomeworkPanel({
           assignBlockedReason={assignBlockedReason}
           busy={busy}
           onRun={onRun}
+          onOpenPreview={openPreview}
           onCreated={() => setCreateOpen(false)}
         />
       )}

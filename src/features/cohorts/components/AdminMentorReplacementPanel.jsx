@@ -53,7 +53,7 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
       <div>
         <h2 className="text-base font-bold text-rp-text">{tr('Thay Giáo viên chính của lớp')}</h2>
         <p className="mt-1 text-xs text-rp-text-muted">
-          {tr('Chỉ chuyển các buổi tương lai đủ thời gian báo trước theo chính sách; các buổi đã dạy giữ nguyên lịch sử và KPI.')}
+          {tr('Giáo viên mới cần đồng ý trước khi chuyển các buổi tương lai; các buổi đã dạy giữ nguyên lịch sử và KPI.')}
         </p>
       </div>
 
@@ -165,7 +165,7 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
                   setReason('');
                   setConfirmed(false);
                   setPreview(null);
-                }, 'Đã thay Giáo viên chính cho các buổi còn lại; học viên và Giáo viên sẽ nhận thông báo.');
+                }, 'Đã gửi lời mời cho Giáo viên thay thế. Lịch chỉ đổi sau khi Giáo viên đồng ý.');
               }}
             >
               <Field label={tr('Lý do thay Giáo viên (10–1000 ký tự)')} required>
@@ -181,7 +181,7 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
               <Checkbox
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
-                label={tr('Tôi đã xem tác động và xác nhận thay Giáo viên chính')}
+                label={tr('Tôi đã xem tác động và xác nhận gửi lời mời cho Giáo viên mới')}
               />
               <div className="flex justify-end">
                 <Button
@@ -189,7 +189,7 @@ export default function AdminMentorReplacementPanel({ cohorts, mentors, busy, on
                   icon={UserCheck}
                   disabled={busy || !confirmed || reason.trim().length < 10}
                 >
-                  {tr('Xác nhận thay Giáo viên')}
+                  {tr('Gửi lời mời thay Giáo viên')}
                 </Button>
               </div>
             </form>

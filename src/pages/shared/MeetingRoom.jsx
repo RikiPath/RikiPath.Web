@@ -19,7 +19,6 @@ import {
   MicOff,
   Minimize2,
   PhoneOff,
-  Plus,
   Radio,
   ScreenShare,
   ScreenShareOff,
@@ -37,6 +36,7 @@ import { checkRoomAccess, getRoomAttendance, getRoomPresence } from '@/features/
 import { describeApiError } from '@/api/apiErrors.js';
 import { Button, ContextualErrorState, Modal, ProgressBar, SakuraLoader, notify } from '@/components/ui';
 import { coursePost, getCohorts } from '@/features/cohorts/api/cohortApi.js';
+import CohortSessionLessons from '@/features/cohorts/components/CohortSessionLessons.jsx';
 import { publishAttendanceSignal, subscribeAttendanceSignals } from '@/features/cohorts/utils/attendanceSync.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { queryClient } from '@/api/queryClient.js';
@@ -477,8 +477,6 @@ export default function ConsultationRoom() {
   const [layoutMode, setLayoutMode] = useState('grid');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  const [agendaInput, setAgendaInput] = useState('');
-  const [agendaList, setAgendaList] = useState([]);
   const [sharedNotes, setSharedNotes] = useState('');
 
   useEffect(() => {
@@ -511,18 +509,6 @@ export default function ConsultationRoom() {
     }
   };
 
-  const addAgendaItem = (e) => {
-    e.preventDefault();
-    const text = agendaInput.trim();
-    if (!text) return;
-    setAgendaList((prev) => [...prev, { id: Date.now(), text, done: false }]);
-    setAgendaInput('');
-  };
-
-  const toggleAgendaItem = (id) => {
-    setAgendaList((prev) => prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item)));
-  };
-
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
@@ -553,6 +539,14 @@ export default function ConsultationRoom() {
     : '';
   const returnPath = roomInfo?.returnPath || endedAccess?.returnPath || leaveDestination;
   const isClassSession = Boolean(roomInfo?.cohortId && roomInfo?.sessionId);
+  const refreshedLessonsForRoom = useRef('');
+  useEffect(() => {
+    if (isUserMentor || !isClassSession || !peers.some((peer) => String(peer.role || '').toLowerCase() === 'mentor')) return;
+    const key = `${roomInfo.cohortId}:${roomInfo.sessionId}`;
+    if (refreshedLessonsForRoom.current === key) return;
+    refreshedLessonsForRoom.current = key;
+    void queryClient.invalidateQueries({ queryKey: ['cohort-session-lessons', roomInfo.cohortId, roomInfo.sessionId] });
+  }, [isUserMentor, isClassSession, peers, roomInfo?.cohortId, roomInfo?.sessionId]);
   const canEndSession = isUserMentor && isClassSession && !sessionEnded;
   // Completion screen is Learner-only (official end). Mentors are sent back to the class overview instead.
   const showEndedScreen = !isUserMentor && Boolean(sessionEnded || endedAccess);
@@ -1331,62 +1325,11 @@ export default function ConsultationRoom() {
             )}
 
             {activeTab === 'agenda' && (
-              <div className="flex-1 space-y-4 overflow-y-auto p-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white/90">{tr('Mục tiêu buổi học')}</h4>
-                  <span className="text-[11px] font-bold text-rp-brand-soft">
-                    {agendaList.filter((a) => a.done).length}/{agendaList.length} {tr('Hoàn thành')}
-                  </span>
-                </div>
-                <form onSubmit={addAgendaItem} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={agendaInput}
-                    onChange={(e) => setAgendaInput(e.target.value)}
-                    placeholder={tr('Thêm đầu mục trong buổi học…')}
-                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white placeholder-white/40 focus:border-rp-brand focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rp-brand text-white hover:bg-rp-brand-strong"
-                    title={tr('Thêm mục tiêu')}
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </form>
-                {agendaList.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-4 text-center">
-                    <SpotArt name="homework" size={80} className="opacity-95" />
-                    <p className="text-xs leading-relaxed text-white/60">
-                      {tr('Chưa có mục tiêu nào cho buổi học này. Thêm ghi chú nhanh ở trên để theo dõi.')}
-                    </p>
-                  </div>
+              <div className="flex-1 overflow-y-auto p-4">
+                {isClassSession ? (
+                  <CohortSessionLessons cohortId={roomInfo.cohortId} sessionId={roomInfo.sessionId} dark />
                 ) : (
-                  <div className="space-y-2">
-                    {agendaList.map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => toggleAgendaItem(item.id)}
-                        type="button"
-                        className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all ${
-                          item.done
-                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                            : 'border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
-                        }`}
-                      >
-                        <div
-                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded ${
-                            item.done ? 'bg-emerald-500 text-white' : 'border border-white/30'
-                          }`}
-                        >
-                          {item.done && <Check className="stroke-3 h-3 w-3" />}
-                        </div>
-                        <span className={`text-xs ${item.done ? 'text-white/50 line-through' : ''}`}>
-                          {item.text}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  <p className="text-xs text-white/60">{tr('Nội dung bài học chỉ áp dụng cho lớp nhóm.')}</p>
                 )}
               </div>
             )}

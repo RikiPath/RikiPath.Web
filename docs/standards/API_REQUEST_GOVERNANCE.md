@@ -19,6 +19,8 @@ This document owns Web request timing, query keys, invalidation, and polling. It
 - Read state and business action state are independent. The Backend resolves `ActionStatus` from the Learner's live assignment row. Submitting updates the actionable count and active notification list through the targeted homework sync; the notification row remains in history and its read state is unchanged.
 - A submission can produce both a `SidebarCountersChanged(homework_submitted)` event and a successful mutation response. Web coalesces those two signals and invalidates only the active notification list and actionable count; it does not refresh unread count or unrelated calendar/workspace queries.
 
+Sidebar badges use one `GET /api/me/sidebar-counters` baseline per signed-in user and role. The Backend sends `{ reason, snapshot }` on `SidebarCountersChanged` after affected data changes; Web applies the snapshot to its scoped cache without another HTTP request. Local mutation fallbacks and Learner SRS due-time boundaries request `RequestSidebarCounters` through the existing notification hub. A reconnect also requests one hub snapshot. The Backend derives the hub user's identity and role from authenticated claims.
+
 ## Mutation → query dependency matrix
 
 The keys below describe the current contracts at the 2026-11-30 audit. They are exact key prefixes unless `items` is noted as a predicate. A recipient's realtime event performs its own invalidation; the actor's mutation refreshes local data. New mutations must add a row before merging.

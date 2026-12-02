@@ -170,9 +170,9 @@ export default function WorkSchedule() {
       const timeRange = `${startParts.hhmm}–${endParts.hhmm}`;
       const statusText = workStatus.label;
       const cohortHref = cs.cohortId ? `/mentor-study-courses/${cs.cohortId}/` : '/mentor-study-courses/';
-      // Meeting Room entry is only offered while the Backend lifecycle reports the session as open ("Đang mở")
-      // and a valid room exists. Cancelled / rescheduled / not-started / completed sessions never link to a room.
-      const joinHref = workStatus.id === 'live' && cs.roomHref ? cs.roomHref : null;
+      // Open the class workspace first so the mentor can prepare lessons before entering the room.
+      // Cancelled / rescheduled / not-started / completed sessions have no entry action.
+      const joinHref = workStatus.id === 'live' && cs.roomHref ? cohortHref : null;
 
       const detailSummaryText = workStatus.id === 'rescheduled'
         ? tr('Khung giờ cũ đã giải phóng')
@@ -205,12 +205,12 @@ export default function WorkSchedule() {
         tooltip: `${cleanTitle} · ${timeRange} · ${detailSummaryText} · ${tr(statusText)}`,
         statusLabel: statusText,
         tone: workStatus.tone,
-        href: cohortHref,
+        href: joinHref ? null : cohortHref,
         hrefLabel: 'Xem chi tiết lớp',
         // Compact white "session card" modal: status-driven actions, no footer close button.
         sessionCard: true,
         joinHref,
-        joinLabel: 'Tham gia buổi học',
+        joinLabel: 'Chuẩn bị và vào buổi học',
         metaRows: [
           { key: 'cohort', icon: Layers, label: 'Tên lớp', value: cohortTitle },
           jlptLevelCode && { key: 'level', icon: BarChart3, label: 'Cấp độ JLPT', value: jlptLevelCode },

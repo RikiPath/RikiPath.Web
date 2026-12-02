@@ -565,6 +565,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                   courses={courses}
                   groupPolicy={groupPolicy}
                   busy={busy}
+                  onRefresh={load}
                 />
                 <AdminCohortScheduleRequestsPanel busy={busy} onRun={action} />
                 <AdminCohortTransferQueuePanel busy={busy} onRun={action} />
