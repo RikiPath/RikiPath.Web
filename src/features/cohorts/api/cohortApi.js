@@ -14,6 +14,11 @@ const multipart = {
 export const courseGet = async (path = '') => (await api.get(root + path)).result;
 export const coursePost = async (path, body = {}) => (await api.post(root + path, body)).result;
 
+export const getCohortSessionLessons = async (cohortId, sessionId) =>
+  (await api.get(`${root}/cohorts/${cohortId}/sessions/${sessionId}/learning-materials`)).result;
+export const prepareCohortSessionLessons = async (cohortId, sessionId, lessonIds) =>
+  (await api.put(`${root}/cohorts/${cohortId}/sessions/${sessionId}/learning-materials`, { lessonIds })).result;
+
 const COHORT_FILTER_KEYS = ['mentorId', 'level', 'sessionsPerWeek', 'intensity', 'weekday', 'fromTime', 'toTime'];
 
 /** Bỏ tham số rỗng; chỉ gửi các bộ lọc mà máy chủ hỗ trợ. */
@@ -32,6 +37,28 @@ export const getCohorts = async (params) => {
   const config = Object.keys(query).length ? { params: query } : undefined;
   return (await api.get(`${root}/cohorts`, config)).result || [];
 };
+
+export const getCohortMentorInvitations = async (cohortId) =>
+  (await api.get(`${root}/cohort-mentor-invitations`, { params: cohortId ? { cohortId } : undefined })).result || [];
+export const getAdminCohortMentorCandidates = async (body) =>
+  (await api.post(`${root}/cohorts/mentor-candidates`, body)).result || [];
+export const createAdminCohort = async (body) =>
+  (await api.post(`${root}/cohorts`, body)).result;
+export const uploadCohortPreparationZip = async (cohortId, file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.put(`${root}/cohorts/${cohortId}/preparation-zip`, form, multipartConfig())).result;
+};
+export const getCohortPreparationZip = async (cohortId) =>
+  (await api.get(`${root}/cohorts/${cohortId}/preparation-zip`)).result;
+export const inviteCohortMentor = async (cohortId, body) =>
+  (await api.post(`${root}/cohorts/${cohortId}/mentor-invitations`, body)).result;
+export const acceptCohortMentorInvitation = async (invitationId) =>
+  (await api.post(`${root}/cohort-mentor-invitations/${invitationId}/accept`)).result;
+export const declineCohortMentorInvitation = async (invitationId, reason) =>
+  (await api.post(`${root}/cohort-mentor-invitations/${invitationId}/decline`, { reason })).result;
+export const cancelCohortMentorInvitation = async (invitationId) =>
+  (await api.post(`${root}/cohort-mentor-invitations/${invitationId}/cancel`)).result;
 
 export const enrollCohort = async (cohortId, body) =>
   (await api.post(`${root}/cohorts/${cohortId}/enroll`, body)).result;
@@ -86,11 +113,12 @@ export const createCohortHomework = async (cohortId, body) =>
   (await api.post(`/homework/cohorts/${cohortId}`, body)).result;
 
 /**
- * Giao bài in one multipart request: content, deadline, recipients, đề bài files and the private đáp án (text/files).
- * Nothing is created when an upload fails, so a retry never duplicates the homework.
+ * Giao bài after private draft uploads have been reviewed by the Mentor.
+ * The multipart endpoint also accepts raw files for older clients.
  */
 export const createCohortHomeworkWithFiles = async (cohortId, {
   title, instructions, dueAt, targetLearnerIds, answerGuide, promptFiles = [], answerFiles = [],
+  promptDraftTokens = [], answerDraftTokens = [],
 } = {}, { onProgress } = {}) => {
   const form = new FormData();
   form.append('title', title || '');
@@ -100,8 +128,29 @@ export const createCohortHomeworkWithFiles = async (cohortId, {
   if (answerGuide) form.append('answerGuide', answerGuide);
   promptFiles.forEach((file) => form.append('promptFiles', file));
   answerFiles.forEach((file) => form.append('answerFiles', file));
+  promptDraftTokens.forEach((token) => form.append('promptDraftTokens', token));
+  answerDraftTokens.forEach((token) => form.append('answerDraftTokens', token));
   return (await api.post(`/homework/cohorts/${cohortId}/with-files`, form, multipartConfig(onProgress))).result;
 };
+
+export const uploadHomeworkDraftFile = async (file, kind = 'Prompt') => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('kind', kind);
+  return (await api.post('/homework/draft-files', form, multipartConfig())).result;
+};
+
+export const refreshHomeworkDraftPreview = async (token, kind = 'Prompt') =>
+  (await api.get('/homework/draft-files/preview-url', { params: { token, kind } })).result;
+
+export const fetchHomeworkDraftBlob = async (token, kind = 'Prompt') =>
+  api.get('/homework/draft-files/preview', { params: { token, kind }, responseType: 'blob' });
+
+export const fetchHomeworkDraftPreview = async (token, kind = 'Prompt') =>
+  (await api.get('/homework/draft-files/preview-content', { params: { token, kind } })).result;
+
+export const discardHomeworkDraftFile = async (token, kind = 'Prompt') =>
+  (await api.delete('/homework/draft-files', { params: { token, kind } })).result;
 
 /* Homework files — private storage, accessed only through these authenticated endpoints by public file key. */
 
@@ -121,6 +170,9 @@ export const fetchHomeworkAttachmentBlob = async (assignmentId, fileKey, { downl
     params: download ? { download: true } : undefined,
     responseType: 'blob',
   });
+
+export const fetchHomeworkAttachmentPreview = async (assignmentId, fileKey) =>
+  (await api.get(`/homework/${assignmentId}/attachments/${fileKey}/preview`)).result;
 
 /** Multi-file submission: new files + keys of previously submitted files to keep (edit before the deadline). */
 export const submitHomeworkFiles = async (assignmentId, { files = [], textContent = '', keepFileKeys = [] } = {}, { onProgress } = {}) => {

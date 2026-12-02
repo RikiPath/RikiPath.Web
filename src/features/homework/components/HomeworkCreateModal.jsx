@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Banner,
   Button,
@@ -11,13 +11,19 @@ import {
   Modal,
   OverlayCard,
   OverlayCardHeader,
-  ProgressBar,
   Radio,
   Textarea,
   TimeInput,
   useUnsavedGuard,
 } from '@/components/ui';
-import { createCohortHomeworkWithFiles } from '@/features/cohorts/api/cohortApi';
+import {
+  createCohortHomeworkWithFiles,
+  discardHomeworkDraftFile,
+  fetchHomeworkDraftBlob,
+  fetchHomeworkDraftPreview,
+  uploadHomeworkDraftFile,
+} from '@/features/cohorts/api/cohortApi';
+import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
 import {
   HOMEWORK_ANSWER_GUIDE_MAX,
   HOMEWORK_ATTACHMENT_MAX_FILES,
@@ -37,7 +43,7 @@ function toIsoWithVnOffset(dateKey, timeClock) {
 /**
  * Mentor "Giao bài tập" (data-entry modal: white header, light-grey body, white cards, white footer).
  * The class is fixed by the caller. Content can be text, documents, or both. The đáp án is optional and private.
- * Everything is sent in one request, so a failed upload never leaves a half-created homework.
+ * Files are uploaded privately before submission so the Mentor can inspect them first.
  */
 export default function HomeworkCreateModal({
   open,
@@ -49,6 +55,7 @@ export default function HomeworkCreateModal({
   assignBlockedReason = '',
   busy = false,
   onRun,
+  onOpenPreview,
   onCreated,
 }) {
   const { tr, trf } = useLocale();
@@ -62,8 +69,10 @@ export default function HomeworkCreateModal({
   const [withAnswer, setWithAnswer] = useState(false);
   const [answerGuide, setAnswerGuide] = useState('');
   const [answerFiles, setAnswerFiles] = useState([]);
+  const [drafts, setDrafts] = useState([]);
+  const [uploadingDrafts, setUploadingDrafts] = useState(false);
+  const uploadInProgress = useRef(false);
   const [error, setError] = useState('');
-  const [progress, setProgress] = useState(null);
 
   const learnerOptions = useMemo(() => learners.filter((l) => l?.learnerId), [learners]);
   const dirty = Boolean(open && (title.trim() || instructions.trim() || dueDate || selectedLearners.length
@@ -85,26 +94,60 @@ export default function HomeworkCreateModal({
     setWithAnswer(false);
     setAnswerGuide('');
     setAnswerFiles([]);
+    setDrafts([]);
     setError('');
-    setProgress(null);
   };
 
   const requestClose = async () => {
-    if (busy) return;
+    if (busy || uploadingDrafts) return;
     if (dirty && !(await confirmLeave())) return;
+    await Promise.allSettled(drafts.map((draft) => discardHomeworkDraftFile(draft.token, draft.kind)));
     reset();
     onClose?.();
   };
 
   const hasContent = Boolean(instructions.trim() || promptFiles.length);
-  const canSubmit = canAssign && title.trim() && dueDate && dueTime && hasContent
+  const allFilesReady = [...promptFiles, ...(withAnswer ? answerFiles : [])]
+    .every((file) => drafts.some((draft) => draft.file === file));
+  const canSubmit = canAssign && !uploadingDrafts && allFilesReady && title.trim() && dueDate && dueTime && hasContent
     && (scopeMode === 'common' || selectedLearners.length > 0);
 
-  const addPasted = (setter, current) => (event) => {
+  const handleFilesChanged = async (kind, nextFiles) => {
+    if (busy || uploadInProgress.current) return;
+    const current = kind === 'Prompt' ? promptFiles : answerFiles;
+    const setFiles = kind === 'Prompt' ? setPromptFiles : setAnswerFiles;
+    const removed = drafts.filter((draft) => draft.kind === kind && !nextFiles.includes(draft.file));
+    setFiles(nextFiles);
+    if (removed.length) {
+      setDrafts((previous) => previous.filter((draft) => !removed.includes(draft)));
+      void Promise.allSettled(removed.map((draft) => discardHomeworkDraftFile(draft.token, kind)));
+    }
+    const added = nextFiles.filter((file) => !current.includes(file));
+    if (!added.length) return;
+    uploadInProgress.current = true;
+    setUploadingDrafts(true);
+    setError('');
+    try {
+      for (const file of added) {
+        try {
+          const uploaded = await uploadHomeworkDraftFile(file, kind);
+          setDrafts((previous) => [...previous, { ...uploaded, file, kind, key: uploaded.token }]);
+        } catch (uploadError) {
+          setError(uploadError?.message || 'Chưa tải được tài liệu. Hãy thử lại.');
+          setFiles((previous) => previous.filter((item) => item !== file));
+        }
+      }
+    } finally {
+      uploadInProgress.current = false;
+      setUploadingDrafts(false);
+    }
+  };
+
+  const addPasted = (kind, current) => (event) => {
     const pasted = filesFromClipboard(event);
     if (!pasted.length) return;
     event.preventDefault();
-    setter([...current, ...pasted].slice(0, HOMEWORK_ATTACHMENT_MAX_FILES));
+    void handleFilesChanged(kind, [...current, ...pasted].slice(0, HOMEWORK_ATTACHMENT_MAX_FILES));
   };
 
   const handleSubmit = async (event) => {
@@ -128,21 +171,15 @@ export default function HomeworkCreateModal({
           : tr('Đã giao bài tập cho học viên đã chọn.')
         : trf('Đã giao bài tập cho {0} học viên đã chọn.', { 0: selectedLearners.length });
     await onRun(async () => {
-      const uploading = promptFiles.length + (withAnswer ? answerFiles.length : 0) > 0;
-      if (uploading) setProgress(0);
-      try {
-        await createCohortHomeworkWithFiles(cohortId, {
-          title: title.trim(),
-          instructions: instructions.trim(),
-          dueAt: isoDue,
-          targetLearnerIds: scopeMode === 'selected' ? selectedLearners : [],
-          answerGuide: withAnswer ? answerGuide.trim() : '',
-          promptFiles,
-          answerFiles: withAnswer ? answerFiles : [],
-        }, { onProgress: uploading ? setProgress : undefined });
-      } finally {
-        setProgress(null);
-      }
+      await createCohortHomeworkWithFiles(cohortId, {
+        title: title.trim(),
+        instructions: instructions.trim(),
+        dueAt: isoDue,
+        targetLearnerIds: scopeMode === 'selected' ? selectedLearners : [],
+        answerGuide: withAnswer ? answerGuide.trim() : '',
+        promptDraftTokens: drafts.filter((draft) => draft.kind === 'Prompt').map((draft) => draft.token),
+        answerDraftTokens: withAnswer ? drafts.filter((draft) => draft.kind === 'AnswerKey').map((draft) => draft.token) : [],
+      });
       reset();
       onCreated?.();
     }, successMessage).catch((err) => {
@@ -266,7 +303,7 @@ export default function HomeworkCreateModal({
                 maxLength={HOMEWORK_INSTRUCTIONS_MAX}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
-                onPaste={addPasted(setPromptFiles, promptFiles)}
+                onPaste={addPasted('Prompt', promptFiles)}
                 placeholder={tr('Nêu yêu cầu, phạm vi kiến thức và cách trình bày bài làm…')}
               />
             )}
@@ -283,18 +320,34 @@ export default function HomeworkCreateModal({
                 accept={HOMEWORK_FILE_TYPES}
                 maxBytes={HOMEWORK_FILE_MAX_BYTES}
                 files={promptFiles}
-                disabled={busy}
-                onPaste={addPasted(setPromptFiles, promptFiles)}
-                onChange={(files) => setPromptFiles(files.slice(0, HOMEWORK_ATTACHMENT_MAX_FILES))}
+                disabled={busy || uploadingDrafts}
+                onPaste={addPasted('Prompt', promptFiles)}
+                onChange={(files) => { void handleFilesChanged('Prompt', files.slice(0, HOMEWORK_ATTACHMENT_MAX_FILES)); }}
               />
             )}
           </Field>
+          {drafts.some((draft) => draft.kind === 'Prompt') && (
+            <div className="space-y-2">
+              <p className="m-0 text-xs font-semibold text-rp-text-2">{tr('Xem lại tài liệu trước khi giao bài')}</p>
+              <HomeworkFileList
+                files={drafts.filter((draft) => draft.kind === 'Prompt')}
+                fetchBlob={(draft) => fetchHomeworkDraftBlob(draft.token, draft.kind)}
+                fetchPreview={(draft) => fetchHomeworkDraftPreview(draft.token, draft.kind)}
+                onOpenPreview={onOpenPreview}
+                onRemove={(draft) => { void handleFilesChanged('Prompt', promptFiles.filter((file) => file !== draft.file)); }}
+                disabled={busy || uploadingDrafts}
+              />
+            </div>
+          )}
 
           <div className="space-y-3 border-t border-[var(--rp-drawer-inset-border)] pt-3">
             <Checkbox
               checked={withAnswer}
-              disabled={busy}
-              onChange={(e) => setWithAnswer(e.target.checked)}
+              disabled={busy || uploadingDrafts}
+              onChange={(e) => {
+                setWithAnswer(e.target.checked);
+                if (!e.target.checked) void handleFilesChanged('AnswerKey', []);
+              }}
               label="Bổ sung đáp án / hướng dẫn chấm"
               description="Chỉ Giáo viên xem khi chấm bài; học viên không bao giờ thấy."
             />
@@ -321,21 +374,26 @@ export default function HomeworkCreateModal({
                   accept={HOMEWORK_FILE_TYPES}
                   maxBytes={HOMEWORK_FILE_MAX_BYTES}
                   files={answerFiles}
-                  disabled={busy}
-                  onPaste={addPasted(setAnswerFiles, answerFiles)}
-                  onChange={(files) => setAnswerFiles(files.slice(0, HOMEWORK_ATTACHMENT_MAX_FILES))}
+                  disabled={busy || uploadingDrafts}
+                  onPaste={addPasted('AnswerKey', answerFiles)}
+                  onChange={(files) => { void handleFilesChanged('AnswerKey', files.slice(0, HOMEWORK_ATTACHMENT_MAX_FILES)); }}
                 />
+                {drafts.some((draft) => draft.kind === 'AnswerKey') && (
+                  <HomeworkFileList
+                    files={drafts.filter((draft) => draft.kind === 'AnswerKey')}
+                    fetchBlob={(draft) => fetchHomeworkDraftBlob(draft.token, draft.kind)}
+                    fetchPreview={(draft) => fetchHomeworkDraftPreview(draft.token, draft.kind)}
+                    onOpenPreview={onOpenPreview}
+                    onRemove={(draft) => { void handleFilesChanged('AnswerKey', answerFiles.filter((file) => file !== draft.file)); }}
+                    disabled={busy || uploadingDrafts}
+                  />
+                )}
               </div>
             </Collapsible>
           </div>
         </OverlayCard>
 
-        {progress != null && (
-          <div className="rp-anim-fade space-y-1" role="status" aria-live="polite">
-            <p className="m-0 text-xs font-semibold text-rp-text-2">{trf('Đang tải lên… {0}%', { 0: progress })}</p>
-            <ProgressBar value={progress} max={100} size="sm" tone={progress >= 100 ? 'success' : 'brand'} label={tr('Tiến độ tải lên')} />
-          </div>
-        )}
+        {uploadingDrafts && <p className="m-0 text-xs text-rp-text-2" role="status">{tr('Đang lưu tài liệu để xem trước…')}</p>}
       </form>
     </Modal>
   );

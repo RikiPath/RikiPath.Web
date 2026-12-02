@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, Clock, Timer, Video } from 'lucide-react';
 import { Button, Modal } from '@/components/ui';
-import { courseGet, getCohorts } from '@/features/cohorts/api/cohortApi.js';
+import { courseGet, getCohorts, getCohortSessionLessons } from '@/features/cohorts/api/cohortApi.js';
+import CohortSessionLessons from '@/features/cohorts/components/CohortSessionLessons.jsx';
 import { checkRoomAccess } from '@/features/mentor/api/mentorProfileApi.js';
 import { getSession } from '@/app/auth/session.js';
 import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge.jsx';
@@ -89,6 +90,14 @@ export default function SessionDetailModalProvider({ children }) {
     return true;
   }, []);
   const contextValue = useMemo(() => ({ openSessionDetail }), [openSessionDetail]);
+  const isMentor = String(getSession()?.role || '').toLowerCase() === 'mentor';
+  const materialsQuery = useQuery({
+    queryKey: ['cohort-session-lessons', selection?.cohortId, selection?.sessionId],
+    queryFn: () => getCohortSessionLessons(selection.cohortId, selection.sessionId),
+    enabled: Boolean(selection && isMentor),
+    staleTime: 30_000,
+    retry: false,
+  });
   // Learners' active/completed classes are absent from the public cohort discovery list.
   // Refresh their owned course detail instead; Mentor/Admin can use their cohort list.
   // An enrollment session ID is not a class-session ID: match availability first.
@@ -132,8 +141,11 @@ export default function SessionDetailModalProvider({ children }) {
   const canJoin = !terminalSession && (accessQuery.isFetching || accessQuery.isError || !hasResolvedCapability
     ? serverCapability
     : accessQuery.data.canJoin === true && Boolean(accessQuery.data.roomHref));
+  const readyToJoin = !isMentor || materialsQuery.data?.isPrepared === true
+    || Boolean(selection?.session?.actualStartedAtUtc)
+    || (sessionStatus === 'inprogress' && materialsQuery.data?.canEdit === false);
   const joinRoom = async () => {
-    if (!canJoin || joining) return;
+    if (!canJoin || !readyToJoin || joining) return;
     setJoining(true);
     setJoinError(false);
     const version = requestVersion.current;
@@ -164,7 +176,7 @@ export default function SessionDetailModalProvider({ children }) {
         titleBadge={selection?.statusLabel
           ? <SessionStatusBadge tone={selection.statusTone} label={tr(selection.statusLabel)} className="shrink-0" />
           : null}
-        size="sm"
+        size="lg"
         surface="white"
         bodyClassName="!flex-initial space-y-2.5"
       >
@@ -184,6 +196,9 @@ export default function SessionDetailModalProvider({ children }) {
             <span className="min-w-0 break-words">{trf('Thời lượng: {0} phút', { 0: selection?.sessionMinutes || 90 })}</span>
           </div>
         </div>
+        <div className="border-t border-rp-line pt-3">
+          <CohortSessionLessons cohortId={selection?.cohortId} sessionId={selection?.sessionId} mentor={isMentor} />
+        </div>
         {accessQuery.isFetching && (
           <p role="status" className="m-0 text-sm leading-5 text-rp-text-muted">
             {tr('Đang kiểm tra quyền vào phòng học')}
@@ -197,7 +212,8 @@ export default function SessionDetailModalProvider({ children }) {
         )}
         {canJoin && (
           <div className="border-t border-rp-line pt-3">
-            <Button onClick={joinRoom} loading={joining} variant="primary" icon={Video} className="w-full">
+            {isMentor && !readyToJoin && <p className="mb-2 text-xs text-rp-text-2">{tr('Chọn và lưu bài học trước khi bắt đầu buổi học.')}</p>}
+            <Button onClick={joinRoom} loading={joining} disabled={!readyToJoin} variant="primary" icon={Video} className="w-full">
               {tr('Tham gia buổi học')}
             </Button>
           </div>

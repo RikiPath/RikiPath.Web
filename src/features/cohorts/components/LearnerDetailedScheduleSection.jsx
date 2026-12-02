@@ -201,15 +201,28 @@ export default function LearnerDetailedScheduleSection({
           </div>
 
           {nextJoinState?.canJoin && nextJoinState.roomHref && (
-            <Button
-              as={Link}
-              to={nextJoinState.roomHref}
-              variant="primary"
-              size="sm"
-              icon={Video}
-            >
-              {tr('Tham gia buổi học')}
-            </Button>
+            audience === 'mentor' ? (
+              <Button variant="primary" size="sm" icon={Video} onClick={() => {
+                if (!nextSession) return;
+                openSessionDetail({
+                  eventType: 'session', cohortId,
+                  sessionId: nextSession.classSessionId ?? nextSession.id,
+                  sessionNumber: nextSession.number,
+                  cohortName, sessionMinutes,
+                  scheduledAt: nextSession.scheduledAt || nextSession.startTime,
+                  lifecycleStatus: nextSession.lifecycleStatus,
+                  canJoinRoom: nextSession.canJoinRoom === true,
+                  roomId: nextSession.roomId,
+                  sourceSession: nextSession,
+                }, 'workspace');
+              }}>
+                {tr('Chuẩn bị và vào buổi học')}
+              </Button>
+            ) : (
+              <Button as={Link} to={nextJoinState.roomHref} variant="primary" size="sm" icon={Video}>
+                {tr('Tham gia buổi học')}
+              </Button>
+            )
           )}
         </div>
 

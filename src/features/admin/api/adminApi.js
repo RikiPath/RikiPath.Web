@@ -18,6 +18,14 @@ export const createAdminMentor = (data) => api.post('/admin/mentors', data);
 export const getAdminMentors = (params) => api.get('/admin/mentors', { params });
 export const setAdminMentorActive = (mentorId, isActive) => api.put(`/admin/mentors/${mentorId}/active`, null, { params: { isActive } });
 export const getAdminDashboard = () => api.get('/admin/dashboard');
+export async function getAdminAiConfiguration() {
+  const response = await api.get('/admin/ai-configuration');
+  return unwrapApiResult(response);
+}
+export async function updateAdminAiConfiguration(payload) {
+  const response = await api.put('/admin/ai-configuration', payload);
+  return unwrapApiResult(response);
+}
 
 export const getAdminPendingContent = (entityType, params) => api.get('/content-approvals/pending', {
   params: { ...params, ...(entityType ? { entityType: entityType === 'GrammarPattern' ? 'Grammar' : entityType } : {}) },
@@ -25,8 +33,8 @@ export const getAdminPendingContent = (entityType, params) => api.get('/content-
 export const reviewAdminContent = (requestId, data) => api.post(`/content-approvals/requests/${requestId}/review`, data);
 
 // Content approvals v1
-export async function getPendingApprovals(params = {}) {
-  const res = await api.get('/content-approvals/pending', { params });
+export async function getPendingApprovals(params = {}, requestConfig = {}) {
+  const res = await api.get('/content-approvals/pending', { ...requestConfig, params });
   return res?.result ?? res;
 }
 
@@ -62,8 +70,7 @@ export async function reviewLessonGroup(requestId, data) {
   return res?.result ?? res;
 }
 
-const BATCH_REVIEW_CHUNK_SIZE = 10;
-const BATCH_REVIEW_TIMEOUT_MS = 120000;
+const BATCH_REVIEW_CHUNK_SIZE = 1;
 
 // Duyệt / Từ chối hàng loạt
 export async function batchReviewContentRequests(items) {
@@ -80,12 +87,12 @@ export async function batchReviewContentRequests(items) {
   const aggregate = { successCount: 0, failures: [] };
   for (const chunk of chunks) {
     try {
-      // Mỗi nhóm nhỏ được commit riêng, tránh giữ một transaction cho hàng
-      // trăm request và tránh để trình duyệt hủy request sau 120 giây.
+      // Một request chỉ chứa một mục. Lesson có thể duyệt kèm nhiều học liệu;
+      // không đặt timeout ở client để không hủy transaction đang xử lý.
       const res = await api.post(
         '/content-approvals/requests/batch-review',
         { items: chunk },
-        { timeout: BATCH_REVIEW_TIMEOUT_MS }
+        { timeout: 0 }
       );
       const result = res?.result ?? res ?? {};
       aggregate.successCount += Number(result.successCount ?? result.SuccessCount ?? 0);

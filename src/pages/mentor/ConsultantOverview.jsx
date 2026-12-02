@@ -284,10 +284,10 @@ export default function ConsultantOverview() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         {next.isLive && next.roomId && (
                           <Link
-                            to={`/meeting-room/${next.roomId}`}
+                            to={next.cohortId ? `/mentor-study-courses/${next.cohortId}/` : '/mentor-study-courses/'}
                             className="rp-focus inline-flex h-9 items-center gap-1.5 rounded-rp-input bg-emerald-600 px-3.5 text-[13px] font-semibold text-white hover:bg-emerald-700 rp-press"
                           >
-                            <Video className="h-4 w-4" />{' '}{tr('Vào phòng học chung')}
+                            <Video className="h-4 w-4" />{' '}{tr('Chuẩn bị và vào buổi học')}
                           </Link>
                         )}
                         <Link

@@ -27,6 +27,7 @@ import {
 } from '@/features/cohorts/api/cohortApi.js';
 import OccupancyProgressBar from '@/features/cohorts/components/OccupancyProgressBar.jsx';
 import CohortHeaderFacts from './CohortHeaderFacts.jsx';
+import AdminCohortPreparationZipPanel from './AdminCohortPreparationZipPanel.jsx';
 import {
   cohortWeeksOf,
   frequencyLabelOf,
@@ -747,6 +748,7 @@ export default function CohortDetailDrawer({
                 )}
               </div>
             )}
+            {isAdminMode && <AdminCohortPreparationZipPanel key={cohort.id} cohortId={cohort.id} status={cohort.status} />}
           </div>
         )}
       </Drawer>

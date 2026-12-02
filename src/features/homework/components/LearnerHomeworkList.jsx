@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import {
   fetchHomeworkAttachmentBlob,
+  fetchHomeworkAttachmentPreview,
   fetchHomeworkScanBlob,
   fetchHomeworkSubmissionFileBlob,
   submitHomeworkAnswers,
@@ -389,6 +390,7 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
                 <HomeworkFileList
                   files={promptFiles}
                   fetchBlob={(file, options) => fetchHomeworkAttachmentBlob(activeItem.id, file.key, options)}
+                  fetchPreview={(file) => fetchHomeworkAttachmentPreview(activeItem.id, file.key)}
                   onOpenPreview={onOpenPreview}
                 />
                 {(activeItem.lessons?.length > 0 || activeItem.exercises?.length > 0) && (
