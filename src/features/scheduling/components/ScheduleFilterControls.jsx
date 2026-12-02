@@ -4,12 +4,15 @@ import {
   Clock,
   GraduationCap,
   Search,
-  SlidersHorizontal,
-  X,
 } from 'lucide-react';
-import { Popover } from '@/components/ui/overlay.jsx';
 import { CustomSelect, SearchInput, TimeInput } from '@/components/ui/core.jsx';
-import { DatePicker } from '@/components/ui';
+import {
+  ActiveFilterBar,
+  DatePicker,
+  FilterChip,
+  FilterPopover,
+  FilterPopoverSection,
+} from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import {
   LIST_REGISTRATION_STATUS_OPTIONS,
@@ -123,51 +126,24 @@ export function ScheduleMoreFiltersPopover({
   }, [policy?.dayparts]);
 
   return (
-    <Popover
+    <FilterPopover
       open={open}
       onOpenChange={setOpen}
       align="end"
-      label={tr('Bộ lọc & sắp xếp nâng cao')}
-      trigger={({ props, toggle }) => (
-        <button
-          {...props}
-          type="button"
-          data-testid="more-filters-trigger"
-          onClick={toggle}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold transition-colors ${
-            activeFilterCount > 0
-              ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-              : 'border-rp-line bg-white text-rp-text-2 hover:border-rp-brand-border hover:bg-rp-brand-tint/45 hover:text-rp-brand-strong'
-          }`}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>{tr('Bộ lọc')}</span>
-          {activeFilterCount > 0 && (
-            <span className="text-[11.5px] font-semibold tabular-nums text-rp-brand-strong">
-              ({activeFilterCount})
-            </span>
-          )}
-        </button>
-      )}
+      size="sm"
+      label="Bộ lọc"
+      panelTitle="Bộ lọc & sắp xếp"
+      ariaLabel="Bộ lọc & sắp xếp nâng cao"
+      activeCount={activeFilterCount}
+      hasReset={hasAnyResettable}
+      onReset={() => onResetAll?.()}
+      resetLabel="Xóa bộ lọc"
+      triggerTestId="more-filters-trigger"
+      resetTestId="reset-all-filters-btn"
+      triggerClassName="!h-9 rounded-xl px-3 text-[12px]"
+      panelClassName="w-[330px] max-w-[92vw] p-3.5 text-[12.5px]"
     >
-      <div className="w-[330px] max-w-[92vw] space-y-3.5 p-3.5 text-[12.5px]">
-        <div className="flex items-center justify-between border-b border-rp-line pb-2">
-          <span className="font-bold text-rp-text">{tr('Bộ lọc & sắp xếp')}</span>
-          {hasAnyResettable && (
-            <button
-              type="button"
-              data-testid="reset-all-filters-btn"
-              onClick={() => {
-                onResetAll?.();
-              }}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11.5px] font-semibold text-rp-brand-strong hover:bg-rp-brand-tint"
-            >
-              <X className="h-3 w-3" />
-              <span>{tr('Xóa bộ lọc')}</span>
-            </button>
-          )}
-        </div>
-
+      <div className="space-y-3.5">
         {/* 0. Tìm kiếm tên lớp (List / Proposal mode) */}
         {onSearchChange && (
           <div>
@@ -185,72 +161,45 @@ export function ScheduleMoreFiltersPopover({
 
         {/* 1. Loại lịch (legacy mode only; when synced with toolbar StatusDotListbox, status lives outside) */}
         {!useSyncedStatusSection && (
-          <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-              {tr('Loại lịch')}
-            </label>
+          <FilterPopoverSection label="Loại lịch">
             <div className="grid grid-cols-2 gap-1.5">
-              {resolvedTypeOptions.map((opt) => {
-                const active = eventTypeFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`event-type-filter-${opt.id}`}
-                    aria-pressed={active}
-                    onClick={() => onEventTypeChange?.(opt.id)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-semibold transition-colors ${
-                      active
-                        ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                        : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                    }`}
-                  >
-                    {opt.dotClass && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${opt.dotClass}`} />}
-                    <span className="truncate">{tr(opt.label)}</span>
-                  </button>
-                );
-              })}
+              {resolvedTypeOptions.map((opt) => (
+                <FilterChip
+                  key={opt.id}
+                  data-testid={`event-type-filter-${opt.id}`}
+                  active={eventTypeFilter === opt.id}
+                  dotClass={opt.dotClass}
+                  onClick={() => onEventTypeChange?.(opt.id)}
+                  className="w-full justify-start py-1.5 text-left text-[11.5px]"
+                >
+                  {tr(opt.label)}
+                </FilterChip>
+              ))}
             </div>
-          </div>
+          </FilterPopoverSection>
         )}
 
         {/* 1b. Cấp độ JLPT */}
         {onJlptLevelChange && (
-          <div>
-            <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-              <GraduationCap className="h-3.5 w-3.5" />
-              <span>{tr('Cấp độ JLPT')}</span>
-            </label>
+          <FilterPopoverSection label="Cấp độ JLPT" icon={GraduationCap}>
             <div className="flex flex-wrap gap-1.5">
-              {REGISTRATION_JLPT_FILTER_OPTIONS.map((opt) => {
-                const active = jlptLevelFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`jlpt-level-filter-${opt.id}`}
-                    aria-pressed={active}
-                    onClick={() => onJlptLevelChange(opt.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                      active
-                        ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                        : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                    }`}
-                  >
-                    {tr(opt.label)}
-                  </button>
-                );
-              })}
+              {REGISTRATION_JLPT_FILTER_OPTIONS.map((opt) => (
+                <FilterChip
+                  key={opt.id}
+                  data-testid={`jlpt-level-filter-${opt.id}`}
+                  active={jlptLevelFilter === opt.id}
+                  onClick={() => onJlptLevelChange(opt.id)}
+                  className="text-[11.5px]"
+                >
+                  {tr(opt.label)}
+                </FilterChip>
+              ))}
             </div>
-          </div>
+          </FilterPopoverSection>
         )}
 
         {/* 2. Khoảng ngày (Date Range Filter) */}
-        <div>
-          <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-            <CalendarIcon className="h-3 w-3" />
-            <span>{tr('Khoảng ngày')}</span>
-          </label>
+        <FilterPopoverSection label="Khoảng ngày" icon={CalendarIcon}>
           <div className="flex flex-wrap gap-1.5">
             {(displayMode === 'list'
               ? [
@@ -268,111 +217,77 @@ export function ScheduleMoreFiltersPopover({
                 { id: 'week', label: 'Tuần này' },
                 { id: 'month', label: 'Tháng này' },
                 { id: 'custom', label: 'Tùy chọn' },
-              ]).map((preset) => {
-              const active = dateFilterMode === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  data-testid={`date-filter-preset-${preset.id}`}
-                  aria-pressed={active}
-                  onClick={() => onDateFilterChange?.({ mode: preset.id, from: customFromDate, to: customToDate })}
-                  className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                    active
-                      ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                      : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                  }`}
-                >
-                  {tr(preset.label)}
-                </button>
-              );
-            })}
+              ]).map((preset) => (
+              <FilterChip
+                key={preset.id}
+                data-testid={`date-filter-preset-${preset.id}`}
+                active={dateFilterMode === preset.id}
+                onClick={() => onDateFilterChange?.({ mode: preset.id, from: customFromDate, to: customToDate })}
+                className="text-[11.5px]"
+              >
+                {tr(preset.label)}
+              </FilterChip>
+            ))}
           </div>
           {dateFilterMode === 'custom' && (
             <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl border border-rp-line bg-rp-bg-2/60 p-2">
-              <div className="space-y-1 text-[11px] font-medium text-rp-text-2">
-                <span className="block">{tr('Từ ngày')}</span>
-                <DatePicker
-                  size="sm"
-                  fullWidth
-                  label={tr('Từ ngày')}
-                  value={customFromDate}
-                  max={customToDate || undefined}
-                  onChange={(iso) => onDateFilterChange?.({ mode: 'custom', from: iso || '', to: customToDate })}
-                  triggerClassName="bg-white"
-                />
-              </div>
-              <div className="space-y-1 text-[11px] font-medium text-rp-text-2">
-                <span className="block">{tr('Đến ngày')}</span>
-                <DatePicker
-                  size="sm"
-                  fullWidth
-                  label={tr('Đến ngày')}
-                  min={customFromDate || undefined}
-                  value={customToDate}
-                  onChange={(iso) => onDateFilterChange?.({ mode: 'custom', from: customFromDate, to: iso || '' })}
-                  triggerClassName="bg-white"
-                />
-              </div>
+              <DatePicker
+                size="sm"
+                fullWidth
+                label={tr('Từ ngày')}
+                value={customFromDate}
+                max={customToDate || undefined}
+                onChange={(iso) => onDateFilterChange?.({ mode: 'custom', from: iso || '', to: customToDate })}
+                triggerClassName="bg-rp-surface"
+              />
+              <DatePicker
+                size="sm"
+                fullWidth
+                label={tr('Đến ngày')}
+                min={customFromDate || undefined}
+                value={customToDate}
+                onChange={(iso) => onDateFilterChange?.({ mode: 'custom', from: customFromDate, to: iso || '' })}
+                triggerClassName="bg-rp-surface"
+              />
             </div>
           )}
-        </div>
+        </FilterPopoverSection>
 
         {/* 3. Khoảng giờ trong ngày (Time Filter) */}
         {showTimeFilter && (
-          <div>
-            <label className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
-              <Clock className="h-3 w-3" />
-              <span>{tr('Khung giờ trong ngày')}</span>
-            </label>
+          <FilterPopoverSection label="Khung giờ trong ngày" icon={Clock}>
             <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
+              <FilterChip
                 data-testid="time-filter-ALL"
-                aria-pressed={timeFilterCode === 'ALL'}
+                active={timeFilterCode === 'ALL'}
                 onClick={() => onTimeFilterChange?.({ code: 'ALL', start: customStartTime, end: customEndTime })}
-                className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                  timeFilterCode === 'ALL'
-                    ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                    : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                }`}
+                className="text-[11.5px]"
               >
                 {tr('Tất cả giờ')}
-              </button>
+              </FilterChip>
               {dayparts.map((dp) => {
-                const active = timeFilterCode === dp.code;
                 const startClock = dp.localStart || clockFromMinutes(dp.startMin);
                 const endClock = dp.localEnd || clockFromMinutes(dp.endMin);
                 return (
-                  <button
+                  <FilterChip
                     key={dp.code}
-                    type="button"
                     data-testid={`time-filter-${dp.code}`}
-                    aria-pressed={active}
+                    active={timeFilterCode === dp.code}
                     onClick={() => onTimeFilterChange?.({ code: dp.code, start: startClock, end: endClock })}
-                    className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                      active
-                        ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                        : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                    }`}
+                    className="text-[11.5px]"
                   >
                     {tr(dp.label)} ({startClock}–{endClock})
-                  </button>
+                  </FilterChip>
                 );
               })}
-              <button
-                type="button"
+              <FilterChip
                 data-testid="time-filter-CUSTOM"
-                aria-pressed={timeFilterCode === 'CUSTOM'}
+                active={timeFilterCode === 'CUSTOM'}
                 onClick={() => onTimeFilterChange?.({ code: 'CUSTOM', start: customStartTime, end: customEndTime })}
-                className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                  timeFilterCode === 'CUSTOM'
-                    ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
-                    : 'border-rp-line bg-white text-rp-text-2 hover:bg-rp-bg-2'
-                }`}
+                className="text-[11.5px]"
               >
                 {tr('Giờ tùy chọn')}
-              </button>
+              </FilterChip>
             </div>
             {timeFilterCode === 'CUSTOM' && (
               <div className="mt-2.5 grid grid-cols-2 gap-2.5 rounded-xl border border-rp-line bg-rp-bg-2/60 p-2.5">
@@ -392,7 +307,7 @@ export function ScheduleMoreFiltersPopover({
                 />
               </div>
             )}
-          </div>
+          </FilterPopoverSection>
         )}
 
         {/* 4. Sắp xếp thông minh (Smart Sorting) */}
@@ -413,7 +328,7 @@ export function ScheduleMoreFiltersPopover({
                   type="button"
                   data-testid="schedule-sort-dir-btn"
                   onClick={() => onSortChange({ sortBy, sortDirection: sortDirection === 'asc' ? 'desc' : 'asc' })}
-                  className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-white px-2.5 text-[11.5px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
+                  className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-rp-surface px-2.5 text-[11.5px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
                 >
                   {sortDirection === 'asc' ? tr('Tăng dần ↑') : tr('Giảm dần ↓')}
                 </button>
@@ -422,7 +337,7 @@ export function ScheduleMoreFiltersPopover({
           </div>
         )}
       </div>
-    </Popover>
+    </FilterPopover>
   );
 }
 
@@ -450,17 +365,8 @@ export function ActiveScheduleFilterBar({
   onResetAll,
   totalFilteredCount = 0,
 }) {
-  const { tr, trf } = useLocale();
+  const { tr } = useLocale();
   const trimmedSearch = String(searchQuery || '').trim();
-  const hasAny =
-    statusFilter !== 'ALL' ||
-    eventTypeFilter !== 'ALL' ||
-    jlptLevelFilter !== 'ALL' ||
-    Boolean(trimmedSearch) ||
-    dateFilterMode !== 'view' ||
-    timeFilterCode !== 'ALL';
-
-  if (!hasAny) return null;
 
   const statusOpt = statusOptions.find((o) => o.id === statusFilter)
     || LIST_REGISTRATION_STATUS_OPTIONS.find((o) => o.id === statusFilter)
@@ -484,75 +390,34 @@ export function ActiveScheduleFilterBar({
                 ? `${customFromDate ? formatShortDateVn(customFromDate) : '…'} – ${customToDate ? formatShortDateVn(customToDate) : '…'}`
                 : '';
 
+  const items = [];
+  if (trimmedSearch) {
+    items.push({ key: 'search', icon: Search, label: trimmedSearch, onClear: onClearSearch, clearLabel: 'Xóa từ khóa tìm kiếm' });
+  }
+  if (statusFilter !== 'ALL' && statusOpt) {
+    items.push({ key: 'status', dotClass: statusOpt.dotClass, label: tr(statusOpt.label), onClear: onClearStatus, clearLabel: 'Bỏ lọc trạng thái' });
+  }
+  if (eventTypeFilter !== 'ALL' && typeOpt) {
+    items.push({ key: 'eventType', dotClass: typeOpt.dotClass, label: tr(typeOpt.label), onClear: onClearEventType, clearLabel: 'Bỏ lọc loại lịch' });
+  }
+  if (jlptLevelFilter !== 'ALL') {
+    items.push({ key: 'jlpt', label: formatJlptLevel(jlptLevelFilter), onClear: onClearJlptLevel, clearLabel: 'Bỏ lọc cấp độ JLPT' });
+  }
+  if (dateFilterMode !== 'view' && dateChipText) {
+    items.push({ key: 'date', label: dateChipText, onClear: onClearDate, clearLabel: 'Bỏ lọc ngày' });
+  }
+  if (timeFilterCode !== 'ALL' && timeFilterLabel) {
+    items.push({ key: 'time', label: timeFilterLabel, onClear: onClearTime, clearLabel: 'Bỏ lọc giờ' });
+  }
+
   return (
-    <div
-      data-testid="active-schedule-filter-bar"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line bg-[#FCFAFB] px-4 py-1.5 text-[11.5px]"
-    >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-semibold text-rp-text-muted">
-          {trf('Đang lọc ({0} kết quả):', { 0: totalFilteredCount })}
-        </span>
-        {trimmedSearch && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            <Search className="h-3 w-3 text-rp-brand-strong" />
-            <span className="max-w-[160px] truncate">{trimmedSearch}</span>
-            <button type="button" onClick={onClearSearch} aria-label={tr('Xóa từ khóa tìm kiếm')} className="text-rp-text-muted hover:text-rp-brand-strong">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-        {statusFilter !== 'ALL' && statusOpt && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            <span className={`h-2 w-2 rounded-full ${statusOpt.dotClass}`} />
-            <span>{tr(statusOpt.label)}</span>
-            <button type="button" onClick={onClearStatus} aria-label={tr('Bỏ lọc trạng thái')} className="text-rp-text-muted hover:text-rp-brand-strong">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-        {eventTypeFilter !== 'ALL' && typeOpt && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            {typeOpt.dotClass && <span className={`h-2 w-2 rounded-full ${typeOpt.dotClass}`} />}
-            <span>{tr(typeOpt.label)}</span>
-            <button type="button" onClick={onClearEventType} aria-label={tr('Bỏ lọc loại lịch')} className="text-rp-text-muted hover:text-rp-brand-strong">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-        {jlptLevelFilter !== 'ALL' && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            <span>{formatJlptLevel(jlptLevelFilter)}</span>
-            <button type="button" onClick={onClearJlptLevel} aria-label={tr('Bỏ lọc cấp độ JLPT')} className="text-rp-text-muted hover:text-rp-brand-strong">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-        {dateFilterMode !== 'view' && dateChipText && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            <span>{dateChipText}</span>
-            <button type="button" onClick={onClearDate} aria-label={tr('Bỏ lọc ngày')} className="text-rp-text-muted hover:text-rp-brand-strong">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-        {timeFilterCode !== 'ALL' && timeFilterLabel && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-white px-2.5 py-0.5 font-semibold text-rp-text">
-            <span>{timeFilterLabel}</span>
-            <button type="button" onClick={onClearTime} aria-label={tr('Bỏ lọc giờ')} className="text-rp-text-muted hover:text-rp-brand-strong">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-      </div>
-      <button
-        type="button"
-        data-testid="clear-all-active-filters-btn"
-        onClick={onResetAll}
-        className="rp-link font-semibold text-rp-brand-strong"
-      >
-        {tr('Xóa bộ lọc')}
-      </button>
-    </div>
+    <ActiveFilterBar
+      items={items}
+      count={totalFilteredCount}
+      onResetAll={onResetAll}
+      testId="active-schedule-filter-bar"
+      clearAllTestId="clear-all-active-filters-btn"
+      className="rounded-none border-x-0 border-t-0 border-b border-rp-line bg-rp-row-hover px-4 py-1.5 text-[11.5px]"
+    />
   );
 }

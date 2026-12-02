@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
   Check,
   FileCheck2,
   ListTree,
@@ -23,11 +24,9 @@ import {
   Input,
   PageContainer,
   Textarea,
+  UnifiedToolbar,
   notify,
 } from '@/components/ui';
-import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
-import { formatEntityTypeLabel } from '@/features/content-author/utils/contentStatusModel.js';
-import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   confirmContentPlan,
   confirmKanjiSuggestions,
@@ -38,40 +37,27 @@ import {
   toConfirmPlanBody,
 } from '@/features/content-author/api/contentAuthoringApi.js';
 import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
+import { formatContentTypeLabel } from '@/features/content-author/utils/authorStatus.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { translateTemplate, useLocale } from '@/locales/locale.js';
-
-const MODES = [
-  {
-    id: 'plan',
-    label: 'Lập dàn ý bài học',
-    description: 'Mô tả chủ đề bài học, trợ lý chia nhỏ công việc và tạo bản xem trước để lưu nháp.',
-    icon: ListTree,
-  },
-  {
-    id: 'kanji',
-    label: 'Gợi ý Hán tự nhanh',
-    description: 'Gợi ý nhóm Hán tự theo cấp độ, chỉnh sửa âm đọc và số nét trước khi lưu bản nháp.',
-    icon: SpellCheck2,
-  },
-];
 
 const EXAMPLES = {
   plan: [
-    'Bài N4 về thời tiết: 8 từ, 4 kanji và 2 mẫu ngữ pháp.',
+    'Bài N4 về thời tiết: 8 từ, 4 Hán tự và 2 mẫu ngữ pháp.',
     'Bài luyện nghe N3 trong quán cà phê, 5 câu hội thoại ngắn.',
     'Đề thi thử N5 gồm 3 phần, mỗi phần 4 câu.',
   ],
   kanji: [
-    '8 kanji N4 về thời tiết, kèm nghĩa và âm đọc.',
-    'Kanji N3 về phương hướng và giao thông.',
-    'Kanji N1 về kinh tế và học thuật.',
+    '8 Hán tự N4 về thời tiết, kèm nghĩa và âm đọc.',
+    'Hán tự N3 về phương hướng và giao thông.',
+    'Hán tự N1 về kinh tế và học thuật.',
   ],
 };
 
-const PLAN_STEPS = ['Mô tả yêu cầu', 'Kế hoạch từng bước', 'Xem trước nội dung', 'Lưu bản nháp'];
-const KANJI_STEPS = ['Mô tả yêu cầu', 'Kiểm tra Hán tự', 'Lưu bản nháp'];
+const PLAN_STEPS = ['Mô tả yêu cầu', 'Kế hoạch từng bước', 'Xem trước nội dung', 'Gửi duyệt'];
+const KANJI_STEPS = ['Mô tả yêu cầu', 'Kiểm tra Hán tự', 'Gửi duyệt'];
 
-function resultTitle(row) {
+function resultTitle(row, fallbackLabel) {
   return (
     row.lesson?.title ||
     row.practiceExercise?.title ||
@@ -79,15 +65,15 @@ function resultTitle(row) {
     row.kanji?.[0]?.character ||
     row.vocabulary?.[0]?.word ||
     row.grammar?.[0]?.title ||
-    row.taskId
+    fallbackLabel
   );
 }
 
 function resultKind(row) {
   if (row.lesson) return 'Bài học';
-  if (row.practiceExercise) return 'Bài luyện';
-  if (row.mockTest) return 'Đề thi';
-  if (row.kanji?.length) return translateTemplate('{0} kanji', { 0: row.kanji.length });
+  if (row.practiceExercise) return 'Bài luyện tập';
+  if (row.mockTest) return 'Đề thi thử JLPT';
+  if (row.kanji?.length) return translateTemplate('{0} Hán tự', { 0: row.kanji.length });
   if (row.vocabulary?.length) return translateTemplate('{0} từ', { 0: row.vocabulary.length });
   if (row.grammar?.length) return translateTemplate('{0} ngữ pháp', { 0: row.grammar.length });
   return 'Nội dung';
@@ -95,6 +81,7 @@ function resultKind(row) {
 
 export default function ContentPlanStudio() {
   const { tr, trf } = useLocale();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { levels } = useAuthorLookups();
 
@@ -140,7 +127,7 @@ export default function ContentPlanStudio() {
     onSuccess: (data) => {
       setResults(data.results || []);
       setBatchId('');
-      setNotice(tr('Nội dung đã được tạo. Kiểm tra chi tiết rồi lưu bản nháp.'));
+      setNotice(tr('Nội dung đã được tạo. Kiểm tra chi tiết rồi gửi duyệt.'));
       notify.success(tr('Đã tạo bản xem trước nội dung.'), '', {
         key: 'author-plan-run',
         replace: true,
@@ -151,21 +138,21 @@ export default function ContentPlanStudio() {
 
   const confirmMutation = useMutation({
     mutationFn: () => {
-      notify.loading(tr('Đang lưu bản nháp nội dung…'), '', { key: 'author-plan-confirm', maxWaitMs: 30000 });
-      return confirmContentPlan(toConfirmPlanBody(results));
+      notify.loading(tr('Đang gửi duyệt nội dung…'), '', { key: 'author-plan-confirm', maxWaitMs: 30000 });
+      return confirmContentPlan({ ...toConfirmPlanBody(results), submitForReview: true });
     },
     onSuccess: (data) => {
       setBatchId(data.batchId || '');
-      queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
-      queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
       void invalidateSidebarCounters(queryClient);
-      const msg = trf('Đã lưu {0} bản nháp từ trợ lý. Bạn có thể mở Biên soạn nội dung hoặc Nội dung của tôi để rà soát và gửi duyệt.', {
+      const msg = trf('Đã gửi {0} mục nội dung lên Quản trị viên xét duyệt.', {
         0: data.submittedCount,
       });
       setNotice(msg);
       notify.success(msg, '', { key: 'author-plan-confirm', replace: true });
     },
-    onError: (err) => notify.apiError(err, tr('Chưa lưu được bản nháp nội dung'), { key: 'author-plan-confirm', replace: true }),
+    onError: (err) => notify.apiError(err, tr('Chưa gửi duyệt được nội dung'), { key: 'author-plan-confirm', replace: true }),
   });
 
   const kanjiMutation = useMutation({
@@ -191,9 +178,10 @@ export default function ContentPlanStudio() {
 
   const kanjiConfirm = useMutation({
     mutationFn: () => {
-      notify.loading(tr('Đang lưu danh sách Kanji thành bản nháp…'), '', { key: 'author-kanji-confirm', maxWaitMs: 30000 });
+      notify.loading(tr('Đang gửi duyệt danh sách Hán tự…'), '', { key: 'author-kanji-confirm', maxWaitMs: 30000 });
       return confirmKanjiSuggestions({
         certificateLevelId: effectiveLevelId,
+        submitForReview: true,
         items: kanjiItems
           .filter((item) => item.character && item.meaning)
           .map((item) => ({
@@ -210,16 +198,16 @@ export default function ContentPlanStudio() {
     },
     onSuccess: (data) => {
       setBatchId(data.batchId || '');
-      queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
-      queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
       void invalidateSidebarCounters(queryClient);
-      const msg = trf('Đã lưu {0} bản nháp Kanji. Mở Biên soạn nội dung để rà soát và gửi duyệt.', {
+      const msg = trf('Đã gửi {0} Hán tự lên Quản trị viên xét duyệt.', {
         0: data.submittedCount,
       });
       setNotice(msg);
       notify.success(msg, '', { key: 'author-kanji-confirm', replace: true });
     },
-    onError: (err) => notify.apiError(err, tr('Chưa lưu được bản nháp Kanji'), { key: 'author-kanji-confirm', replace: true }),
+    onError: (err) => notify.apiError(err, tr('Chưa gửi duyệt được danh sách Hán tự'), { key: 'author-kanji-confirm', replace: true }),
   });
 
   const scanMutation = useMutation({
@@ -230,7 +218,7 @@ export default function ContentPlanStudio() {
     onSuccess: (data) => {
       const msg = data.issueCount
         ? trf('Có {0} chỗ cần xem lại.', { 0: data.issueCount })
-        : tr('Bản nháp không có lỗi được chỉ ra.');
+        : tr('Nội dung chưa phát hiện lỗi cần chỉnh sửa.');
       setNotice(msg);
       if (data.issueCount) {
         notify.warning(tr('Phát hiện mục cần kiểm tra lại'), msg, { key: 'author-scan', replace: true });
@@ -280,21 +268,41 @@ export default function ContentPlanStudio() {
   const scanIssues = scanMutation.data?.results?.filter((item) => item.issues?.length) || [];
 
   return (
-    <ContentAuthorShell pathname="/content-plan" breadcrumb={tr('Trợ lý biên soạn')}>
-      <PageContainer as="div" data-page="content-plan" width="default" className="space-y-5">
-        <AuthorPageHeaderCard
-          feature="ai"
-          eyebrow={tr('Hỗ trợ AI · Trợ lý biên soạn')}
-          title={tr('Trợ lý biên soạn')}
-          badges={<Badge tone="brand" size="sm" icon={false}>{tr('Hỗ trợ AI')}</Badge>}
-          description={tr('Biến mô tả ngắn thành dàn ý và bản nháp học liệu có cấu trúc; bạn kiểm tra trực tiếp rồi lưu thành bản nháp chờ gửi duyệt.')}
+    <ContentAuthorShell breadcrumb={tr('Trợ lý biên soạn')}>
+      <PageContainer as="div" data-page="content-plan" width="default" className="space-y-4">
+        <h1 className="sr-only">{tr('Trợ lý biên soạn')}</h1>
+
+        <UnifiedToolbar
+          ariaLabel={tr('Trợ lý biên soạn')}
+          tabs={{
+            label: tr('Chức năng trợ lý biên soạn'),
+            value: mode,
+            onChange: setMode,
+            tabs: [
+              { value: 'plan', label: tr('Lập dàn ý bài học'), icon: ListTree },
+              { value: 'kanji', label: tr('Gợi ý Hán tự nhanh'), icon: SpellCheck2 },
+            ],
+          }}
           actions={
-            <Link
-              to="/author-dashboard/"
-              className="rp-focus inline-flex h-10 items-center rounded-rp-input border border-rp-line bg-white px-4 text-sm font-medium text-rp-text hover:border-rp-brand-border"
-            >
-              {tr('Mở Nội dung của tôi')}
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="md"
+                icon={FileCheck2}
+                loading={scanMutation.isPending}
+                onClick={() => scanMutation.mutate()}
+              >
+                {tr('Kiểm tra độ chính xác')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                iconRight={ArrowRight}
+                onClick={() => navigate('/author-dashboard')}
+              >
+                {tr('Nội dung của tôi')}
+              </Button>
+            </div>
           }
         />
 
@@ -317,8 +325,8 @@ export default function ContentPlanStudio() {
                   }`}
                 >
                   <span
-                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
-                      active ? 'bg-white/20 text-white' : done ? 'bg-white text-rp-brand-strong' : 'bg-white text-rp-text-muted'
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${
+                      active ? 'bg-white/20 text-white' : done ? 'bg-rp-surface text-rp-brand-strong' : 'bg-rp-surface text-rp-text-muted'
                     }`}
                   >
                     {done ? <Check className="h-3.5 w-3.5" /> : <span className="rp-num-center leading-none">{number}</span>}
@@ -329,39 +337,6 @@ export default function ContentPlanStudio() {
             })}
           </ol>
         </Card>
-
-        {/* Mode Cards */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {MODES.map((item) => {
-            const selected = mode === item.id;
-            const ModeIcon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setMode(item.id)}
-                className={`rp-focus flex items-start gap-3.5 rounded-rp-card border p-4 text-left transition-colors ${
-                  selected
-                    ? 'border-rp-brand-strong bg-white shadow-sm'
-                    : 'border-rp-line bg-rp-bg-2/70 hover:border-rp-brand-border hover:bg-white'
-                }`}
-              >
-                <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                    selected ? 'bg-rp-brand-strong text-white' : 'bg-rp-brand-tint text-rp-brand-strong'
-                  }`}
-                >
-                  <ModeIcon className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-rp-text">{tr(item.label)}</span>
-                  <span className="mt-1 block text-xs leading-5 text-rp-text-muted">{tr(item.description)}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
 
         {/* Prompt Input Card */}
         <Card className="space-y-4 p-5">
@@ -378,8 +353,8 @@ export default function ContentPlanStudio() {
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={
               mode === 'kanji'
-                ? tr('Ví dụ: 8 kanji N4 về thời tiết, kèm nghĩa và âm đọc.')
-                : tr('Ví dụ: một bài N4 về thời tiết, có từ vựng, kanji và mẫu ngữ pháp.')
+                ? tr('Ví dụ: 8 Hán tự N4 về thời tiết, kèm nghĩa và âm đọc.')
+                : tr('Ví dụ: một bài N4 về thời tiết, có từ vựng, Hán tự và mẫu ngữ pháp.')
             }
           />
 
@@ -391,7 +366,7 @@ export default function ContentPlanStudio() {
                 onClick={() => setPrompt(example)}
                 className="rp-focus rounded-full border border-rp-brand-border/60 bg-rp-brand-tint px-3 py-1.5 text-left text-xs text-rp-text-2 transition-colors hover:text-rp-brand-strong"
               >
-                {example}
+                {tr(example)}
               </button>
             ))}
           </div>
@@ -424,8 +399,8 @@ export default function ContentPlanStudio() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rp-line pt-4">
             <p className="max-w-lg text-xs leading-5 text-rp-text-muted">
               {mode === 'plan'
-                ? tr('Nội dung do AI gợi ý chỉ vào hệ thống ở trạng thái Bản nháp sau khi bạn bấm Lưu.')
-                : tr('Bạn có thể chỉnh sửa số nét hoặc bỏ chữ không phù hợp trước khi lưu bản nháp.')}
+                ? tr('Nội dung do AI gợi ý chỉ gửi lên hệ thống sau khi bạn bấm xác nhận.')
+                : tr('Bạn có thể chỉnh sửa số nét hoặc bỏ chữ không phù hợp trước khi gửi duyệt.')}
             </p>
             {mode === 'plan' ? (
               <Button
@@ -507,7 +482,7 @@ export default function ContentPlanStudio() {
                       <span className="rp-num-center flex h-6 w-6 items-center justify-center rounded-full bg-rp-brand-tint text-xs font-bold leading-none text-rp-brand-strong">
                         {index + 1}
                       </span>
-                      <Badge tone="brand" size="sm" icon={false}>{formatEntityTypeLabel(task.type, tr)}</Badge>
+                      <Badge tone="brand" size="sm" icon={false}>{formatContentTypeLabel(task.type, tr)}</Badge>
                     </div>
                     <IconButton
                       icon={Trash2}
@@ -539,12 +514,13 @@ export default function ContentPlanStudio() {
               <h2 className="text-base font-bold text-rp-text">{tr('Bản xem trước học liệu')}</h2>
               <div className="flex flex-wrap items-center gap-2">
                 {batchId && (
-                  <Link
-                    to="/content-manual/"
-                    className="rp-focus inline-flex h-10 items-center rounded-rp-input border border-rp-brand-border bg-white px-4 text-sm font-semibold text-rp-brand-strong hover:bg-rp-brand-tint"
+                  <Button
+                    variant="outline"
+                    iconRight={ArrowRight}
+                    onClick={() => navigate('/author-dashboard')}
                   >
-                    {tr('Mở Biên soạn nội dung')}
-                  </Link>
+                    {tr('Xem Nội dung của tôi')}
+                  </Button>
                 )}
                 {results.some((row) => row.status === 'Succeeded') && (
                   <Button
@@ -552,13 +528,13 @@ export default function ContentPlanStudio() {
                     loading={confirmMutation.isPending}
                     onClick={() => confirmMutation.mutate()}
                   >
-                    {tr('Lưu bản nháp')}
+                    {tr('Xác nhận & gửi duyệt')}
                   </Button>
                 )}
               </div>
             </div>
             <ul className="grid gap-3 sm:grid-cols-2">
-              {results.map((row) => {
+              {results.map((row, idx) => {
                 const ok = row.status === 'Succeeded';
                 const detailItems = [
                   ...(row.vocabulary || []).map((v) => `${v.word || ''} (${v.reading || ''}): ${v.meaning || ''}`),
@@ -569,27 +545,27 @@ export default function ContentPlanStudio() {
                   ...(row.mockTest ? [`${row.mockTest.title || ''}`] : []),
                 ].filter(Boolean);
                 return (
-                  <li key={row.taskId} className="rounded-2xl border border-rp-line bg-rp-bg-2/50 p-4">
+                  <li key={row.taskId || idx} className="rounded-2xl border border-rp-line bg-rp-bg-2/50 p-4">
                     <div className="flex items-center justify-between gap-2">
-                      <Badge tone="neutral" size="sm" icon={false}>{tr(resultKind(row))}</Badge>
+                      <Badge tone="neutral" size="sm" icon={false}>{resultKind(row)}</Badge>
                       <Badge tone={ok ? 'success' : 'danger'} size="sm" icon={false}>
-                        {ok ? tr('Sẵn sàng') : row.status}
+                        {ok ? tr('Sẵn sàng') : tr('Chưa hoàn tất')}
                       </Badge>
                     </div>
-                    <p className="rp-jp mt-2 text-sm font-semibold text-rp-text">{resultTitle(row)}</p>
+                    <p className="rp-jp mt-2 text-sm font-semibold text-rp-text">{resultTitle(row, tr('Nội dung dự kiến'))}</p>
                     {detailItems.length > 0 && (
                       <details className="mt-2">
                         <summary className="cursor-pointer text-xs font-semibold text-rp-brand-strong">
                           {trf('Xem chi tiết ({0})', { 0: detailItems.length })}
                         </summary>
                         <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-rp-text-2">
-                          {detailItems.slice(0, 10).map((text, idx) => (
-                            <li key={idx}>{text}</li>
+                          {detailItems.slice(0, 10).map((text, itemIdx) => (
+                            <li key={itemIdx}>{text}</li>
                           ))}
                         </ul>
                       </details>
                     )}
-                    {row.error && <p className="mt-1 text-xs text-rp-brand-strong">{row.error}</p>}
+                    {row.error && <p className="mt-1 text-xs text-rp-danger">{row.error}</p>}
                   </li>
                 );
               })}
@@ -607,25 +583,26 @@ export default function ContentPlanStudio() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {batchId && (
-                  <Link
-                    to="/content-manual/?type=Kanji"
-                    className="rp-focus inline-flex h-10 items-center rounded-rp-input border border-rp-brand-border bg-white px-4 text-sm font-semibold text-rp-brand-strong hover:bg-rp-brand-tint"
+                  <Button
+                    variant="outline"
+                    iconRight={ArrowRight}
+                    onClick={() => navigate('/kanji-editor?scope=mine')}
                   >
-                    {tr('Mở Biên soạn Hán tự')}
-                  </Link>
+                    {tr('Mở Hán tự của tôi')}
+                  </Button>
                 )}
                 <Button
                   icon={Save}
                   loading={kanjiConfirm.isPending}
                   onClick={() => kanjiConfirm.mutate()}
                 >
-                  {tr('Lưu bản nháp Kanji')}
+                  {tr('Xác nhận & gửi duyệt')}
                 </Button>
               </div>
             </div>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {kanjiItems.map((item, index) => (
-                <li key={`${item.character}-${index}`} className="rounded-2xl border border-rp-line bg-white p-4">
+                <li key={`${item.character}-${index}`} className="rounded-2xl border border-rp-line bg-rp-surface p-4">
                   <div className="flex items-start justify-between gap-3">
                     <span className="rp-jp flex h-14 w-14 items-center justify-center rounded-2xl bg-rp-brand-tint text-3xl font-semibold text-rp-brand-strong">
                       {item.character}
@@ -641,8 +618,8 @@ export default function ContentPlanStudio() {
                   <p className="mt-3 text-sm font-semibold text-rp-text">{item.meaning || tr('Chưa có nghĩa')}</p>
                   <p className="mt-1 text-xs leading-5 text-rp-text-muted">
                     {[
-                      item.onYomi && `On: ${item.onYomi}`,
-                      item.kunYomi && `Kun: ${item.kunYomi}`,
+                      item.onYomi && `${tr('Âm On')}: ${item.onYomi}`,
+                      item.kunYomi && `${tr('Âm Kun')}: ${item.kunYomi}`,
                       item.sinoVietnamese && trf('Hán Việt: {0}', { 0: item.sinoVietnamese }),
                     ]
                       .filter(Boolean)
@@ -674,32 +651,19 @@ export default function ContentPlanStudio() {
           </Card>
         )}
 
-        {/* Draft Accuracy Scanner */}
-        <Card className="flex flex-wrap items-center justify-between gap-3 border-dashed border-rp-brand-border p-4">
-          <div>
-            <p className="text-sm font-semibold text-rp-text">{tr('Kiểm tra độ chính xác bản nháp')}</p>
-            <p className="mt-0.5 text-xs text-rp-text-muted">
-              {tr('Quét các bản nháp vừa tạo và chỉ ra điểm cần rà soát trước khi gửi Quản trị viên duyệt.')}
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            icon={FileCheck2}
-            loading={scanMutation.isPending}
-            onClick={() => scanMutation.mutate()}
-          >
-            {tr('Kiểm tra')}
-          </Button>
-          {scanIssues.length > 0 && (
-            <ul className="w-full space-y-1 border-t border-rp-line pt-3">
+        {/* Draft Accuracy Scanner Results */}
+        {scanIssues.length > 0 && (
+          <Card className="space-y-3 border-rp-brand-border p-4">
+            <h2 className="text-sm font-bold text-rp-text">{tr('Kết quả kiểm tra độ chính xác')}</h2>
+            <ul className="space-y-1.5">
               {scanIssues.map((item) => (
                 <li key={item.approvalRequestId} className="text-xs leading-5 text-rp-brand-strong">
                   <strong>{item.rowKey}:</strong> {item.issues.join(' ')}
                 </li>
               ))}
             </ul>
-          )}
-        </Card>
+          </Card>
+        )}
       </PageContainer>
     </ContentAuthorShell>
   );

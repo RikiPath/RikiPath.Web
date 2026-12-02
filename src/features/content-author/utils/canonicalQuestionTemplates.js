@@ -13,13 +13,13 @@ export const SKILL_TEMPLATES = {
   Grammar: [
     { value: 'GrammarMultipleChoice', label: 'Ngữ pháp · Trắc nghiệm cấu trúc' },
     { value: 'GrammarFillBlank', label: 'Ngữ pháp · Điền vào chỗ trống' },
-    { value: 'GrammarOrdering', label: 'Ngữ pháp · Sắp xếp câu (★)' },
+    { value: 'GrammarOrdering', label: 'Ngữ pháp · Sắp xếp thứ tự câu' },
   ],
   Reading: [
-    { value: 'ReadingPassageMcq', label: 'Đọc hiểu · Đoạn văn + Nhóm câu hỏi' },
+    { value: 'ReadingPassageMcq', label: 'Đọc hiểu · Đoạn văn & Câu hỏi' },
   ],
   Listening: [
-    { value: 'ListeningAudioMcq', label: 'Nghe hiểu · Audio + Trắc nghiệm' },
+    { value: 'ListeningAudioMcq', label: 'Nghe hiểu · Âm thanh & Trắc nghiệm' },
     { value: 'ListeningVisualMcq', label: 'Nghe hiểu · Trắc nghiệm có hình ảnh' },
   ],
 };

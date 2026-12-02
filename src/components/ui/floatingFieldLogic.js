@@ -116,3 +116,41 @@ export function resolveFloatingPlaceholder({ hasFloatingLabel, isFloated, focuse
   }
   return undefined;
 }
+
+const REDUNDANT_ALL_OPTION_VI_RE = /^tất cả\s+(.+)$/i;
+const REDUNDANT_ALL_OPTION_EN_RE = /^all\s+(.+)$/i;
+const REDUNDANT_ALL_OPTION_JA_RE = /^すべての(.+)$/;
+
+/**
+ * Collapses redundant "Tất cả <label>" (e.g. "Tất cả cấp độ" inside a floating "Cấp độ" select)
+ * down to concise "Tất cả" while keeping unrelated multi-scope options intact.
+ */
+export function resolveFloatingSelectOptionLabel(rawLabel, effectiveLabel, hasFloating, tr) {
+  if (!hasFloating || typeof effectiveLabel !== 'string') return rawLabel;
+  const translated = typeof tr === 'function' ? String(tr(rawLabel) ?? '') : String(rawLabel ?? '');
+  const labelLower = effectiveLabel.trim().toLowerCase();
+  if (!labelLower) return rawLabel;
+  const trimmed = translated.trim();
+  const viMatch = trimmed.match(REDUNDANT_ALL_OPTION_VI_RE);
+  if (viMatch) {
+    const noun = viMatch[1].trim().toLowerCase();
+    if (noun && (labelLower.includes(noun) || noun.includes(labelLower))) {
+      return 'Tất cả';
+    }
+  }
+  const enMatch = trimmed.match(REDUNDANT_ALL_OPTION_EN_RE);
+  if (enMatch) {
+    const singular = enMatch[1].trim().toLowerCase().replace(/s$/, '');
+    if (singular && (labelLower.includes(singular) || singular.includes(labelLower))) {
+      return 'Tất cả';
+    }
+  }
+  const jaMatch = trimmed.match(REDUNDANT_ALL_OPTION_JA_RE);
+  if (jaMatch) {
+    const noun = jaMatch[1].trim().toLowerCase();
+    if (noun && (labelLower.includes(noun) || noun.includes(labelLower))) {
+      return 'Tất cả';
+    }
+  }
+  return rawLabel;
+}

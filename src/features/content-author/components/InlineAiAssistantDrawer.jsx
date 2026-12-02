@@ -5,40 +5,38 @@ import {
   CheckCircle2,
   Sparkles,
   Wand2,
-  X,
 } from 'lucide-react';
-
 import { assistQuestionAiV2 } from '@/features/content-author/api/contentAuthoringV2Api.js';
 import {
   Badge,
   Banner,
   Button,
-  Card,
   Checkbox,
   CustomSelect,
+  Drawer,
   Input,
+  OverlayCard,
   Textarea,
   notify,
 } from '@/components/ui';
+import { formatTemplateKindLabel } from '@/features/content-author/utils/authorStatus.js';
 import { useLocale } from '@/locales/locale.js';
-import { formatQuestionTypeLabel, formatTemplateKindLabel } from '@/features/content-author/utils/contentStatusModel.js';
 
 const AI_ACTIONS = [
   { value: 'GenerateQuestions', label: 'Sinh câu hỏi mới', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: false },
   { value: 'SuggestReadingQuestionsFromPassage', label: 'Sinh câu hỏi từ đoạn đọc', skills: ['Reading'], needsCurrent: false },
-  { value: 'SuggestListeningQuestionsFromTranscript', label: 'Sinh câu hỏi từ lời thoại', skills: ['Listening'], needsCurrent: false },
+  { value: 'SuggestListeningQuestionsFromTranscript', label: 'Sinh câu hỏi từ nội dung nghe', skills: ['Listening'], needsCurrent: false },
   { value: 'SuggestOptions', label: 'Đề xuất 4 phương án trả lời', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
   { value: 'SuggestDistractors', label: 'Gợi ý 3 phương án nhiễu', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
   { value: 'SuggestExplanation', label: 'Viết giải thích chi tiết', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
   { value: 'RewriteQuestion', label: 'Viết lại câu hỏi', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
   { value: 'ImproveClarity', label: 'Cải thiện độ rõ ràng', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
-  { value: 'DetectAmbiguity', label: 'Phát hiện mơ hồ / nhiều đáp án', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
-  { value: 'CheckLanguageQuality', label: 'Kiểm tra ngữ pháp & ngôn ngữ', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
-  { value: 'SuggestLevelAndType', label: 'Gợi ý cấp độ & dạng câu hỏi', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
+  { value: 'DetectAmbiguity', label: 'Phát hiện mơ hồ hoặc nhiều đáp án', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
+  { value: 'CheckLanguageQuality', label: 'Kiểm tra ngữ pháp và ngôn ngữ', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
+  { value: 'SuggestLevelAndType', label: 'Gợi ý cấp độ và dạng câu hỏi', skills: ['Vocabulary', 'Kanji', 'Grammar', 'Reading', 'Listening'], needsCurrent: true },
 ];
 
-export default function InlineAiAssistantDrawer({
-  open,
+export function InlineAiAssistantPanel({
   onClose,
   levelCode = 'N4',
   skillName = 'Vocabulary',
@@ -49,6 +47,7 @@ export default function InlineAiAssistantDrawer({
   passageText = '',
   listeningTranscript = '',
   onApplySuggestions,
+  embedded = false,
 }) {
   const { tr, trf } = useLocale();
   const [action, setAction] = useState('GenerateQuestions');
@@ -97,8 +96,6 @@ export default function InlineAiAssistantDrawer({
     onError: (err) => notify.apiError(err, tr('Không gọi được Trợ lý AI lúc này'), { key: 'ai-assist-err' }),
   });
 
-  if (!open) return null;
-
   const suggestions = result?.suggestions || [];
   const issues = result?.analysisIssues || [];
 
@@ -121,93 +118,100 @@ export default function InlineAiAssistantDrawer({
     }
     onApplySuggestions?.(picked, effectiveAction);
     notify.success(trf('Đã chèn {0} gợi ý.', { 0: picked.length }), '', { key: 'ai-applied' });
+    onClose?.();
   };
 
-  return (
-    <Card className="space-y-4 border-rp-brand-border bg-rp-surface p-4 shadow-rp-card" data-testid="inline-ai-assistant">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rp-brand-tint text-rp-brand-strong">
-            <Sparkles className="h-4 w-4" />
-          </span>
-          <div>
-            <h3 className="text-sm font-bold text-rp-text">{tr('AI hỗ trợ biên soạn')}</h3>
-            <p className="text-xs text-rp-text-muted">
-              {tr('Gợi ý câu hỏi, đáp án, giải thích và kiểm tra chất lượng trước khi lưu Nháp.')}
-            </p>
+  const content = (
+    <div className="space-y-4" data-testid="inline-ai-assistant">
+      {embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line pb-2.5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-rp-brand-strong" />
+            <span className="text-sm font-bold text-rp-text">{tr('AI hỗ trợ biên soạn')}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {suggestions.length > 0 && (
+              <Button type="button" variant="primary" size="sm" onClick={handleApplySelected}>
+                {trf('Áp dụng {0} gợi ý đã chọn', { 0: selectedIndexes.length })}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+              {tr('Đóng')}
+            </Button>
           </div>
         </div>
-        <Button type="button" variant="ghost" size="sm" icon={X} onClick={onClose} aria-label={tr('Đóng trợ lý AI')} />
-      </div>
+      )}
 
-      <div className="grid gap-3 pt-1 sm:grid-cols-2">
-        <CustomSelect
-          size="sm"
-          label={tr('Thao tác AI')}
-          value={effectiveAction}
-          onChange={setAction}
-          options={availableActions.map((a) => ({ value: a.value, label: tr(a.label) }))}
+      <div className="space-y-3.5 rounded-xl border border-rp-line bg-rp-bg-2/50 p-3.5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <CustomSelect
+            size="sm"
+            label={tr('Thao tác AI')}
+            value={effectiveAction}
+            onChange={setAction}
+            options={availableActions.map((a) => ({ value: a.value, label: tr(a.label) }))}
+          />
+
+          <CustomSelect
+            size="sm"
+            label={tr('Độ khó')}
+            value={difficulty}
+            onChange={setDifficulty}
+            options={[
+              { value: 'Easy', label: tr('Dễ') },
+              { value: 'Medium', label: tr('Trung bình') },
+              { value: 'Hard', label: tr('Nâng cao') },
+            ]}
+          />
+
+          <Input
+            size="sm"
+            label={tr('Chủ đề')}
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder={tr('VD: Gia đình, Công sở, Giao thông…')}
+          />
+
+          <CustomSelect
+            size="sm"
+            label={tr('Số câu gợi ý')}
+            value={String(desiredCount)}
+            onChange={(v) => setDesiredCount(Number(v))}
+            options={['1', '2', '3', '5', '8'].map((n) => ({ value: n, label: `${n} ${tr('câu')}` }))}
+          />
+        </div>
+
+        <Textarea
+          rows={2}
+          label={tr('Hướng dẫn thêm cho AI')}
+          value={authorPrompt}
+          onChange={(e) => setAuthorPrompt(e.target.value)}
+          placeholder={tr('VD: Tập trung vào cách dùng phó từ N4 hoặc bẫy đồng âm dễ nhầm…')}
         />
 
-        <CustomSelect
-          size="sm"
-          label={tr('Độ khó')}
-          value={difficulty}
-          onChange={setDifficulty}
-          options={[
-            { value: 'Easy', label: tr('Dễ') },
-            { value: 'Medium', label: tr('Trung bình') },
-            { value: 'Hard', label: tr('Nâng cao') },
-          ]}
-        />
-
-        <Input
-          size="sm"
-          label={tr('Chủ đề')}
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          placeholder={tr('VD: Gia đình, Công sở, Giao thông…')}
-        />
-
-        <CustomSelect
-          size="sm"
-          label={tr('Số câu gợi ý')}
-          value={String(desiredCount)}
-          onChange={(v) => setDesiredCount(Number(v))}
-          options={['1', '2', '3', '5', '8'].map((n) => ({ value: n, label: `${n} ${tr('câu')}` }))}
-        />
-      </div>
-
-      <Textarea
-        rows={2}
-        label={tr('Hướng dẫn thêm cho AI')}
-        value={authorPrompt}
-        onChange={(e) => setAuthorPrompt(e.target.value)}
-        placeholder={tr('VD: Tập trung vào cách dùng phó từ N4 hoặc bẫy đồng âm dễ nhầm…')}
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-rp-text-muted">
-          {tr('AI không tự lưu hoặc xuất bản; chỉ bạn quyết định áp dụng.')}
-        </span>
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          icon={Wand2}
-          loading={runAssist.isPending}
-          onClick={() => runAssist.mutate()}
-        >
-          {runAssist.isPending ? tr('Đang phân tích…') : tr('Chạy trợ lý AI')}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-xs text-rp-text-muted">
+            {tr('AI chỉ gợi ý nội dung; bạn kiểm tra và quyết định áp dụng.')}
+          </span>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            icon={Wand2}
+            loading={runAssist.isPending}
+            onClick={() => runAssist.mutate()}
+          >
+            {runAssist.isPending ? tr('Đang phân tích…') : tr('Chạy trợ lý AI')}
+          </Button>
+        </div>
       </div>
 
       {result && (
-        <div className="space-y-3 border-t border-rp-line pt-3">
+        <div className="space-y-3">
           {result.provenance?.aiAssisted && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge tone="brand" size="sm" icon={Sparkles}>
-                {`AI · ${result.provenance.model || 'OpenAI'}`}
+                {tr('Gợi ý từ Trợ lý AI')}
               </Badge>
               {result.suggestedLevelCode && (
                 <Badge tone="neutral" size="sm" icon={false}>
@@ -223,7 +227,7 @@ export default function InlineAiAssistantDrawer({
               <ul className="list-disc space-y-1 pl-4 text-xs">
                 {issues.map((issue, idx) => (
                   <li key={idx}>
-                    <strong>{issue.field}:</strong> {issue.message}
+                    {issue.message}
                     {issue.suggestedFix ? ` → ${issue.suggestedFix}` : ''}
                   </li>
                 ))}
@@ -232,9 +236,9 @@ export default function InlineAiAssistantDrawer({
           )}
 
           {result.before?.questionText && suggestions.length > 0 && (
-            <div className="rp-overlay-inset p-3 text-xs">
-              <div className="font-semibold text-rp-text-muted">{tr('Nội dung gốc trước khi chỉnh sửa')}</div>
-              <p className="mt-1 whitespace-pre-wrap text-rp-text">{result.before.questionText}</p>
+            <div className="space-y-1 rounded-xl border border-rp-line bg-rp-bg-2/40 p-3 text-xs">
+              <div className="font-semibold text-rp-text-muted">{tr('Nội dung trước khi chỉnh sửa')}</div>
+              <p className="rp-jp whitespace-pre-wrap text-rp-text">{result.before.questionText}</p>
             </div>
           )}
 
@@ -242,13 +246,13 @@ export default function InlineAiAssistantDrawer({
             const q = item.question;
             const val = item.validation;
             const checked = selectedIndexes.includes(idx);
-            const hasDup = (item.DuplicateMatches || item.duplicateMatches || []).length > 0;
             const dupList = item.duplicateMatches || item.DuplicateMatches || [];
+            const hasDup = dupList.length > 0;
             return (
               <div
                 key={idx}
-                className={`space-y-2 rounded-xl border p-3 text-xs ${
-                  val?.isValid === false ? 'border-rose-300 bg-rose-50/40' : 'border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)]'
+                className={`space-y-2 rounded-xl border p-3.5 text-xs ${
+                  val?.isValid === false ? 'border-rp-danger-line bg-rp-danger-bg/40' : 'border-rp-line bg-rp-surface'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -258,16 +262,16 @@ export default function InlineAiAssistantDrawer({
                     onChange={() => toggleIndex(idx)}
                     label={
                       <span className="font-semibold text-rp-text">
-                        {trf('Gợi ý #{0} ({1})', {
+                        {trf('Gợi ý {0} · {1}', {
                           0: idx + 1,
-                          1: q.templateKind ? formatTemplateKindLabel(q.templateKind, tr) : formatQuestionTypeLabel(q.questionType, tr),
+                          1: formatTemplateKindLabel(q.templateKind || q.questionType, tr),
                         })}
                       </span>
                     }
                   />
                   <div className="flex flex-wrap gap-1">
                     {val?.isValid === false ? (
-                      <Badge tone="danger" size="sm" icon={AlertTriangle}>{tr('Lỗi schema')}</Badge>
+                      <Badge tone="danger" size="sm" icon={AlertTriangle}>{tr('Chưa đúng cấu trúc')}</Badge>
                     ) : (
                       <Badge tone="success" size="sm" icon={CheckCircle2}>{tr('Đạt chuẩn')}</Badge>
                     )}
@@ -279,7 +283,7 @@ export default function InlineAiAssistantDrawer({
                   </div>
                 </div>
 
-                <p className="whitespace-pre-wrap text-sm font-medium text-rp-text">{q.questionText}</p>
+                <p className="rp-jp whitespace-pre-wrap text-sm font-medium text-rp-text">{q.questionText}</p>
 
                 {q.options?.length > 0 && (
                   <ul className="space-y-1 pl-2">
@@ -312,7 +316,7 @@ export default function InlineAiAssistantDrawer({
                 )}
 
                 {val?.errors?.length > 0 && (
-                  <ul className="list-disc pl-4 text-rose-700">
+                  <ul className="list-disc pl-4 text-rp-danger">
                     {val.errors.map((err, eIdx) => (
                       <li key={eIdx}>{err.message}</li>
                     ))}
@@ -321,16 +325,47 @@ export default function InlineAiAssistantDrawer({
               </div>
             );
           })}
-
-          {suggestions.length > 0 && (
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="primary" size="sm" onClick={handleApplySelected}>
-                {trf('Áp dụng {0} mục đã chọn vào form', { 0: selectedIndexes.length })}
-              </Button>
-            </div>
-          )}
         </div>
       )}
-    </Card>
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="rounded-xl border border-rp-brand-border/70 bg-rp-surface p-4 shadow-rp-xs">
+        {content}
+      </div>
+    );
+  }
+
+  return content;
+}
+
+export default function InlineAiAssistantDrawer(props) {
+  const { open, onClose } = props;
+  const { tr } = useLocale();
+
+  if (!open) return null;
+
+  return (
+    <Drawer
+      open={Boolean(open)}
+      onClose={onClose}
+      size="lg"
+      zIndexClass="z-[110]"
+      title={tr('AI hỗ trợ biên soạn')}
+      subtitle={tr('Gợi ý câu hỏi, đáp án, giải thích và kiểm tra chất lượng trước khi gửi duyệt.')}
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {tr('Đóng')}
+          </Button>
+        </div>
+      }
+    >
+      <OverlayCard className="p-4">
+        <InlineAiAssistantPanel {...props} />
+      </OverlayCard>
+    </Drawer>
   );
 }

@@ -130,6 +130,11 @@ export async function unpublishContentV2(payload) {
   return res?.result ?? res;
 }
 
+export async function republishContentV2(payload) {
+  const res = await api.post('/content-approvals/v2/republish', payload);
+  return res?.result ?? res;
+}
+
 export async function getCertificateSections(params) {
   const data = await api.get('/admin/certificate-sections', { params });
   return data?.result ?? data ?? [];

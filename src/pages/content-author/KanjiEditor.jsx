@@ -1,59 +1,60 @@
-import { useLocation } from 'react-router-dom';
+import { useLocale } from '@/locales/locale.js';
 import { Badge } from '@/components/ui';
 import ApprovedBankPage from './ApprovedBankPage.jsx';
 
+function KanjiReadingsCell({ row }) {
+  const { tr } = useLocale();
+  const parts = [
+    row.onYomi && `${tr('Âm On')}: ${row.onYomi}`,
+    row.kunYomi && `${tr('Âm Kun')}: ${row.kunYomi}`,
+  ].filter(Boolean);
+  return <span className="rp-jp text-xs text-rp-text-2">{parts.join(' · ') || '—'}</span>;
+}
+
 export default function KanjiEditor() {
-  const { pathname } = useLocation();
   return (
     <ApprovedBankPage
-      pathname={pathname}
       page="KanjiEditor"
       breadcrumb="Hán tự"
       title="Hán tự"
-      hint="Kho chữ Hán đã duyệt kèm âm đọc On/Kun, Hán Việt và số nét."
-      feature="kanji"
       manualType="Kanji"
+      itemLabel="Hán tự"
       endpoint="/SharedBank/kanji/search"
       detailEndpoint="/SharedBank/kanji"
-      secondaryLink={{ to: '/vocabulary-editor/', label: 'Kho Từ vựng' }}
       columns={[
         {
           key: 'character',
-          label: 'Chữ Hán',
+          header: 'Chữ Hán',
           align: 'center',
           compact: true,
           render: (row) => (
             <span className="rp-jp inline-flex h-9 w-9 items-center justify-center rounded-lg bg-rp-brand-tint text-lg font-bold text-rp-brand-strong">
-              {row.character}
+              {row.character || '—'}
             </span>
           ),
         },
         {
           key: 'meaning',
-          label: 'Nghĩa',
+          header: 'Nghĩa',
           align: 'left',
-          render: (row) => <span className="font-medium text-rp-text">{row.meaning}</span>,
+          render: (row) => <span className="font-medium text-rp-text">{row.meaning || '—'}</span>,
         },
         {
           key: 'readings',
-          label: 'Âm đọc',
+          header: 'Âm đọc',
           align: 'left',
-          render: (row) => (
-            <span className="rp-jp text-xs text-rp-text-2">
-              {[row.onYomi && `Âm On: ${row.onYomi}`, row.kunYomi && `Âm Kun: ${row.kunYomi}`].filter(Boolean).join(' · ') || '—'}
-            </span>
-          ),
+          render: (row) => <KanjiReadingsCell row={row} />,
         },
         {
           key: 'strokeCount',
-          label: 'Số nét',
+          header: 'Số nét',
           align: 'center',
           compact: true,
-          render: (row) => <span className="tabular-nums text-xs">{row.strokeCount}</span>,
+          render: (row) => <span className="tabular-nums text-xs text-rp-text-2">{row.strokeCount ?? '—'}</span>,
         },
         {
           key: 'jlptLevelName',
-          label: 'Cấp độ',
+          header: 'Cấp độ',
           align: 'center',
           compact: true,
           render: (row) => (

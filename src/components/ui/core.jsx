@@ -22,6 +22,7 @@ import {
   isFloatingControlElement,
   mergeRefs,
   resolveFloatingPlaceholder,
+  resolveFloatingSelectOptionLabel,
   splitFieldOuterClasses,
   stripTrailingEllipsis,
   useFieldFloatingContext,
@@ -141,11 +142,34 @@ export const Button = forwardRef(function Button(
 });
 
 export const IconButton = forwardRef(function IconButton(
-  { label, icon: Icon, size = 'md', variant = 'ghost', className, badge, ...rest },
+  {
+    label,
+    icon: Icon,
+    size = 'md',
+    variant = 'ghost',
+    shape = 'circle',
+    loading = false,
+    disabled = false,
+    nativeTitle = true,
+    className,
+    badge,
+    ...rest
+  },
   ref,
 ) {
   const { tr } = useLocale();
-  const dim = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-11 w-11' : 'h-9 w-9';
+  const dim =
+    size === 'xs'
+      ? 'h-7 w-7'
+      : size === 'sm'
+        ? 'h-8 w-8'
+        : size === 'lg'
+          ? 'h-11 w-11'
+          : 'h-9 w-9';
+  const radiusCls = shape === 'rounded' ? 'rounded-lg' : 'rounded-full';
+  const iconCls = size === 'xs' ? 'h-3.5 w-3.5' : size === 'sm' ? 'h-4 w-4' : 'h-[18px] w-[18px]';
+  const isDisabled = Boolean(disabled || loading);
+
   return (
     <button
       ref={ref}
@@ -153,9 +177,12 @@ export const IconButton = forwardRef(function IconButton(
       data-rp-icon-button="true"
       data-rp-icon-size={size}
       aria-label={label}
-      title={label}
+      aria-busy={loading || undefined}
+      disabled={isDisabled}
+      title={nativeTitle ? label : undefined}
       className={cx(
-        'rp-focus relative inline-flex shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:opacity-50',
+        'rp-focus relative inline-flex shrink-0 items-center justify-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-45',
+        radiusCls,
         variant === 'ghost' && 'text-rp-text-2 hover:bg-rp-muted hover:text-rp-text',
         variant === 'soft' && 'bg-rp-brand-tint text-rp-brand-strong hover:bg-rp-brand-soft',
         variant === 'outline' && 'border border-rp-line bg-rp-surface text-rp-text-2 hover:border-rp-brand-border hover:text-rp-brand-strong',
@@ -164,7 +191,11 @@ export const IconButton = forwardRef(function IconButton(
       )}
       {...rest}
     >
-      <Icon aria-hidden="true" className={size === 'sm' ? 'h-4 w-4' : 'h-[18px] w-[18px]'} />
+      {loading ? (
+        <SakuraSpinner size={size === 'xs' ? 13 : size === 'sm' ? 14 : 16} tone="brand" />
+      ) : (
+        <Icon aria-hidden="true" className={iconCls} strokeWidth={2} />
+      )}
       {tr(badge)}
     </button>
   );
@@ -923,6 +954,7 @@ export const SearchInput = forwardRef(function SearchInput(
     value = '',
     onChange,
     onClear,
+    deferComposition = true,
     placeholder = 'Tìm kiếm...',
     clearLabel = 'Xóa tìm kiếm',
     label: labelProp,
@@ -930,12 +962,17 @@ export const SearchInput = forwardRef(function SearchInput(
     invalid: invalidProp,
     floatingLabel,
     id: idProp,
+    ariaLabel,
+    'aria-label': ariaLabelAttr,
     size = 'md',
     fitContent = false,
     className,
     inputClassName,
     onFocus,
     onBlur,
+    onCompositionStart,
+    onCompositionUpdate,
+    onCompositionEnd,
     ...rest
   },
   ref,
@@ -943,14 +980,19 @@ export const SearchInput = forwardRef(function SearchInput(
   const { tr } = useLocale();
   const fieldCtx = useFieldFloatingContext();
   const [focused, setFocused] = useState(false);
+  const composingRef = useRef(false);
+  const lastCommittedRef = useRef(value);
+  const [compositionDraft, setCompositionDraft] = useState(null);
 
-  const hasValue = hasFloatingValue(value);
+  const displayedValue = deferComposition && compositionDraft !== null ? compositionDraft : value;
+  const hasValue = hasFloatingValue(displayedValue);
   const resolvedPlaceholder = tr(placeholder);
+  const resolvedAriaLabel = ariaLabelAttr ?? (ariaLabel ? tr(ariaLabel) : undefined);
   const resolvedSize = size === 'sm' || size === 'lg' ? size : 'md';
   const floatingEnabled = useFloatingLabelEnabled(floatingLabel) && labelProp !== false;
   const effectiveLabel = labelProp != null && labelProp !== false
     ? (typeof labelProp === 'string' ? tr(labelProp) : labelProp)
-    : (fieldCtx?.label ?? (rest['aria-label'] ? tr(rest['aria-label']) : stripTrailingEllipsis(resolvedPlaceholder)));
+    : (fieldCtx?.label ?? (resolvedAriaLabel || stripTrailingEllipsis(resolvedPlaceholder)));
   const hasFloating = floatingEnabled && Boolean(effectiveLabel);
   const invalid = invalidProp ?? fieldCtx?.invalid ?? false;
   const required = requiredProp ?? fieldCtx?.required ?? false;
@@ -965,11 +1007,52 @@ export const SearchInput = forwardRef(function SearchInput(
         : 'h-10 pl-10 pr-3.5 text-sm rounded-rp-input';
   const sizerTextClass =
     resolvedSize === 'sm' ? 'pl-8.5 pr-8 text-xs' : resolvedSize === 'lg' ? 'pl-10.5 pr-9 text-[15px]' : 'pl-10 pr-9 text-sm';
+
   const handleClear = () => {
+    composingRef.current = false;
+    lastCommittedRef.current = '';
+    setCompositionDraft(null);
     if (onClear) onClear();
     else if (onChange) {
       onChange({ target: { value: '' }, currentTarget: { value: '' } });
     }
+  };
+
+  const handleCompositionStart = (e) => {
+    if (deferComposition) {
+      composingRef.current = true;
+      setCompositionDraft(e.currentTarget.value);
+    }
+    onCompositionStart?.(e);
+  };
+
+  const handleCompositionUpdate = (e) => {
+    if (deferComposition && composingRef.current) {
+      setCompositionDraft(e.currentTarget.value);
+    }
+    onCompositionUpdate?.(e);
+  };
+
+  const handleCompositionEnd = (e) => {
+    if (deferComposition) {
+      const committed = e.currentTarget.value;
+      composingRef.current = false;
+      setCompositionDraft(null);
+      if (lastCommittedRef.current !== committed) {
+        lastCommittedRef.current = committed;
+        onChange?.(e);
+      }
+    }
+    onCompositionEnd?.(e);
+  };
+
+  const handleInputChange = (e) => {
+    if (deferComposition && composingRef.current) {
+      setCompositionDraft(e.target.value);
+      return;
+    }
+    lastCommittedRef.current = e.target.value;
+    onChange?.(e);
   };
 
   if (hasFloating) {
@@ -1011,9 +1094,13 @@ export const SearchInput = forwardRef(function SearchInput(
             ref={ref}
             id={searchId}
             type="search"
-            value={value}
-            onChange={onChange}
+            value={displayedValue}
+            onChange={handleInputChange}
+            onCompositionStart={handleCompositionStart}
+            onCompositionUpdate={handleCompositionUpdate}
+            onCompositionEnd={handleCompositionEnd}
             placeholder={effectivePlaceholder}
+            aria-label={resolvedAriaLabel}
             aria-invalid={invalid || undefined}
             aria-describedby={ariaDescribedBy}
             onFocus={(e) => {
@@ -1052,7 +1139,7 @@ export const SearchInput = forwardRef(function SearchInput(
                   aria-hidden="true"
                   className={cx('pointer-events-none col-start-1 row-start-1 flex h-0 select-none overflow-hidden whitespace-nowrap invisible', sizerTextClass)}
                 >
-                  {String(value)}
+                  {String(displayedValue)}
                 </span>
               )}
             </>
@@ -1094,9 +1181,13 @@ export const SearchInput = forwardRef(function SearchInput(
         ref={ref}
         id={searchId}
         type="search"
-        value={value}
-        onChange={onChange}
+        value={displayedValue}
+        onChange={handleInputChange}
+        onCompositionStart={handleCompositionStart}
+        onCompositionUpdate={handleCompositionUpdate}
+        onCompositionEnd={handleCompositionEnd}
         placeholder={resolvedPlaceholder}
+        aria-label={resolvedAriaLabel}
         onFocus={onFocus}
         onBlur={onBlur}
         className={cx(
@@ -1122,7 +1213,7 @@ export const SearchInput = forwardRef(function SearchInput(
               aria-hidden="true"
               className={cx('pointer-events-none col-start-1 row-start-1 flex h-0 select-none overflow-hidden whitespace-nowrap invisible', sizerTextClass)}
             >
-              {String(value)}
+              {String(displayedValue)}
             </span>
           )}
         </>
@@ -1217,6 +1308,12 @@ export const CustomSelect = forwardRef(function CustomSelect(
   const itemRefs = useRef([]);
   const wasOpenRef = useRef(false);
 
+  const floatingEnabled = useFloatingLabelEnabled(floatingLabel) && label !== false;
+  const effectiveLabel = label != null && label !== false
+    ? (typeof label === 'string' ? tr(label) : label)
+    : (fieldCtx?.label ?? (ariaLabelProp ? tr(ariaLabelProp) : null));
+  const hasFloating = floatingEnabled && Boolean(effectiveLabel);
+
   // Normalize options: handles array of objects, primitives, or nested React <option>/Fragment children
   const normalizedOptions = useMemo(() => {
     let rawList = [];
@@ -1263,8 +1360,13 @@ export const CustomSelect = forwardRef(function CustomSelect(
       iterate(children);
       rawList = list;
     }
-    return rawList.filter((opt) => !isFakePlaceholderOption(opt, tr));
-  }, [options, children, tr]);
+    return rawList
+      .filter((opt) => !isFakePlaceholderOption(opt, tr))
+      .map((opt) => ({
+        ...opt,
+        label: resolveFloatingSelectOptionLabel(opt.label, effectiveLabel, hasFloating, tr),
+      }));
+  }, [options, children, effectiveLabel, hasFloating, tr]);
 
   const selectedOption = useMemo(() => {
     if (effectiveValue === undefined || effectiveValue === null) return null;
@@ -1436,11 +1538,6 @@ export const CustomSelect = forwardRef(function CustomSelect(
     }
   };
 
-  const floatingEnabled = useFloatingLabelEnabled(floatingLabel) && label !== false;
-  const effectiveLabel = label != null && label !== false
-    ? (typeof label === 'string' ? tr(label) : label)
-    : (fieldCtx?.label ?? (ariaLabelProp ? tr(ariaLabelProp) : null));
-  const hasFloating = floatingEnabled && Boolean(effectiveLabel);
   const hasValue = Boolean(selectedOption);
   const isInvalid = invalid || Boolean(error) || Boolean(fieldCtx?.invalid);
   const isRequired = Boolean(requiredProp || fieldCtx?.required);

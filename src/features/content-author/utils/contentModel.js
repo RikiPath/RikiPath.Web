@@ -1,13 +1,16 @@
 // Shared model helpers for Content Author forms (statuses as returned by the API,
 // PascalCase → camelCase normalisation with stable row ids for editable lists).
+import { AUTHOR_STATUS_META } from './authorStatus.js';
 
 export const ORDERING_TYPE = 'Ordering';
 
 export const statuses = {
-  Draft: { label: 'Bản nháp', style: 'bg-stone-100 text-stone-700' },
-  PendingReview: { label: 'Chờ duyệt', style: 'bg-amber-100 text-amber-900' },
-  Approved: { label: 'Đã duyệt', style: 'bg-emerald-100 text-emerald-800' },
-  Rejected: { label: 'Bị từ chối', style: 'bg-rose-100 text-rose-800' },
+  Draft: AUTHOR_STATUS_META.Draft,
+  PendingReview: AUTHOR_STATUS_META.PendingReview,
+  Approved: AUTHOR_STATUS_META.Approved,
+  Rejected: AUTHOR_STATUS_META.Rejected,
+  ChangesRequested: AUTHOR_STATUS_META.ChangesRequested,
+  Published: AUTHOR_STATUS_META.Published,
 };
 
 export function normalizeKeys(value) {
@@ -28,4 +31,12 @@ export function withRowId(row) {
     }
   }
   return item;
+}
+
+export function newQuestion() {
+  return { questionType: 'SingleChoice', options: [{ isCorrect: true }, { isCorrect: false }] };
+}
+
+export function newMockSection() {
+  return { questions: [newQuestion()] };
 }

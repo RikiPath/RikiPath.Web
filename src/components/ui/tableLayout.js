@@ -14,11 +14,12 @@ const NARROW_BADGE_KEYS = new Set([
   'number', 'sessionnumber', 'totalsessions', 'sessions', 'count', 'samplecount',
   'percent', 'score', 'isactive', 'active', 'isverified', 'isemailverified', 'ispublished',
   'published', 'verified', 'attempt',
+  'strokecount', 'questioncount', 'jlptlevelname', 'certificatelevelcode', 'cardtype', 'entitytype',
 ]);
 
 const MEDIUM_STATUS_KEYS = new Set([
   'status', 'state', 'reviewstatus', 'lifecycle', 'progress', 'capacity', 'attendance',
-  'homework', 'paymentstatus', 'paymentstate',
+  'homework', 'paymentstatus', 'paymentstate', 'publishstatus',
 ]);
 
 const NUMERIC_AMOUNT_KEYS = new Set([
@@ -36,11 +37,14 @@ const DATE_SCHEDULE_KEYS = new Set([
 const PERSON_ENTITY_KEYS = new Set([
   'mentor', 'mentorname', 'learner', 'learnername', 'author', 'authorname',
   'user', 'username', 'email', 'certificate', 'plan', 'planname', 'cohort', 'cohortname',
+  'skillname', 'templatekind', 'components',
 ]);
 
 const WIDE_TEXT_KEYS = new Set([
   'name', 'title', 'coursetitle', 'description', 'reason', 'note', 'summary',
   'content', 'feedback', 'comment', 'question', 'stem', 'topic', 'message',
+  'word', 'reading', 'meaning', 'structure', 'explanation', 'fronttext', 'questiontext',
+  'rowkey', 'mocktesttitle', 'sourcefilename',
 ]);
 
 export function isActionColumnKey(key) {
@@ -58,8 +62,8 @@ function normalizeKey(key) {
 function defaultSemanticProfile(col, { isAction, isLeadingUtility, isPrimaryAnchor, isTrailingContent }) {
   if (isAction) {
     return {
-      minWidth: '80px',
-      maxWidth: '200px',
+      minWidth: '104px',
+      maxWidth: undefined,
       preferredWidth: '1%',
       flexWeight: 0,
       nowrap: true,
@@ -79,7 +83,7 @@ function defaultSemanticProfile(col, { isAction, isLeadingUtility, isPrimaryAnch
   if (isPrimaryAnchor) {
     return {
       minWidth: '180px',
-      maxWidth: '320px',
+      maxWidth: undefined,
       preferredWidth: null,
       flexWeight: 0,
       nowrap: false,
@@ -88,10 +92,10 @@ function defaultSemanticProfile(col, { isAction, isLeadingUtility, isPrimaryAnch
 
   if (NARROW_BADGE_KEYS.has(normKey)) {
     return {
-      minWidth: '80px',
-      maxWidth: '132px',
+      minWidth: '76px',
+      maxWidth: '128px',
       preferredWidth: null,
-      flexWeight: 0.75,
+      flexWeight: 0.65,
       nowrap: true,
     };
   }
@@ -138,10 +142,10 @@ function defaultSemanticProfile(col, { isAction, isLeadingUtility, isPrimaryAnch
 
   if (WIDE_TEXT_KEYS.has(normKey)) {
     return {
-      minWidth: '160px',
-      maxWidth: '320px',
+      minWidth: '170px',
+      maxWidth: undefined,
       preferredWidth: null,
-      flexWeight: 1.7,
+      flexWeight: 1.75,
       nowrap: false,
     };
   }

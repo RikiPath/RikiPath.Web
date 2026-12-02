@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Map as MapIcon, PlayCircle, Repeat2, Sparkles } from 'lucide-react';
+import { ArrowRight, ChartColumn, Clock3, GraduationCap, Map as MapIcon, PlayCircle, Repeat2, Sparkles, Star } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import { useAuth } from '@/app/auth/authContext.js';
 import { getSession } from '@/app/auth/session.js';
 import { notify } from '@/components/ui/feedbackStore.js';
-import { Banner, Badge, Button, Card, PageContainer, SakuraLoader, SegmentedControl } from '@/components/ui';
+import { Banner, Badge, Button, Card, FeatureIcon, PageContainer, SakuraLoader, SegmentedControl } from '@/components/ui';
 import {
   getActivePlacementAttempt,
   getPlacementResult,
@@ -25,6 +25,7 @@ import { IllustratedPageHeader } from '@/features/learner-ui';
 import { formatSkillLabel } from '@/features/cohorts/utils/skillLabels.js';
 import { useLocale } from '@/locales/locale.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import '@/features/placement/placementSakuraBanner.css';
 
 const resultKey = (userId, attemptId) => ['placement', 'result', userId ?? 'anon', Number(attemptId)];
 const activeKey = (userId) => ['placement', 'active-attempt', userId ?? 'anon'];
@@ -79,6 +80,7 @@ export default function ExamN3() {
   const pendingSubmissionId = allowance?.pendingSubmissionAttemptId ?? null;
   const hasGoal = Boolean(status?.isGoalConfirmed && status?.targetJlptLevelId);
   const target = status?.targetJlptLevelName || null;
+  const plannedSkills = status?.plannedSkillCodes || [];
   const completed = useMemo(() => {
     const list = Array.isArray(status?.completedAttempts) ? status.completedAttempts : [];
     if (list.length > 0) return list;
@@ -283,32 +285,45 @@ export default function ExamN3() {
                 <Card><SakuraLoader variant="section" context="assessment" label={tr('Đang tải bài đánh giá')} delay={160} /></Card>
               )
             ) : (
-              <Card className="space-y-4 p-5" data-section="PlacementStartCard">
+              <div className="flex flex-col gap-4 sm:gap-5" data-section="PlacementStartCard">
                 {pendingSubmissionId && <Banner tone="warning" title={tr('Bài đánh giá đã hết giờ')}>{tr('Hãy nộp bài để xem kết quả.')}</Banner>}
-                <dl className="m-0 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <dl className="m-0 grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
                   {[
-                    [tr('Mục tiêu JLPT'), target ? formatJlptLevel(target) : '—'],
-                    [tr('Phạm vi đánh giá'), (status.plannedAssessmentLevelCodes || []).map(formatJlptLevel).join(' · ') || '—'],
-                    [tr('Kỹ năng được đánh giá'), (status.plannedSkillCodes || []).map((c) => formatSkillLabel(c, tr)).join(' · ') || '—'],
-                    [tr('Lượt còn lại'), allowance ? trf('{0}/{1} lượt', { 0: allowance.remaining, 1: allowance.limit }) : '—'],
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-xl border border-rp-line/80 bg-rp-bg-2/50 px-3.5 py-3">
-                      <dt className="text-[12px] font-medium text-rp-text-muted">{label}</dt>
-                      <dd className="m-0 mt-0.5 text-[14px] font-bold text-rp-text">{value}</dd>
+                    { key: 'target', icon: GraduationCap, tone: 'mentor', label: tr('Mục tiêu JLPT'), value: target ? formatJlptLevel(target) : '—' },
+                    { key: 'scope', icon: ChartColumn, tone: 'reading', label: tr('Phạm vi đánh giá'), value: (status.plannedAssessmentLevelCodes || []).map(formatJlptLevel).join(' · ') || '—' },
+                    { key: 'skills', icon: Star, tone: 'vocabulary', label: tr('Kỹ năng được đánh giá'), value: plannedSkills.map((c) => formatSkillLabel(c, tr)).join(' · ') || '—' },
+                    { key: 'remaining', icon: Clock3, tone: 'kanji', label: tr('Lượt còn lại'), value: allowance ? trf('{0}/{1} lượt', { 0: allowance.remaining, 1: allowance.limit }) : '—' },
+                  ].map((item) => (
+                    <div key={item.key} className="flex min-w-0 items-center gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card">
+                      <FeatureIcon feature={item.tone} icon={item.icon} size="lg" interactive={false} className="rounded-full" />
+                      <div className="min-w-0">
+                        <dt className="text-[12px] font-medium text-rp-text-muted">{item.label}</dt>
+                        <dd className="m-0 mt-0.5 text-[15px] font-bold text-rp-text">{item.value}</dd>
+                      </div>
                     </div>
                   ))}
                 </dl>
-                <p className="m-0 text-[12.5px] text-rp-text-muted">{tr('Số câu và thời gian làm bài hiển thị khi bạn bắt đầu.')}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {pendingSubmissionId ? (
-                    <Button variant="primary" disabled={pending} onClick={submitExpired}>{tr('Nộp bài đánh giá')}</Button>
-                  ) : (
-                    <Button variant="primary" icon={PlayCircle} disabled={pending || !hasGoal || status.canStartNewAttempt === false} onClick={start}>
-                      {inScopeCompleted.length > 0 ? trf('Bắt đầu lượt {0}', { 0: (allowance?.started ?? inScopeCompleted.length) + 1 }) : tr('Bắt đầu đánh giá')}
-                    </Button>
-                  )}
-                </div>
-              </Card>
+                <section className="rp-placement-sakura-banner flex min-h-[320px] flex-col justify-center rounded-rp-card border border-rp-line px-6 py-10 shadow-rp-card sm:px-10 sm:py-12" aria-labelledby="placement-start-title">
+                  <div className="max-w-[520px] sm:max-w-[52%] lg:max-w-[46%]">
+                    <h2 id="placement-start-title" className="m-0 text-[24px] font-bold leading-tight text-rp-text sm:text-[28px]">
+                      {tr('Sẵn sàng khám phá năng lực?')}
+                    </h2>
+                    <p className="m-0 mt-3 text-[14.5px] leading-relaxed text-rp-text-2">
+                      {tr('Bắt đầu bài đánh giá để nhận phân tích chi tiết và lộ trình học phù hợp.')}
+                    </p>
+                    <div className="mt-6 flex flex-wrap items-center gap-2">
+                      {pendingSubmissionId ? (
+                        <Button variant="primary" size="lg" disabled={pending} onClick={submitExpired}>{tr('Nộp bài đánh giá')}</Button>
+                      ) : (
+                        <Button variant="primary" size="lg" icon={PlayCircle} iconRight={ArrowRight} disabled={pending || !hasGoal || status.canStartNewAttempt === false} onClick={start}>
+                          {inScopeCompleted.length > 0 ? trf('Bắt đầu lượt {0}', { 0: (allowance?.started ?? inScopeCompleted.length) + 1 }) : tr('Bắt đầu đánh giá')}
+                        </Button>
+                      )}
+                    </div>
+                    <p className="m-0 mt-3 text-[12.5px] text-rp-text-muted">{tr('Số câu và thời gian làm bài hiển thị khi bạn bắt đầu.')}</p>
+                  </div>
+                </section>
+              </div>
             )}
           </div>
         ) : status && tab === 'results' ? (

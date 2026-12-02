@@ -135,6 +135,9 @@ export const ROUTES = [
   { path: '/content-studio', page: 'ContentImportPreviewPage', roles: CA },
   { path: '/vocabulary-editor', page: 'VocabularyEditor', roles: CA },
   { path: '/kanji-editor', page: 'KanjiEditor', roles: CA },
+  { path: '/reading-passages', page: 'AuthorReadingPassages', roles: CA },
+  { path: '/listening-passages', page: 'AuthorListeningPassages', roles: CA },
+  { path: '/practice-builder', page: 'AuthorPracticeSets', roles: CA },
   { path: '/content-plan', page: 'ContentPlanStudio', roles: CA },
 
   // Admin

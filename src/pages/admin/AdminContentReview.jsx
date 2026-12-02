@@ -53,7 +53,6 @@ const ENTITY_TYPES = [
   { value: 'Lesson', label: 'Bài học (Lesson)' },
   { value: 'MockTest', label: 'Đề thi thử (Mock Test)' },
   { value: 'PracticeExercise', label: 'Bài tập luyện tập (Practice Exercise)' },
-  { value: 'SrsCardTemplate', label: 'Thẻ mẫu SRS' },
 ];
 
 const FIELD_LABELS = {
@@ -515,17 +514,31 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
 
       {item.entityType === 'Lesson' && <LessonRelatedContent items={item.relatedLessonContent} />}
 
+      {Array.isArray(item.reviewHistory) && item.reviewHistory.length > 0 && (
+        <div className="space-y-1.5 rounded-xl border border-rp-line bg-slate-50/70 p-3 text-xs">
+          <p className="font-semibold text-rp-text">{tr('Lịch sử xét duyệt')}</p>
+          <ul className="space-y-1">
+            {item.reviewHistory.map((h, i) => (
+              <li key={i} className="text-rp-text-2">
+                <strong>{h.actorName || tr('Quản trị viên')}</strong> · {h.atUtc ? formatDateTime(h.atUtc) : ''}
+                {h.note ? ` — "${h.note}"` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="flex flex-col gap-2 pt-2 border-t border-[#f0e8e4]">
         {showRejectForm ? (
           <>
             <Textarea
-              label={tr('Lý do từ chối')}
+              label={tr('Nội dung yêu cầu chỉnh sửa')}
               required
               className="resize-none"
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder={tr('Nhập lý do từ chối cụ thể cho mục này...')}
+              placeholder={tr('Nhập góp ý cụ thể để người biên soạn chỉnh sửa...')}
               autoFocus
             />
             <div className="flex flex-wrap gap-2 justify-end">
@@ -539,7 +552,7 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
                 loading={submitting}
                 onClick={handleReject}
               >
-                {submitting ? tr('Đang xử lý…') : tr('Xác nhận từ chối')}
+                {submitting ? tr('Đang xử lý…') : tr('Gửi yêu cầu chỉnh sửa')}
               </Button>
               {item.entityType === 'Lesson' && (
                 <Button
@@ -548,7 +561,7 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
                   disabled={!reason.trim() || submitting}
                   onClick={() => onRejectGroup(item.requestId, reason.trim())}
                 >
-                  {tr('Từ chối cả nhóm')}
+                  {tr('Yêu cầu sửa cả nhóm bài')}
                 </Button>
               )}
             </div>
@@ -557,12 +570,12 @@ function DetailPanel({ item, onApprove, onReject, onApproveGroup, onRejectGroup,
           <div className="flex flex-wrap gap-2 justify-end">
             <Button
               size="sm"
-              variant="danger"
+              variant="outline"
               icon={X}
               onClick={() => setShowRejectForm(true)}
               disabled={submitting}
             >
-              {tr('Từ chối')}
+              {tr('Yêu cầu chỉnh sửa')}
             </Button>
             {item.entityType === 'Lesson' && (
               <Button
@@ -610,6 +623,7 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
     const itemsPayload = selectedItems.map((item) => ({
       requestId: item.requestId,
       approve: false,
+      requestChanges: true,
       reviewNote: reasons[item.requestId].trim(),
     }));
     onSubmit(itemsPayload);
@@ -619,8 +633,8 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
     <Modal
       open
       onClose={onClose}
-      title={trf('Nhập lý do từ chối ({0} mục)', { 0: selectedItems.length })}
-      description={tr('Mỗi yêu cầu từ chối cần có lý do cụ thể. Vui lòng nhập chi tiết cho từng phần bên dưới.')}
+      title={trf('Nhập yêu cầu chỉnh sửa ({0} mục)', { 0: selectedItems.length })}
+      description={tr('Vui lòng ghi rõ nội dung cần chỉnh sửa cho từng mục bên dưới.')}
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -629,14 +643,13 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
             <OverlayCard key={item.requestId} className="p-3.5 sm:p-4">
               <div className="mb-2 flex items-center justify-between text-[13px] font-bold text-rp-text">
                 <span>{item.rowKey} <span className="font-normal text-rp-text-2">({item.entityType})</span></span>
-                <span className="text-[11px] font-normal text-rp-text-muted">#{item.requestId}</span>
               </div>
               <Textarea
                 required
                 rows={2}
                 value={reasons[item.requestId] || ''}
                 onChange={(e) => handleReasonChange(item.requestId, e.target.value)}
-                placeholder={tr('Nhập lý do từ chối cho mục này...')}
+                placeholder={tr('Nhập góp ý chỉnh sửa cho mục này...')}
                 className="resize-none bg-rp-surface"
               />
             </OverlayCard>
@@ -653,7 +666,7 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
             disabled={!isFormValid || submitting}
             loading={submitting}
           >
-            {submitting ? tr('Đang gửi...') : tr('Xác nhận từ chối hàng loạt')}
+            {submitting ? tr('Đang gửi...') : tr('Gửi yêu cầu chỉnh sửa hàng loạt')}
           </Button>
         </div>
       </form>
@@ -728,25 +741,27 @@ export default function AdminContentReview() {
 
   // Single review mutation
   const singleReviewMutation = useMutation({
-    mutationFn: ({ requestId, approve, reviewNote }) => reviewContentRequest(requestId, { approve, reviewNote }),
+    mutationFn: ({ requestId, approve, requestChanges, reviewNote }) =>
+      reviewContentRequest(requestId, { approve, requestChanges: Boolean(requestChanges), reviewNote }),
     onSuccess: (_, vars) => {
       onMutationSuccess();
-      notify.success(vars.approve ? 'Đã phê duyệt nội dung.' : 'Đã từ chối nội dung.', '', {
+      notify.success(vars.approve ? tr('Đã phê duyệt và xuất bản nội dung.') : tr('Đã gửi yêu cầu chỉnh sửa tới người biên soạn.'), '', {
         key: `admin-review-${vars.requestId}`,
       });
     },
-    onError: (err) => notify.apiError(err, 'Chưa xử lý được yêu cầu duyệt', { key: 'admin-review-single-err' }),
+    onError: (err) => notify.apiError(err, tr('Chưa xử lý được yêu cầu duyệt'), { key: 'admin-review-single-err' }),
   });
 
   const groupReviewMutation = useMutation({
-    mutationFn: ({ requestId, approve, reviewNote }) => reviewLessonGroup(requestId, { approve, reviewNote }),
+    mutationFn: ({ requestId, approve, requestChanges, reviewNote }) =>
+      reviewLessonGroup(requestId, { approve, requestChanges: Boolean(requestChanges), reviewNote }),
     onSuccess: (_, vars) => {
       onMutationSuccess();
-      notify.success(vars.approve ? 'Đã phê duyệt cụm bài học.' : 'Đã từ chối cụm bài học.', '', {
+      notify.success(vars.approve ? tr('Đã phê duyệt cụm bài học.') : tr('Đã gửi yêu cầu chỉnh sửa cụm bài học.'), '', {
         key: `admin-review-group-${vars.requestId}`,
       });
     },
-    onError: (err) => notify.apiError(err, 'Chưa xử lý được cụm bài học', { key: 'admin-review-group-err' }),
+    onError: (err) => notify.apiError(err, tr('Chưa xử lý được cụm bài học'), { key: 'admin-review-group-err' }),
   });
   const batchReviewMutation = useMutation({
     onMutate: () => setBatchOutcome(null),
@@ -774,8 +789,8 @@ export default function AdminContentReview() {
         const approved = batchItems?.[0]?.approve;
         notify.success(
           approved === false
-            ? trf('Đã từ chối {0} mục nội dung.', { 0: successCount })
-            : trf('Đã phê duyệt {0} mục nội dung.', { 0: successCount }),
+            ? trf('Đã gửi yêu cầu chỉnh sửa cho {0} mục nội dung.', { 0: successCount })
+            : trf('Đã phê duyệt và xuất bản {0} mục nội dung.', { 0: successCount }),
           '',
           { key: 'admin-review-batch', replace: true }
         );
@@ -805,11 +820,11 @@ export default function AdminContentReview() {
 
   // Handler duyệt đơn lẻ
   const handleSingleApprove = (item) => {
-    singleReviewMutation.mutate({ requestId: item.requestId, approve: true, reviewNote: '' });
+    singleReviewMutation.mutate({ requestId: item.requestId, approve: true, requestChanges: false, reviewNote: '' });
   };
 
   const handleSingleReject = (item, reason) => {
-    singleReviewMutation.mutate({ requestId: item.requestId, approve: false, reviewNote: reason });
+    singleReviewMutation.mutate({ requestId: item.requestId, approve: false, requestChanges: true, reviewNote: reason });
   };
 
   // Handler duyệt hàng loạt (Chấp nhận)
@@ -856,10 +871,10 @@ export default function AdminContentReview() {
             value={adminTab}
             onChange={setAdminTab}
             tabs={[
-              { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi (V2)') },
-              { value: 'requests', label: tr('Duyệt nội dung chung'), count: totalCount || undefined },
-              { value: 'srs-templates', label: tr('Thẻ mẫu SRS') },
-              { value: 'publish-control', label: tr('Quản lý Xuất bản (An toàn)') },
+              { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi') },
+              { value: 'requests', label: tr('Duyệt học liệu thủ công & nhập liệu'), count: totalCount || undefined },
+              { value: 'srs-templates', label: tr('Thẻ ôn tập') },
+              { value: 'publish-control', label: tr('Quản lý xuất bản') },
             ]}
           />
         </div>
@@ -915,12 +930,12 @@ export default function AdminContentReview() {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
-                variant="danger"
+                variant="outline"
                 icon={X}
                 disabled={isSubmitting}
                 onClick={() => setShowBatchRejectModal(true)}
               >
-                {tr('Từ chối các mục đã chọn')}
+                {tr('Yêu cầu chỉnh sửa hàng loạt')}
               </Button>
               <Button
                 size="sm"
@@ -1093,8 +1108,8 @@ export default function AdminContentReview() {
                 item={selectedItem}
                 onApprove={handleSingleApprove}
                 onReject={handleSingleReject}
-                onApproveGroup={(id) => groupReviewMutation.mutate({ requestId: id, approve: true, reviewNote: '' })}
-                onRejectGroup={(id, reviewNote) => groupReviewMutation.mutate({ requestId: id, approve: false, reviewNote })}
+                onApproveGroup={(id) => groupReviewMutation.mutate({ requestId: id, approve: true, requestChanges: false, reviewNote: '' })}
+                onRejectGroup={(id, reviewNote) => groupReviewMutation.mutate({ requestId: id, approve: false, requestChanges: true, reviewNote })}
                 submitting={isSubmitting}
               />
             )}

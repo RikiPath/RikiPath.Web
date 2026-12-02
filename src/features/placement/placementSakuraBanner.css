@@ -1,0 +1,77 @@
+/*
+ * Sakura Assessment Banner — right-hand CTA panel of PlacementStartCard on /placement/?tab=take.
+ * Decorative background only: heading, copy and CTA stay real HTML above the image.
+ * The image is fetched only when this panel mounts (take tab, no active attempt).
+ * Assets: public/images/placement/sakura-assessment-{960,1672}.{avif,webp}.
+ */
+.rp-placement-sakura-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--color-rp-surface);
+  background-image: url('/images/placement/sakura-assessment-960.webp');
+  background-image: image-set(
+    url('/images/placement/sakura-assessment-960.avif') type('image/avif'),
+    url('/images/placement/sakura-assessment-960.webp') type('image/webp')
+  );
+  background-size: cover;
+  /* Keep torii, books and Fuji (right part of the artwork) in frame on narrow cards. */
+  background-position: 80% center;
+  background-repeat: no-repeat;
+}
+
+/* Very light white/pink veil behind the copy; fades out toward the scene on the right. */
+.rp-placement-sakura-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-rp-surface) 78%, transparent) 0%,
+    color-mix(in srgb, var(--color-rp-surface) 55%, transparent) 55%,
+    color-mix(in srgb, var(--color-rp-surface) 10%, transparent) 100%
+  );
+}
+
+@media (min-width: 640px) {
+  .rp-placement-sakura-banner {
+    background-position: 70% center;
+  }
+
+  .rp-placement-sakura-banner::before {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--color-rp-surface) 55%, transparent) 0%,
+      color-mix(in srgb, var(--color-rp-surface) 25%, transparent) 45%,
+      transparent 65%
+    );
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Full-width, short banner: bias downward so Fuji's peak, torii and books stay in frame. */
+  .rp-placement-sakura-banner {
+    background-position: center 60%;
+  }
+}
+
+@media (min-width: 1280px) {
+  .rp-placement-sakura-banner {
+    background-image: url('/images/placement/sakura-assessment-1672.webp');
+    background-image: image-set(
+      url('/images/placement/sakura-assessment-1672.avif') type('image/avif'),
+      url('/images/placement/sakura-assessment-1672.webp') type('image/webp')
+    );
+  }
+}
+
+[data-theme='dark'] .rp-placement-sakura-banner::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-rp-surface) 92%, transparent) 0%,
+    color-mix(in srgb, var(--color-rp-surface) 75%, transparent) 55%,
+    color-mix(in srgb, var(--color-rp-surface) 25%, transparent) 100%
+  );
+}

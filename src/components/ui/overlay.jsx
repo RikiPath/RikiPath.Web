@@ -1,7 +1,8 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { Toaster as HotToaster, toast as hotToast } from 'react-hot-toast';
-import { CircleAlert, CircleCheck, Info, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, Info, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
 import { Button } from './core.jsx';
 import CountBadge from './CountBadge.jsx';
 import { cx } from './cx.js';
@@ -51,7 +52,16 @@ function useExitPresence(open, ms = DIALOG_EXIT_MS) {
   return closing;
 }
 
-const MODAL_SIZES = { sm: 'max-w-[420px]', md: 'max-w-lg', lg: 'max-w-2xl', wizard: 'max-w-[840px]', xl: 'max-w-4xl', '2xl': 'max-w-[1080px]', '3xl': 'max-w-[1160px]' };
+const MODAL_SIZES = {
+  sm: 'max-w-[420px]',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+  wizard: 'max-w-[840px]',
+  xl: 'max-w-4xl',
+  '2xl': 'max-w-[1080px]',
+  '3xl': 'max-w-[1160px]',
+  fullscreen: 'max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-2rem)] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)]',
+};
 
 export function Modal(props) {
   // `bare`: no header bar — a floating close button and the body owns its own heading (guides, illustrations).
@@ -61,12 +71,21 @@ export function Modal(props) {
   //   'confirm' | 'info' | 'list'→ flat white body, no intermediate card.
   //   'detail' | 'workspace'     → neutral body; the content groups itself with OverlayCards per real business group.
   // Omitted → legacy behaviour driven by `surface` (backward compatible).
-  const { open, onClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, describedBy, bare = false, labelledBy, variant } = props;
+  const { open, onClose, beforeClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, describedBy, bare = false, labelledBy, variant } = props;
   const surface = variant === 'confirm' || variant === 'info' || variant === 'list'
     ? 'white'
     : variant ? 'clean' : (props.surface || 'clean');
   const wrapInFormCard = variant === 'form' && !bare;
   const { tr } = useLocale();
+  const handleClose = useCallback(() => {
+    if (!beforeClose) {
+      onClose?.();
+      return;
+    }
+    Promise.resolve(beforeClose()).then((allowed) => {
+      if (allowed !== false) onClose?.();
+    });
+  }, [beforeClose, onClose]);
   // While the exit animation plays, keep showing what was on screen: parents often clear the data that fed
   // the dialog (selected item, unlock target) in the same tick they close it.
   const [shown, setShown] = useState(props);
@@ -75,17 +94,18 @@ export function Modal(props) {
   const ref = useRef(null);
   const titleId = useId();
   const descId = useId();
-  useFocusTrap(ref, { open, onEscape: dismissible ? onClose : undefined, initialFocusRef });
+  useFocusTrap(ref, { open, onEscape: dismissible ? handleClose : undefined, initialFocusRef });
   const closing = useExitPresence(open);
   if (!open && !closing) return null;
   const useNeutralBody = !bare && surface !== 'white';
+  const isFullscreen = size === 'fullscreen';
   return (
     <Portal>
-      <div inert={closing || undefined} className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <div inert={closing || undefined} className={cx('fixed inset-0 z-[100] flex justify-center', isFullscreen ? 'items-center p-2 sm:p-4' : 'items-end p-0 sm:items-center sm:p-4')}>
         <div
           aria-hidden="true"
           className={cx('rp-backdrop absolute inset-0', closing ? 'rp-anim-fade-out' : 'rp-anim-fade')}
-          onClick={dismissible && !closing ? onClose : undefined}
+          onClick={dismissible && !closing ? handleClose : undefined}
         />
         <div
           ref={ref}
@@ -96,13 +116,14 @@ export function Modal(props) {
           tabIndex={-1}
           className={cx(
             closing ? 'rp-anim-modal-out' : 'rp-anim-modal',
-            'relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-rp-card-lg bg-[var(--rp-popup-bg)] text-rp-text shadow-[var(--rp-popup-shadow)] ring-1 ring-[var(--rp-popup-border)] outline-none sm:rounded-rp-card-lg',
+            'relative flex w-full flex-col overflow-hidden bg-[var(--rp-popup-bg)] text-rp-text shadow-[var(--rp-popup-shadow)] ring-1 ring-[var(--rp-popup-border)] outline-none',
+            isFullscreen ? 'rounded-rp-card-lg' : 'max-h-[92dvh] rounded-t-rp-card-lg sm:rounded-rp-card-lg',
             MODAL_SIZES[size] || MODAL_SIZES.md,
             className,
           )}
         >
           {bare && dismissible && (
-            <button type="button" onClick={onClose} aria-label={tr('Đóng')} className="rp-focus absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">
+            <button type="button" onClick={handleClose} aria-label={tr('Đóng')} className="rp-focus absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">
               <X aria-hidden="true" className="h-[18px] w-[18px]" />
             </button>
           )}
@@ -120,7 +141,7 @@ export function Modal(props) {
                 {description && <p id={descId} className="mt-0.5 text-[13px] leading-5 text-rp-text-muted">{tr(description)}</p>}
               </div>
               {dismissible && (
-                <button type="button" onClick={onClose} aria-label={tr('Đóng')} className="rp-focus -mr-1 inline-flex h-8 w-8 shrink-0 self-center items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">
+                <button type="button" onClick={handleClose} aria-label={tr('Đóng')} className="rp-focus -mr-1 inline-flex h-8 w-8 shrink-0 self-center items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">
                   <X aria-hidden="true" className="h-[18px] w-[18px]" />
                 </button>
               )}
@@ -128,7 +149,7 @@ export function Modal(props) {
           )}
           {/* Non-scrolling band under the header (wizard steppers, filters): the body scrolls below it, never under it. */}
           {subheader && <div className="shrink-0 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-3 sm:px-6">{subheader}</div>}
-          <div className={cx('rp-neutral-scroll min-h-0 flex-1 overflow-y-auto', useNeutralBody && 'bg-[var(--rp-overlay-body-bg)]', surface === 'white' && 'bg-[var(--rp-popup-header-bg)]', bare ? 'px-6 pb-6 pt-7' : 'px-5 py-4 sm:px-6', bodyClassName)}>
+          <div className={cx('rp-neutral-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain', useNeutralBody && 'bg-[var(--rp-overlay-body-bg)]', surface === 'white' && 'bg-[var(--rp-popup-header-bg)]', bare ? 'px-6 pb-6 pt-7' : 'px-5 py-4 sm:px-6', bodyClassName)}>
             {wrapInFormCard ? <div data-rp-surface="true" className="rp-overlay-card min-w-0 p-4 sm:p-5">{children}</div> : children}
           </div>
           {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--rp-popup-divider)] bg-[var(--rp-popup-footer-bg)] px-5 py-3.5 sm:px-6">{footer}</div>}
@@ -596,17 +617,16 @@ export function FeedbackProvider({ children }) {
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-export function Popover({ trigger, children, align = 'end', className, panelClassName, label, onOpenChange }) {
-  const [open, setOpen] = useState(false);
+export function Popover({ trigger, children, align = 'end', className, panelClassName, label, open: controlledOpen, onOpenChange }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? Boolean(controlledOpen) : uncontrolledOpen;
   const [panelStyle, setPanelStyle] = useState(null);
-  const didMountRef = useRef(false);
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    onOpenChange?.(open);
-  }, [open, onOpenChange]);
+  const setOpen = useCallback((nextOrUpdater) => {
+    const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(open) : nextOrUpdater;
+    if (!isControlled) setUncontrolledOpen(next);
+    if (next !== open) onOpenChange?.(next);
+  }, [isControlled, open, onOpenChange]);
   const rootRef = useRef(null);
   const panelRef = useRef(null);
   const panelId = useId();
@@ -668,7 +688,7 @@ export function Popover({ trigger, children, align = 'end', className, panelClas
       window.removeEventListener('resize', updatePanelPosition);
       window.removeEventListener('scroll', updatePanelPosition, true);
     };
-  }, [open, updatePanelPosition]);
+  }, [open, setOpen, updatePanelPosition]);
 
   const triggerAriaProps = {
     'data-popover-trigger': true,
@@ -714,30 +734,252 @@ export function Popover({ trigger, children, align = 'end', className, panelClas
   );
 }
 
-/** Reusable toolbar FilterPopover wrapping Popover with active count badge and reset link. */
-export function FilterPopover({
-  label = 'Bộ lọc',
-  activeCount = 0,
-  onReset,
-  align = 'end',
+/** Uppercase muted section wrapper inside FilterPopover. */
+export function FilterPopoverSection({ label, icon: Icon, children, className }) {
+  const { tr } = useLocale();
+  return (
+    <div className={className}>
+      {label && (
+        <p className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
+          {Icon && <Icon aria-hidden="true" className="h-3.5 w-3.5" />}
+          <span>{tr(label)}</span>
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** Toggleable chip option inside FilterPopover groups. */
+export function FilterChip({ active = false, onClick, children, dotClass, icon: Icon, className, type = 'button', ...rest }) {
+  return (
+    <button
+      type={type}
+      aria-pressed={active}
+      onClick={onClick}
+      className={cx(
+        'rp-focus inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors',
+        active
+          ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
+          : 'border-rp-line bg-rp-surface text-rp-text-2 hover:bg-rp-bg-2',
+        className,
+      )}
+      {...rest}
+    >
+      {dotClass && <span aria-hidden="true" className={cx('h-2 w-2 shrink-0 rounded-full', dotClass)} />}
+      {Icon && <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+      <span className="truncate">{children}</span>
+    </button>
+  );
+}
+
+/** Compact active filter summary strip with dismissible chips and reset trigger. */
+export function ActiveFilterBar({
+  items = [],
+  count,
+  onResetAll,
+  resetLabel = 'Xóa bộ lọc',
+  className,
+  testId,
+  clearAllTestId,
+}) {
+  const { tr, trf } = useLocale();
+  if (!Array.isArray(items) || items.length === 0) return null;
+
+  return (
+    <div
+      data-testid={testId}
+      className={cx(
+        'flex flex-wrap items-center justify-between gap-2 rounded-rp-input border border-rp-line bg-rp-row-hover px-3.5 py-2 text-xs',
+        className,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-semibold text-rp-text-muted">
+          {typeof count === 'number'
+            ? trf('Đang lọc ({0} kết quả):', { 0: count })
+            : tr('Đang lọc:')}
+        </span>
+        {items.map((item) => {
+          const ItemIcon = item.icon;
+          return (
+            <span
+              key={item.key || item.label}
+              className="inline-flex items-center gap-1.5 rounded-full border border-rp-brand-border bg-rp-surface px-2.5 py-0.5 font-semibold text-rp-text"
+            >
+              {item.dotClass && <span aria-hidden="true" className={cx('h-2 w-2 shrink-0 rounded-full', item.dotClass)} />}
+              {ItemIcon && <ItemIcon aria-hidden="true" className="h-3 w-3 shrink-0 text-rp-brand-strong" />}
+              <span className="max-w-[200px] truncate">{item.label}</span>
+              {item.onClear && (
+                <button
+                  type="button"
+                  onClick={item.onClear}
+                  aria-label={tr(item.clearLabel || 'Xóa bộ lọc')}
+                  className="rp-focus rounded-full text-rp-text-muted transition-colors hover:text-rp-brand-strong"
+                >
+                  <X aria-hidden="true" className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      {onResetAll && (
+        <button
+          type="button"
+          data-testid={clearAllTestId}
+          onClick={onResetAll}
+          className="rp-link rp-focus font-semibold text-rp-brand-strong"
+        >
+          {tr(resetLabel)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Accessible dropdown action menu built on shared Popover. */
+export function ActionMenu({
+  label = 'Thao tác',
+  icon: Icon,
+  chevron = true,
+  variant = 'secondary',
   size = 'md',
+  align = 'end',
+  items = [],
+  triggerClassName,
   panelClassName,
-  children,
+  ariaLabel,
+  disabled = false,
+  testId,
 }) {
   const { tr } = useLocale();
   return (
     <Popover
       align={align}
-      label={tr(label)}
-      panelClassName={cx('w-[min(340px,calc(100vw-24px))] p-4', panelClassName)}
+      label={tr(ariaLabel || label || 'Mở menu')}
+      panelClassName={cx('w-max min-w-[220px] max-w-[min(320px,calc(100vw-24px))] p-1.5', panelClassName)}
       trigger={({ open, toggle, props }) => (
+        <Button
+          {...props}
+          variant={variant}
+          size={size}
+          icon={Icon}
+          iconRight={chevron ? ChevronDown : undefined}
+          disabled={disabled}
+          onClick={toggle}
+          aria-pressed={open}
+          data-testid={testId}
+          className={triggerClassName}
+        >
+          {label ? tr(label) : null}
+        </Button>
+      )}
+    >
+      {({ close }) => (
+        <div role="menu" aria-label={tr(ariaLabel || label || 'Mở menu')} className="flex flex-col gap-0.5">
+          {items.map((item, idx) => {
+            if (!item) return null;
+            if (item.divider) {
+              return <div key={item.key || `div-${idx}`} className="my-1 border-t border-[var(--rp-popup-divider)]" />;
+            }
+            const ItemIcon = item.icon;
+            const itemClass = cx(
+              'rp-focus flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+              item.disabled
+                ? 'cursor-not-allowed opacity-50'
+                : item.tone === 'danger'
+                  ? 'text-rp-danger hover:bg-rp-danger-bg/60'
+                  : 'text-rp-text hover:bg-[var(--rp-popup-hover)]',
+            );
+            const content = (
+              <>
+                {ItemIcon && <ItemIcon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-text-muted" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-5">{typeof item.label === 'string' ? tr(item.label) : item.label}</span>
+                  {item.description && (
+                    <span className="block text-xs leading-4 text-rp-text-muted">
+                      {typeof item.description === 'string' ? tr(item.description) : item.description}
+                    </span>
+                  )}
+                </span>
+              </>
+            );
+            if (item.to && !item.disabled) {
+              return (
+                <Link
+                  key={item.key || item.to}
+                  to={item.to}
+                  role="menuitem"
+                  onClick={() => close()}
+                  className={itemClass}
+                >
+                  {content}
+                </Link>
+              );
+            }
+            return (
+              <button
+                key={item.key || idx}
+                type="button"
+                role="menuitem"
+                disabled={Boolean(item.disabled)}
+                onClick={() => {
+                  if (item.disabled) return;
+                  close();
+                  item.onClick?.();
+                }}
+                className={itemClass}
+              >
+                {content}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+/** Reusable toolbar FilterPopover wrapping Popover with active count badge and reset link. */
+export function FilterPopover({
+  label = 'Bộ lọc',
+  panelTitle = 'Bộ lọc & sắp xếp',
+  ariaLabel,
+  activeCount = 0,
+  hasReset,
+  onReset,
+  resetLabel = 'Xóa bộ lọc',
+  align = 'end',
+  size = 'md',
+  open,
+  onOpenChange,
+  triggerClassName,
+  triggerTestId,
+  resetTestId,
+  panelClassName,
+  footer,
+  children,
+}) {
+  const { tr } = useLocale();
+  const showReset = Boolean(onReset) && (hasReset ?? activeCount > 0);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={onOpenChange}
+      align={align}
+      label={tr(ariaLabel || panelTitle || label)}
+      panelClassName={cx('w-[min(340px,calc(100vw-24px))] p-3.5 text-[12.5px] sm:p-4', panelClassName)}
+      trigger={({ open: isOpen, toggle, props }) => (
         <Button
           {...props}
           variant={activeCount > 0 ? 'soft' : 'secondary'}
           size={size}
           icon={SlidersHorizontal}
           onClick={toggle}
-          aria-pressed={open}
+          aria-pressed={isOpen}
+          data-testid={triggerTestId}
+          className={triggerClassName}
         >
           <span>{tr(label)}</span>
           {activeCount > 0 && (
@@ -749,20 +991,23 @@ export function FilterPopover({
       )}
     >
       {({ close }) => (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           <div className="flex items-center justify-between border-b border-[var(--rp-popup-divider)] pb-2">
-            <p className="text-xs font-bold uppercase tracking-[0.06em] text-rp-brand-strong">{tr(label)}</p>
-            {onReset && activeCount > 0 && (
+            <p className="font-bold text-rp-text">{tr(panelTitle)}</p>
+            {showReset && (
               <button
                 type="button"
+                data-testid={resetTestId}
                 onClick={onReset}
-                className="rp-link text-xs font-semibold text-rp-brand-strong"
+                className="rp-focus inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-semibold text-rp-brand-strong transition-colors hover:bg-rp-brand-tint"
               >
-                {tr('Xóa bộ lọc')}
+                <X aria-hidden="true" className="h-3 w-3" />
+                <span>{tr(resetLabel)}</span>
               </button>
             )}
           </div>
           <div>{typeof children === 'function' ? children({ close }) : children}</div>
+          {footer && <div className="border-t border-[var(--rp-popup-divider)] pt-2.5">{footer}</div>}
         </div>
       )}
     </Popover>
