@@ -1499,7 +1499,7 @@ function ProfileMenu({ roleKey }) {
       ? [{ to: '/profile?tab=professional', label: 'Hồ sơ chuyên môn', icon: GraduationCap }]
       : []),
     ...(roleKey === 'ContentAuthor'
-      ? [{ to: '/cms-studio', label: 'Biên soạn nội dung', icon: Layers }]
+      ? [{ to: '/cms-studio', label: 'Không gian làm việc', icon: Layers }]
       : []),
     { to: '/profile?tab=notifications', label: 'Thông báo & tùy chọn', icon: Settings },
     { to: '/profile?tab=security', label: 'Bảo mật & đăng nhập', icon: KeyRound },

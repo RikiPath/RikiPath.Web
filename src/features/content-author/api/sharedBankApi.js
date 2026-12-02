@@ -14,6 +14,10 @@ export function searchSharedBank(endpoint, { keyword = '', jlptLevelId, language
   return api.post(endpoint, payload).then(result);
 }
 
+export function searchUnifiedAuthorContent(manualType, filter = {}) {
+  return api.post(`/content-author/manual/unified/${manualType}/search`, filter).then(result);
+}
+
 export function getSharedBankDetail(endpoint, id) {
   return api.get(`${endpoint}/${id}`).then(result);
 }

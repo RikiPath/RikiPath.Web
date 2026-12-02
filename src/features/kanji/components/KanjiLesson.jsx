@@ -89,7 +89,7 @@ export default function KanjiLesson({
 
   const statusOptions = useMemo(
     () => [
-      { value: 'all', label: 'Tất cả trạng thái' },
+      { value: 'all', label: 'Tất cả' },
       { value: 'practiced', label: 'Đã luyện' },
       { value: 'unpracticed', label: 'Chưa luyện' },
       ...(summary.dueCount > 0 ? [{ value: 'due', label: 'Cần ôn viết' }] : []),

@@ -15,6 +15,7 @@ import { useLocale } from '@/locales/locale.js';
 export function UnifiedToolbar({
   tabs,
   left,
+  summary,
   search,
   filters,
   refresh,
@@ -37,7 +38,27 @@ export function UnifiedToolbar({
         ? tabs.tabs
         : [];
   const hasTabs = tabItems.length > 0 && tabs && typeof tabs.onChange === 'function';
-  const hasLeft = hasTabs || Boolean(left);
+
+  let renderedSummary = null;
+  if (summary) {
+    if (isValidElement(summary) || typeof summary === 'string') {
+      renderedSummary = (
+        <span className="inline-flex items-center rounded-lg bg-rp-bg-2 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-rp-text-2 whitespace-nowrap">
+          {typeof summary === 'string' ? tr(summary) : summary}
+        </span>
+      );
+    } else if (typeof summary === 'object' && !summary.loading && summary.count != null) {
+      const unitLabel = summary.label ? tr(summary.label) : tr('mục');
+      const showRatio = summary.totalCount != null && Number(summary.totalCount) !== Number(summary.count);
+      renderedSummary = (
+        <span className="inline-flex items-center rounded-lg bg-rp-bg-2 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-rp-text-2 whitespace-nowrap">
+          {showRatio ? `${summary.count} / ${summary.totalCount} ${unitLabel}` : `${summary.count} ${unitLabel}`}
+        </span>
+      );
+    }
+  }
+
+  const hasLeft = hasTabs || Boolean(left) || Boolean(renderedSummary);
 
   const hasSearch = Boolean(search && typeof search === 'object');
   const canRenderRefresh = Boolean(refresh) && (
@@ -104,6 +125,7 @@ export function UnifiedToolbar({
               className={cx('min-w-0 max-w-full', tabs.className)}
             />
           )}
+          {renderedSummary}
           {left}
         </div>
       )}

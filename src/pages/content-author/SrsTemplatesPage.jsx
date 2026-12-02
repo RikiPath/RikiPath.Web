@@ -1,32 +1,32 @@
-import { useId, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, Plus, X } from 'lucide-react';
+import { Eye, MessageSquareWarning, Pencil, Plus, Search, Send } from 'lucide-react';
+import { useAuth } from '@/app/auth/authContext.js';
 import { ContentAuthorShell } from '@/layouts';
 import {
+  ActiveFilterBar,
+  AlertDialog,
   Badge,
+  Banner,
   Button,
   Checkbox,
   ContextualEmptyState,
-  CustomSelect,
   DataRefreshBoundary,
+  DataTable,
   Field,
+  FilterChip,
+  FilterPopover,
+  FilterPopoverSection,
   Input,
   Modal,
   PageContainer,
-  SegmentedControl,
+  RowActions,
   UnifiedToolbar,
   confirmAction,
+  cx,
   notify,
-  useDebouncedValue,
 } from '@/components/ui';
-import {
-  AdminDataTable,
-  AdminIconAction,
-  AdminRowActions,
-  AdminStatusBadge,
-} from '@/features/admin/components/AdminPrimitives.jsx';
-import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   createSrsTemplate,
   deleteSrsTemplate,
@@ -34,14 +34,21 @@ import {
   submitSrsTemplate,
   updateSrsTemplate,
 } from '@/features/content-author/api/srsTemplatesApi.js';
-import SrsCardPreviewModal from '@/features/srs/components/SrsCardPreviewModal.jsx';
+import { useAuthorSessionDraft } from '@/features/content-author/hooks/useAuthorSessionDraft.js';
+import SrsCardPreviewModal, { SrsCardPreviewContent } from '@/features/srs/components/SrsCardPreviewModal.jsx';
 import {
   formatSrsCardTypeLabel,
   normalizeSrsCardType,
 } from '@/features/srs/utils/srsLabels.js';
-import { getContentStatusMeta } from '@/features/content-author/utils/contentStatusModel.js';
-import { useLocale } from '@/locales/locale.js';
+import {
+  PRIMARY_AUTHOR_STATUS_OPTIONS,
+  formatDisplayTitle,
+  getAuthorStatusMeta,
+  isAuthorNeedsRevisionStatus,
+  matchesAuthorStatusFilter,
+} from '@/features/content-author/utils/authorStatus.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import { useLocale } from '@/locales/locale.js';
 
 const EMPTY_FORM = {
   cardType: 'Vocabulary',
@@ -53,46 +60,77 @@ const EMPTY_FORM = {
   showExamples: false,
 };
 
+function isLegacyDraftStatus(status) {
+  return matchesAuthorStatusFilter(status, 'Draft');
+}
+
+function isUnpublishedStatus(status) {
+  return status === 'Unpublished' || status === 4;
+}
+
+function matchesSrsStatusFilter(status, filterValue) {
+  if (!filterValue || filterValue === 'ALL') return true;
+  if (filterValue === 'Unpublished') return isUnpublishedStatus(status);
+  return matchesAuthorStatusFilter(status, filterValue);
+}
+
 function canEditTemplate(status) {
   return (
-    status === 'Draft' ||
-    status === 0 ||
-    status === 'Rejected' ||
-    status === 3 ||
-    status === 'Unpublished' ||
-    status === 4 ||
-    status === 'ChangesRequested' ||
-    status === 5
+    isLegacyDraftStatus(status) ||
+    isAuthorNeedsRevisionStatus(status) ||
+    isUnpublishedStatus(status)
   );
 }
 
 function canDeleteTemplate(status) {
-  return status === 'Draft' || status === 0 || status === 'Rejected' || status === 3;
+  return isLegacyDraftStatus(status) || isAuthorNeedsRevisionStatus(status);
 }
 
 export default function SrsTemplatesPage() {
-  const { pathname } = useLocation();
   const { tr, trf } = useLocale();
+  const { user } = useAuth();
+  const userId = user?.userId ?? user?.id;
   const queryClient = useQueryClient();
   const formId = useId();
 
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [cardTypeFilter, setCardTypeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [editorState, setEditorState] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [editorState, setEditorState] = useState(null); // { mode: 'create'|'edit', id?, status?, reviewNote?, unpublishedReason?, form, baseline }
+  const [previewMode, setPreviewMode] = useState(false);
+  const [restoreDismissed, setRestoreDismissed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [previewItem, setPreviewItem] = useState(null);
+  const [submitTarget, setSubmitTarget] = useState(null);
 
-  const hasActiveFilters = Boolean(search.trim() || cardTypeFilter || statusFilter);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const sessionEnabled = !editorState || editorState.mode === 'create';
+  const {
+    hasRestorable,
+    saveStatusLabel,
+    saveSnapshot,
+    restoreSnapshot,
+    clearSnapshot,
+  } = useAuthorSessionDraft({
+    userId,
+    scopeKey: 'srs-template-create',
+    enabled: sessionEnabled,
+  });
+
+  const trimmedSearch = debouncedSearch;
+  const hasActiveFilters = Boolean(trimmedSearch || cardTypeFilter || statusFilter !== 'ALL');
 
   const listQuery = useQuery({
-    queryKey: ['author-srs-templates', { status: statusFilter, cardType: cardTypeFilter, search: debouncedSearch }],
+    queryKey: ['author-srs-templates', { cardType: cardTypeFilter, search: trimmedSearch }],
     queryFn: () =>
       getMySrsTemplates({
-        status: statusFilter,
         cardType: cardTypeFilter,
-        search: debouncedSearch,
+        search: trimmedSearch,
       }),
     placeholderData: (prev) => prev,
   });
@@ -121,6 +159,7 @@ export default function SrsTemplatesPage() {
         meaning: trimmedMeaning,
         exampleSentence: trimmedExample || null,
         exampleMeaning: trimmedExampleMeaning || null,
+        submitForReview: true,
       };
       if (editorState.mode === 'edit' && editorState.id) {
         return updateSrsTemplate(editorState.id, payload);
@@ -128,71 +167,128 @@ export default function SrsTemplatesPage() {
       return createSrsTemplate(payload);
     },
     onSuccess: async () => {
-      notify.success(tr('Đã lưu thẻ mẫu SRS (bản nháp).'));
+      if (editorState?.mode === 'create') {
+        clearSnapshot();
+      }
+      const wasRevision = isAuthorNeedsRevisionStatus(editorState?.status);
+      notify.success(
+        wasRevision
+          ? tr('Đã cập nhật và gửi lại mẫu thẻ để Quản trị viên xét duyệt.')
+          : tr('Đã gửi mẫu thẻ lên Quản trị viên xét duyệt.'),
+      );
       setEditorState(null);
+      setPreviewMode(false);
       setSubmitted(false);
       await refreshAll();
     },
-    onError: (err) => notify.apiError(err, tr('Không thể lưu thẻ mẫu SRS')),
+    onError: (err) => notify.apiError(err, tr('Không thể gửi duyệt mẫu thẻ ôn tập')),
   });
 
   const submitMut = useMutation({
     mutationFn: (id) => submitSrsTemplate(id),
     onSuccess: async () => {
-      notify.success(tr('Đã gửi thẻ mẫu lên Quản trị viên phê duyệt.'));
+      setSubmitTarget(null);
+      notify.success(tr('Đã gửi mẫu thẻ lên Quản trị viên phê duyệt.'));
       await refreshAll();
     },
-    onError: (err) => notify.apiError(err, tr('Không thể gửi duyệt')),
+    onError: (err) => {
+      setSubmitTarget(null);
+      notify.apiError(err, tr('Không thể gửi duyệt'));
+    },
   });
 
   const deleteMut = useMutation({
     mutationFn: (id) => deleteSrsTemplate(id),
     onSuccess: async () => {
-      notify.info(tr('Đã xóa thẻ mẫu nháp.'));
+      notify.info(tr('Đã xóa mẫu thẻ ôn tập.'));
       await refreshAll();
     },
-    onError: (err) => notify.apiError(err, tr('Không thể xóa thẻ mẫu')),
+    onError: (err) => notify.apiError(err, tr('Không thể xóa mẫu thẻ')),
   });
 
   function openCreate() {
     setSubmitted(false);
-    setEditorState({ mode: 'create', form: { ...EMPTY_FORM } });
+    setPreviewMode(false);
+    setRestoreDismissed(false);
+    const initialForm = { ...EMPTY_FORM };
+    setEditorState({
+      mode: 'create',
+      form: initialForm,
+      baseline: JSON.stringify(initialForm),
+    });
   }
 
   function openEdit(item) {
     setSubmitted(false);
+    setPreviewMode(false);
     const hasExample = Boolean(item.exampleSentence || item.exampleMeaning);
+    const initialForm = {
+      cardType: normalizeSrsCardType(item.cardType),
+      frontText: item.frontText || '',
+      reading: item.reading || '',
+      meaning: item.meaning || item.backText || '',
+      exampleSentence: item.exampleSentence || '',
+      exampleMeaning: item.exampleMeaning || '',
+      showExamples: hasExample,
+    };
     setEditorState({
       mode: 'edit',
       id: item.id,
-      form: {
-        cardType: normalizeSrsCardType(item.cardType),
-        frontText: item.frontText || '',
-        reading: item.reading || '',
-        meaning: item.meaning || item.backText || '',
-        exampleSentence: item.exampleSentence || '',
-        exampleMeaning: item.exampleMeaning || '',
-        showExamples: hasExample,
-      },
+      status: item.status,
+      reviewNote: item.reviewNote || '',
+      unpublishedReason: item.unpublishedReason || '',
+      form: initialForm,
+      baseline: JSON.stringify(initialForm),
     });
   }
 
   function updateForm(patch) {
-    setEditorState((prev) => (prev ? { ...prev, form: { ...prev.form, ...patch } } : prev));
+    setEditorState((prev) => {
+      if (!prev) return prev;
+      const nextForm = { ...prev.form, ...patch };
+      if (prev.mode === 'create') {
+        saveSnapshot(nextForm);
+      }
+      return { ...prev, form: nextForm };
+    });
+  }
+
+  const formDirty = Boolean(editorState && JSON.stringify(editorState.form) !== editorState.baseline);
+
+  async function requestCloseEditor() {
+    if (saveMut.isPending) return false;
+    if (formDirty) {
+      const ok = await confirmAction({
+        title: 'Bỏ thay đổi chưa gửi?',
+        description: 'Thay đổi trên mẫu thẻ này sẽ không được gửi lên hệ thống.',
+        confirmLabel: 'Bỏ thay đổi',
+        cancelLabel: 'Tiếp tục chỉnh sửa',
+        tone: 'brand',
+      });
+      if (!ok) return false;
+    }
+    if (editorState?.mode === 'create') {
+      clearSnapshot();
+    }
+    setPreviewMode(false);
+    setEditorState(null);
+    return true;
   }
 
   function handleFormSubmit(e) {
     e.preventDefault();
     if (!editorState || saveMut.isPending) return;
     setSubmitted(true);
-    if (!editorState.form.frontText.trim() || !editorState.form.meaning.trim()) return;
+    const front = editorState.form.frontText.trim();
+    const meaning = editorState.form.meaning.trim();
+    if (!front || !meaning) return;
     saveMut.mutate();
   }
 
   async function handleDelete(item) {
     const ok = await confirmAction({
-      title: tr('Xóa thẻ mẫu SRS?'),
-      description: trf('Bản nháp “{0}” sẽ bị xóa khỏi danh sách biên soạn và không thể khôi phục.', { 0: item.frontText }),
+      title: tr('Xóa mẫu thẻ ôn tập?'),
+      description: trf('Mẫu thẻ “{0}” sẽ bị xóa khỏi danh sách của bạn và không thể khôi phục.', { 0: item.frontText }),
       confirmLabel: tr('Xác nhận xóa'),
       cancelLabel: tr('Giữ lại'),
       tone: 'danger',
@@ -200,35 +296,94 @@ export default function SrsTemplatesPage() {
     if (ok) deleteMut.mutate(item.id);
   }
 
-  const items = listQuery.data || [];
-  const form = editorState?.form;
-  const frontError = submitted && !form?.frontText.trim() ? tr('Vui lòng nhập mặt trước') : undefined;
-  const meaningError = submitted && !form?.meaning.trim() ? tr('Vui lòng nhập nghĩa tiếng Việt') : undefined;
+  const allItems = useMemo(() => listQuery.data || [], [listQuery.data]);
+  const hasLegacyDrafts = useMemo(
+    () => allItems.some((item) => isLegacyDraftStatus(item.status)),
+    [allItems],
+  );
+  const hasUnpublished = useMemo(
+    () => allItems.some((item) => isUnpublishedStatus(item.status)),
+    [allItems],
+  );
+
+  const items = useMemo(
+    () => allItems.filter((item) => matchesSrsStatusFilter(item.status, statusFilter)),
+    [allItems, statusFilter],
+  );
+
+  const statusFilterOptions = useMemo(() => {
+    const base = PRIMARY_AUTHOR_STATUS_OPTIONS.map((opt) => ({ value: opt.value, label: tr(opt.label) }));
+    if (hasLegacyDrafts) base.push({ value: 'Draft', label: tr('Chưa gửi duyệt') });
+    if (hasUnpublished) base.push({ value: 'Unpublished', label: tr('Ngừng xuất bản') });
+    return base;
+  }, [hasLegacyDrafts, hasUnpublished, tr]);
+
+  const activeFilterCount = (cardTypeFilter ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
 
   const resetFilters = () => {
     setSearch('');
     setCardTypeFilter('');
-    setStatusFilter('');
+    setStatusFilter('ALL');
   };
+
+  const activeFilterChips = useMemo(() => {
+    const chips = [];
+    if (trimmedSearch) {
+      chips.push({ key: 'search', icon: Search, label: trimmedSearch, onClear: () => setSearch('') });
+    }
+    if (cardTypeFilter) {
+      chips.push({
+        key: 'cardType',
+        label: `${tr('Loại thẻ')}: ${formatSrsCardTypeLabel(cardTypeFilter, tr)}`,
+        onClear: () => setCardTypeFilter(''),
+      });
+    }
+    if (statusFilter !== 'ALL') {
+      const label = statusFilterOptions.find((opt) => opt.value === statusFilter)?.label || tr(getAuthorStatusMeta(statusFilter).label);
+      chips.push({
+        key: 'status',
+        label: `${tr('Trạng thái')}: ${label}`,
+        onClear: () => setStatusFilter('ALL'),
+      });
+    }
+    return chips;
+  }, [cardTypeFilter, statusFilter, statusFilterOptions, tr, trimmedSearch]);
 
   const columns = [
     {
       key: 'frontText',
-      header: tr('Nội dung thẻ'),
+      header: tr('Mặt trước'),
       align: 'left',
       render: (row) => (
-        <div className="min-w-0 max-w-[360px] space-y-0.5">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span lang="ja" className="rp-jp font-bold text-rp-text">{row.frontText}</span>
-            {row.reading && (
-              <span lang="ja" className="rp-jp text-xs text-rp-brand-strong">{row.reading}</span>
-            )}
-          </div>
-          <p className="truncate text-xs text-rp-text-2">{row.meaning || row.backText}</p>
-          {row.reviewNote && (
-            <p className="line-clamp-2 text-[11px] text-rp-danger">{tr('Ghi chú duyệt')}: {row.reviewNote}</p>
+        <div className="min-w-[140px] space-y-1">
+          <p className="rp-jp text-base font-bold text-rp-text">{formatDisplayTitle(row.frontText, tr)}</p>
+          {(row.reviewNote || (row.unpublishedReason && isUnpublishedStatus(row.status))) && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rp-danger-bg px-2 py-0.5 text-[11px] font-semibold text-rp-danger">
+              <MessageSquareWarning className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {row.reviewNote ? tr('Có phản hồi') : tr('Có lý do ngừng xuất bản')}
+            </span>
           )}
         </div>
+      ),
+    },
+    {
+      key: 'reading',
+      header: tr('Cách đọc'),
+      align: 'left',
+      render: (row) => (
+        <span className="rp-jp text-sm font-medium text-rp-brand-strong">
+          {row.reading || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'meaning',
+      header: tr('Nghĩa'),
+      align: 'left',
+      render: (row) => (
+        <span className="line-clamp-2 max-w-[320px] text-sm text-rp-text-2">
+          {row.meaning || row.backText || '—'}
+        </span>
       ),
     },
     {
@@ -243,127 +398,119 @@ export default function SrsTemplatesPage() {
       ),
     },
     {
-      key: 'jlptLevel',
-      header: tr('Cấp độ'),
-      align: 'center',
-      compact: true,
-      render: (row) => (
-        row.jlptLevel
-          ? <Badge tone="neutral" size="sm" icon={false}>{row.jlptLevel}</Badge>
-          : <span className="text-xs text-rp-text-muted">—</span>
-      ),
-    },
-    {
       key: 'status',
       header: tr('Trạng thái'),
       align: 'center',
       compact: true,
       render: (row) => {
-        const meta = getContentStatusMeta(row.status);
-        return <AdminStatusBadge tone={meta.tone} label={meta.label} />;
+        const meta = getAuthorStatusMeta(row.status);
+        return <AdminStatusBadge tone={meta.tone} label={tr(meta.label)} />;
       },
-    },
-    {
-      key: 'version',
-      header: tr('Phiên bản'),
-      align: 'center',
-      compact: true,
-      render: (row) => (
-        <span className="tabular-nums text-xs font-medium text-rp-text-muted">
-          {trf('Bản {0}', { 0: row.version || 1 })}
-        </span>
-      ),
     },
   ];
 
-  const resetPageKey = `${debouncedSearch}|${cardTypeFilter}|${statusFilter}`;
+  const form = editorState?.form;
+  const frontError = submitted && !form?.frontText.trim() ? tr('Vui lòng nhập mặt trước') : undefined;
+  const meaningError = submitted && !form?.meaning.trim() ? tr('Vui lòng nhập nghĩa tiếng Việt') : undefined;
+  const submitButtonLabel = isAuthorNeedsRevisionStatus(editorState?.status)
+    ? tr('Gửi lại')
+    : tr('Gửi duyệt');
 
   return (
-    <ContentAuthorShell pathname={pathname} breadcrumb={tr('Thẻ mẫu SRS')}>
-      <PageContainer width="default" density="comfortable" className="space-y-4 sm:space-y-5 text-rp-text">
-        <AuthorPageHeaderCard
-          icon={Layers}
-          eyebrow="Biên soạn thẻ ghi nhớ"
-          title="Thẻ mẫu SRS"
-          description="Biên soạn thẻ Từ vựng và Hán tự, xem trước như Học viên và gửi Quản trị viên phê duyệt."
+    <ContentAuthorShell breadcrumb={tr('Thẻ ôn tập')}>
+      <PageContainer as="div" data-page="SrsTemplates" width="default" className="space-y-4">
+        <h1 className="sr-only">{tr('Thẻ ôn tập')}</h1>
+
+        <UnifiedToolbar
+          ariaLabel={tr('Thẻ ôn tập')}
+          summary={{
+            count: items.length,
+            totalCount: allItems.length,
+            label: tr('mẫu thẻ'),
+            loading: listQuery.isPending,
+          }}
+          search={{
+            value: search,
+            onChange: (e) => setSearch(e.target.value),
+            onClear: () => {
+              setSearch('');
+              setDebouncedSearch('');
+            },
+            placeholder: 'Tìm mặt trước, cách đọc hoặc nghĩa…',
+            ariaLabel: 'Tìm mẫu thẻ ôn tập',
+            className: 'sm:max-w-[260px]',
+          }}
+          filters={
+            <FilterPopover activeCount={activeFilterCount} onReset={resetFilters}>
+              <div className="space-y-4">
+                <FilterPopoverSection label="Loại thẻ">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { value: '', label: tr('Tất cả') },
+                      { value: 'Vocabulary', label: tr('Từ vựng') },
+                      { value: 'Kanji', label: tr('Hán tự') },
+                    ].map((opt) => (
+                      <FilterChip
+                        key={opt.value || 'all'}
+                        active={cardTypeFilter === opt.value}
+                        onClick={() => setCardTypeFilter(opt.value)}
+                      >
+                        {opt.label}
+                      </FilterChip>
+                    ))}
+                  </div>
+                </FilterPopoverSection>
+
+                <FilterPopoverSection label="Trạng thái">
+                  <div className="flex flex-wrap gap-1.5">
+                    {statusFilterOptions.map((opt) => (
+                      <FilterChip
+                        key={opt.value}
+                        active={statusFilter === opt.value}
+                        onClick={() => setStatusFilter(opt.value)}
+                      >
+                        {opt.label}
+                      </FilterChip>
+                    ))}
+                  </div>
+                </FilterPopoverSection>
+              </div>
+            </FilterPopover>
+          }
           actions={
             <Button type="button" variant="primary" size="md" icon={Plus} onClick={openCreate}>
-              {tr('Tạo thẻ mẫu SRS')}
+              {tr('Tạo thẻ ôn tập')}
             </Button>
           }
+          refresh={{
+            onRefresh: () => listQuery.refetch({ cancelRefetch: true }),
+            refreshing: listQuery.isFetching && !listQuery.isPending,
+          }}
         />
 
-        {(items.length > 0 || hasActiveFilters) && (
-          <UnifiedToolbar
-            search={{
-              value: search,
-              onChange: (e) => setSearch(e.target.value),
-              onClear: () => setSearch(''),
-              placeholder: 'Tìm mặt trước, cách đọc hoặc nghĩa…',
-              ariaLabel: 'Tìm thẻ mẫu SRS',
-            }}
-            filters={
-              <>
-                <CustomSelect
-                  fitContent
-                  size="md"
-                  aria-label={tr('Loại thẻ')}
-                  value={cardTypeFilter}
-                  onChange={setCardTypeFilter}
-                  options={[
-                    { value: '', label: tr('Tất cả') },
-                    { value: 'Vocabulary', label: tr('Từ vựng') },
-                    { value: 'Kanji', label: tr('Hán tự') },
-                  ]}
-                />
-                <CustomSelect
-                  fitContent
-                  size="md"
-                  aria-label={tr('Trạng thái')}
-                  value={statusFilter}
-                  onChange={setStatusFilter}
-                  options={[
-                    { value: '', label: tr('Tất cả') },
-                    { value: 'Draft', label: tr('Bản nháp') },
-                    { value: 'PendingReview', label: tr('Chờ duyệt') },
-                    { value: 'Published', label: tr('Đã xuất bản') },
-                    { value: 'Rejected', label: tr('Từ chối') },
-                    { value: 'Unpublished', label: tr('Ngừng sử dụng') },
-                  ]}
-                />
-              </>
-            }
-            actions={
-              hasActiveFilters ? (
-                <Button type="button" variant="ghost" size="md" icon={X} onClick={resetFilters}>
-                  {tr('Xóa bộ lọc')}
-                </Button>
-              ) : null
-            }
-            refresh={{
-              onRefresh: () => listQuery.refetch({ cancelRefetch: true }),
-              refreshing: listQuery.isFetching && !listQuery.isPending,
-              disabled: listQuery.isPending,
-            }}
-          />
-        )}
+        <ActiveFilterBar
+          items={activeFilterChips}
+          count={listQuery.isSuccess ? items.length : undefined}
+          onResetAll={resetFilters}
+        />
 
         <DataRefreshBoundary
           query={listQuery}
-          hasData={items.length > 0}
-          context="flashcard"
-          loadingLabel={tr('Đang tải danh sách thẻ mẫu SRS…')}
-          errorTitle={tr('Chưa tải được danh sách thẻ mẫu SRS')}
+          hasData={allItems.length > 0}
+          context="lesson"
+          loadingLabel={tr('Đang tải danh sách mẫu thẻ ôn tập…')}
+          errorTitle={tr('Chưa tải được danh sách mẫu thẻ ôn tập')}
+          onRetry={() => listQuery.refetch()}
         >
           {items.length === 0 ? (
             <ContextualEmptyState
-              variant={hasActiveFilters ? 'search' : 'default'}
+              variant={hasActiveFilters ? 'search' : 'compact'}
               illustration={hasActiveFilters ? 'search' : 'flashcard'}
-              title={hasActiveFilters ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có thẻ mẫu SRS nào')}
+              title={hasActiveFilters ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có mẫu thẻ ôn tập nào')}
               description={
                 hasActiveFilters
-                  ? tr('Hãy thử từ khóa khác hoặc xóa bộ lọc để xem toàn bộ thẻ mẫu của bạn.')
-                  : tr('Nhấn “Tạo thẻ mẫu SRS” để biên soạn thẻ mới, xem trước và gửi Quản trị viên phê duyệt.')
+                  ? tr('Hãy thử từ khóa khác hoặc xóa bộ lọc để xem toàn bộ mẫu thẻ của bạn.')
+                  : tr('Nhấn “Tạo thẻ ôn tập” để biên soạn thẻ mới, xem trước và gửi Quản trị viên phê duyệt.')
               }
               action={
                 hasActiveFilters ? (
@@ -372,193 +519,366 @@ export default function SrsTemplatesPage() {
                   </Button>
                 ) : (
                   <Button type="button" variant="primary" icon={Plus} onClick={openCreate}>
-                    {tr('Tạo thẻ mẫu SRS')}
+                    {tr('Tạo thẻ ôn tập')}
                   </Button>
                 )
               }
             />
           ) : (
-            <AdminDataTable
+            <DataTable
               columns={columns}
               rows={items}
               keyField="id"
-              resetPageKey={resetPageKey}
-              itemLabel="thẻ mẫu"
-              rowActions={(item) => {
-                const editable = canEditTemplate(item.status);
-                const deletable = canDeleteTemplate(item.status);
-                const isBusy =
-                  (submitMut.isPending && submitMut.variables === item.id) ||
-                  (deleteMut.isPending && deleteMut.variables === item.id);
+              pageSize={12}
+              itemLabel="mẫu thẻ"
+              stickyHeader
+              actionsHeader={tr('Thao tác')}
+              onRowClick={(row) => setPreviewItem(row)}
+              rowActions={(row) => {
+                const editable = canEditTemplate(row.status);
+                const deletable = canDeleteTemplate(row.status);
+                const isLegacyDraft = isLegacyDraftStatus(row.status);
+                const needsRevision = isAuthorNeedsRevisionStatus(row.status);
+                const isSubmitting = submitMut.isPending && submitMut.variables === row.id;
+                const isDeleting = deleteMut.isPending && deleteMut.variables === row.id;
+
                 return (
-                  <AdminRowActions>
-                    <AdminIconAction
-                      kind="view"
-                      tooltip="Xem trước"
-                      onClick={() => setPreviewItem(item)}
-                    />
-                    {editable && (
-                      <>
-                        <AdminIconAction
-                          kind="edit"
-                          tone="brand"
-                          tooltip="Sửa"
-                          disabled={isBusy}
-                          onClick={() => openEdit(item)}
-                        />
-                        <AdminIconAction
-                          kind="send"
-                          tone="success"
-                          tooltip="Gửi duyệt"
-                          disabled={isBusy}
-                          onClick={() => submitMut.mutate(item.id)}
-                        />
-                      </>
-                    )}
-                    {deletable && (
-                      <AdminIconAction
-                        kind="delete"
-                        tone="danger"
-                        tooltip="Xóa bản nháp"
-                        disabled={isBusy}
-                        onClick={() => handleDelete(item)}
-                      />
-                    )}
-                  </AdminRowActions>
+                  <RowActions
+                    items={[
+                      {
+                        key: 'view',
+                        kind: 'view',
+                        tooltip: tr('Xem chi tiết'),
+                        onClick: () => setPreviewItem(row),
+                      },
+                      ...(editable
+                        ? [
+                            {
+                              key: 'edit',
+                              kind: 'edit',
+                              tooltip: tr('Chỉnh sửa'),
+                              tone: needsRevision ? 'warning' : 'neutral',
+                              onClick: () => openEdit(row),
+                            },
+                          ]
+                        : []),
+                      ...(isLegacyDraft
+                        ? [
+                            {
+                              key: 'submit',
+                              kind: 'submit',
+                              tooltip: tr('Gửi duyệt'),
+                              tone: 'success',
+                              loading: isSubmitting,
+                              disabled: isSubmitting || isDeleting,
+                              onClick: () => setSubmitTarget(row),
+                            },
+                          ]
+                        : []),
+                      ...(deletable
+                        ? [
+                            {
+                              key: 'delete',
+                              kind: 'delete',
+                              tooltip: tr('Xóa'),
+                              disabled: isSubmitting || isDeleting,
+                              onClick: () => handleDelete(row),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 );
               }}
             />
           )}
         </DataRefreshBoundary>
 
+        {/* Create / Edit Modal */}
         <Modal
           variant="form"
           open={Boolean(editorState)}
-          onClose={saveMut.isPending ? undefined : () => setEditorState(null)}
-          title={editorState?.mode === 'edit' ? tr('Chỉnh sửa thẻ mẫu SRS') : tr('Tạo thẻ mẫu SRS mới')}
+          onClose={() => {
+            setPreviewMode(false);
+            setEditorState(null);
+          }}
+          beforeClose={requestCloseEditor}
+          dismissible={!saveMut.isPending}
+          title={
+            editorState?.mode === 'edit'
+              ? isAuthorNeedsRevisionStatus(editorState?.status)
+                ? tr('Chỉnh sửa & gửi lại thẻ ôn tập')
+                : tr('Chỉnh sửa thẻ ôn tập')
+              : tr('Tạo thẻ ôn tập mới')
+          }
           size="md"
           footer={(
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={saveMut.isPending}
-                onClick={() => setEditorState(null)}
-              >
-                {tr('Hủy')}
-              </Button>
-              <Button
-                type="submit"
-                form={formId}
-                variant="primary"
-                loading={saveMut.isPending}
-                disabled={saveMut.isPending}
-              >
-                {tr('Lưu bản nháp')}
-              </Button>
-            </>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-rp-text-muted">
+                {editorState?.mode === 'create' && formDirty && saveStatusLabel ? tr(saveStatusLabel) : ''}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saveMut.isPending}
+                  onClick={requestCloseEditor}
+                >
+                  {tr('Hủy')}
+                </Button>
+                <Button
+                  type="button"
+                  variant={previewMode ? 'secondary' : 'outline'}
+                  icon={previewMode ? Pencil : Eye}
+                  disabled={saveMut.isPending}
+                  onClick={() => setPreviewMode((prev) => !prev)}
+                >
+                  {previewMode ? tr('Quay lại chỉnh sửa') : tr('Xem trước')}
+                </Button>
+                <Button
+                  type="submit"
+                  form={formId}
+                  variant="primary"
+                  icon={Send}
+                  loading={saveMut.isPending}
+                  disabled={saveMut.isPending}
+                >
+                  {submitButtonLabel}
+                </Button>
+              </div>
+            </div>
           )}
         >
           {form && (
-            <form id={formId} noValidate onSubmit={handleFormSubmit} className="space-y-3.5">
-              <Field label={tr('Loại thẻ')}>
-                {() => (
-                  <SegmentedControl
-                    fullWidth
-                    label={tr('Loại thẻ')}
-                    value={form.cardType}
-                    onChange={(val) => updateForm({ cardType: val })}
-                    options={[
-                      { value: 'Vocabulary', label: 'Từ vựng' },
-                      { value: 'Kanji', label: 'Hán tự' },
-                    ]}
-                  />
-                )}
-              </Field>
+            <form id={formId} noValidate onSubmit={handleFormSubmit} className="rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card sm:p-5 space-y-3.5">
+              {editorState?.mode === 'create' && hasRestorable && !restoreDismissed && !formDirty && (
+                <Banner
+                  tone="info"
+                  title={tr('Phát hiện nội dung đang soạn dở ở phiên này')}
+                  actions={
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          const snap = restoreSnapshot();
+                          if (snap) {
+                            setEditorState((prev) => (prev ? { ...prev, form: snap } : prev));
+                          }
+                          setRestoreDismissed(true);
+                        }}
+                      >
+                        {tr('Khôi phục')}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          clearSnapshot();
+                          setRestoreDismissed(true);
+                        }}
+                      >
+                        {tr('Bỏ qua')}
+                      </Button>
+                    </div>
+                  }
+                >
+                  {tr('Bạn có thể khôi phục nội dung thẻ vừa soạn dở trước đó.')}
+                </Banner>
+              )}
 
-              <Field label={tr('Mặt trước')} required error={frontError}>
-                {({ id, describedBy, invalid }) => (
-                  <Input
-                    id={id}
-                    value={form.frontText}
-                    maxLength={200}
-                    onChange={(e) => updateForm({ frontText: e.target.value })}
-                    placeholder={tr('Ví dụ: 図書館 hoặc 水')}
-                    invalid={invalid}
-                    aria-describedby={describedBy}
-                  />
-                )}
-              </Field>
+              {editorState?.reviewNote && (
+                <Banner tone="danger" title={tr('Phản hồi từ Quản trị viên')}>
+                  {editorState.reviewNote}
+                </Banner>
+              )}
 
-              <Field label={tr('Cách đọc')}>
-                {({ id, describedBy }) => (
-                  <Input
-                    id={id}
-                    value={form.reading}
-                    maxLength={200}
-                    onChange={(e) => updateForm({ reading: e.target.value })}
-                    placeholder="としょかん / すい・みず"
-                    aria-describedby={describedBy}
-                  />
-                )}
-              </Field>
+              {editorState?.unpublishedReason && isUnpublishedStatus(editorState?.status) && (
+                <Banner tone="warning" title={tr('Lý do ngừng xuất bản')}>
+                  {editorState.unpublishedReason}
+                </Banner>
+              )}
 
-              <Field label={tr('Nghĩa tiếng Việt')} required error={meaningError}>
-                {({ id, describedBy, invalid }) => (
-                  <Input
-                    id={id}
-                    value={form.meaning}
-                    maxLength={400}
-                    onChange={(e) => updateForm({ meaning: e.target.value })}
-                    placeholder={tr('Ví dụ: Thư viện')}
-                    invalid={invalid}
-                    aria-describedby={describedBy}
-                  />
-                )}
-              </Field>
-
-              <div className="pt-1">
-                <Checkbox
-                  checked={Boolean(form.showExamples)}
-                  onChange={(e) => updateForm({ showExamples: e.target.checked })}
-                  label={tr('Thêm câu ví dụ minh họa (không bắt buộc)')}
+              {previewMode ? (
+                <SrsCardPreviewContent
+                  item={form}
+                  statusBadge={editorState?.status ? (
+                    <AdminStatusBadge
+                      tone={getAuthorStatusMeta(editorState.status).tone}
+                      label={tr(getAuthorStatusMeta(editorState.status).label)}
+                    />
+                  ) : null}
                 />
-              </div>
+              ) : (
+                <>
+                  <Field label={tr('Loại thẻ')}>
+                    {() => (
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { id: 'Vocabulary', label: tr('Từ vựng') },
+                          { id: 'Kanji', label: tr('Hán tự') },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateForm({ cardType: opt.id })}
+                            className={cx(
+                              'rp-focus flex h-10 items-center justify-center rounded-xl border text-sm font-bold transition-colors',
+                              form.cardType === opt.id
+                                ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong'
+                                : 'border-rp-line bg-rp-surface text-rp-text hover:bg-rp-muted/50',
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </Field>
 
-              {form.showExamples && (
-                <div className="space-y-3 rounded-xl border border-rp-line/80 bg-rp-surface-subtle p-3">
-                  <Field label={tr('Câu ví dụ (tiếng Nhật)')}>
-                    {({ id }) => (
+                  <Field label={tr('Mặt trước')} required error={frontError}>
+                    {({ id, describedBy, invalid }) => (
                       <Input
                         id={id}
-                        value={form.exampleSentence}
-                        maxLength={500}
-                        onChange={(e) => updateForm({ exampleSentence: e.target.value })}
-                        placeholder="毎日図書館で日本語を勉強します。"
+                        value={form.frontText}
+                        maxLength={200}
+                        onChange={(e) => updateForm({ frontText: e.target.value })}
+                        placeholder={tr('Ví dụ: 図書館 hoặc 水')}
+                        invalid={invalid}
+                        aria-describedby={describedBy}
                       />
                     )}
                   </Field>
-                  <Field label={tr('Nghĩa câu ví dụ')}>
-                    {({ id }) => (
+
+                  <Field label={tr('Cách đọc')}>
+                    {({ id, describedBy }) => (
                       <Input
                         id={id}
-                        value={form.exampleMeaning}
-                        maxLength={500}
-                        onChange={(e) => updateForm({ exampleMeaning: e.target.value })}
-                        placeholder={tr('Mỗi ngày tôi học tiếng Nhật ở thư viện.')}
+                        value={form.reading}
+                        maxLength={200}
+                        onChange={(e) => updateForm({ reading: e.target.value })}
+                        placeholder="としょかん / すい・みず"
+                        aria-describedby={describedBy}
                       />
                     )}
                   </Field>
-                </div>
+
+                  <Field label={tr('Nghĩa tiếng Việt')} required error={meaningError}>
+                    {({ id, describedBy, invalid }) => (
+                      <Input
+                        id={id}
+                        value={form.meaning}
+                        maxLength={400}
+                        onChange={(e) => updateForm({ meaning: e.target.value })}
+                        placeholder={tr('Ví dụ: Thư viện')}
+                        invalid={invalid}
+                        aria-describedby={describedBy}
+                      />
+                    )}
+                  </Field>
+
+                  <Checkbox
+                    checked={Boolean(form.showExamples)}
+                    onChange={(e) => updateForm({ showExamples: e.target.checked })}
+                    label={tr('Thêm câu ví dụ')}
+                  />
+
+                  {form.showExamples && (
+                    <div className="space-y-3">
+                      <Field label={tr('Câu ví dụ')}>
+                        {({ id }) => (
+                          <Input
+                            id={id}
+                            value={form.exampleSentence}
+                            maxLength={500}
+                            onChange={(e) => updateForm({ exampleSentence: e.target.value })}
+                            placeholder="図書館で本を読みます。"
+                          />
+                        )}
+                      </Field>
+                      <Field label={tr('Nghĩa câu ví dụ')}>
+                        {({ id }) => (
+                          <Input
+                            id={id}
+                            value={form.exampleMeaning}
+                            maxLength={500}
+                            onChange={(e) => updateForm({ exampleMeaning: e.target.value })}
+                            placeholder={tr('Tôi đọc sách ở thư viện.')}
+                          />
+                        )}
+                      </Field>
+                    </div>
+                  )}
+                </>
               )}
             </form>
           )}
         </Modal>
 
+        <AlertDialog
+          open={Boolean(submitTarget)}
+          onClose={() => setSubmitTarget(null)}
+          onConfirm={() => submitTarget && submitMut.mutate(submitTarget.id)}
+          loading={submitMut.isPending}
+          tone="success"
+          title={tr('Gửi mẫu thẻ để xét duyệt?')}
+          description={submitTarget ? trf('Mẫu thẻ “{0}” sẽ được chuyển tới Quản trị viên phê duyệt.', { 0: submitTarget.frontText }) : ''}
+          confirmLabel={tr('Gửi duyệt')}
+          cancelLabel={tr('Quay lại')}
+        />
+
         <SrsCardPreviewModal
           open={Boolean(previewItem)}
+          item={previewItem}
+          title={tr('Chi tiết thẻ ôn tập')}
+          statusBadge={previewItem ? (
+            <AdminStatusBadge
+              tone={getAuthorStatusMeta(previewItem.status).tone}
+              label={tr(getAuthorStatusMeta(previewItem.status).label)}
+            />
+          ) : null}
+          banner={
+            previewItem && (previewItem.reviewNote || (previewItem.unpublishedReason && isUnpublishedStatus(previewItem.status))) ? (
+              <div className="space-y-2">
+                {previewItem.reviewNote && (
+                  <Banner tone="danger" title={tr('Phản hồi từ Quản trị viên')}>
+                    {previewItem.reviewNote}
+                  </Banner>
+                )}
+                {previewItem.unpublishedReason && isUnpublishedStatus(previewItem.status) && (
+                  <Banner tone="warning" title={tr('Lý do ngừng xuất bản')}>
+                    {previewItem.unpublishedReason}
+                  </Banner>
+                )}
+              </div>
+            ) : null
+          }
+          versionLabel=""
           onClose={() => setPreviewItem(null)}
-          card={previewItem}
+          footer={previewItem && (
+            <>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPreviewItem(null)}>
+                {tr('Đóng')}
+              </Button>
+              {canEditTemplate(previewItem.status) && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  icon={Pencil}
+                  onClick={() => {
+                    const target = previewItem;
+                    setPreviewItem(null);
+                    openEdit(target);
+                  }}
+                >
+                  {isAuthorNeedsRevisionStatus(previewItem.status) ? tr('Chỉnh sửa & gửi lại') : tr('Chỉnh sửa')}
+                </Button>
+              )}
+            </>
+          )}
         />
       </PageContainer>
     </ContentAuthorShell>

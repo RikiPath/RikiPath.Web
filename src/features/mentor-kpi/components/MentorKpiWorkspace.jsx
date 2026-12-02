@@ -251,7 +251,7 @@ function TimesheetHistory({ data, mentorId }) {
           value={statusFilter}
           onChange={setStatusFilter}
           aria-label={tr('Lọc trạng thái chấm công')}
-          options={[{ value: '', label: tr('Tất cả trạng thái') }, ...Object.entries(TIMESHEET_STATUS_META).map(([value, m]) => ({ value, label: tr(m.label) }))]}
+          options={[{ value: '', label: tr('Tất cả') }, ...Object.entries(TIMESHEET_STATUS_META).map(([value, m]) => ({ value, label: tr(m.label) }))]}
         />
       </div>
       <DataTable
@@ -309,8 +309,8 @@ export default function MentorKpiWorkspace({ mentorId = null, homeworkLink = nul
   };
 
   const months = monthOptions(tr, (s, p) => s.replace('{0}', p[0]).replace('{1}', p[1]));
-  const levelOptions = [{ value: '', label: tr('Tất cả cấp độ') }, ...(data?.levelOptions || []).map((l) => ({ value: l, label: l }))];
-  const classOptions = [{ value: '', label: tr('Tất cả lớp học') }, ...(data?.classOptions || []).map((c) => ({ value: String(c.cohortId), label: c.cohortName }))];
+  const levelOptions = [{ value: '', label: tr('Tất cả') }, ...(data?.levelOptions || []).map((l) => ({ value: l, label: l }))];
+  const classOptions = [{ value: '', label: tr('Tất cả') }, ...(data?.classOptions || []).map((c) => ({ value: String(c.cohortId), label: c.cohortName }))];
 
   return (
     <div className="space-y-4">

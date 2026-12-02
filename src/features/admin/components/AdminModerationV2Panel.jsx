@@ -3,18 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Archive,
-  Check,
   CheckCircle2,
   Clock,
+  Globe,
   MessageSquareWarning,
   ShieldCheck,
   Volume2,
-  X,
 } from 'lucide-react';
 import {
   getModerationDetailV2,
   getModerationQueueV2,
   moderateContentV2,
+  republishContentV2,
   unpublishContentV2,
 } from '@/features/admin/api/adminApi.js';
 import {
@@ -46,11 +46,12 @@ import {
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
 const APPROVAL_BADGES = {
-  Draft: { label: 'Bản nháp', tone: 'neutral' },
+  Draft: { label: 'Chưa gửi duyệt', tone: 'neutral' },
   PendingReview: { label: 'Chờ duyệt', tone: 'warning' },
-  ChangesRequested: { label: 'Cần bổ sung', tone: 'info' },
+  ChangesRequested: { label: 'Cần chỉnh sửa', tone: 'danger' },
   Approved: { label: 'Đã duyệt', tone: 'success' },
-  Rejected: { label: 'Bị từ chối', tone: 'danger' },
+  Rejected: { label: 'Cần chỉnh sửa', tone: 'danger' },
+  Unpublished: { label: 'Ngừng xuất bản', tone: 'warning' },
 };
 
 const ENTITY_FILTER_OPTIONS = [
@@ -64,10 +65,17 @@ const ENTITY_FILTER_OPTIONS = [
 const STATUS_FILTER_OPTIONS = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'PendingReview', label: 'Chờ duyệt' },
-  { value: 'ChangesRequested', label: 'Cần bổ sung' },
+  { value: 'ChangesRequested', label: 'Cần chỉnh sửa' },
   { value: 'Approved', label: 'Đã duyệt' },
-  { value: 'Rejected', label: 'Bị từ chối' },
 ];
+
+const MODERATION_DECISION_TOAST = {
+  ApproveAndPublish: 'Đã phê duyệt và xuất bản nội dung.',
+  Approve: 'Đã phê duyệt nội dung.',
+  Publish: 'Đã xuất bản nội dung.',
+  RequestChanges: 'Đã gửi yêu cầu chỉnh sửa tới người biên soạn.',
+  Reject: 'Đã gửi yêu cầu chỉnh sửa tới người biên soạn.',
+};
 
 function mapUnpublishTargetType(entityType) {
   if (entityType === 'MockTest' || entityType === 'PracticeSet') return 'Exam';
@@ -289,7 +297,7 @@ export default function AdminModerationV2Panel() {
       }
       refreshAll();
       setReviewNote('');
-      notify.success(trf('Đã xử lý kiểm duyệt ({0}).', { 0: vars.decision }), '', { key: 'mod-v2-ok' });
+      notify.success(tr(MODERATION_DECISION_TOAST[vars.decision] || 'Đã cập nhật trạng thái kiểm duyệt.'), '', { key: 'mod-v2-ok' });
       if (updated?.summary) {
         setRightsConfirmed(Boolean(updated.summary.rightsConfirmed));
       }
@@ -309,6 +317,17 @@ export default function AdminModerationV2Panel() {
       notify.success(tr('Đã ngừng xuất bản học liệu.'), '', { key: 'mod-unpub-ok' });
     },
     onError: (err) => notify.apiError(err, tr('Không thể ngừng xuất bản'), { key: 'mod-unpub-err' }),
+  });
+
+  const republishMutation = useMutation({
+    mutationFn: ({ targetType, targetId, reason }) =>
+      republishContentV2({ targetType, targetId, reason }),
+    onSuccess: () => {
+      refreshAll();
+      setReviewNote('');
+      notify.success(tr('Đã xuất bản lại học liệu.'), '', { key: 'mod-repub-ok' });
+    },
+    onError: (err) => notify.apiError(err, tr('Không thể xuất bản lại'), { key: 'mod-repub-err' }),
   });
 
   const items = queueQuery.data?.items || [];
@@ -384,7 +403,7 @@ export default function AdminModerationV2Panel() {
       )}
 
       {queueQuery.isPending && !items.length ? (
-        <SakuraLoader variant="section" context="data" label={tr('Đang tải hàng đợi kiểm duyệt V2…')} delay={160} />
+        <SakuraLoader variant="section" context="data" label={tr('Đang tải hàng đợi kiểm duyệt…')} delay={160} />
       ) : queueQuery.isError && !items.length ? (
         <Card className="p-5">
           <ContextualErrorState compact error={queueQuery.error} onRetry={() => queueQuery.refetch()} />
@@ -394,11 +413,11 @@ export default function AdminModerationV2Panel() {
           <ContextualEmptyState
             variant={isFilterZero ? 'search' : 'compact'}
             illustration={isFilterZero ? 'search' : 'book'}
-            title={isFilterZero ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có mục kiểm duyệt V2 nào')}
+            title={isFilterZero ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có mục kiểm duyệt nào')}
             description={
               isFilterZero
                 ? tr('Thử chuyển trạng thái sang "Tất cả" hoặc thay đổi từ khóa để xem các mục kiểm duyệt.')
-                : tr('Các đề xuất và nội dung mới từ Tác giả nội dung sẽ hiển thị tại đây.')
+                : tr('Các đề xuất và nội dung mới từ Người biên soạn sẽ hiển thị tại đây.')
             }
             action={isFilterZero ? (
               <Button
@@ -420,7 +439,7 @@ export default function AdminModerationV2Panel() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           <section className="overflow-hidden rounded-2xl border border-rp-line bg-white">
             <div className="flex items-center justify-between border-b border-rp-line bg-rp-table-head px-4 py-3 text-xs font-semibold text-rp-text-2">
-              <span>{tr('Danh sách kiểm duyệt V2')}</span>
+              <span>{tr('Danh sách chờ kiểm duyệt')}</span>
               <span>{trf('Tổng {0}', { 0: queueQuery.data?.totalCount ?? items.length })}</span>
             </div>
             <ul className="max-h-[70vh] divide-y divide-[#f5efec] overflow-y-auto">
@@ -451,7 +470,7 @@ export default function AdminModerationV2Panel() {
                           </div>
                           <p className="truncate text-sm font-bold text-rp-text">{item.rowKey}</p>
                           <p className="text-[11px] text-rp-text-muted">
-                            #{item.requestId} · {item.authorName} · {formatSourceTypeLabel(item.sourceType, tr)}
+                            {item.authorName} · {formatSourceTypeLabel(item.sourceType, tr)}
                           </p>
                         </div>
                         <Badge tone={badgeMeta.tone} size="sm" icon={false}>{tr(badgeMeta.label)}</Badge>
@@ -500,7 +519,7 @@ export default function AdminModerationV2Panel() {
                     </Badge>
                     {detail.currentEntityPublishStatus && (
                       <Badge tone="info" size="sm" icon={false}>
-                        {formatApprovalStatusLabel(detail.currentEntityPublishStatus, tr)} · v{detail.currentEntityVersion ?? 1}
+                        {formatApprovalStatusLabel(detail.currentEntityPublishStatus, tr)}
                       </Badge>
                     )}
                   </div>
@@ -553,11 +572,11 @@ export default function AdminModerationV2Panel() {
                     rows={2}
                     value={reviewNote}
                     onChange={(e) => setReviewNote(e.target.value)}
-                    placeholder={tr('Nhập nhận xét chuyên môn, yêu cầu sửa hoặc lý do từ chối / ngừng xuất bản...')}
+                    placeholder={tr('Nhập góp ý chuyên môn, yêu cầu chỉnh sửa hoặc lý do ngừng xuất bản...')}
                   />
 
                   <Checkbox
-                    label={tr('Xác nhận đã kiểm tra bản quyền nội dung, tính chính xác học thuật và không vi phạm dữ liệu trước khi Xuất bản')}
+                    label={tr('Xác nhận đã kiểm tra bản quyền nội dung, tính chính xác học thuật và không vi phạm dữ liệu trước khi phê duyệt')}
                     checked={rightsConfirmed}
                     onChange={(e) => setRightsConfirmed(e.target.checked)}
                   />
@@ -578,44 +597,8 @@ export default function AdminModerationV2Panel() {
                         })
                       }
                     >
-                      {tr('Duyệt & Xuất bản')}
+                      {tr('Phê duyệt')}
                     </Button>
-
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={Check}
-                      disabled={moderateMutation.isPending}
-                      onClick={() =>
-                        moderateMutation.mutate({
-                          requestId: summary.requestId,
-                          decision: 'Approve',
-                          note: reviewNote,
-                          confirmed: rightsConfirmed,
-                        })
-                      }
-                    >
-                      {tr('Chỉ duyệt')}
-                    </Button>
-
-                    {summary.status === 'Approved' && detail.currentEntityPublishStatus !== 'Published' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={CheckCircle2}
-                        disabled={!rightsConfirmed || moderateMutation.isPending}
-                        onClick={() =>
-                          moderateMutation.mutate({
-                            requestId: summary.requestId,
-                            decision: 'Publish',
-                            note: reviewNote,
-                            confirmed: rightsConfirmed,
-                          })
-                        }
-                      >
-                        {tr('Xuất bản')}
-                      </Button>
-                    )}
 
                     <Button
                       variant="outline"
@@ -631,24 +614,7 @@ export default function AdminModerationV2Panel() {
                         })
                       }
                     >
-                      {tr('Yêu cầu sửa')}
-                    </Button>
-
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      icon={X}
-                      disabled={!reviewNote.trim() || moderateMutation.isPending}
-                      onClick={() =>
-                        moderateMutation.mutate({
-                          requestId: summary.requestId,
-                          decision: 'Reject',
-                          note: reviewNote.trim(),
-                          confirmed: false,
-                        })
-                      }
-                    >
-                      {tr('Từ chối')}
+                      {tr('Yêu cầu chỉnh sửa')}
                     </Button>
 
                     {detail.currentEntityPublishStatus === 'Published' && summary.targetEntityId && (
@@ -668,6 +634,27 @@ export default function AdminModerationV2Panel() {
                         {tr('Ngừng xuất bản')}
                       </Button>
                     )}
+
+                    {(detail.currentEntityPublishStatus === 'Unpublished' || summary.status === 'Unpublished') &&
+                      summary.targetEntityId &&
+                      mapUnpublishTargetType(summary.entityType) === 'Exam' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={Globe}
+                          disabled={republishMutation.isPending}
+                          loading={republishMutation.isPending}
+                          onClick={() =>
+                            republishMutation.mutate({
+                              targetType: 'Exam',
+                              targetId: summary.targetEntityId,
+                              reason: reviewNote.trim() || 'Xuất bản lại',
+                            })
+                          }
+                        >
+                          {tr('Xuất bản lại')}
+                        </Button>
+                      )}
                   </div>
                 </div>
               </div>

@@ -4,7 +4,7 @@ export function normalizeSrsCardType(rawType) {
 }
 
 export function formatSrsCardTypeLabel(rawType, tr = (s) => s) {
-  return tr(normalizeSrsCardType(rawType) === 'Kanji' ? 'Kanji' : 'Từ vựng');
+  return tr(normalizeSrsCardType(rawType) === 'Kanji' ? 'Hán tự' : 'Từ vựng');
 }
 
 const STUDY_MODE_LABELS = {

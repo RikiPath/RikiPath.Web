@@ -7,8 +7,10 @@ const FOCUSABLE =
 
 const activeTrapStack = [];
 let baseBodyOverflow = '';
+let baseHtmlOverflow = '';
+let lockedMainScroll = [];
 
-/** Traps Tab focus inside `ref`, closes on Escape (topmost layer only), restores focus and locks body scroll cleanly across stacked overlays. */
+/** Traps Tab focus inside `ref`, closes on Escape (topmost layer only), restores focus and locks body + app scroll cleanly across stacked overlays. */
 export function useFocusTrap(ref, { open, onEscape, initialFocusRef } = {}) {
   const escapeRef = useRef(onEscape);
   useEffect(() => {
@@ -22,7 +24,14 @@ export function useFocusTrap(ref, { open, onEscape, initialFocusRef } = {}) {
     const layerId = Symbol('focus-trap');
     if (activeTrapStack.length === 0) {
       baseBodyOverflow = document.body.style.overflow;
+      baseHtmlOverflow = document.documentElement.style.overflow;
       document.body.style.overflow = 'hidden';
+      document.documentElement.style.overflow = 'hidden';
+      lockedMainScroll = Array.from(document.querySelectorAll('.rp-main-scroll')).map((el) => {
+        const prev = el.style.overflowY;
+        el.style.overflowY = 'hidden';
+        return { el, prev };
+      });
     }
     activeTrapStack.push(layerId);
 
@@ -70,6 +79,11 @@ export function useFocusTrap(ref, { open, onEscape, initialFocusRef } = {}) {
       if (idx !== -1) activeTrapStack.splice(idx, 1);
       if (activeTrapStack.length === 0) {
         document.body.style.overflow = baseBodyOverflow;
+        document.documentElement.style.overflow = baseHtmlOverflow;
+        lockedMainScroll.forEach(({ el, prev }) => {
+          el.style.overflowY = prev;
+        });
+        lockedMainScroll = [];
       }
       if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
         previouslyFocused.focus({ preventScroll: true });

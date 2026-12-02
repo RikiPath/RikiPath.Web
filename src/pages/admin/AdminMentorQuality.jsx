@@ -142,7 +142,7 @@ export default function AdminMentorQuality() {
               <CustomSelect size="sm" fitContent value={month} onChange={(v) => setParam({ month: v, page: '' })}
                 options={monthOptions(tr, (s, p) => s.replace('{0}', p[0]).replace('{1}', p[1]))} aria-label={tr('Tháng thống kê')} />
               <CustomSelect size="sm" fitContent value={level} onChange={(v) => setParam({ level: v, page: '' })}
-                options={[{ value: '', label: tr('Tất cả cấp độ') }, ...(data?.levelOptions || []).map((l) => ({ value: l, label: l }))]} aria-label={tr('Cấp độ')} />
+                options={[{ value: '', label: tr('Tất cả') }, ...(data?.levelOptions || []).map((l) => ({ value: l, label: l }))]} aria-label={tr('Cấp độ')} />
             </div>
           )}
         />

@@ -1,5 +1,7 @@
 // Placement assessment workspace (attempt results and comparison).
 export const jaPlacementWorkspace = {
+  'Sẵn sàng khám phá năng lực?': '実力をチェックする準備はできましたか？',
+  'Bắt đầu bài đánh giá để nhận phân tích chi tiết và lộ trình học phù hợp.': '診断を始めて、詳しい分析と自分に合った学習ロードマップを受け取りましょう。',
   'Chưa đủ dữ liệu so sánh': '比較に十分なデータがありません',
   'Hai lượt chưa có cấp độ và kỹ năng được chấm chung.': '2回の受験に共通して採点されたレベル・技能がありません。',
   'Lần 1': '1回目',
@@ -24,7 +26,6 @@ export const jaPlacementWorkspace = {
   'Đúng · Sai · Bỏ trống': '正解・不正解・未回答',
   '{0}/{1} câu chưa đánh giá': '{1}問中{0}問は未評価',
   '{0} câu trong đề': '全{0}問',
-  'Thời gian làm bài': '解答時間',
   'Phạm vi: {0}': '範囲：{0}',
   'Chưa có kết quả đánh giá': '評価結果はまだありません',
   'Kỹ năng nổi bật': '得意な技能',
