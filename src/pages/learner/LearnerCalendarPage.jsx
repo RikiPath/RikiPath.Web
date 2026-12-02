@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -14,7 +14,6 @@ import SakuraCalendar from '@/features/scheduling/components/SakuraCalendar.jsx'
 import { CALENDAR_CATEGORIES, getToneMeta, toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
 import { notificationDestination } from '@/features/notifications/utils/notificationDedupe.js';
 import { useWorkspaceCalendar } from '@/features/calendar/hooks/useWorkspaceCalendar.js';
-import { displayCourseTitle } from '@/features/calendar/utils/calendarEventsModel.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
 import {
@@ -31,12 +30,10 @@ import { IllustratedPageHeader } from '@/features/learner-ui';
 export default function LearnerCalendarPage() {
   const { tr, trf } = useLocale();
   const [anchorKey, setAnchorKey] = useState(() => toVnDateKey(new Date()));
-  const [selectedCohortFilter, setSelectedCohortFilter] = useState('ALL');
 
   const calendar = useWorkspaceCalendar({ roleKey: 'Learner', anchorKey });
   const {
     events,
-    courses,
     summary,
     partialErrors,
     hardError,
@@ -44,39 +41,6 @@ export default function LearnerCalendarPage() {
     isFetching,
     refetchAll,
   } = calendar;
-
-  const cohortOptions = useMemo(() => {
-    const active = courses.filter((c) => c && c.status !== 'Cancelled' && c.status !== 'Transferred');
-    const nameCounts = new Map();
-    active.forEach((c) => {
-      const base = displayCourseTitle(c, tr('Lớp học nhóm'));
-      nameCounts.set(base, (nameCounts.get(base) || 0) + 1);
-    });
-    const map = new Map();
-    active.forEach((c) => {
-      const key = c.cohortId ? `cohort-${c.cohortId}` : `course-${c.id}`;
-      if (!map.has(key)) {
-        const base = displayCourseTitle(c, tr('Lớp học nhóm'));
-        const duplicateName = (nameCounts.get(base) || 0) > 1 && c.mentorName;
-        map.set(key, {
-          key,
-          cohortId: c.cohortId,
-          courseId: c.id,
-          label: duplicateName ? `${base} (${c.mentorName})` : base,
-        });
-      }
-    });
-    return [...map.values()];
-  }, [courses, tr]);
-
-  const filteredEvents = useMemo(() => {
-    if (selectedCohortFilter === 'ALL') return events;
-    return events.filter((ev) => {
-      if (ev.eventType === 'srs') return true;
-      const evKey = ev.cohortId ? `cohort-${ev.cohortId}` : ev.courseId ? `course-${ev.courseId}` : null;
-      return evKey === selectedCohortFilter;
-    });
-  }, [events, selectedCohortFilter]);
 
   const { liveSessions, upcomingSessions, scheduleNotifications = [] } = summary;
 
@@ -156,40 +120,6 @@ export default function LearnerCalendarPage() {
           </div>
         )}
 
-        {/* Class Filter Pills (only when learner has > 1 class) */}
-        {cohortOptions.length > 1 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-rp-text-muted">{tr('Lọc theo lớp:')}</span>
-            <button
-              type="button"
-              onClick={() => setSelectedCohortFilter('ALL')}
-              className={cx(
-                'rp-focus rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
-                selectedCohortFilter === 'ALL'
-                  ? 'bg-rp-brand-pressed text-white'
-                  : 'border border-rp-line bg-rp-surface text-rp-text-2 hover:border-rp-brand-border',
-              )}
-            >
-              {tr('Tất cả lớp')}
-            </button>
-            {cohortOptions.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => setSelectedCohortFilter(c.key)}
-                className={cx(
-                  'rp-focus rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
-                  selectedCohortFilter === c.key
-                    ? 'bg-rp-brand-pressed text-white'
-                    : 'border border-rp-line bg-rp-surface text-rp-text-2 hover:border-rp-brand-border',
-                )}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Main Workspace Grid */}
         {isLoading ? (
           <Card className="p-8">
@@ -206,27 +136,8 @@ export default function LearnerCalendarPage() {
         ) : (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-2.5">
-              {selectedCohortFilter !== 'ALL' && filteredEvents.length === 0 && (
-                <div
-                  data-testid="learner-calendar-empty-filter-hint"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rp-line bg-[#FCFAFB] px-3.5 py-2 text-[12px]"
-                >
-                  <span className="font-medium text-rp-text-2">
-                    {tr('Không có lịch học khớp với bộ lọc đang chọn.')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCohortFilter('ALL');
-                    }}
-                    className="rp-underline font-semibold text-rp-brand-strong"
-                  >
-                    {tr('Xóa bộ lọc')}
-                  </button>
-                </div>
-              )}
               <SakuraCalendar
-                events={filteredEvents}
+                events={events}
                 audience="learner"
                 anchorKey={anchorKey}
                 onAnchorChange={setAnchorKey}

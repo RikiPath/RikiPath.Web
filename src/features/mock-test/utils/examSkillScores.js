@@ -8,6 +8,9 @@ export const COMPARE_SERIES_COLORS = Object.freeze({
   after: '#E05A7A',
 });
 
+// Single result with several JLPT levels: one clearly distinct colour per level series (radar, legend, level chips).
+export const LEVEL_SERIES_COLORS = Object.freeze([COMPARE_SERIES_COLORS.after, '#3B82F6', '#F59E0B', '#8B5CF6']);
+
 export function classifyCompareGroupKey(examKind) {
   const k = String(examKind || '').toLowerCase();
   if (k === 'placement') return 'PLACEMENT';

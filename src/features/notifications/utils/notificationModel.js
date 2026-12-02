@@ -225,6 +225,11 @@ export function classifyNotification(item) {
   const link = String(item?.linkUrl || '').trim().toLowerCase();
   const text = `${title} ${message}`;
 
+  // Transfer workflow notifications are historical records; the workflow is retired.
+  if (type === 'cohorttransfer') {
+    return buildClassifiedMeta('neutral', false, 'bell', buildStatusBadge('unavailable', 'Không còn khả dụng', 'neutral'));
+  }
+
   const rawActionStatus = String(item?.actionStatus || '').trim().toLowerCase();
   const isUnavailable = item?.entityExists === false || rawActionStatus === 'unavailable';
   if (isUnavailable) {
@@ -244,6 +249,18 @@ export function classifyNotification(item) {
     );
     return buildClassifiedMeta(category, pending, 'clipboard-list', statusBadge);
   }
+
+  // New in-class quiz: Sakura "work to do" presentation (never success green); it is informational and is
+  // not counted as an actionable task (completed/overdue quizzes must never inflate the badge).
+  if (type === 'classquiz') {
+    return buildClassifiedMeta('sakura', false, 'clipboard-check');
+  }
+
+  // JLPT retake support: green only once approved, red when rejected; plan notices are Sakura info.
+  if (type === 'retakesupportapproved') return buildClassifiedMeta('success', false, 'clipboard-check');
+  if (type === 'retakesupportrejected') return buildClassifiedMeta('danger', false, 'clipboard-check');
+  if (type === 'retakesupportplanrequired') return buildClassifiedMeta('sakura', true, 'clipboard-list');
+  if (type === 'retakesupportplanpublished') return buildClassifiedMeta('sakura', false, 'clipboard-list');
 
   // Open-class and upcoming-session notices share Sakura presentation, including
   // legacy servers that still send an info/neutral semantic category.
@@ -332,7 +349,6 @@ export function classifyNotification(item) {
     || type.includes('reminder')
     || (type === 'mentorverification' && /chờ duyệt|chờ xét duyệt|gửi lại xét duyệt/.test(text))
     || (type === 'mentorschedule' && link.startsWith('/admin/'))
-    || (type === 'cohorttransfer' && link.startsWith('/admin/'))
     || (type === 'cohortschedulerequest' && link.startsWith('/admin/') && !/đã dời lịch|đã được hủy/.test(title))
     || (type === 'courseschedulerequest' && link.startsWith('/admin/'))
     || /sắp đến hạn|đến hạn|chờ xét duyệt|chờ duyệt|cần xem xét|cần kiểm duyệt|khiếu nại|yêu cầu điều chỉnh/.test(text)
@@ -357,6 +373,7 @@ export function classifyNotification(item) {
  */
 export function isNotificationActionable(item) {
   if (!item || isRetiredSessionNotification(item)) return false;
+  if (String(item.type || '').trim().toLowerCase() === 'cohorttransfer') return false;
   if (isHomeworkAssignmentNotice(item)) {
     return classifyNotification(item).actionRequired;
   }
@@ -389,6 +406,23 @@ export function resolveNotificationNavigation(item, currentRole = null) {
   const roleKey = normalizeRoleKey(currentRole);
   const fallbackUrl = roleHomeFor(roleKey);
   const rawUrl = String(item?.linkUrl || '').trim();
+
+  if (String(item?.type || '').trim().toLowerCase() === 'cohorttransfer') {
+    const url = roleKey === 'Admin'
+      ? '/admin/study-courses/?section=cohorts'
+      : roleKey === 'Mentor'
+        ? '/mentor-study-courses/'
+        : '/my-courses/';
+    return {
+      url,
+      allowed: true,
+      unavailable: false,
+      fallbackUrl,
+      entityType: 'CohortTransfer',
+      entityId: item?.entityId != null ? String(item.entityId) : null,
+      reason: '',
+    };
+  }
 
   const rawActionStatus = String(item?.actionStatus || '').trim().toLowerCase();
   if (item?.entityExists === false || rawActionStatus === 'unavailable') {
@@ -537,12 +571,21 @@ export function resolveInvalidationKeysForNotification(item) {
   const path = String(item?.linkUrl || '').trim().toLowerCase().split(/[?#]/, 1)[0];
   const keys = [];
 
+  if (type === 'classquiz') {
+    return [['class-quiz'], ['course-competency'], ['learner-cohort-workspace', 'homeworks']];
+  }
+
+  if (type.startsWith('retakesupport')) {
+    return [['learner-cohort-workspace'], ['mentor-class-workspace'], ['admin-retake-support']];
+  }
+
   if (type === 'homework' || path.startsWith('/homework') || path.startsWith('/mentor-homework')
     || path.startsWith('/mentor-grading')) {
     return [
       ['homework-hub'], ['learner-cohort-workspace', 'homeworks'],
       ['mentor-overview-homework'], ['learner', 'analytics-feed', 'homework'],
       ['workspace-calendar', 'homeworks'], ['workspace-calendar', 'mentor-homework'],
+      ['course-competency'],
     ];
   }
 
@@ -575,15 +618,12 @@ export function resolveInvalidationKeysForNotification(item) {
       ['admin-pending-slots'],
       ['admin-mentor-slots'],
       ['admin-mentor-calendar'],
+      ['course-competency'],
     );
   }
 
   if (type === 'mentorverification' || type === 'mentorverificationresult' || path.includes('mentor-verifications') || path.includes('mentor-profile')) {
     keys.push(['admin-mentor-verifications'], ['admin-mentors'], ['mentor-profile'], ['admin-dashboard']);
-  }
-
-  if (type === 'cohorttransfer' || path.includes('cohort-transfers')) {
-    keys.push(['admin-cohort-transfers'], ['admin-cohorts'], ['learner-cohort-workspace'], ['mentor-cohorts']);
   }
 
   if (type === 'cohortschedulerequest' || type === 'courseschedulerequest' || path.includes('schedule-requests')) {
@@ -617,6 +657,7 @@ export function resolveInvalidationKeysForNotification(item) {
       ['learner-courses-summary'],
       ['workspace-calendar', 'courses'],
       ['workspace-calendar', 'mentor-cohorts'],
+      ['course-competency'],
     );
   }
 

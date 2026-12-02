@@ -35,15 +35,13 @@ import {
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
+  DataPanel,
   DataRefreshBoundary,
-  DataTable,
-  FeatureIcon,
   Field,
   IconButton,
   Input,
   Modal,
   PageContainer,
-  PageHeader,
   Radio,
   SakuraLoader,
   Tabs,
@@ -51,19 +49,21 @@ import {
   UnifiedToolbar,
   confirmAction,
   notify,
+  useDebouncedValue,
 } from '@/components/ui';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import {
+  AdminDataTable,
+  AdminIconAction,
+  AdminRowActions,
+  AdminStatusBadge,
+} from '@/features/admin/components/AdminPrimitives.jsx';
+import { getContentStatusMeta } from '@/features/content-author/utils/contentStatusModel.js';
 import { ORDERING_TYPE, normalizeKeys, statuses, withRowId } from '@/features/content-author/utils/contentModel.js';
 import { useLocale } from '@/locales/locale.js';
 import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
 
 const endpoint = '/content-author/manual';
-
-const STATUS_BADGE_TONES = {
-  Draft: 'neutral',
-  PendingReview: 'warning',
-  Approved: 'success',
-  Rejected: 'danger',
-};
 
 const orderingType = ORDERING_TYPE;
 const emptyOrderingParts = [{ uiId: 'first', text: '' }, { uiId: 'second', text: '' }];
@@ -133,7 +133,7 @@ function AudioUploadField({ data, change, error }) {
       if (file.size > 25 * 1024 * 1024) {
         return Promise.reject(new Error('Tệp âm thanh tối đa 25 MB.'));
       }
-      notify.loading('Đang tải tệp âm thanh MP3…', '', { key: 'manual-audio-upload', maxWaitMs: 30000 });
+      notify.loading('Đang tải tệp âm thanh…', '', { key: 'manual-audio-upload', maxWaitMs: 30000 });
       return uploadListeningAudio(file);
     },
     onSuccess: (result) => {
@@ -145,7 +145,7 @@ function AudioUploadField({ data, change, error }) {
 
   return (
     <div className="space-y-2 rounded-xl border border-rp-line bg-rp-bg-2/50 p-3.5">
-      <Field label={tr('Đường dẫn tệp âm thanh (MP3)')} error={error}>
+      <Field label={tr('Đường dẫn tệp âm thanh (MP3 / WAV)')} error={error}>
         <Input
           type="url"
           value={data.audioUrl ?? ''}
@@ -160,10 +160,10 @@ function AudioUploadField({ data, change, error }) {
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-rp-line bg-white px-3 py-1.5 text-xs font-semibold text-rp-brand-strong hover:border-rp-brand-border">
           <Upload className="h-3.5 w-3.5" />
-          <span>{upload.isPending ? tr('Đang tải MP3…') : tr('Tải tệp MP3 từ máy')}</span>
+          <span>{upload.isPending ? tr('Đang tải âm thanh…') : tr('Tải tệp MP3 / WAV từ máy')}</span>
           <input
             type="file"
-            accept=".mp3,audio/mpeg"
+            accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav"
             className="sr-only"
             disabled={upload.isPending}
             onChange={(event) => {
@@ -173,7 +173,7 @@ function AudioUploadField({ data, change, error }) {
             }}
           />
         </label>
-        <span className="text-[11.5px] text-rp-text-muted">{tr('Định dạng .mp3, tối đa 25 MB.')}</span>
+        <span className="text-[11.5px] text-rp-text-muted">{tr('Định dạng .mp3 hoặc .wav, tối đa 25 MB.')}</span>
       </div>
     </div>
   );
@@ -760,9 +760,11 @@ export function ContentForm({
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="brand" size="sm" icon={false}>{tr(definitions[type]?.label || type)}</Badge>
           {record?.status && (
-            <Badge tone={STATUS_BADGE_TONES[record.status] || 'neutral'} size="sm" icon={false}>
-              {tr(statuses[record.status]?.label ?? record.status)}
-            </Badge>
+            <AdminStatusBadge
+              status={record.status}
+              label={tr(getContentStatusMeta(record.status).label)}
+              tone={getContentStatusMeta(record.status).tone}
+            />
           )}
         </div>
         <Button
@@ -1049,7 +1051,7 @@ export function ContentForm({
   );
 }
 
-export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pageName, children, examOnly = false, fixedType }) {
+export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pageName, children, examOnly = false, fixedType, embedded = false }) {
   const { tr, trf } = useLocale();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1064,6 +1066,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
 
   const [activeLevel, setActiveLevel] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearchTerm = useDebouncedValue(searchTerm, 300);
   const [approvalFilter, setApprovalFilter] = useState('');
   const [sortBy, setSortBy] = useState('updated_desc');
 
@@ -1094,7 +1097,6 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         signal,
       }),
     staleTime: 60_000,
-    refetchInterval: 90_000,
     refetchOnWindowFocus: true,
   });
 
@@ -1122,7 +1124,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
 
   const visibleItems = useMemo(() => {
     const raw = Array.isArray(list.data) ? list.data : [];
-    const q = searchTerm.trim().toLowerCase();
+    const q = debouncedSearchTerm.trim().toLowerCase();
     const filtered = raw.filter((item) => {
       if (activeLevel !== 'ALL' && String(item.certificateLevelId) !== String(activeLevel)) return false;
       if (!q) return true;
@@ -1138,7 +1140,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
       const db = new Date(b.updatedAt || b.submittedAt || 0).getTime();
       return db - da || (b.id - a.id);
     });
-  }, [list.data, activeLevel, searchTerm, sortBy]);
+  }, [list.data, activeLevel, debouncedSearchTerm, sortBy]);
 
   const detail = useQuery({
     queryKey: ['manual-content-detail', user?.userId, editor?.id],
@@ -1156,7 +1158,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
     await Promise.all([
       savedId ? queryClient.invalidateQueries({ queryKey: ['manual-content-detail', user?.userId, savedId] }) : Promise.resolve(),
       queryClient.invalidateQueries({ queryKey: listPrefix }),
-      queryClient.invalidateQueries({ queryKey: ['my-content-approvals'] }),
+      queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] }),
       queryClient.invalidateQueries({ queryKey: ['author-import-batches'] }),
       invalidateSidebarCounters(queryClient),
     ]);
@@ -1301,11 +1303,16 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
       header: tr('Trạng thái'),
       align: 'center',
       compact: true,
-      render: (row) => (
-        <Badge tone={STATUS_BADGE_TONES[row.status] || 'neutral'} size="sm" icon={false}>
-          {tr(statuses[row.status]?.label ?? row.status)}
-        </Badge>
-      ),
+      render: (row) => {
+        const statusMeta = getContentStatusMeta(row.status);
+        return (
+          <AdminStatusBadge
+            status={row.status}
+            label={tr(statusMeta.label)}
+            tone={statusMeta.tone}
+          />
+        );
+      },
     },
     {
       key: 'updatedAt',
@@ -1334,77 +1341,77 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
 
   return (
     <PageContainer as="div" data-page={pageName} width="default" className="space-y-5">
-      <PageHeader
-        eyebrow={tr('Biên soạn học liệu')}
-        title={
-          <span className="inline-flex items-center gap-2.5">
-            <FeatureIcon feature={examOnly ? 'mock' : fixedType === 'Lesson' ? 'lesson' : 'writing'} size="lg" />
-            <span>{tr(heading)}</span>
-          </span>
-        }
-        description={
-          examOnly
-            ? tr('Soạn đề thi thử theo từng phần thi Quản trị viên đã cấu hình, xem trước và gửi duyệt.')
-            : fixedType === 'Lesson'
-              ? tr('Tạo, chỉnh sửa bài học theo từng chứng chỉ và cấp độ (N5–N1), gắn chủ đề và tệp âm thanh.')
-              : tr('Soạn thảo bài học, từ vựng, Hán tự, ngữ pháp, bài tập và đề thi; lưu bản nháp hoặc gửi duyệt.')
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/bulk-import/?view=history"
-              className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text-2 hover:border-rp-brand-border"
-            >
-              <History className="h-4 w-4" />
-              <span>{tr('Lịch sử nhập liệu')}</span>
-            </Link>
-            <Link
-              to="/bulk-import/"
-              className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text-2 hover:border-rp-brand-border"
-            >
-              <FolderUp className="h-4 w-4" />
-              <span>{tr('Nhập Excel')}</span>
-            </Link>
-            {authoringMode === 'legacy' && (
-              <Button
-                icon={Plus}
-                disabled={!defaultCreateLevelId || save.isPending || send.isPending}
-                onClick={handleOpenCreate}
-                data-testid="create-author-item-btn"
+      {!embedded && (
+        <AuthorPageHeaderCard
+          feature={examOnly ? 'mock' : fixedType === 'Lesson' ? 'lesson' : 'writing'}
+          eyebrow={tr('Biên soạn học liệu')}
+          title={tr(heading)}
+          description={
+            examOnly
+              ? tr('Soạn đề thi thử theo từng phần thi Quản trị viên đã cấu hình, xem trước và gửi duyệt.')
+              : fixedType === 'Lesson'
+                ? tr('Tạo, chỉnh sửa bài học theo từng chứng chỉ và cấp độ (N5–N1), gắn chủ đề và tệp âm thanh.')
+                : tr('Soạn thảo bài học, từ vựng, Hán tự, ngữ pháp, bài tập và đề thi; lưu bản nháp hoặc gửi duyệt.')
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/bulk-import/?view=history"
+                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text-2 hover:border-rp-brand-border"
               >
-                {examOnly ? tr('Thêm đề thi') : fixedType === 'Lesson' ? tr('Thêm bài học') : tr('Tạo học liệu')}
-              </Button>
-            )}
-          </div>
-        }
-      />
+                <History className="h-4 w-4" />
+                <span>{tr('Lịch sử nhập liệu')}</span>
+              </Link>
+              <Link
+                to="/bulk-import/"
+                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text-2 hover:border-rp-brand-border"
+              >
+                <FolderUp className="h-4 w-4" />
+                <span>{tr('Nhập dữ liệu')}</span>
+              </Link>
+              {authoringMode === 'legacy' && (
+                <Button
+                  icon={Plus}
+                  disabled={!defaultCreateLevelId || save.isPending || send.isPending}
+                  onClick={handleOpenCreate}
+                  data-testid="create-author-item-btn"
+                >
+                  {examOnly ? tr('Thêm đề thi') : fixedType === 'Lesson' ? tr('Thêm bài học') : tr('Tạo học liệu')}
+                </Button>
+              )}
+            </div>
+          }
+        />
+      )}
 
       {!examOnly && !fixedType && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs
-            variant="pill"
-            value={authoringMode}
-            onChange={setAuthoringMode}
-            tabs={[
-              { value: 'skill-studio', label: tr('Soạn câu hỏi 5 kỹ năng + AI'), icon: Sparkles },
-              { value: 'legacy', label: tr('Soạn giáo trình / Luyện tập') },
-            ]}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/question-bank"
-              className="rp-focus inline-flex h-9 items-center rounded-rp-input border border-rp-line bg-white px-3 text-xs font-semibold text-rp-text-2 hover:border-rp-brand-border"
-            >
-              {tr('Mở Ngân hàng câu hỏi')}
-            </Link>
-            <Link
-              to="/exam-builder"
-              className="rp-focus inline-flex h-9 items-center rounded-rp-input border border-rp-line bg-white px-3 text-xs font-semibold text-rp-text-2 hover:border-rp-brand-border"
-            >
-              {tr('Mở Trình tạo đề thi')}
-            </Link>
+        <DataPanel compact padding="sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Tabs
+              variant="pill"
+              value={authoringMode}
+              onChange={setAuthoringMode}
+              tabs={[
+                { value: 'skill-studio', label: tr('Soạn câu hỏi 5 kỹ năng + AI'), icon: Sparkles },
+                { value: 'legacy', label: tr('Soạn giáo trình / Luyện tập') },
+              ]}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/question-bank"
+                className="rp-focus inline-flex h-9 items-center rounded-rp-input border border-rp-line bg-white px-3 text-xs font-semibold text-rp-text-2 hover:border-rp-brand-border"
+              >
+                {tr('Mở Ngân hàng câu hỏi')}
+              </Link>
+              <Link
+                to="/exam-builder"
+                className="rp-focus inline-flex h-9 items-center rounded-rp-input border border-rp-line bg-white px-3 text-xs font-semibold text-rp-text-2 hover:border-rp-brand-border"
+              >
+                {tr('Mở Trình tạo đề thi')}
+              </Link>
+            </div>
           </div>
-        </div>
+        </DataPanel>
       )}
 
       {!examOnly && !fixedType && authoringMode === 'skill-studio' ? (
@@ -1415,7 +1422,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
           }}
           onSubmitted={() => {
             queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] });
-            queryClient.invalidateQueries({ queryKey: ['my-content-approvals'] });
+            queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
             invalidateSidebarCounters(queryClient);
           }}
         />
@@ -1431,9 +1438,9 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
                   value: searchTerm,
                   onChange: (e) => setSearchTerm(e.target.value),
                   onClear: () => setSearchTerm(''),
-                  placeholder: 'Tìm theo tên, chủ đề hoặc tên tệp…',
-                  ariaLabel: 'Tìm kiếm học liệu',
-                  className: 'sm:max-w-[220px]',
+                  placeholder: tr('Tìm theo tên, chủ đề hoặc tên tệp…'),
+                  ariaLabel: tr('Tìm kiếm học liệu'),
+                  className: 'sm:max-w-[240px]',
                 }
               : undefined
           }
@@ -1442,7 +1449,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
               {!examOnly && !fixedType && (
                 <CustomSelect
                   fitContent
-                  size="sm"
+                  size="md"
                   value={type}
                   aria-label={tr('Loại học liệu')}
                   onChange={(value) => {
@@ -1461,7 +1468,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
                 <>
                   <CustomSelect
                     fitContent
-                    size="sm"
+                    size="md"
                     value={String(activeLevel)}
                     aria-label={tr('Cấp độ')}
                     onChange={(val) => {
@@ -1469,7 +1476,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
                       openEditor(null);
                     }}
                     options={[
-                      { value: 'ALL', label: tr('Tất cả') },
+                      { value: 'ALL', label: tr('Tất cả cấp độ') },
                       ...levels.map((lvl) => ({
                         value: String(lvl.id),
                         label: lvl.code,
@@ -1479,19 +1486,19 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
 
                   <CustomSelect
                     fitContent
-                    size="sm"
+                    size="md"
                     value={approvalFilter}
                     aria-label={tr('Trạng thái')}
                     onChange={setApprovalFilter}
                     options={[
-                      { value: '', label: tr('Tất cả') },
+                      { value: '', label: tr('Tất cả trạng thái') },
                       ...Object.entries(statuses).map(([value, s]) => ({ value, label: tr(s.label) })),
                     ]}
                   />
 
                   <CustomSelect
                     fitContent
-                    size="sm"
+                    size="md"
                     value={sortBy}
                     aria-label={tr('Sắp xếp')}
                     onChange={setSortBy}
@@ -1505,20 +1512,33 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
             </>
           }
           actions={
-            hasFilters ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={X}
-                onClick={() => {
-                  setActiveLevel('ALL');
-                  setSearchTerm('');
-                  setApprovalFilter('');
-                }}
-              >
-                {tr('Xóa bộ lọc')}
-              </Button>
-            ) : null
+            <div className="flex flex-wrap items-center gap-2">
+              {embedded && (
+                <Button
+                  size="sm"
+                  icon={Plus}
+                  disabled={!defaultCreateLevelId || save.isPending || send.isPending}
+                  onClick={handleOpenCreate}
+                  data-testid="create-author-item-btn"
+                >
+                  {examOnly ? tr('Thêm đề thi') : tr('Tạo học liệu')}
+                </Button>
+              )}
+              {hasFilters && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={X}
+                  onClick={() => {
+                    setActiveLevel('ALL');
+                    setSearchTerm('');
+                    setApprovalFilter('');
+                  }}
+                >
+                  {tr('Xóa bộ lọc')}
+                </Button>
+              )}
+            </div>
           }
           refresh={{
             onRefresh: handleRefresh,
@@ -1554,70 +1574,74 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         errorTitle={tr('Chưa tải được danh sách học liệu')}
         onRetry={() => list.refetch()}
       >
-        <DataTable
-          columns={columns}
-          rows={visibleItems}
-          pageSize={10}
-          itemLabel={tr('học liệu')}
-          caption={tr(heading)}
-          empty={
-            <ContextualEmptyState
-              variant={hasFilters ? 'search' : 'compact'}
-              illustration={hasFilters ? 'search' : 'book'}
-              title={
-                hasFilters
-                  ? tr('Không tìm thấy học liệu phù hợp bộ lọc.')
-                  : trf('Chưa có {0} nào trong danh sách của bạn.', {
-                      0: tr(definitions[type]?.label || 'học liệu').toLowerCase(),
-                    })
-              }
-              description={
-                hasFilters
-                  ? tr('Thử đổi cấp độ, xóa từ khóa hoặc chuyển sang trạng thái khác.')
-                  : tr('Nhấn nút tạo mới để soạn bản nháp đầu tiên hoặc nhập hàng loạt từ Excel.')
-              }
-              actionLabel={hasFilters ? tr('Xóa bộ lọc') : tr('Tạo học liệu')}
-              onAction={() => {
-                if (hasFilters) {
-                  setActiveLevel('ALL');
-                  setSearchTerm('');
-                  setApprovalFilter('');
-                } else {
-                  handleOpenCreate();
+        <DataPanel noPadding>
+          <AdminDataTable
+            columns={columns}
+            rows={visibleItems}
+            pageSize={10}
+            itemLabel={tr('học liệu')}
+            caption={tr(heading)}
+            empty={
+              <ContextualEmptyState
+                variant={hasFilters ? 'search' : 'compact'}
+                illustration={hasFilters ? 'search' : 'book'}
+                title={
+                  hasFilters
+                    ? tr('Không tìm thấy học liệu phù hợp bộ lọc.')
+                    : trf('Chưa có {0} nào trong danh sách của bạn.', {
+                        0: tr(definitions[type]?.label || 'học liệu').toLowerCase(),
+                      })
                 }
-              }}
-            />
-          }
-          rowActions={(row) => (
-            <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
-              <Button size="sm" variant="ghost" icon={Eye} onClick={() => setPreviewItem(row)}>
-                {tr('Xem trước')}
-              </Button>
-              <Button size="sm" variant="outline" icon={row.status === 'PendingReview' ? Eye : Pencil} onClick={() => openEditor(row)}>
-                {row.status === 'PendingReview' ? tr('Xem') : row.status === 'Approved' ? tr('Tạo bản sửa') : tr('Sửa')}
-              </Button>
-              {row.status === 'Draft' && (
-                <Button
-                  size="sm"
-                  icon={Send}
-                  disabled={send.isPending || editor?.id === row.id}
-                  onClick={() => send.mutate(row.id)}
-                >
-                  {tr('Gửi duyệt')}
-                </Button>
-              )}
-              {(row.status === 'Draft' || row.status === 'Rejected') && (
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  icon={Trash2}
-                  label={tr('Xóa bản nháp')}
-                  onClick={() => setDeleteTarget(row)}
+                description={
+                  hasFilters
+                    ? tr('Thử đổi cấp độ, xóa từ khóa hoặc chuyển sang trạng thái khác.')
+                    : tr('Nhấn nút tạo mới để soạn bản nháp đầu tiên hoặc nhập hàng loạt từ gói dữ liệu.')
+                }
+                actionLabel={hasFilters ? tr('Xóa bộ lọc') : tr('Tạo học liệu')}
+                onAction={() => {
+                  if (hasFilters) {
+                    setActiveLevel('ALL');
+                    setSearchTerm('');
+                    setApprovalFilter('');
+                  } else {
+                    handleOpenCreate();
+                  }
+                }}
+              />
+            }
+            rowActions={(row) => (
+              <AdminRowActions>
+                <AdminIconAction
+                  action="preview"
+                  label={tr('Xem trước')}
+                  onClick={() => setPreviewItem(row)}
                 />
-              )}
-            </div>
-          )}
-        />
+                <AdminIconAction
+                  action={row.status === 'PendingReview' ? 'view' : row.status === 'Approved' ? 'version' : 'edit'}
+                  label={row.status === 'PendingReview' ? tr('Xem chi tiết') : row.status === 'Approved' ? tr('Tạo bản sửa') : tr('Chỉnh sửa')}
+                  onClick={() => openEditor(row)}
+                />
+                {row.status === 'Draft' && (
+                  <AdminIconAction
+                    action="submit"
+                    tone="brand"
+                    label={tr('Gửi duyệt')}
+                    disabled={send.isPending || editor?.id === row.id}
+                    onClick={() => send.mutate(row.id)}
+                  />
+                )}
+                {(row.status === 'Draft' || row.status === 'Rejected') && (
+                  <AdminIconAction
+                    action="delete"
+                    tone="danger"
+                    label={tr('Xóa bản nháp')}
+                    onClick={() => setDeleteTarget(row)}
+                  />
+                )}
+              </AdminRowActions>
+            )}
+          />
+        </DataPanel>
       </DataRefreshBoundary>
 
       {/* Editor Modal */}
@@ -1626,6 +1650,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         onClose={() => openEditor(null)}
         title={editor?.id ? tr('Chỉnh sửa mục học liệu') : tr('Tạo mục học liệu mới')}
         size="xl"
+        variant="workspace"
       >
         {editor && lookupsQuery.data && (editor.id ? (
           detail.data ? (
@@ -1664,6 +1689,7 @@ export function ManualContentWorkspace({ heading = 'Biên soạn nội dung', pa
         onClose={() => setPreviewItem(null)}
         title={previewItem ? `${tr('Xem trước')}: ${previewItem.rowKey}` : ''}
         size="lg"
+        variant="detail"
         footer={
           <div className="flex justify-end gap-2">
             {previewItem && previewItem.status !== 'PendingReview' && (

@@ -1179,7 +1179,7 @@ export function Tabs({
                       ? (!ready
                           ? (segmented ? 'bg-rp-tab-active-bg text-rp-brand-strong' : 'bg-rp-tab-active-bg text-rp-brand-strong')
                           : 'text-rp-brand-strong')
-                      : 'text-rp-text-muted hover:text-rp-text',
+                      : 'text-rp-text-muted hover:bg-rp-brand-tint/45 hover:text-rp-brand-strong',
                   ),
             )}
           >

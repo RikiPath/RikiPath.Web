@@ -1,151 +1,114 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Star } from 'lucide-react';
+import { getCohortMentorReviews } from '@/features/cohorts/api/cohortApi';
 import {
-  getCohortMentorReviews,
-  submitCohortMentorReview,
-  updateCohortMentorReview,
-} from '@/features/cohorts/api/cohortApi';
-import { errorMessage as formatApiError } from '@/api/apiErrors';
-import {
-  Banner,
   Button,
   Card,
-  ContextualEmptyState,
   ContextualErrorState,
-  CustomSelect,
-  Field,
+  RatingStars,
   SakuraLoader,
-  Textarea,
   UserAvatar,
 } from '@/components/ui';
 import { useAsyncResource } from '@/hooks/useAsyncResource.js';
 import { reviewableMentors } from '@/features/cohorts/utils/completionHelpers';
 import { useLocale } from '@/locales/locale.js';
-
-function ReviewForm({ courseId, mentor, existing, busy, onRun, onSaved }) {
-  const { tr } = useLocale();
-  const [rating, setRating] = useState(existing?.rating ?? 0);
-  const [comment, setComment] = useState(existing?.comment ?? '');
-  const [error, setError] = useState('');
-
-  const ratingOptions = [{ value: '0', label: tr('Chọn số sao') }, ...[5, 4, 3, 2, 1].map((n) => ({
-    value: String(n),
-    label: `${'★'.repeat(n)} (${n})`,
-  }))];
-
-  return (
-    <form
-      className="space-y-3 rounded-xl border border-rp-line bg-rp-bg-2/60 p-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError('');
-        onRun(
-          async () => {
-            try {
-              if (existing?.id) await updateCohortMentorReview(courseId, existing.id, { rating, comment });
-              else await submitCohortMentorReview(courseId, { mentorId: mentor.mentorId, rating, comment });
-            } catch (err) {
-              setError(formatApiError(err, tr('Chưa gửi được đánh giá.')));
-              throw err;
-            }
-            onSaved();
-          },
-          existing?.id ? 'Đã cập nhật đánh giá Giáo viên.' : 'Cảm ơn bạn đã đánh giá Giáo viên.',
-        );
-      }}
-    >
-      <div className="flex items-center gap-2.5">
-        <UserAvatar src={mentor.mentorAvatarUrl} name={mentor.mentorName || tr('Giáo viên')} size="sm" />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-rp-text">
-            {existing?.id ? tr('Sửa đánh giá') : tr('Đánh giá')} · {mentor.mentorName || tr('Giáo viên')}
-          </p>
-        </div>
-      </div>
-      <div className="max-w-[200px]">
-        <Field label={tr('Số sao (1–5)')}>
-          <CustomSelect
-            value={String(rating)}
-            disabled={busy}
-            onChange={(val) => setRating(Number(val))}
-            options={ratingOptions}
-          />
-        </Field>
-      </div>
-      <Field label={tr('Nhận xét')}>
-        <Textarea
-          maxLength={2000}
-          rows={3}
-          disabled={busy}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={tr('Điều bạn thấy hữu ích hoặc cần cải thiện…')}
-        />
-      </Field>
-      {error && <Banner tone="danger">{error}</Banner>}
-      <div className="flex justify-end">
-        <Button type="submit" variant="primary" size="sm" disabled={busy || rating < 1 || rating > 5} loading={busy}>
-          {existing?.id ? tr('Cập nhật đánh giá') : tr('Gửi đánh giá')}
-        </Button>
-      </div>
-    </form>
-  );
-}
+import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import MentorReviewModal from './MentorReviewModal.jsx';
+import { mentorReviewPromptKeys } from '../api/mentorReviewPrompts.js';
 
 /**
- * Learner-authored rating of the Mentor, separate from published Mentor feedback in tab "Đánh giá".
- * Enforces strict business eligibility (learner can only rate a mentor who directly delivered >= 1 session).
+ * Compact "Đánh giá Giáo viên" card. Stars open only after the class is completed and only for a Mentor who taught
+ * the learner (Backend enforces it again). Editing an existing review stays available because the Backend allows it.
  */
-export default function CohortMentorReviewSection({
-  courseId,
-  summary = null,
-  busy = false,
-  onRun,
-}) {
+export default function CohortMentorReviewSection({ courseId, summary = null, cohortName = '' }) {
   const { tr } = useLocale();
+  const queryClient = useQueryClient();
   const reviewReady = summary?.isClassCompleted && summary?.status === 'Completed';
   const reviewsQuery = useAsyncResource(
     () => getCohortMentorReviews(courseId),
     [courseId],
     { enabled: Boolean(courseId && reviewReady) },
   );
-  const [mentorId, setMentorId] = useState('');
+  const [open, setOpen] = useState(false);
   const reviews = Array.isArray(reviewsQuery.data) ? reviewsQuery.data : [];
   const reviewable = reviewableMentors(summary);
   const existing = reviews[0] || null;
-  const selected = existing
-    ? reviewable.find((m) => Number(m.mentorId) === Number(existing.mentorId)) || { mentorId: existing.mentorId, mentorName: existing.mentorName }
-    : reviewable.find((m) => String(m.mentorId) === mentorId) || reviewable[0];
-  if (!reviewReady) {
-    return null;
+  const mentor = existing
+    ? reviewable.find((m) => Number(m.mentorId) === Number(existing.mentorId))
+      || { mentorId: existing.mentorId, mentorName: existing.mentorName, mentorAvatarUrl: existing.mentorAvatarUrl }
+    : reviewable[0] || null;
+
+  const onSaved = () => {
+    reviewsQuery.refetch();
+    queryClient.invalidateQueries({ queryKey: mentorReviewPromptKeys.all });
+  };
+
+  let body;
+  if (!summary) {
+    body = <SakuraLoader variant="inline" size={18} context="cohort" delay={140} />;
+  } else if (!reviewReady) {
+    body = <p className="text-[13px] leading-6 text-rp-text-muted">{tr('Bạn có thể đánh giá Giáo viên sau khi khóa học hoàn thành.')}</p>;
+  } else if (reviewsQuery.isPending) {
+    body = <SakuraLoader variant="inline" size={18} context="cohort" delay={140} />;
+  } else if (reviewsQuery.isError) {
+    body = (
+      <ContextualErrorState
+        variant="inline"
+        error={reviewsQuery.error}
+        title={tr('Chưa tải được đánh giá Giáo viên đã gửi')}
+        onRetry={reviewsQuery.refetch}
+        retrying={reviewsQuery.isFetching}
+      />
+    );
+  } else if (!mentor) {
+    body = <p className="text-[13px] leading-6 text-rp-text-muted">{tr('Bạn chưa đủ điều kiện đánh giá Giáo viên trong khóa học này.')}</p>;
+  } else if (existing) {
+    body = (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <RatingStars rating={existing.rating} size="lg" showScore />
+          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>{tr('Sửa đánh giá')}</Button>
+        </div>
+        {existing.comment && <p className="line-clamp-2 whitespace-pre-wrap text-[13px] leading-6 text-rp-text-2">{existing.comment}</p>}
+        {(existing.updatedAtUtc || existing.createdAtUtc) && (
+          <p className="text-[12px] tabular-nums text-rp-text-muted">{formatVnDateTime(existing.updatedAtUtc || existing.createdAtUtc)}</p>
+        )}
+      </div>
+    );
+  } else {
+    body = (
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] leading-6 text-rp-text-2">{tr('Chia sẻ trải nghiệm học tập của bạn với Giáo viên.')}</p>
+        <Button variant="primary" size="sm" icon={Star} onClick={() => setOpen(true)}>{tr('Đánh giá ngay')}</Button>
+      </div>
+    );
   }
 
-
   return (
-    <Card className="space-y-4 p-5">
-      <h2 className="m-0 text-sm font-bold text-rp-text">{tr('Đánh giá Giáo viên của bạn')}</h2>
-      {reviewsQuery.isPending ? (
-        <SakuraLoader variant="section" size={28} context="cohort" className="min-h-[80px] py-2" delay={160} />
-      ) : reviewsQuery.isError ? (
-        <ContextualErrorState
-          variant="inline"
-          error={reviewsQuery.error}
-          title={tr('Chưa tải được đánh giá Giáo viên đã gửi')}
-          onRetry={reviewsQuery.refetch}
-          retrying={reviewsQuery.isFetching}
-        />
-      ) : !selected ? (
-        <ContextualEmptyState
-          variant="inline"
-          size="sm"
-          illustration="review"
-          title={tr('Bạn chưa đủ điều kiện đánh giá Giáo viên trong khóa học này.')}
-        />
-      ) : (
-        <div className="space-y-3">
-          {!existing && reviewable.length > 1 && <Field label={tr('Giáo viên')}><CustomSelect value={String(selected.mentorId)} onChange={setMentorId} options={reviewable.map((m) => ({ value: String(m.mentorId), label: m.mentorName }))} /></Field>}
-          <ReviewForm key={`${selected.mentorId}-${existing?.id ?? 'new'}`} courseId={courseId} mentor={selected}
-            existing={existing} busy={busy} onRun={onRun} onSaved={reviewsQuery.refetch} />
+    <Card className="flex flex-col gap-4 p-5">
+      <div className="flex items-center gap-3">
+        {mentor ? (
+          <UserAvatar src={mentor.mentorAvatarUrl} name={mentor.mentorName || tr('Giáo viên')} size={40} />
+        ) : (
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-amber-50 text-amber-500"><Star className="h-5 w-5" aria-hidden="true" /></span>
+        )}
+        <div className="min-w-0">
+          <h3 className="rp-type-card m-0 text-rp-text">{tr('Đánh giá Giáo viên')}</h3>
+          {mentor?.mentorName && <p className="truncate text-[12.5px] text-rp-text-muted">{mentor.mentorName}</p>}
         </div>
+      </div>
+      {body}
+      {open && mentor && (
+        <MentorReviewModal
+          open
+          onClose={() => setOpen(false)}
+          courseId={courseId}
+          mentor={mentor}
+          cohortName={cohortName}
+          existing={existing}
+          onSaved={onSaved}
+        />
       )}
     </Card>
   );

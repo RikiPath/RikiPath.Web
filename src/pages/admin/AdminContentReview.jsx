@@ -53,6 +53,7 @@ const ENTITY_TYPES = [
   { value: 'Lesson', label: 'Bài học (Lesson)' },
   { value: 'MockTest', label: 'Đề thi thử (Mock Test)' },
   { value: 'PracticeExercise', label: 'Bài tập luyện tập (Practice Exercise)' },
+  { value: 'SrsCardTemplate', label: 'Thẻ mẫu SRS' },
 ];
 
 const FIELD_LABELS = {

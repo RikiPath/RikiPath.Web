@@ -1,77 +1,51 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, PenTool } from 'lucide-react';
+import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanjiDetailStudio from './KanjiDetailStudio.jsx';
-import KanjiRecognitionPad from './KanjiRecognitionPad.jsx';
-import { useKanjiLibrary } from '@/features/kanji/hooks/useKanjiLibrary.js';
-import { filterKanjiCatalog, matchRecognizedKanji } from '@/features/kanji/utils/kanjiLibrary.js';
+import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
 import {
   Badge,
   Button,
   ContextualErrorState,
-  Drawer,
+  CustomSelect,
   EmptyState,
-  Modal,
-  PageContainer,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
-  SegmentedControl,
   Tabs,
   cx,
 } from '@/components/ui';
-import { ControlGroup, filterSupportedJlptLevels, IllustratedPageHeader } from '@/features/learner-ui';
+import { IllustratedPageHeader, filterSupportedJlptLevels } from '@/features/learner-ui';
 import { useLocale } from '@/locales/locale.js';
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
 
-function useIsDesktop(query = '(min-width: 1024px)') {
-  const [matches, setMatches] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
-    return window.matchMedia(query).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mql = window.matchMedia(query);
-    const onChange = (event) => setMatches(event.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, [query]);
-
-  return matches;
-}
-
-export default function KanjiLesson({ library: libraryProp }) {
+/**
+ * Unified Kanji Library & Detail workspace:
+ * - Library: Full-width responsive grid, single-row toolbar (JLPT filter, status filter, search, Handwriting Search).
+ * - Detail: Single white Main Content Card matching Page Header width (fixed split-pane and mobile drawer removed).
+ */
+export default function KanjiLesson({
+  library,
+  keyword = '',
+  levelFilter = 'ALL',
+  statusFilter = 'all',
+  page = 1,
+  selectedChar = '',
+  onKeywordChange,
+  onLevelChange,
+  onStatusChange,
+  onPageChange,
+  onResetFilters,
+  onSelectChar,
+  onClearSelection,
+  onOpenHandwritingSearch,
+  onOpenPractice,
+}) {
   const { tr, trf } = useLocale();
-  const fallbackLibrary = useKanjiLibrary({ enabled: !libraryProp });
-  const library = libraryProp || fallbackLibrary;
-  const {
-    items,
-    summary,
-    signedIn,
-    loading,
-    fetching,
-    error,
-    submitting,
-    lastResult,
-    saveError,
-    submitResult,
-    clearFeedback,
-    reload,
-  } = library;
-
-  const isDesktop = useIsDesktop('(min-width: 1024px)');
-  const [keyword, setKeyword] = useState('');
-  const [levelFilter, setLevelFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState(0);
-  const [studioTab, setStudioTab] = useState('learn');
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [lookupPadOpen, setLookupPadOpen] = useState(false);
-  const [recognizedCandidates, setRecognizedCandidates] = useState(null);
+  const { items, summary, signedIn, loading, fetching, error, reload } = library;
 
   const filteredItems = useMemo(
     () => filterKanjiCatalog(items, { keyword, level: levelFilter, status: statusFilter }),
@@ -86,22 +60,19 @@ export default function KanjiLesson({ library: libraryProp }) {
   }, [filteredItems, safePage]);
 
   const activeItem = useMemo(() => {
-    if (!filteredItems.length) return null;
-    return (
-      filteredItems.find((row) => row.kanjiId === selectedId) ||
-      pagedItems[0] ||
-      filteredItems[0]
-    );
-  }, [filteredItems, pagedItems, selectedId]);
+    if (!selectedChar || !items.length) return null;
+    return items.find((row) => row.character === selectedChar) || null;
+  }, [selectedChar, items]);
 
-  const activeIndex = activeItem
-    ? filteredItems.findIndex((row) => row.kanjiId === activeItem.kanjiId)
-    : -1;
+  const detailNavList = useMemo(() => {
+    if (!activeItem) return [];
+    const inFiltered = filteredItems.some((row) => row.character === activeItem.character);
+    return (inFiltered ? filteredItems : items).map((row) => row.character);
+  }, [activeItem, filteredItems, items]);
 
-  const matchedRecognized = useMemo(
-    () => (Array.isArray(recognizedCandidates) ? matchRecognizedKanji(items, recognizedCandidates) : []),
-    [items, recognizedCandidates],
-  );
+  const detailIndex = activeItem ? detailNavList.findIndex((c) => c === activeItem.character) : -1;
+  const hasPrev = detailIndex > 0;
+  const hasNext = detailIndex >= 0 && detailIndex < detailNavList.length - 1;
 
   const hasFilters = Boolean(keyword.trim()) || levelFilter !== 'ALL' || statusFilter !== 'all';
 
@@ -118,94 +89,100 @@ export default function KanjiLesson({ library: libraryProp }) {
 
   const statusOptions = useMemo(
     () => [
-      { value: 'all', label: 'Tất cả' },
+      { value: 'all', label: 'Tất cả trạng thái' },
       { value: 'practiced', label: 'Đã luyện' },
+      { value: 'unpracticed', label: 'Chưa luyện' },
       ...(summary.dueCount > 0 ? [{ value: 'due', label: 'Cần ôn viết' }] : []),
     ],
     [summary.dueCount],
   );
 
-  const resetFilters = () => {
-    setKeyword('');
-    setLevelFilter('ALL');
-    setStatusFilter('all');
-    setPage(1);
-  };
+  // Detail mode when `?char=...` is active in URL
+  if (selectedChar) {
+    return (
+      <div className="space-y-4">
+        <IllustratedPageHeader
+          icon="kanji"
+          tone="lavender"
+          compact
+          eyebrow={tr('Thư viện tiếng Nhật')}
+          title={
+            activeItem
+              ? trf('Chi tiết Hán tự · {0}', { 0: activeItem.character })
+              : tr('Hán tự Kanji')
+          }
+          description={
+            activeItem
+              ? [activeItem.sinoVietnamese, activeItem.meaning].filter(Boolean).join(' · ')
+              : tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ ví dụ và luyện viết Hán tự JLPT N5–N2.')
+          }
+        />
 
-  const selectKanji = (row, { openMobileDrawer = true, tab } = {}) => {
-    if (!row) return;
-    setSelectedId(row.kanjiId);
-    if (tab) setStudioTab(tab);
-    clearFeedback?.();
-    const targetIdx = filteredItems.findIndex((entry) => entry.kanjiId === row.kanjiId);
-    if (targetIdx >= 0) {
-      setPage(Math.floor(targetIdx / PAGE_SIZE) + 1);
-    }
-    if (openMobileDrawer && !isDesktop) {
-      setMobileDrawerOpen(true);
-    }
-  };
+        {loading && !items.length && (
+          <div className="flex min-h-[38vh] items-center justify-center">
+            <SakuraLoader variant="section" context="writing" label={tr('Đang tải thư viện Kanji…')} delay={160} />
+          </div>
+        )}
 
-  const selectByOffset = (delta) => {
-    if (activeIndex < 0) return;
-    const next = filteredItems[activeIndex + delta];
-    if (next) selectKanji(next, { openMobileDrawer: false });
-  };
+        {!loading && error && !items.length && (
+          <div className="mx-auto max-w-xl py-8">
+            <ContextualErrorState
+              error={error}
+              title={tr('Chưa tải được thư viện Kanji')}
+              onRetry={reload}
+              retrying={fetching}
+            />
+          </div>
+        )}
 
-  const pickFromRecognition = (row) => {
-    resetFilters();
-    setSelectedId(row.kanjiId);
-    setLookupPadOpen(false);
-    setRecognizedCandidates(null);
-    clearFeedback?.();
-    if (!isDesktop) {
-      setMobileDrawerOpen(true);
-    }
-  };
+        {!loading && items.length > 0 && !activeItem && (
+          <CharacterDetailCard backLabel="Quay lại thư viện Kanji" onBack={onClearSelection}>
+            <EmptyState
+              variant="inline"
+              illustration="search"
+              title={trf('Không tìm thấy chữ {0} trong thư viện Kanji', { 0: selectedChar })}
+              description={tr('Bạn có thể quay lại thư viện để tìm kiếm hoặc chọn chữ khác.')}
+              action={
+                <Button type="button" variant="primary" size="sm" onClick={onClearSelection}>
+                  {tr('Quay lại thư viện Kanji')}
+                </Button>
+              }
+            />
+          </CharacterDetailCard>
+        )}
 
-  const splitDesktop = isDesktop && Boolean(activeItem) && filteredItems.length > 0;
+        {activeItem && (
+          <KanjiDetailStudio
+            key={activeItem.kanjiId}
+            item={activeItem}
+            signedIn={signedIn}
+            onBack={onClearSelection}
+            hasPrev={hasPrev}
+            hasNext={hasNext}
+            onPrev={() => hasPrev && onSelectChar(detailNavList[detailIndex - 1], { replace: true })}
+            onNext={() => hasNext && onSelectChar(detailNavList[detailIndex + 1], { replace: true })}
+            positionLabel={detailIndex >= 0 ? `${detailIndex + 1} / ${detailNavList.length}` : undefined}
+            onOpenPractice={(mode) => onOpenPractice?.(activeItem, mode)}
+          />
+        )}
+      </div>
+    );
+  }
 
+  // Library grid view
   return (
-    <PageContainer width="default" density="comfortable" className="pb-20 text-rp-text">
+    <div className="space-y-4">
       <IllustratedPageHeader
         icon="kanji"
         tone="lavender"
         compact
-        className="mb-4"
         eyebrow={tr('Thư viện tiếng Nhật')}
         title={tr('Hán tự Kanji')}
         description={tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ ví dụ và luyện viết Hán tự JLPT N5–N2.')}
-        actions={
-          !loading && items.length > 0 ? (
-            <ControlGroup>
-              <Tabs
-                variant="pill"
-                size="md"
-                label={tr('Lọc cấp độ JLPT')}
-                value={levelFilter}
-                onChange={(val) => {
-                  setLevelFilter(val);
-                  setPage(1);
-                }}
-                tabs={jlptTabs}
-              />
-              <SegmentedControl
-                size="md"
-                label={tr('Trạng thái luyện tập')}
-                value={statusFilter}
-                onChange={(val) => {
-                  setStatusFilter(val);
-                  setPage(1);
-                }}
-                options={statusOptions}
-              />
-            </ControlGroup>
-          ) : null
-        }
       />
 
       {loading && !items.length && (
-        <div className="flex min-h-[42vh] items-center justify-center">
+        <div className="flex min-h-[38vh] items-center justify-center">
           <SakuraLoader variant="section" context="writing" label={tr('Đang tải thư viện Kanji…')} delay={160} />
         </div>
       )}
@@ -233,53 +210,65 @@ export default function KanjiLesson({ library: libraryProp }) {
 
       {!loading && items.length > 0 && (
         <div className="space-y-4">
-          {/* Compact Search, Stroke Lookup & Status Count Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-[min(100%,240px)] flex-1 flex-wrap items-center gap-2.5">
-              <SearchInput
-                value={keyword}
-                onChange={(e) => {
-                  setKeyword(e.target.value);
-                  setPage(1);
-                }}
-                onClear={() => {
-                  setKeyword('');
-                  setPage(1);
-                }}
-                placeholder="Tìm Kanji, Hán Việt, nghĩa…"
-                aria-label={tr('Tìm kiếm chữ Kanji')}
-                className="min-w-[200px] max-w-[300px] flex-1"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                icon={PenTool}
-                onClick={() => {
-                  setRecognizedCandidates(null);
-                  setLookupPadOpen(true);
-                }}
-              >
-                {tr('Tìm bằng nét vẽ')}
-              </Button>
-              {hasFilters && (
-                <Button variant="ghost" size="md" onClick={resetFilters}>
-                  {tr('Xóa bộ lọc')}
-                </Button>
-              )}
-            </div>
+          {/* Unified single-row toolbar */}
+          <div className="rounded-rp-card border border-rp-line bg-rp-surface px-3.5 py-3 shadow-rp-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Tabs
+                  variant="pill"
+                  size="md"
+                  label={tr('Lọc cấp độ JLPT')}
+                  value={levelFilter}
+                  onChange={onLevelChange}
+                  tabs={jlptTabs}
+                />
+                <CustomSelect
+                  size="md"
+                  fitContent
+                  aria-label={tr('Trạng thái luyện tập')}
+                  value={statusFilter}
+                  onChange={(val) => onStatusChange(String(val))}
+                  options={statusOptions}
+                />
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-rp-text-muted">
-              <span>
-                {trf('Hiển thị {0} / {1} chữ Kanji', { 0: filteredItems.length, 1: summary.total })}
-                {' · '}
-                {trf('Đã luyện {0}/{1}', { 0: summary.practiced, 1: summary.total })}
-              </span>
-              <RefreshingIndicator active={fetching && !loading} delay={60} />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial sm:justify-end">
+                <SearchInput
+                  size="md"
+                  value={keyword}
+                  onChange={(e) => onKeywordChange(e.target.value)}
+                  onClear={() => onKeywordChange('')}
+                  placeholder="Tìm Kanji, Hán Việt, nghĩa…"
+                  aria-label={tr('Tìm kiếm chữ Kanji')}
+                  className="w-full sm:w-[220px]"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  icon={PenTool}
+                  onClick={onOpenHandwritingSearch}
+                >
+                  {tr('Tìm bằng nét vẽ')}
+                </Button>
+                {hasFilters && (
+                  <Button type="button" variant="ghost" size="md" onClick={onResetFilters}>
+                    {tr('Xóa bộ lọc')}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Main library + detail/writing workspace */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-rp-text-muted">
+            <span>
+              {trf('Hiển thị {0} / {1} chữ Kanji', { 0: filteredItems.length, 1: summary.total })}
+              {' · '}
+              {trf('Đã luyện {0}/{1}', { 0: summary.practiced, 1: summary.total })}
+            </span>
+            <RefreshingIndicator active={fetching && !loading} delay={60} />
+          </div>
+
           {filteredItems.length === 0 ? (
             <div className="flex justify-center py-6">
               <EmptyState
@@ -294,7 +283,7 @@ export default function KanjiLesson({ library: libraryProp }) {
                 description={tr('Hãy thử từ khóa khác hoặc chuyển về Tất cả để duyệt toàn bộ thư viện.')}
                 action={
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Button variant="soft" size="sm" onClick={resetFilters}>
+                    <Button variant="soft" size="sm" onClick={onResetFilters}>
                       {tr('Xem tất cả Kanji')}
                     </Button>
                     {statusFilter === 'due' && (
@@ -307,203 +296,84 @@ export default function KanjiLesson({ library: libraryProp }) {
               />
             </div>
           ) : (
-            <div
-              className={cx(
-                'grid gap-6',
-                splitDesktop
-                  ? 'lg:grid-cols-[minmax(0,1.28fr)_minmax(390px,490px)] xl:grid-cols-[minmax(0,1.4fr)_minmax(420px,510px)] lg:items-start'
-                  : 'grid-cols-1',
-              )}
-            >
-              {/* Visual Kanji grid */}
-              <div className="min-w-0 space-y-4">
-                <div style={{ '--rp-grid-min': '8.25rem' }} className="rp-fluid-grid-fill">
-                  {pagedItems.map((row) => {
-                    const selected = activeItem?.kanjiId === row.kanjiId;
-                    const primaryLevel = row.jlptLevels[0];
-                    return (
-                      <button
-                        key={row.kanjiId}
-                        type="button"
-                        onClick={() => selectKanji(row)}
-                        aria-pressed={selected}
-                        className={cx(
-                          'rp-focus group flex flex-col justify-between rounded-rp-card border p-3 text-left transition-all',
-                          selected
-                            ? 'border-rp-brand-strong bg-rp-brand-tint/55 ring-2 ring-rp-brand/25 shadow-rp-xs'
-                            : row.mastered
-                              ? 'border-rp-success-line bg-rp-success-bg/50 hover:border-rp-brand-border'
-                              : 'border-rp-line bg-rp-surface hover:border-rp-brand-border hover:bg-rp-row-hover',
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                {pagedItems.map((row) => {
+                  const primaryLevel = row.jlptLevels[0];
+                  return (
+                    <button
+                      key={row.kanjiId}
+                      type="button"
+                      onClick={() => onSelectChar(row.character)}
+                      className={cx(
+                        'rp-focus group flex flex-col justify-between rounded-rp-card border p-3.5 text-left shadow-rp-xs transition-all hover:border-rp-brand-border hover:bg-rp-row-hover',
+                        row.mastered
+                          ? 'border-rp-success-line bg-rp-success-bg/45'
+                          : 'border-rp-line bg-rp-surface',
+                      )}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        {primaryLevel ? (
+                          <Badge tone="neutral" icon={false} size="sm">
+                            {primaryLevel}
+                          </Badge>
+                        ) : (
+                          <span />
                         )}
-                      >
-                        <div className="flex w-full items-center justify-between gap-1">
-                          {primaryLevel ? (
-                            <Badge tone={selected ? 'brand' : 'neutral'} icon={false} size="sm">
-                              {primaryLevel}
-                            </Badge>
-                          ) : (
-                            <span />
-                          )}
-                          {row.mastered ? (
-                            <CheckCircle2
-                              aria-label={tr('Đã thành thạo')}
-                              className="h-4 w-4 shrink-0 text-rp-success"
-                            />
-                          ) : row.writingScore != null ? (
-                            <span className="text-[11px] font-semibold tabular-nums text-rp-brand-strong">
-                              {row.writingScore}%
-                            </span>
-                          ) : row.isDueForWriting ? (
-                            <span className="h-2 w-2 rounded-full bg-rp-warning" title={tr('Cần ôn viết')} />
-                          ) : null}
-                        </div>
-
-                        <div className="my-2.5 text-center">
-                          <span lang="ja" className="rp-kanji block text-[36px] font-medium leading-none text-rp-text">
-                            {row.character}
+                        {row.mastered ? (
+                          <CheckCircle2
+                            aria-label={tr('Đã thành thạo')}
+                            className="h-4 w-4 shrink-0 text-rp-success"
+                          />
+                        ) : row.writingScore != null ? (
+                          <span className="text-[11px] font-semibold tabular-nums text-rp-brand-strong">
+                            {row.writingScore}%
                           </span>
-                        </div>
+                        ) : row.isDueForWriting ? (
+                          <span className="h-2 w-2 rounded-full bg-rp-warning" title={tr('Cần ôn viết')} />
+                        ) : null}
+                      </div>
 
-                        <div className="min-w-0 space-y-0.5 text-center">
-                          {row.sinoVietnamese && (
-                            <p className="truncate text-[11px] font-bold uppercase tracking-[0.06em] text-rp-brand-strong">
-                              {row.sinoVietnamese}
-                            </p>
-                          )}
-                          <p className="truncate text-xs text-rp-text-2">
-                            {row.meaning || row.onYomi || row.kunYomi || tr('Hán tự')}
-                          </p>
-                          <p className="text-[11px] text-rp-text-muted">
-                            {row.strokeCount ? `${row.strokeCount} ${tr('nét')}` : '—'}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                      <div className="my-3 text-center">
+                        <span lang="ja" className="rp-kanji block text-[38px] font-medium leading-none text-rp-text">
+                          {row.character}
+                        </span>
+                      </div>
 
-                {totalPages > 1 && (
-                  <Pagination
-                    currentPage={safePage}
-                    totalPages={totalPages}
-                    pageSize={PAGE_SIZE}
-                    totalItems={filteredItems.length}
-                    showPageSize={false}
-                    itemLabel="chữ"
-                    onPageChange={setPage}
-                    className="rounded-rp-card border border-rp-line shadow-rp-xs"
-                  />
-                )}
+                      <div className="min-w-0 space-y-0.5 text-center">
+                        {row.sinoVietnamese && (
+                          <p className="truncate text-[11px] font-bold uppercase tracking-[0.06em] text-rp-brand-strong">
+                            {row.sinoVietnamese}
+                          </p>
+                        )}
+                        <p className="truncate text-xs text-rp-text-2">
+                          {row.meaning || row.onYomi || row.kunYomi || tr('Hán tự')}
+                        </p>
+                        <p className="text-[11px] text-rp-text-muted">
+                          {row.strokeCount ? `${row.strokeCount} ${tr('nét')}` : '—'}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Sticky Desktop Kanji Detail & Practice Studio */}
-              {splitDesktop && activeItem && (
-                <aside className="min-w-0 lg:sticky lg:top-[calc(var(--rp-sticky-top-offset)+1rem)]">
-                  <KanjiDetailStudio
-                    key={activeItem.kanjiId}
-                    item={activeItem}
-                    libraryItems={items}
-                    tab={studioTab}
-                    onTabChange={setStudioTab}
-                    signedIn={signedIn}
-                    onSubmitWriting={submitResult}
-                    submittingWriting={submitting}
-                    lastResult={lastResult}
-                    saveError={saveError}
-                    hasPrev={activeIndex > 0}
-                    hasNext={activeIndex >= 0 && activeIndex < filteredItems.length - 1}
-                    onPrev={() => selectByOffset(-1)}
-                    onNext={() => selectByOffset(1)}
-                  />
-                </aside>
+              {totalPages > 1 && (
+                <Pagination
+                  currentPage={safePage}
+                  totalPages={totalPages}
+                  pageSize={PAGE_SIZE}
+                  totalItems={filteredItems.length}
+                  showPageSize={false}
+                  itemLabel="chữ"
+                  onPageChange={onPageChange}
+                  className="rounded-rp-card border border-rp-line shadow-rp-xs"
+                />
               )}
             </div>
           )}
         </div>
       )}
-
-      {/* Mobile & Tablet Detail Drawer */}
-      <Drawer
-        open={Boolean(mobileDrawerOpen && !isDesktop && activeItem)}
-        onClose={() => setMobileDrawerOpen(false)}
-        size="lg"
-        title="Chi tiết Hán tự"
-      >
-        {activeItem && !isDesktop && (
-          <KanjiDetailStudio
-            key={`drawer-${activeItem.kanjiId}`}
-            item={activeItem}
-            libraryItems={items}
-            tab={studioTab}
-            onTabChange={setStudioTab}
-            signedIn={signedIn}
-            onSubmitWriting={submitResult}
-            submittingWriting={submitting}
-            lastResult={lastResult}
-            saveError={saveError}
-            hasPrev={activeIndex > 0}
-            hasNext={activeIndex >= 0 && activeIndex < filteredItems.length - 1}
-            onPrev={() => selectByOffset(-1)}
-            onNext={() => selectByOffset(1)}
-            inDrawer
-          />
-        )}
-      </Drawer>
-
-      {/* Handwriting Recognition Lookup Modal */}
-      <Modal
-        open={lookupPadOpen}
-        onClose={() => {
-          setLookupPadOpen(false);
-          setRecognizedCandidates(null);
-        }}
-        title="Tìm Kanji bằng nét vẽ"
-        description="Vẽ chữ Hán tự bạn muốn tra cứu, sau đó chọn chữ gợi ý khớp trong thư viện."
-        size="md"
-      >
-        <KanjiRecognitionPad onCandidates={setRecognizedCandidates} />
-        {recognizedCandidates !== null && (
-          <div className="mt-4 border-t border-rp-line pt-3">
-            {matchedRecognized.length > 0 ? (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-rp-text-muted">
-                  {tr('Chữ khớp trong thư viện')}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {matchedRecognized.map((row) => (
-                    <button
-                      key={row.kanjiId}
-                      type="button"
-                      onClick={() => pickFromRecognition(row)}
-                      className="rp-focus flex items-center gap-2.5 rounded-rp-input border border-rp-line bg-rp-surface px-3 py-2 text-left hover:border-rp-brand-border hover:bg-rp-brand-tint/40"
-                    >
-                      <span lang="ja" className="rp-kanji text-2xl leading-none text-rp-text">
-                        {row.character}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-bold text-rp-brand-strong">
-                          {row.sinoVietnamese || row.character}
-                        </span>
-                        <span className="block max-w-[160px] truncate text-xs text-rp-text-2">
-                          {row.meaning}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-rp-text-2">
-                {recognizedCandidates.length > 0
-                  ? trf('Hệ thống nhận dạng được: {0}, nhưng chưa có chữ này trong thư viện hiện tại.', {
-                      0: recognizedCandidates.join(', '),
-                    })
-                  : tr('Chưa nhận dạng được chữ nào. Hãy thử vẽ rõ nét hơn.')}
-              </p>
-            )}
-          </div>
-        )}
-      </Modal>
-    </PageContainer>
+    </div>
   );
 }

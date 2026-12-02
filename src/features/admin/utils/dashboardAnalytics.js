@@ -59,7 +59,6 @@ export function buildActionQueueItems(stats = {}, extras = {}) {
     + Number(stats.pendingCohortScheduleRequests || 0);
   const pendingVerifs = Number(stats.pendingVerifications || 0);
   const scheduleApprovals = Number(stats.pendingTeachingProposals ?? stats.pendingMentorSchedules ?? 0);
-  const pendingTransfers = Number(stats.pendingTransferRequests || 0);
   const pendingRetakes = Number(extras.pendingRetakes || 0);
   const pendingContent = Number(stats.pendingContent || 0);
 
@@ -110,17 +109,8 @@ export function buildActionQueueItems(stats = {}, extras = {}) {
       to: '/admin/mentor-schedules/',
     },
     {
-      id: 'transfers',
-      priority: 6,
-      severity: 'medium',
-      label: 'Yêu cầu chuyển lớp',
-      hint: 'Đối chiếu điều kiện chuyển lớp và chỗ trống',
-      count: pendingTransfers,
-      to: '/admin/transfers/',
-    },
-    {
       id: 'retakes',
-      priority: 7,
+      priority: 6,
       severity: 'medium',
       label: 'Yêu cầu hỗ trợ ôn lại JLPT',
       hint: 'Xét duyệt minh chứng thi và sắp xếp lớp ôn lại',
@@ -129,7 +119,7 @@ export function buildActionQueueItems(stats = {}, extras = {}) {
     },
     {
       id: 'content',
-      priority: 8,
+      priority: 7,
       severity: 'normal',
       label: 'Học liệu chờ phê duyệt',
       hint: 'Bài học, từ vựng, Kanji, ngữ pháp và đề thi',

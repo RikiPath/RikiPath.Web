@@ -55,7 +55,6 @@ export const ERROR_MESSAGES = Object.freeze({
   PAYMENT_GATEWAY_TIMEOUT: 'Cổng thanh toán đang phản hồi chậm. Vui lòng thử lại.',
   PAYMENT_GATEWAY_REJECTED: 'Chưa tạo được liên kết thanh toán. Vui lòng thử lại.',
   COHORT_CANCELLATION_NOT_ALLOWED: 'Khóa học đã bắt đầu nên không thể tự hủy ghi danh. Bạn có thể gửi khiếu nại nếu cần hỗ trợ.',
-  TRANSFER_SOURCE_STARTED: 'Không thể chuyển lớp sau khi khóa học đã bắt đầu.',
   // Yêu cầu dời/hủy lớp
   COHORT_SCHEDULE_REQUEST_PENDING: 'Lớp đang có một yêu cầu dời/hủy chờ duyệt. Vui lòng chờ kết quả trước khi gửi yêu cầu mới.',
   COHORT_HAS_CONFIRMED_LEARNERS: 'Lớp đã có học viên ghi danh thành công nên không thể hủy.',
@@ -204,7 +203,6 @@ const CONFLICT_CODES = new Set([
   'COHORT_ALREADY_ENROLLED',
   'COHORT_SCHEDULE_CONFLICT',
   'COHORT_CANCELLATION_NOT_ALLOWED',
-  'TRANSFER_SOURCE_STARTED',
   'COHORT_SCHEDULE_REQUEST_PENDING',
   'COHORT_HAS_CONFIRMED_LEARNERS',
   'COHORT_PAYMENT_PENDING',

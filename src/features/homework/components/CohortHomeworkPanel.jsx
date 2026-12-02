@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import HomeworkCreateModal from '@/features/homework/components/HomeworkCreateModal.jsx';
 import LearnerHomeworkList from '@/features/homework/components/LearnerHomeworkList.jsx';
@@ -8,10 +9,12 @@ import {
   Banner,
   Button,
   ContextualEmptyState,
+  SegmentedControl,
   Tooltip,
   useAttachmentPreview,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import ClassQuizPanel from '@/features/class-quiz/components/ClassQuizPanel.jsx';
 
 /**
  * Single homework surface for every role and placement (Class Workspace tab, Sidebar hub, Admin monitor).
@@ -44,6 +47,17 @@ export default function CohortHomeworkPanel({
   dense = false,
 }) {
   const { tr } = useLocale();
+  // Sub-tabs shared by every placement: homework (0–10, graded by the Mentor) vs. in-class quiz (auto-graded, 0–100%).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const kind = searchParams.get('hwTab') === 'quiz' ? 'quiz' : 'homework';
+  const setKind = (next) => setSearchParams((prev) => {
+    const params = new URLSearchParams(prev);
+    if (next === 'quiz') params.set('hwTab', 'quiz');
+    else params.delete('hwTab');
+    params.delete('quizAssignmentId');
+    params.delete('quizId');
+    return params;
+  }, { replace: true });
   const isMentor = role === 'Mentor';
   const isLearner = role === 'Learner';
   const attachmentPreview = useAttachmentPreview();
@@ -71,7 +85,9 @@ export default function CohortHomeworkPanel({
     });
   };
 
-  const showAssign = isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign);
+  // A completed class never shows assign CTAs (Backend refuses the write as well).
+  const classCompleted = items.some((x) => x?.classCompleted);
+  const showAssign = isMentor && Boolean(cohortId) && !classCompleted && (canAssign || !hideDisabledAssign);
   const assignButton = showAssign ? (
     canAssign ? (
       <Button variant="primary" size="sm" icon={Plus} disabled={busy} onClick={() => setCreateOpen(true)}>
@@ -86,8 +102,37 @@ export default function CohortHomeworkPanel({
     )
   ) : null;
 
+  const kindTabs = (
+    <SegmentedControl
+      size="sm"
+      value={kind}
+      onChange={setKind}
+      label={tr('Loại bài')}
+      options={[{ value: 'homework', label: tr('Bài tập về nhà') }, { value: 'quiz', label: tr('Bài kiểm tra') }]}
+    />
+  );
+
+  if (kind === 'quiz') {
+    return (
+      <div className="space-y-3">
+        {kindTabs}
+        <ClassQuizPanel
+          role={role}
+          cohortId={cohortId}
+          cohortName={cohortName}
+          learners={activeLearners}
+          canAssign={canAssign && !classCompleted}
+          dense={dense}
+          focusAssignmentId={searchParams.get('quizAssignmentId')}
+          focusQuizId={searchParams.get('quizId')}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      {kindTabs}
       {renderToolbar ? renderToolbar(assignButton) : assignButton && <div className="flex justify-end">{assignButton}</div>}
 
       {isMentor && !canAssign && !hideDisabledAssign && Boolean(cohortId) && items.length > 0 && (

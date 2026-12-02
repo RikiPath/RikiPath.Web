@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, CheckCircle2, Clock, Eye } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, CheckCircle2, Clock, Eye, Star } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { LearnerShell } from '@/layouts';
 import HoldCountdown from '@/features/checkout/components/HoldCountdown.jsx';
 import { holdSecondsLeft } from '@/features/checkout/utils/hold.js';
@@ -42,6 +43,8 @@ import {
 import { StatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
 import ClassStatusBadge from '@/features/cohorts/components/ClassStatusBadge.jsx';
 import CohortDetailModal from '@/features/cohorts/components/CohortDetailModal.jsx';
+import MentorReviewModal from '@/features/cohorts/components/MentorReviewModal.jsx';
+import { getMentorReviewPrompts, mentorReviewPromptKeys } from '@/features/cohorts/api/mentorReviewPrompts.js';
 import { IllustratedPageHeader } from '@/features/learner-ui';
 
 const PAYOS_RETURN_KEYS = ['code', 'id', 'cancel', 'status', 'orderCode', 'paymentReturn', 'paymentCancel'];
@@ -95,6 +98,17 @@ export default function LearnerMyCoursesPage() {
   const returnedCourseId = parseReturnedCohortCourseId(searchParams);
 
   const [confirmedEnrollment, setConfirmedEnrollment] = useState(null);
+  const [reviewPrompt, setReviewPrompt] = useState(null);
+  // Optional "Đánh giá Giáo viên" CTA: Backend lists completed classes the learner may still rate.
+  const reviewPromptsQuery = useQuery({
+    queryKey: mentorReviewPromptKeys.all,
+    queryFn: getMentorReviewPrompts,
+    staleTime: 60_000,
+  });
+  const reviewPromptByCourse = useMemo(
+    () => new Map((reviewPromptsQuery.data || []).map((p) => [Number(p.courseId), p])),
+    [reviewPromptsQuery.data],
+  );
   const [detailCourseId, setDetailCourseId] = useState(null);
   const [handledDetailRequest, setHandledDetailRequest] = useState('');
   const reconcileRanRef = useRef(false);
@@ -567,9 +581,9 @@ export default function LearnerMyCoursesPage() {
                   || (totalSessionsCount > 0 && sessionsPerWeek > 0
                     ? Math.max(1, Math.ceil(totalSessionsCount / sessionsPerWeek))
                     : null);
-                const operationalBadge = confirmed
+                const operationalBadge = confirmed && lifecycle.id !== 'Transferred'
                   ? resolveContextualClassBadge(lifecycle, { context: 'learner-enrolled' })
-                  : lifecycle;
+                  : confirmed ? null : lifecycle;
 
                 return (
                   <Card
@@ -617,7 +631,7 @@ export default function LearnerMyCoursesPage() {
                         )}
                       </div>
 
-                      {!confirmed ? (
+                      {!confirmed && lifecycle.id !== 'Transferred' ? (
                         <StatusBadge tone={lifecycle.tone} label={lifecycle.label} className="shrink-0" />
                       ) : operationalBadge ? (
                         <ClassStatusBadge lifecycle={lifecycle} context="learner-enrolled" className="shrink-0" />
@@ -805,6 +819,18 @@ export default function LearnerMyCoursesPage() {
                         </>
                       ) : (
                         <>
+                          {reviewPromptByCourse.get(Number(course.id)) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              icon={Star}
+                              className="shrink-0"
+                              onClick={() => setReviewPrompt(reviewPromptByCourse.get(Number(course.id)))}
+                            >
+                              {tr('Đánh giá Giáo viên')}
+                            </Button>
+                          )}
                           <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
                             <Button
                               as={Link}
@@ -826,6 +852,17 @@ export default function LearnerMyCoursesPage() {
           </div>
         )}
       </PageContainer>
+
+      {reviewPrompt && (
+        <MentorReviewModal
+          open
+          onClose={() => setReviewPrompt(null)}
+          courseId={reviewPrompt.courseId}
+          mentor={reviewPrompt}
+          cohortName={reviewPrompt.cohortName}
+          onSaved={() => reviewPromptsQuery.refetch()}
+        />
+      )}
 
       <Modal
         open={Boolean(confirmedEnrollment)}

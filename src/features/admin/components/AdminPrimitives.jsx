@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, DoorOpen, Eye, Lock, Pencil, Trash2, Unlock } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  CheckCircle2,
+  DoorOpen,
+  Eye,
+  GitBranch,
+  Lock,
+  Pencil,
+  Send,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
 import {
   Avatar,
   Banner,
@@ -116,8 +128,13 @@ export function AdminStatusBadge({ tone = 'neutral', label, className, withDot =
 
 const ACTION_ICONS = {
   view: Eye,
+  preview: Eye,
   openWorkspace: DoorOpen,
   edit: Pencil,
+  send: Send,
+  submit: Send,
+  version: GitBranch,
+  check: CheckCircle2,
   lock: Lock,
   unlock: Unlock,
   archive: Archive,

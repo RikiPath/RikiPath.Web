@@ -13,8 +13,8 @@ const TOPICS = [
 ];
 const root = '/study-courses';
 
-export default function CohortLearningFeedbackPanel({ course = null, cohortId = course?.cohortId, role = 'Learner', busy = false, onRun }) {
-  const { tr } = useLocale();
+export default function CohortLearningFeedbackPanel({ course = null, cohortId = course?.cohortId, role = 'Learner', busy = false, onRun, compact = false }) {
+  const { tr, trf } = useLocale();
   const [saving, setSaving] = useState(false);
   const pending = busy || saving;
   const mentor = role === 'Mentor';
@@ -26,6 +26,7 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
   const [key, setKey] = useState('');
   const [reply, setReply] = useState(null);
   const [response, setResponse] = useState('');
+  const [listOpen, setListOpen] = useState(false);
   const query = useAsyncResource(async () => (await api.get(`${root}/cohorts/${cohortId}/learning-feedback`)).result || [], [cohortId], { enabled: Boolean(cohortId) });
   const canCreate = !mentor && course?.cohortIsWorkspaceOpen === true && course?.status !== 'Completed';
   const execute = async (fn) => {
@@ -35,7 +36,30 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
     catch (error) { if (!onRun) notify.apiError(error); }
     finally { setSaving(false); }
   };
+  const rows = query.data || [];
+  const compactCard = (
+    <Card className="flex flex-col gap-3 p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="rp-type-card m-0">{tr('Góp ý trong khóa học')}</h3>
+          <p className="mt-1 text-[13px] leading-6 text-rp-text-muted">
+            {query.isSuccess && rows.length > 0
+              ? trf('Bạn đã gửi {0} góp ý · {1} đã được phản hồi', { 0: rows.length, 1: rows.filter((r) => r.status === 'Responded').length })
+              : tr('Góp ý riêng tư cho Giáo viên trong quá trình học.')}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        {query.isSuccess && rows.length > 0 && <Button size="sm" variant="secondary" onClick={() => setListOpen(true)}>{trf('Xem góp ý ({0})', { 0: rows.length })}</Button>}
+        {canCreate && <Button size="sm" disabled={pending} onClick={() => { setKey(crypto.randomUUID()); setMessage(''); setFiles([]); setSessionId(''); setOpen(true); }}>{tr('Gửi góp ý')}</Button>}
+      </div>
+    </Card>
+  );
+  // Learner view: no permanent form/empty state — hide the card when nothing was sent and sending is closed.
+  if (compact && !canCreate && query.isSuccess && rows.length === 0) return null;
   return (
+    <>
+    {compact ? compactCard : (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -67,6 +91,28 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
           </div>
         ))}</div>}
       </SmartDataBoundary>
+    </Card>
+    )}
+    <Modal variant="list" size="lg" open={compact && listOpen} onClose={() => setListOpen(false)} title={tr('Góp ý trong khóa học')}>
+      <SmartDataBoundary query={query} isEmpty={(rows) => !rows?.length} empty={<ContextualEmptyState variant="compact" illustration="review" title={tr('Chưa có góp ý')} />} loadingContext="cohort">
+        {(rows) => <div className="space-y-3">{rows.map((item) => (
+          <div key={item.id} className="space-y-2 rounded-xl border border-rp-line bg-rp-bg-2 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm">{tr(TOPICS.find(([value]) => value === item.topic)?.[1] || 'Khác')}</strong>
+              <Badge tone={item.status === 'Responded' ? 'success' : 'warning'}>{tr(item.status === 'Responded' ? 'Đã phản hồi' : 'Chờ phản hồi')}</Badge>
+            </div>
+            <p className="text-xs text-rp-text-muted">{mentor ? `${item.learnerName} · ` : ''}{formatVnDateTime(item.createdAtUtc, '—')}{item.courseSessionId && ` · ${tr('Buổi học liên quan')}: ${item.sessionNumber ?? '—'}`}</p>
+            <p className="whitespace-pre-wrap text-sm">{item.message}</p>
+            {item.hasEvidence && <Button size="sm" variant="ghost" onClick={() => execute(async () => {
+              const blob = await api.get(`${root}/learning-feedback/${item.id}/evidence`, { responseType: 'blob' });
+              downloadBlobFile(blob, `feedback-${item.id}`);
+            })}>{tr('Xem minh chứng')}</Button>}
+            {item.response && <p className="whitespace-pre-wrap text-sm text-rp-text-2"><strong>{tr('Phản hồi')}:</strong> {item.response}</p>}
+            {mentor && item.status === 'AwaitingResponse' && <Button size="sm" variant="secondary" disabled={pending} onClick={() => { setReply(item); setResponse(''); }}>{tr('Phản hồi')}</Button>}
+          </div>
+        ))}</div>}
+      </SmartDataBoundary>
+    </Modal>
       <Modal variant="form" open={open} onClose={() => !pending && setOpen(false)} title={tr('Gửi góp ý')} footer={<><Button variant="secondary" onClick={() => setOpen(false)}>{tr('Hủy')}</Button><Button disabled={pending || !message.trim()} onClick={() => execute(async () => {
         const form = new FormData(); form.append('topic', topic); form.append('message', message); form.append('idempotencyKey', key);
         if (sessionId) form.append('courseSessionId', sessionId);
@@ -87,6 +133,6 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
       })}>{tr('Gửi phản hồi')}</Button></>}>
         <Field label={tr('Phản hồi')} required><Textarea value={response} rows={4} maxLength={2000} onChange={(e) => setResponse(e.target.value)} /></Field>
       </Modal>
-    </Card>
+    </>
   );
 }

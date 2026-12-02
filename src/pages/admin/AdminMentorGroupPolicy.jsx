@@ -25,7 +25,6 @@ import {
   Button,
   Card,
   ContextualErrorState,
-  CustomSelect,
   DrawerBody,
   DrawerFooter,
   DrawerHeader,
@@ -58,15 +57,29 @@ const TUITION_FIELD_BY_CODE = {
 
 const TUITION_EXAMPLE_SESSION_COUNTS = [10, 20, 30];
 
+// Card keys are Backend section keys ("tuition" and "operations" group existing fields; see MentorGroupPolicyService).
 const POLICY_SECTION_META = {
   structure: { code: 'A', title: 'Cấu trúc lớp học' },
-  schedule: { code: 'B', title: 'Lịch giảng dạy' },
-  admission: { code: 'C', title: 'Tuyển sinh & ghi danh' },
-  coordination: { code: 'D', title: 'Điều phối lớp học' },
+  admission: { code: 'B', title: 'Tuyển sinh & ghi danh' },
+  tuition: { code: 'C', title: 'Đơn giá buổi học' },
+  operations: { code: 'D', title: 'Lịch dạy & điều phối' },
   training: { code: 'E', title: 'Đào tạo & đánh giá' },
+  retake: { code: 'F', title: 'Hỗ trợ ôn lại JLPT' },
 };
 
-const POLICY_SECTION_ORDER = ['structure', 'schedule', 'admission', 'coordination', 'training'];
+const POLICY_SECTION_ORDER = ['structure', 'admission', 'tuition', 'operations', 'training', 'retake'];
+
+/** Retake-support thresholds are always inclusive (Backend CourseRetakePolicy uses ">="). */
+function formatAtLeastPercent(value, intlTag = 'vi-VN') {
+  const n = Number(value);
+  return Number.isFinite(n) ? `≥ ${n.toLocaleString(intlTag, { maximumFractionDigits: 2 })}%` : '—';
+}
+
+function isPercentInRange(raw) {
+  if (raw === '' || raw === null || raw === undefined) return false;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 && n <= 100;
+}
 
 function formatVnd(amount, intlTag = 'vi-VN') {
   const n = Number(amount);
@@ -98,7 +111,8 @@ function buildDraftFromPolicy(policy) {
     homeworkDeadlineDays: policy.homeworkDeadlineDays,
     placementAttemptLimit: policy.placementAttemptLimit,
     remediationCompletionThresholdPercent: policy.remediationCompletionThresholdPercent,
-    remediationThresholdComparison: policy.remediationThresholdComparison || '>',
+    remediationAttendanceThresholdPercent: policy.remediationAttendanceThresholdPercent,
+    retakeSupportEnabled: policy.retakeSupportEnabled !== false,
     kpiReportingPeriodDays: policy.kpiReportingPeriodDays,
     tuitionPerSessionN5: policy.tuitionPerSessionN5,
     tuitionPerSessionN4: policy.tuitionPerSessionN4,
@@ -119,16 +133,13 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
 
   const cancelLeadInvalid = !isStrictIntInRange(draft.cancellationLeadHours, 0, 720);
   const rescheduleLeadInvalid = !isStrictIntInRange(draft.reschedulingLeadHours, 0, 720);
-  const replacementLeadInvalid = !isStrictIntInRange(draft.mentorReplacementLeadHours, 0, 720);
 
-  const homeworkDaysInvalid = !isStrictIntInRange(draft.homeworkDeadlineDays, 1, 365);
+  // Same ranges as the Backend validator (MentorGroupPolicyService.Validate).
+  const homeworkDaysInvalid = !isStrictIntInRange(draft.homeworkDeadlineDays, 1, 90);
   const placementLimitInvalid = !isStrictIntInRange(draft.placementAttemptLimit, 1, 20);
-  const remPct = Number(draft.remediationCompletionThresholdPercent);
-  const remediationPctInvalid = draft.remediationCompletionThresholdPercent === ''
-    || !Number.isFinite(remPct)
-    || remPct <= 0
-    || remPct > 100;
-  const kpiDaysInvalid = !isStrictIntInRange(draft.kpiReportingPeriodDays, 1, 366);
+  const remediationPctInvalid = !isPercentInRange(draft.remediationCompletionThresholdPercent);
+  const attendancePctInvalid = !isPercentInRange(draft.remediationAttendanceThresholdPercent);
+  const kpiDaysInvalid = !isStrictIntInRange(draft.kpiReportingPeriodDays, 1, 365);
 
   const tuitionErrors = {};
   for (const lvl of supportedLevels) {
@@ -141,11 +152,13 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
   }
 
   const bySection = {
-    structure: maxLearnersInvalid || sessionMinutesInvalid || Object.keys(tuitionErrors).length > 0,
-    schedule: restMinutesInvalid,
+    structure: maxLearnersInvalid || sessionMinutesInvalid,
     admission: holdMinutesInvalid,
-    coordination: cancelLeadInvalid || rescheduleLeadInvalid || replacementLeadInvalid,
-    training: homeworkDaysInvalid || placementLimitInvalid || remediationPctInvalid || kpiDaysInvalid,
+    tuition: Object.keys(tuitionErrors).length > 0,
+    operations: restMinutesInvalid || cancelLeadInvalid || rescheduleLeadInvalid,
+    // KPI reporting period moved to Chính sách chấm công & KPI (monthly); the stored value is kept unchanged.
+    training: homeworkDaysInvalid || placementLimitInvalid,
+    retake: remediationPctInvalid || attendancePctInvalid,
   };
 
   return {
@@ -155,10 +168,10 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
     holdMinutesInvalid,
     cancelLeadInvalid,
     rescheduleLeadInvalid,
-    replacementLeadInvalid,
     homeworkDaysInvalid,
     placementLimitInvalid,
     remediationPctInvalid,
+    attendancePctInvalid,
     kpiDaysInvalid,
     tuitionErrors,
     bySection,
@@ -203,86 +216,55 @@ function SectionFields({
     ? 'grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2'
     : 'grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3';
 
+  const intField = (key, label, { min, max, step = 1, unit, width = 'w-[132px]', invalid, error }) => (
+    <Field key={key} label={tr(label)} error={invalid ? tr(error) : undefined}>
+      <NumberInput
+        min={min}
+        max={max}
+        step={step}
+        unit={unit}
+        className={width}
+        invalid={invalid}
+        value={draft[key]}
+        onChange={(val) => onFieldChange(key, val)}
+      />
+    </Field>
+  );
+
   if (sectionKey === 'structure') {
     return (
-      <div className="space-y-4">
-        <div className={gridCls}>
-          <Field
-            label={tr('Sĩ số tối đa')}
-            error={validation.maxLearnersInvalid ? tr('Số nguyên từ 1 đến 50.') : undefined}
-          >
-            <NumberInput
-              min={1}
-              max={50}
-              unit="học viên"
-              className="w-[144px]"
-              invalid={validation.maxLearnersInvalid}
-              value={draft.maxLearners}
-              onChange={(val) => onFieldChange('maxLearners', val)}
-            />
-          </Field>
-          <Field
-            label={tr('Thời lượng mỗi buổi')}
-            error={validation.sessionMinutesInvalid ? tr('Từ 30 đến 240 phút.') : undefined}
-          >
-            <NumberInput
-              min={30}
-              max={240}
-              step={5}
-              unit="phút"
-              className="w-[132px]"
-              invalid={validation.sessionMinutesInvalid}
-              value={draft.sessionMinutes}
-              onChange={(val) => onFieldChange('sessionMinutes', val)}
-            />
-          </Field>
-          {supportedLevels.map((lvl) => {
-            const fieldKey = TUITION_FIELD_BY_CODE[lvl.code];
-            if (!fieldKey) return null;
-            return (
-              <Field
-                key={lvl.code}
-                label={trf('Đơn giá buổi {0}', { 0: lvl.code })}
-                error={validation.tuitionErrors[fieldKey] || undefined}
-              >
-                <NumberInput
-                  min={1000}
-                  max={50000000}
-                  step={1000}
-                  unit="đ"
-                  className="w-[164px]"
-                  invalid={Boolean(validation.tuitionErrors[fieldKey])}
-                  value={draft[fieldKey]}
-                  onChange={(val) => onFieldChange(fieldKey, val)}
-                />
-              </Field>
-            );
-          })}
-        </div>
+      <div className={gridCls}>
+        {intField('maxLearners', 'Sĩ số tối đa', { min: 1, max: 50, unit: 'học viên', width: 'w-[144px]', invalid: validation.maxLearnersInvalid, error: 'Số nguyên từ 1 đến 50.' })}
+        {intField('sessionMinutes', 'Thời lượng mỗi buổi', { min: 30, max: 240, step: 5, unit: 'phút', invalid: validation.sessionMinutesInvalid, error: 'Từ 30 đến 240 phút.' })}
       </div>
     );
   }
 
-  if (sectionKey === 'schedule') {
+  if (sectionKey === 'tuition') {
     return (
-      <div className="space-y-4">
-        <div className={gridCls}>
-          <Field
-            label={tr('Khoảng nghỉ giữa hai buổi')}
-            error={validation.restMinutesInvalid ? tr('Từ 0 đến 120 phút.') : undefined}
-          >
-            <NumberInput
-              min={0}
-              max={120}
-              step={5}
-              unit="phút"
-              className="w-[132px]"
-              invalid={validation.restMinutesInvalid}
-              value={draft.restMinutes}
-              onChange={(val) => onFieldChange('restMinutes', val)}
-            />
-          </Field>
-        </div>
+      <div className={gridCls}>
+        {supportedLevels.map((lvl) => {
+          const fieldKey = TUITION_FIELD_BY_CODE[lvl.code];
+          if (!fieldKey) return null;
+          return (
+            <Field
+              key={lvl.code}
+              label={trf('Đơn giá buổi {0}', { 0: lvl.code })}
+              error={validation.tuitionErrors[fieldKey] || undefined}
+            >
+              <NumberInput
+                min={1000}
+                max={50000000}
+                step={1000}
+                unit="đ"
+                className="w-[164px]"
+                invalid={Boolean(validation.tuitionErrors[fieldKey])}
+                value={draft[fieldKey]}
+                onChange={(val) => onFieldChange(fieldKey, val)}
+              />
+            </Field>
+          );
+        })}
       </div>
     );
   }
@@ -290,85 +272,17 @@ function SectionFields({
   if (sectionKey === 'admission') {
     return (
       <div className={gridCls}>
-        <Field
-          label={tr('Thời gian giữ chỗ thanh toán')}
-          error={validation.holdMinutesInvalid ? tr('Từ 1 đến 60 phút.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={60}
-            unit="phút"
-            className="w-[132px]"
-            invalid={validation.holdMinutesInvalid}
-            value={draft.checkoutHoldMinutes}
-            onChange={(val) => onFieldChange('checkoutHoldMinutes', val)}
-          />
-        </Field>
+        {intField('checkoutHoldMinutes', 'Thời gian giữ chỗ thanh toán', { min: 1, max: 60, unit: 'phút', invalid: validation.holdMinutesInvalid, error: 'Từ 1 đến 60 phút.' })}
       </div>
     );
   }
 
-  if (sectionKey === 'coordination') {
+  if (sectionKey === 'operations') {
     return (
-      <div className="space-y-4">
-        <div className={gridCls}>
-          <Field
-            label={tr('Báo trước khi hủy lịch')}
-            error={validation.cancelLeadInvalid ? tr('Từ 0 đến 720 giờ.') : undefined}
-          >
-            <NumberInput
-              min={0}
-              max={720}
-              unit="giờ"
-              className="w-[132px]"
-              invalid={validation.cancelLeadInvalid}
-              value={draft.cancellationLeadHours}
-              onChange={(val) => onFieldChange('cancellationLeadHours', val)}
-            />
-          </Field>
-          <Field
-            label={tr('Báo trước khi đổi lịch')}
-            error={validation.rescheduleLeadInvalid ? tr('Từ 0 đến 720 giờ.') : undefined}
-          >
-            <NumberInput
-              min={0}
-              max={720}
-              unit="giờ"
-              className="w-[132px]"
-              invalid={validation.rescheduleLeadInvalid}
-              value={draft.reschedulingLeadHours}
-              onChange={(val) => onFieldChange('reschedulingLeadHours', val)}
-            />
-          </Field>
-          <Field
-            label={tr('Báo trước khi thay giáo viên')}
-            error={validation.replacementLeadInvalid ? tr('Từ 0 đến 720 giờ.') : undefined}
-          >
-            <NumberInput
-              min={0}
-              max={720}
-              unit="giờ"
-              className="w-[132px]"
-              invalid={validation.replacementLeadInvalid}
-              value={draft.mentorReplacementLeadHours}
-              onChange={(val) => onFieldChange('mentorReplacementLeadHours', val)}
-            />
-          </Field>
-        </div>
-        <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
-          <Switch
-            fullWidth
-            label="Cho phép học viên yêu cầu chuyển lớp"
-            checked={draft.learnerTransferEnabled}
-            onCheckedChange={(checked) => onFieldChange('learnerTransferEnabled', checked)}
-          />
-          <Switch
-            fullWidth
-            label="Cho phép thay giáo viên chính"
-            checked={draft.mentorReplacementEnabled}
-            onCheckedChange={(checked) => onFieldChange('mentorReplacementEnabled', checked)}
-          />
-        </div>
+      <div className={gridCls}>
+        {intField('restMinutes', 'Khoảng nghỉ giữa hai buổi', { min: 0, max: 120, step: 5, unit: 'phút', invalid: validation.restMinutesInvalid, error: 'Từ 0 đến 120 phút.' })}
+        {intField('cancellationLeadHours', 'Báo trước khi hủy lịch', { min: 0, max: 720, unit: 'giờ', invalid: validation.cancelLeadInvalid, error: 'Từ 0 đến 720 giờ.' })}
+        {intField('reschedulingLeadHours', 'Báo trước khi đổi lịch', { min: 0, max: 720, unit: 'giờ', invalid: validation.rescheduleLeadInvalid, error: 'Từ 0 đến 720 giờ.' })}
       </div>
     );
   }
@@ -376,76 +290,42 @@ function SectionFields({
   if (sectionKey === 'training') {
     return (
       <div className={gridCls}>
-        <Field
-          label={tr('Hạn nộp bài tập mặc định')}
-          error={validation.homeworkDaysInvalid ? tr('Từ 1 đến 365 ngày.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={365}
-            unit="ngày"
-            className="w-[132px]"
-            invalid={validation.homeworkDaysInvalid}
-            value={draft.homeworkDeadlineDays}
-            onChange={(val) => onFieldChange('homeworkDeadlineDays', val)}
-          />
-        </Field>
-        <Field
-          label={tr('Giới hạn lượt đánh giá năng lực')}
-          error={validation.placementLimitInvalid ? tr('Từ 1 đến 20 lượt.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={20}
-            unit="lượt"
-            className="w-[132px]"
-            invalid={validation.placementLimitInvalid}
-            value={draft.placementAttemptLimit}
-            onChange={(val) => onFieldChange('placementAttemptLimit', val)}
-          />
-        </Field>
-        <Field
-          label={tr('Ngưỡng bài tập xét học lại')}
-          error={validation.remediationPctInvalid ? tr('Lớn hơn 0% và không quá 100%.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={100}
-            step={1}
-            integerOnly={false}
-            unit="%"
-            className="w-[132px]"
-            invalid={validation.remediationPctInvalid}
-            value={draft.remediationCompletionThresholdPercent}
-            onChange={(val) => onFieldChange('remediationCompletionThresholdPercent', val)}
-          />
-        </Field>
-        <Field label={tr('Điều kiện so sánh ngưỡng')}>
-          <CustomSelect
-            fitContent
-            className="min-w-[204px]"
-            value={draft.remediationThresholdComparison}
-            onChange={(val) => onFieldChange('remediationThresholdComparison', val)}
-            options={[
-              { value: '>', label: tr('> (lớn hơn hẳn)') },
-              { value: '>=', label: tr('>= (từ ngưỡng trở lên)') },
-            ]}
-          />
-        </Field>
-        <Field
-          label={tr('Chu kỳ báo cáo KPI')}
-          error={validation.kpiDaysInvalid ? tr('Từ 1 đến 366 ngày.') : undefined}
-        >
-          <NumberInput
-            min={1}
-            max={366}
-            unit="ngày"
-            className="w-[132px]"
-            invalid={validation.kpiDaysInvalid}
-            value={draft.kpiReportingPeriodDays}
-            onChange={(val) => onFieldChange('kpiReportingPeriodDays', val)}
-          />
-        </Field>
+        {intField('homeworkDeadlineDays', 'Hạn nộp bài tập mặc định', { min: 1, max: 90, unit: 'ngày', invalid: validation.homeworkDaysInvalid, error: 'Từ 1 đến 90 ngày.' })}
+        {intField('placementAttemptLimit', 'Giới hạn lượt đánh giá năng lực', { min: 1, max: 20, unit: 'lượt', invalid: validation.placementLimitInvalid, error: 'Từ 1 đến 20 lượt.' })}
+      </div>
+    );
+  }
+
+  if (sectionKey === 'retake') {
+    const pctField = (key, label, invalid) => (
+      <Field key={key} label={tr(label)} error={invalid ? tr('Lớn hơn 0% và không quá 100%.') : undefined}>
+        <NumberInput
+          min={1}
+          max={100}
+          step={1}
+          integerOnly={false}
+          unit="%"
+          className="w-[132px]"
+          invalid={invalid}
+          disabled={!draft.retakeSupportEnabled}
+          value={draft[key]}
+          onChange={(val) => onFieldChange(key, val)}
+        />
+      </Field>
+    );
+    return (
+      <div className="space-y-4">
+        <Switch
+          label={tr('Áp dụng chính sách hỗ trợ ôn lại JLPT')}
+          description={tr('Xét sau khi khóa học hoàn thành; học viên cần minh chứng không đạt kỳ thi JLPT chính thức và được Quản trị viên phê duyệt.')}
+          checked={Boolean(draft.retakeSupportEnabled)}
+          onCheckedChange={(val) => onFieldChange('retakeSupportEnabled', Boolean(val))}
+        />
+        <div className={gridCls}>
+          {pctField('remediationCompletionThresholdPercent', 'Tỷ lệ hoàn thành bài tập tối thiểu', validation.remediationPctInvalid)}
+          {pctField('remediationAttendanceThresholdPercent', 'Tỷ lệ chuyên cần tối thiểu', validation.attendancePctInvalid)}
+        </div>
+        <p className="m-0 text-[12px] text-rp-text-muted">{tr('Cả hai tỷ lệ phải đạt từ ngưỡng trở lên (≥). Lớp đã gắn phiên bản trước giữ nguyên điều kiện đã cam kết.')}</p>
       </div>
     );
   }
@@ -580,7 +460,9 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
     homeworkDeadlineDays: Number(sourceDraft.homeworkDeadlineDays),
     placementAttemptLimit: Number(sourceDraft.placementAttemptLimit),
     remediationCompletionThresholdPercent: Number(sourceDraft.remediationCompletionThresholdPercent),
-    remediationThresholdComparison: sourceDraft.remediationThresholdComparison,
+    remediationThresholdComparison: '>=',
+    remediationAttendanceThresholdPercent: Number(sourceDraft.remediationAttendanceThresholdPercent),
+    retakeSupportEnabled: Boolean(sourceDraft.retakeSupportEnabled),
     requireOfficialExamEvidence: true,
     requireAdminRemediationReview: true,
     kpiReportingPeriodDays: Number(sourceDraft.kpiReportingPeriodDays),
@@ -593,38 +475,26 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
   const buildSectionPayload = (sectionKey, sourceDraft) => {
     const base = { expectedRevision: Number(sectionEditor?.basePolicy?.revision ?? 1) };
     if (sectionKey === 'structure') {
+      return { ...base, maxLearners: Number(sourceDraft.maxLearners), sessionMinutes: Number(sourceDraft.sessionMinutes) };
+    }
+    if (sectionKey === 'tuition') {
       return {
         ...base,
-        maxLearners: Number(sourceDraft.maxLearners),
-        sessionMinutes: Number(sourceDraft.sessionMinutes),
         tuitionPerSessionN5: Number(sourceDraft.tuitionPerSessionN5),
         tuitionPerSessionN4: Number(sourceDraft.tuitionPerSessionN4),
         tuitionPerSessionN3: Number(sourceDraft.tuitionPerSessionN3),
         tuitionPerSessionN2: Number(sourceDraft.tuitionPerSessionN2),
       };
     }
-    if (sectionKey === 'schedule') {
+    if (sectionKey === 'admission') {
+      return { ...base, checkoutHoldMinutes: Number(sourceDraft.checkoutHoldMinutes) };
+    }
+    if (sectionKey === 'operations') {
       return {
         ...base,
         restMinutes: Number(sourceDraft.restMinutes),
-      };
-    }
-    if (sectionKey === 'admission') {
-      return {
-        ...base,
-        minimumPublishedEnrollmentDays: Number(sourceDraft.minimumPublishedEnrollmentDays),
-        minimumPreparationDays: Number(sourceDraft.minimumPreparationDays),
-        checkoutHoldMinutes: Number(sourceDraft.checkoutHoldMinutes),
-      };
-    }
-    if (sectionKey === 'coordination') {
-      return {
-        ...base,
         cancellationLeadHours: Number(sourceDraft.cancellationLeadHours),
         reschedulingLeadHours: Number(sourceDraft.reschedulingLeadHours),
-        mentorReplacementLeadHours: Number(sourceDraft.mentorReplacementLeadHours),
-        learnerTransferEnabled: Boolean(sourceDraft.learnerTransferEnabled),
-        mentorReplacementEnabled: Boolean(sourceDraft.mentorReplacementEnabled),
       };
     }
     if (sectionKey === 'training') {
@@ -632,9 +502,15 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
         ...base,
         homeworkDeadlineDays: Number(sourceDraft.homeworkDeadlineDays),
         placementAttemptLimit: Number(sourceDraft.placementAttemptLimit),
-        remediationCompletionThresholdPercent: Number(sourceDraft.remediationCompletionThresholdPercent),
-        remediationThresholdComparison: sourceDraft.remediationThresholdComparison,
         kpiReportingPeriodDays: Number(sourceDraft.kpiReportingPeriodDays),
+      };
+    }
+    if (sectionKey === 'retake') {
+      return {
+        ...base,
+        retakeSupportEnabled: Boolean(sourceDraft.retakeSupportEnabled),
+        remediationCompletionThresholdPercent: Number(sourceDraft.remediationCompletionThresholdPercent),
+        remediationAttendanceThresholdPercent: Number(sourceDraft.remediationAttendanceThresholdPercent),
       };
     }
     return base;
@@ -1084,98 +960,55 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
   const cards = viewedPolicy ? [
     {
       sectionKey: 'structure',
-      code: 'A',
-      title: tr('Cấu trúc lớp học'),
       rows: [
-        {
-          label: tr('Sĩ số tối đa'),
-          value: trf('{0} học viên', { 0: viewedPolicy.maxLearners }),
-        },
-        {
-          label: tr('Thời lượng mỗi buổi'),
-          value: trf('{0} phút', { 0: viewedPolicy.sessionMinutes }),
-        },
-        ...supportedLevels
-          .filter((lvl) => TUITION_FIELD_BY_CODE[lvl.code])
-          .map((lvl) => ({
-            label: trf('Đơn giá buổi {0}', { 0: lvl.code }),
-            value: formatVnd(viewedPolicy[TUITION_FIELD_BY_CODE[lvl.code]], fmt.tag),
-          })),
-      ],
-    },
-    {
-      sectionKey: 'schedule',
-      code: 'B',
-      title: tr('Lịch giảng dạy'),
-      rows: [
-        {
-          label: tr('Khoảng nghỉ giữa hai buổi'),
-          value: trf('{0} phút', { 0: viewedPolicy.restMinutes }),
-        },
+        { label: tr('Sĩ số tối đa'), value: trf('{0} học viên', { 0: viewedPolicy.maxLearners }) },
+        { label: tr('Thời lượng mỗi buổi'), value: trf('{0} phút', { 0: viewedPolicy.sessionMinutes }) },
       ],
     },
     {
       sectionKey: 'admission',
-      code: 'C',
-      title: tr('Tuyển sinh & ghi danh'),
       rows: [
-        {
-          label: tr('Thời gian giữ chỗ thanh toán'),
-          value: trf('{0} phút', { 0: viewedPolicy.checkoutHoldMinutes }),
-        },
+        { label: tr('Thời gian giữ chỗ thanh toán'), value: trf('{0} phút', { 0: viewedPolicy.checkoutHoldMinutes }) },
       ],
     },
     {
-      sectionKey: 'coordination',
-      code: 'D',
-      title: tr('Điều phối lớp học'),
+      sectionKey: 'tuition',
+      rows: supportedLevels
+        .filter((lvl) => TUITION_FIELD_BY_CODE[lvl.code])
+        .map((lvl) => ({
+          label: trf('Đơn giá buổi {0}', { 0: lvl.code }),
+          value: formatVnd(viewedPolicy[TUITION_FIELD_BY_CODE[lvl.code]], fmt.tag),
+        })),
+    },
+    {
+      sectionKey: 'operations',
       rows: [
-        {
-          label: tr('Báo trước khi hủy lịch'),
-          value: trf('{0} giờ', { 0: viewedPolicy.cancellationLeadHours }),
-        },
-        {
-          label: tr('Báo trước khi đổi lịch'),
-          value: trf('{0} giờ', { 0: viewedPolicy.reschedulingLeadHours }),
-        },
-        {
-          label: tr('Báo trước khi thay giáo viên'),
-          value: trf('{0} giờ', { 0: viewedPolicy.mentorReplacementLeadHours }),
-        },
-        {
-          label: tr('Cho phép chuyển lớp'),
-          value: viewedPolicy.learnerTransferEnabled ? tr('Bật') : tr('Tắt'),
-        },
-        {
-          label: tr('Cho phép thay giáo viên chính'),
-          value: viewedPolicy.mentorReplacementEnabled ? tr('Bật') : tr('Tắt'),
-        },
+        { label: tr('Khoảng nghỉ giữa hai buổi'), value: trf('{0} phút', { 0: viewedPolicy.restMinutes }) },
+        { label: tr('Báo trước khi hủy lịch'), value: trf('{0} giờ', { 0: viewedPolicy.cancellationLeadHours }) },
+        { label: tr('Báo trước khi đổi lịch'), value: trf('{0} giờ', { 0: viewedPolicy.reschedulingLeadHours }) },
       ],
     },
     {
       sectionKey: 'training',
-      code: 'E',
-      title: tr('Đào tạo & đánh giá'),
       rows: [
-        {
-          label: tr('Hạn nộp bài tập mặc định'),
-          value: trf('{0} ngày', { 0: viewedPolicy.homeworkDeadlineDays }),
-        },
-        {
-          label: tr('Giới hạn lượt đánh giá năng lực'),
-          value: trf('{0} lượt', { 0: viewedPolicy.placementAttemptLimit }),
-        },
-        {
-          label: tr('Ngưỡng bài tập xét học lại'),
-          value: `${viewedPolicy.remediationThresholdComparison} ${viewedPolicy.remediationCompletionThresholdPercent}%`,
-        },
-        {
-          label: tr('Chu kỳ báo cáo KPI'),
-          value: trf('{0} ngày', { 0: viewedPolicy.kpiReportingPeriodDays }),
-        },
+        { label: tr('Hạn nộp bài tập mặc định'), value: trf('{0} ngày', { 0: viewedPolicy.homeworkDeadlineDays }) },
+        { label: tr('Giới hạn lượt đánh giá năng lực'), value: trf('{0} lượt', { 0: viewedPolicy.placementAttemptLimit }) },
       ],
     },
-  ] : [];
+    {
+      sectionKey: 'retake',
+      rows: [
+        {
+          label: tr('Trạng thái áp dụng'),
+          value: viewedPolicy.retakeSupportEnabled !== false
+            ? <Badge tone="success" size="sm" icon={false}>{tr('Đang áp dụng')}</Badge>
+            : <Badge tone="neutral" size="sm" icon={false}>{tr('Tạm tắt')}</Badge>,
+        },
+        { label: tr('Tỷ lệ hoàn thành bài tập tối thiểu'), value: formatAtLeastPercent(viewedPolicy.remediationCompletionThresholdPercent, fmt.tag) },
+        { label: tr('Tỷ lệ chuyên cần tối thiểu'), value: formatAtLeastPercent(viewedPolicy.remediationAttendanceThresholdPercent ?? null, fmt.tag) },
+      ],
+    },
+  ].map((card) => ({ ...card, code: POLICY_SECTION_META[card.sectionKey].code, title: tr(POLICY_SECTION_META[card.sectionKey].title) })) : [];
 
   const sectionEditorMeta = sectionEditor ? POLICY_SECTION_META[sectionEditor.sectionKey] : null;
   const sectionEditorInvalid = sectionEditor
@@ -1244,16 +1077,15 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
         </div>
       )}
 
-      {/* 5 Direct Configuration Cards (2+2+1 on desktop) */}
+      {/* Six policy groups A–F, natural card height (no stretched blanks) */}
       {viewedPolicy && (
-        <div className="grid grid-cols-1 items-stretch gap-3.5 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => {
-            const isFullSpan = card.sectionKey === 'training';
             return (
               <Card
                 key={card.sectionKey}
                 padded={false}
-                className={`flex h-full flex-col overflow-hidden ${isFullSpan ? 'md:col-span-2' : ''}`}
+                className="flex flex-col overflow-hidden"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-rp-brand-border/80 bg-rp-table-head px-3.5 py-2">
                   <SectionHeading code={card.code} title={card.title} />
@@ -1265,11 +1097,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
                   />
                 </div>
                 <dl
-                  className={
-                    isFullSpan
-                      ? 'm-0 flex-1 divide-y divide-rp-line/50 px-3.5 py-1.5 md:grid md:grid-cols-2 md:gap-x-6 md:divide-y-0'
-                      : 'm-0 flex-1 divide-y divide-rp-line/50 px-3.5 py-1.5'
-                  }
+                  className="m-0 flex-1 divide-y divide-rp-line/50 px-3.5 py-1.5"
                 >
                   {card.rows.map((r) => (
                     <CardRow key={r.label} label={r.label} value={r.value} />
@@ -1339,7 +1167,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
           variant="form"
           open={Boolean(sectionEditor)}
           onClose={closeSectionModal}
-          size={sectionEditor.sectionKey === 'structure' ? 'lg' : 'md'}
+          size={sectionEditor.sectionKey === 'tuition' ? 'lg' : 'md'}
           title={trf('Chỉnh sửa {0}', { 0: tr(sectionEditorMeta.title) })}
           titleBadge={
             <Badge tone={sectionEditor.basePolicy.isActive ? 'success' : 'neutral'} size="sm" icon={false}>
@@ -1381,7 +1209,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
             validation={sectionValidation}
             supportedLevels={supportedLevels}
             onFieldChange={sectionHandlers.onFieldChange}
-            compactCols={sectionEditor.sectionKey !== 'structure'}
+            compactCols={sectionEditor.sectionKey !== 'tuition'}
             tr={tr}
             trf={trf}
           />

@@ -24,10 +24,13 @@ import {
   Banner,
   Button,
   Card,
+  ContextualEmptyState,
   CustomSelect,
-  DataTable,
+  DataPanel,
   notify,
 } from '@/components/ui';
+import { AdminDataTable } from '@/features/admin/components/AdminPrimitives.jsx';
+import { formatEntityTypeLabel, formatSkillLabel } from '@/features/content-author/utils/contentStatusModel.js';
 import { useLocale } from '@/locales/locale.js';
 import {
   formatExamKindLabel,
@@ -36,24 +39,24 @@ import {
 } from '@/utils/terminology.js';
 
 const TEMPLATE_ITEMS = [
-  { key: 'vocabulary', label: 'Từ vựng (Vocabulary)', hint: 'Word, Reading, Meaning, Câu hỏi' },
-  { key: 'kanji', label: 'Hán tự (Kanji)', hint: 'Kanji, On/Kun, Hán Việt, Ngữ cảnh' },
-  { key: 'grammar', label: 'Ngữ pháp (Grammar)', hint: 'Pattern, FillBlank, Ordering (★)' },
-  { key: 'reading', label: 'Đọc hiểu (Passage → Group)', hint: 'Sheet Passages + ReadingQuestions' },
-  { key: 'listening', label: 'Nghe hiểu (Audio → Group)', hint: 'Sheet ListeningGroups + Questions' },
-  { key: 'mixed-practice', label: 'Luyện tập hỗn hợp', hint: 'Manifest chọn câu hỏi nhiều kỹ năng' },
-  { key: 'full-mock-test', label: 'Đề thi thử JLPT Blueprint', hint: 'ExamBlueprint, Sections, Passages, Q' },
+  { key: 'vocabulary', label: 'Từ vựng', hint: 'Từ, cách đọc, nghĩa và câu hỏi minh họa' },
+  { key: 'kanji', label: 'Hán tự', hint: 'Hán tự, âm On/Kun, âm Hán Việt và ngữ cảnh' },
+  { key: 'grammar', label: 'Ngữ pháp', hint: 'Mẫu câu, điền khuyết và sắp xếp câu (★)' },
+  { key: 'reading', label: 'Đọc hiểu theo đoạn văn', hint: 'Đoạn văn kèm danh sách câu hỏi liên kết' },
+  { key: 'listening', label: 'Nghe hiểu theo nhóm tệp', hint: 'Tệp âm thanh kèm danh sách câu hỏi liên kết' },
+  { key: 'mixed-practice', label: 'Luyện tập hỗn hợp', hint: 'Kết hợp câu hỏi nhiều kỹ năng từ ngân hàng' },
+  { key: 'full-mock-test', label: 'Đề thi thử JLPT chuẩn', hint: 'Cấu trúc phần thi, đoạn đọc và danh sách câu hỏi' },
 ];
 
 const KIND_OPTIONS = [
   { value: 'Auto', label: 'Tự động nhận diện từ tệp' },
-  { value: 'Vocabulary', label: 'Từ vựng (Vocabulary)' },
-  { value: 'Kanji', label: 'Hán tự (Kanji)' },
-  { value: 'Grammar', label: 'Ngữ pháp (Grammar)' },
-  { value: 'Reading', label: 'Đọc hiểu (Reading)' },
-  { value: 'Listening', label: 'Nghe hiểu (Listening)' },
-  { value: 'MixedPractice', label: 'Luyện tập hỗn hợp (Mixed)' },
-  { value: 'FullMockTest', label: 'Đề thi thử JLPT (Mock Test)' },
+  { value: 'Vocabulary', label: 'Từ vựng' },
+  { value: 'Kanji', label: 'Hán tự' },
+  { value: 'Grammar', label: 'Ngữ pháp' },
+  { value: 'Reading', label: 'Đọc hiểu' },
+  { value: 'Listening', label: 'Nghe hiểu' },
+  { value: 'MixedPractice', label: 'Luyện tập hỗn hợp' },
+  { value: 'FullMockTest', label: 'Đề thi thử JLPT' },
 ];
 
 export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
@@ -124,16 +127,16 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
         header: tr('Loại'),
         align: 'center',
         compact: true,
-        render: (r) => <Badge tone="neutral" size="sm" icon={false}>{r.recordType}</Badge>,
+        render: (r) => <Badge tone="neutral" size="sm" icon={false}>{formatEntityTypeLabel(r.recordType, tr)}</Badge>,
       },
       {
         key: 'levelCode',
-        header: tr('Cấp / Kỹ năng'),
+        header: tr('Cấp độ / Kỹ năng'),
         align: 'center',
         compact: true,
         render: (r) => (
-          <span className="text-xs font-medium text-rp-text whitespace-nowrap">
-            {[r.levelCode, r.skillName].filter(Boolean).join(' · ')}
+          <span className="whitespace-nowrap text-xs font-medium text-rp-text">
+            {[r.levelCode, formatSkillLabel(r.skillName, tr)].filter(Boolean).join(' · ')}
           </span>
         ),
       },
@@ -166,7 +169,7 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
           return (
             <div className="flex flex-wrap justify-center gap-1">
               <Badge tone={tone} size="sm" icon={false}>{formatImportRowStatusLabel(r.status, tr)}</Badge>
-              {r.incompleteMedia && <Badge tone="warning" size="sm" icon={AlertTriangle}>{tr('Thiếu audio')}</Badge>}
+              {r.incompleteMedia && <Badge tone="warning" size="sm" icon={AlertTriangle}>{tr('Thiếu âm thanh')}</Badge>}
             </div>
           );
         },
@@ -300,7 +303,7 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
             )}
 
             {preview.mediaAssets?.length > 0 && (
-              <Banner tone="info" title={trf('Tìm thấy {0} tệp media trong ZIP (sẽ tải lên khi Xác nhận)', { 0: preview.mediaAssets.length })}>
+              <Banner tone="info" title={trf('Tìm thấy {0} tệp đa phương tiện trong gói nén (sẽ tải lên khi Xác nhận)', { 0: preview.mediaAssets.length })}>
                 <div className="flex flex-wrap gap-1.5 text-xs">
                   {preview.mediaAssets.map((m) => (
                     <Badge key={m.archivePath} tone="neutral" size="sm" icon={false}>
@@ -314,7 +317,7 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
             {preview.examBlueprint && (
               <div className="rounded-xl border border-rp-brand-border bg-rp-brand-tint/25 p-3 text-xs">
                 <div className="font-bold text-rp-text">
-                  {`${formatExamKindLabel(preview.examBlueprint.examKind, tr)}: ${preview.examBlueprint.title} (${preview.examBlueprint.certificateLevelCode} · ${preview.examBlueprint.timeLimitMinutes} phút)`}
+                  {`${formatExamKindLabel(preview.examBlueprint.examKind, tr)}: ${preview.examBlueprint.title} (${preview.examBlueprint.certificateLevelCode} · ${preview.examBlueprint.timeLimitMinutes} ${tr('phút')})`}
                 </div>
                 <div className="mt-1 text-rp-text-2">
                   {trf('{0} phần thi cấu trúc sẵn sàng tạo bản nháp.', { 0: preview.examBlueprint.sections?.length || 0 })}
@@ -323,9 +326,9 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
             )}
 
             {confirmResult && (
-              <Banner tone="success" title={tr('Đã tạo bản nháp (Draft) thành công')}>
+              <Banner tone="success" title={tr('Đã tạo bản nháp thành công')}>
                 <p className="text-xs">
-                  {trf('Batch {0}: {1} đoạn/nhóm, {2} câu hỏi vào Ngân hàng câu hỏi.', {
+                  {trf('Lô #{0}: {1} đoạn/nhóm, {2} câu hỏi vào Ngân hàng câu hỏi.', {
                     0: confirmResult.batchId,
                     1: confirmResult.passagesDrafted,
                     2: confirmResult.questionsDrafted,
@@ -336,7 +339,20 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
             )}
 
             {rows.length > 0 && (
-              <DataTable rows={rows} columns={rowColumns} emptyTitle={tr('Không có dòng dữ liệu')} />
+              <DataPanel noPadding>
+                <AdminDataTable
+                  rows={rows}
+                  columns={rowColumns}
+                  keyField={(r, i) => `${r.rowNumber || i}-${r.rowKey || ''}`}
+                  empty={
+                    <ContextualEmptyState
+                      variant="compact"
+                      illustration="table"
+                      title={tr('Không có dòng dữ liệu')}
+                    />
+                  }
+                />
+              </DataPanel>
             )}
           </div>
         )}

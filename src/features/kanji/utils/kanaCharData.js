@@ -8,7 +8,8 @@
  * round-capped outline and down-sample it into the median used by HanziWriter's own stroke matcher — so shape,
  * order and direction are checked by the real quiz engine, nothing is simulated.
  *
- * Only the 92 basic Hiragana/Katakana in the JSON are supported; other characters report "no data".
+ * Supported characters come from `src/data/kanaStrokes.json` (143 Hiragana & Katakana including dakuten and
+ * handakuten); any other character reports "no data".
  */
 import kanaStrokes from '@/data/kanaStrokes.json';
 

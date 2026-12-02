@@ -13,9 +13,10 @@ import {
 import { coursePost, openRetakeEvidence } from '@/features/cohorts/api/cohortApi.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
-import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale, translateText } from '@/locales/locale.js';
+import { CriterionTile } from './RetakeSupportPanel.jsx';
+import { parseSupportPlan } from '../utils/retakeSupportModel.js';
 
 const STATUS_LABELS = {
   PendingPayment: 'Chờ thanh toán',
@@ -53,10 +54,9 @@ function findRoomId(session, cohort) {
   return match?.roomId || null;
 }
 
-function RetakeDecisionForm({ busy, canClaim, cohorts, excludeCohortId, onSubmit }) {
+function RetakeDecisionForm({ busy, canClaim, onSubmit }) {
   const { tr } = useLocale();
   const [decision, setDecision] = useState('reject');
-  const [nextCohortId, setNextCohortId] = useState('');
   const [verified, setVerified] = useState(false);
   const [response, setResponse] = useState('');
 
@@ -69,7 +69,6 @@ function RetakeDecisionForm({ busy, canClaim, cohorts, excludeCohortId, onSubmit
         onSubmit({
           approve: decision === 'approve',
           officialFailureVerified: verified,
-          cohortId: nextCohortId ? Number(nextCohortId) : null,
           response: response.trim(),
         });
       }}
@@ -83,28 +82,19 @@ function RetakeDecisionForm({ busy, canClaim, cohorts, excludeCohortId, onSubmit
             onChange={setDecision}
             options={[
               { value: 'reject', label: tr('Từ chối') },
-              ...(canClaim ? [{ value: 'approve', label: tr('Duyệt hỗ trợ ôn lại') }] : []),
+              ...(canClaim ? [{ value: 'approve', label: tr('Phê duyệt hỗ trợ ôn lại') }] : []),
             ]}
-          />
-        </Field>
-        <Field label={tr('Lớp nhóm kế tiếp (nếu duyệt)')}>
-          <CustomSelect
-            clearable
-            value={nextCohortId}
-            aria-label={tr('Lớp nhóm kế tiếp')}
-            onChange={setNextCohortId}
-            options={cohorts.filter((x) => x.id !== excludeCohortId).map((x) => ({
-              value: String(x.id),
-              label: `${x.name} (${formatJlptLevel(x.level)})`,
-            }))}
           />
         </Field>
       </div>
       <Checkbox
         checked={verified}
         onChange={(e) => setVerified(e.target.checked)}
-        label={tr('Đã xác minh minh chứng trượt JLPT chính thức')}
+        label={tr('Đã xác minh minh chứng không đạt JLPT chính thức (đúng học viên, đúng cấp độ)')}
       />
+      {decision === 'approve' && (
+        <p className="m-0 text-[12px] text-rp-text-muted">{tr('Phê duyệt không tạo lớp, lịch học hay giao dịch mới; Giáo viên phụ trách sẽ lập kế hoạch ôn lại.')}</p>
+      )}
       <Field label={tr('Lý do quyết định')} required>
         <Textarea
           rows={3}
@@ -115,7 +105,7 @@ function RetakeDecisionForm({ busy, canClaim, cohorts, excludeCohortId, onSubmit
         />
       </Field>
       <div className="flex justify-end">
-        <Button type="submit" disabled={busy || !response.trim()}>{tr('Xác nhận')}</Button>
+        <Button type="submit" disabled={busy || !response.trim() || (decision === 'approve' && !verified)}>{tr('Xác nhận')}</Button>
       </div>
     </form>
   );
@@ -279,17 +269,39 @@ export default function AdminRetakeSupportPanel({
               <p className="course-meta m-0">
                 {trf('{0} buổi · {1} phút/buổi · Bắt đầu: {2}', { 0: currentCourse.totalSessions, 1: currentCourse.sessionMinutes, 2: fmtDate(currentCourse.startsAt) })}
               </p>
-              <div>
-                <h3 className="m-0">{tr('Tiến độ bài tập & điều kiện ôn lại')}</h3>
-                <p className="mt-1 text-sm">
-                  {tr('Bài tập đạt đúng hạn:')}{' '}<strong>{currentCourse.eligibility.passedOnTimeHomework}/{currentCourse.eligibility.requiredHomework}</strong>{' '}{tr('· Vắng:')}{' '}<strong>{currentCourse.eligibility.absentSessions}/{currentCourse.eligibility.countedSessions}</strong>{' '}{tr('buổi')}
-                </p>
-                <p className="course-meta m-0">
-                  {currentCourse.eligibility.canClaim
-                    ? tr('Đủ điều kiện nộp minh chứng trượt JLPT chính thức để Quản trị viên xem xét hỗ trợ.')
-                    : currentCourse.eligibility.reasons.join(' ')}
-                </p>
-              </div>
+              {currentCourse.eligibility && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="m-0">{tr('Điều kiện hỗ trợ ôn lại JLPT')}</h3>
+                    {currentCourse.eligibility.policyVersion != null && (
+                      <span className="course-meta">{trf('Chính sách lớp học v{0}', { 0: currentCourse.eligibility.policyVersion })}</span>
+                    )}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <CriterionTile
+                      title="Hoàn thành bài tập"
+                      state={currentCourse.eligibility.homeworkState}
+                      rate={currentCourse.eligibility.homeworkRatePercent}
+                      numerator={currentCourse.eligibility.passedOnTimeHomework}
+                      denominator={currentCourse.eligibility.requiredHomework}
+                      unit="{0}/{1} bài"
+                      threshold={currentCourse.eligibility.homeworkThresholdPercent}
+                    />
+                    <CriterionTile
+                      title="Chuyên cần"
+                      state={currentCourse.eligibility.attendanceState}
+                      rate={currentCourse.eligibility.attendanceRatePercent}
+                      numerator={currentCourse.eligibility.attendedSessions}
+                      denominator={currentCourse.eligibility.validSessions}
+                      unit="{0}/{1} buổi"
+                      threshold={currentCourse.eligibility.attendanceThresholdPercent}
+                    />
+                  </div>
+                  {currentCourse.eligibility.reasons?.length > 0 && (
+                    <p className="course-meta m-0">{currentCourse.eligibility.reasons.map((x) => tr(x)).join(' ')}</p>
+                  )}
+                </div>
+              )}
               {currentCourse.status === 'Active' && !currentCourse.cohortId && (
                 <form
                   className="space-y-2.5 rounded-2xl border border-rp-line bg-rp-bg-2/40 p-3.5"
@@ -358,11 +370,23 @@ export default function AdminRetakeSupportPanel({
                     </div>
                     {r.reason && <p className="course-pre"><strong>{tr('Lý do học viên:')}</strong> {r.reason}</p>}
                     {r.response && <p className="course-pre"><strong>{tr('Quyết định của Quản trị viên:')}</strong> {r.response}</p>}
-                    {r.mentorSupportPlan && (
-                      <div className="course-notice">
-                        <strong>{trf('Lộ trình hỗ trợ từ Giáo viên ({0}):', { 0: fmtDate(r.mentorSupportPlanAtUtc) })}</strong>
-                        <p className="course-pre">{r.mentorSupportPlan}</p>
-                      </div>
+                    {r.mentorSupportPlan && (() => {
+                      const plan = parseSupportPlan(r.mentorSupportPlan, tr);
+                      return (
+                        <div className="course-notice">
+                          <strong>{trf('Kế hoạch ôn lại của Giáo viên ({0}):', { 0: fmtDate(r.mentorSupportPlanAtUtc) })}</strong>
+                          {plan?.text ? <p className="course-pre">{plan.text}</p> : (
+                            <dl className="m-0 space-y-1">
+                              {(plan?.rows || []).map((row) => (
+                                <div key={row.label}><dt className="font-medium">{tr(row.label)}</dt><dd className="course-pre m-0">{row.value}</dd></div>
+                              ))}
+                            </dl>
+                          )}
+                        </div>
+                      );
+                    })()}
+                    {r.status === 'Approved' && !r.mentorSupportPlan && (
+                      <p className="course-meta m-0">{tr('Chờ Giáo viên lập kế hoạch ôn lại.')}</p>
                     )}
                     <Button
                       size="sm"
@@ -375,15 +399,10 @@ export default function AdminRetakeSupportPanel({
                     {r.status === 'Pending' && (
                       <RetakeDecisionForm
                         busy={busy}
-                        canClaim={currentCourse.eligibility.canClaim}
-                        cohorts={cohorts}
-                        excludeCohortId={currentCourse.cohortId}
+                        canClaim={currentCourse.eligibility?.status === 'Eligible'}
                         onSubmit={(payload) =>
                           onRun?.(async () => {
-                            const res = await coursePost(`/${currentCourse.id}/retake/${r.id}/review`, {
-                              ...payload,
-                              onTimeHomeworkEvidenceVerified: currentCourse.eligibility.homeworkMet,
-                            });
+                            const res = await coursePost(`/${currentCourse.id}/retake/${r.id}/review`, payload);
                             await invalidateSidebarCounters(queryClient);
                             return res;
                           })

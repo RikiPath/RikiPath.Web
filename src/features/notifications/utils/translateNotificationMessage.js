@@ -6,6 +6,8 @@ const TEMPLATES = [
     '{0} ({1}) đã được chốt với {2} học viên. Hãy chuẩn bị cho buổi dạy đầu tiên.'],
   ['cohortopened', /^(.+) \((N[1-5])\) đã sẵn sàng\. Hãy xem lịch học và chuẩn bị cho buổi học đầu tiên\.$/u,
     '{0} ({1}) đã sẵn sàng. Hãy xem lịch học và chuẩn bị cho buổi học đầu tiên.'],
+  ['cohortcompleted', /^(.+) đã hoàn thành toàn bộ buổi học; bạn có thể làm bài đánh giá cuối khóa và đánh giá Giáo viên\.$/u,
+    '{0} đã hoàn thành toàn bộ buổi học; bạn có thể làm bài đánh giá cuối khóa và đánh giá Giáo viên.'],
   ['cohortcompleted', /^(.+) đã hoàn thành toàn bộ buổi học; bạn có thể đánh giá Giáo viên\.$/u,
     '{0} đã hoàn thành toàn bộ buổi học; bạn có thể đánh giá Giáo viên.'],
   ['cohortcompleted', /^(.+) đã hoàn thành toàn bộ buổi học\.$/u,

@@ -1,17 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
-import {
-  Eye,
-  FilePlus2,
-  FolderUp,
-  Layers,
-  List,
-  Pencil,
-  Send,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FilePlus2, FolderUp, Layers, List, X } from 'lucide-react';
 import { api } from '@/api/client.js';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { ContentAuthorShell } from '@/layouts';
@@ -20,31 +10,35 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
+  DataPanel,
   DataRefreshBoundary,
-  DataTable,
-  FeatureIcon,
-  IconButton,
   Modal,
   PageContainer,
-  PageHeader,
   SakuraLoader,
-  Tabs,
+  SegmentedControl,
   UnifiedToolbar,
   notify,
+  useDebouncedValue,
 } from '@/components/ui';
+import {
+  AdminDataTable,
+  AdminIconAction,
+  AdminRowActions,
+  AdminStatusBadge,
+} from '@/features/admin/components/AdminPrimitives.jsx';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
 import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
-import { statuses } from '@/features/content-author/utils/contentModel.js';
+import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
+import { formatEntityTypeLabel, getContentStatusMeta } from '@/features/content-author/utils/contentStatusModel.js';
 import {
   ContentForm,
   ContentPreviewPanel,
 } from '@/pages/content-author/ManualContentPage.jsx';
 import { useLocale } from '@/locales/locale.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
-import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
 const STATUS_TABS = [
@@ -54,13 +48,6 @@ const STATUS_TABS = [
   { id: 'PendingReview', label: 'Chờ duyệt' },
   { id: 'Approved', label: 'Đã duyệt' },
 ];
-
-const STATUS_BADGE_TONES = {
-  Draft: 'neutral',
-  PendingReview: 'warning',
-  Approved: 'success',
-  Rejected: 'danger',
-};
 
 function resolveGroupKey(item) {
   if (item.batchId) {
@@ -73,6 +60,7 @@ function resolveGroupKey(item) {
 
 export default function AuthorDashboard() {
   const { tr, trf } = useLocale();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialStatus = searchParams.get('status') || 'all';
@@ -85,6 +73,7 @@ export default function AuthorDashboard() {
   const [sortBy, setSortBy] = useState('recent');
   const [viewMode, setViewMode] = useState('flat');
   const [searchText, setSearchText] = useState('');
+  const debouncedSearch = useDebouncedValue(searchText.trim().toLowerCase(), 250);
 
   const [previewTarget, setPreviewTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
@@ -116,7 +105,7 @@ export default function AuthorDashboard() {
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
-    queryClient.invalidateQueries({ queryKey: ['manual-content'] });
+    queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
     queryClient.invalidateQueries({ queryKey: ['manual-content-lookups'] });
     queryClient.invalidateQueries({ queryKey: ['author-import-batches'] });
     invalidateSidebarCounters(queryClient);
@@ -178,7 +167,8 @@ export default function AuthorDashboard() {
   const counts = useMemo(() => {
     const tally = { all: items.length, Rejected: 0, Draft: 0, PendingReview: 0, Approved: 0 };
     items.forEach((item) => {
-      if (Object.hasOwn(tally, item.status)) tally[item.status] += 1;
+      if (item.status === 'ChangesRequested' || item.status === 'Rejected') tally.Rejected += 1;
+      else if (Object.hasOwn(tally, item.status)) tally[item.status] += 1;
     });
     return tally;
   }, [items]);
@@ -189,14 +179,17 @@ export default function AuthorDashboard() {
   }, [items]);
 
   const filteredItems = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
     const list = items.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (statusFilter === 'Rejected') {
+        if (item.status !== 'Rejected' && item.status !== 'ChangesRequested') return false;
+      } else if (statusFilter !== 'all' && item.status !== statusFilter) {
+        return false;
+      }
       if (typeFilter !== 'ALL' && item.entityType !== typeFilter) return false;
       if (levelFilter !== 'ALL' && String(item.certificateLevelId || '') !== levelFilter) return false;
-      if (!q) return true;
+      if (!debouncedSearch) return true;
       const haystack = `${item.rowKey || ''} ${item.sourceFileName || ''} ${item.reviewNote || ''}`.toLowerCase();
-      return haystack.includes(q);
+      return haystack.includes(debouncedSearch);
     });
 
     return [...list].sort((a, b) => {
@@ -207,7 +200,7 @@ export default function AuthorDashboard() {
       const tb = new Date(b.updatedAt || b.submittedAt || 0).getTime();
       return sortBy === 'oldest' ? ta - tb : tb - ta;
     });
-  }, [items, statusFilter, typeFilter, levelFilter, searchText, sortBy]);
+  }, [items, statusFilter, typeFilter, levelFilter, debouncedSearch, sortBy]);
 
   const groupedBatches = useMemo(() => {
     const groups = new Map();
@@ -251,11 +244,9 @@ export default function AuthorDashboard() {
       align: 'left',
       render: (row) => (
         <div className="min-w-0 max-w-[380px] space-y-1">
-          <div className="flex flex-wrap items-center justify-start gap-1.5">
-            <span title={row.rowKey || ''} className="rp-jp truncate font-semibold text-rp-text">{row.rowKey || '—'}</span>
-          </div>
-          {row.status === 'Rejected' && row.reviewNote && (
-            <p className="line-clamp-2 rounded-lg bg-rose-50 px-2 py-1 text-xs text-rose-800">
+          <p title={row.rowKey || ''} className="rp-jp truncate font-semibold text-rp-text">{row.rowKey || '—'}</p>
+          {(row.status === 'Rejected' || row.status === 'ChangesRequested') && row.reviewNote && (
+            <p className="line-clamp-2 rounded-lg border border-rp-danger-line bg-rp-danger-bg px-2 py-1 text-xs text-rp-danger">
               {tr('Góp ý')}: {row.reviewNote}
             </p>
           )}
@@ -272,7 +263,7 @@ export default function AuthorDashboard() {
       compact: true,
       render: (row) => (
         <Badge tone="brand" size="sm" icon={false}>
-          {tr(definitions[row.entityType]?.label || row.entityType)}
+          {formatEntityTypeLabel(row.entityType, tr)}
         </Badge>
       ),
     },
@@ -291,11 +282,10 @@ export default function AuthorDashboard() {
       header: tr('Trạng thái'),
       align: 'center',
       compact: true,
-      render: (row) => (
-        <Badge tone={STATUS_BADGE_TONES[row.status] || 'neutral'} size="sm" icon={false}>
-          {tr(statuses[row.status]?.label ?? row.status)}
-        </Badge>
-      ),
+      render: (row) => {
+        const meta = getContentStatusMeta(row.status);
+        return <AdminStatusBadge tone={meta.tone} label={meta.label} />;
+      },
     },
     {
       key: 'updatedAt',
@@ -311,97 +301,81 @@ export default function AuthorDashboard() {
   ];
 
   const renderRowActions = (row) => {
-    const canModify = Boolean(row.targetEntityId) && (row.status === 'Draft' || row.status === 'Rejected');
+    const editable = Boolean(row.targetEntityId) && row.status !== 'PendingReview';
+    const canModify = Boolean(row.targetEntityId) && (row.status === 'Draft' || row.status === 'Rejected' || row.status === 'ChangesRequested');
     return (
-      <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
+      <AdminRowActions>
         {row.targetEntityId && (
-          <IconButton
-            icon={Eye}
-            size="sm"
-            variant="ghost"
-            label={tr('Xem trước')}
+          <AdminIconAction
+            kind="view"
+            tooltip="Xem trước"
             onClick={() => setPreviewTarget(row)}
           />
         )}
-        {row.targetEntityId && row.status !== 'PendingReview' && (
-          <Button
-            size="sm"
-            variant={row.status === 'Rejected' ? 'primary' : 'outline'}
-            icon={Pencil}
+        {editable && (
+          <AdminIconAction
+            kind="edit"
+            tone="brand"
+            tooltip={row.status === 'Rejected' || row.status === 'ChangesRequested' ? 'Sửa & gửi lại' : 'Chỉnh sửa'}
             onClick={() => setEditTarget(row)}
-          >
-            {row.status === 'Rejected' ? tr('Sửa & gửi lại') : tr('Sửa')}
-          </Button>
+          />
         )}
         {canModify && (
           <>
-            <IconButton
-              icon={Send}
-              size="sm"
-              variant="ghost"
-              label={tr('Gửi Quản trị viên duyệt')}
+            <AdminIconAction
+              kind="send"
+              tone="success"
+              tooltip="Gửi Quản trị viên duyệt"
               onClick={() => setSubmitTarget(row)}
             />
-            <IconButton
-              icon={Trash2}
-              size="sm"
-              variant="ghost"
-              label={tr('Xóa bản nháp')}
+            <AdminIconAction
+              kind="delete"
+              tone="danger"
+              tooltip="Xóa bản nháp"
               onClick={() => setDeleteTarget(row)}
             />
           </>
         )}
-      </div>
+      </AdminRowActions>
     );
   };
 
+  const resetPageKey = `${statusFilter}|${typeFilter}|${levelFilter}|${debouncedSearch}|${sortBy}`;
+
   return (
     <ContentAuthorShell breadcrumb={tr('Nội dung của tôi')}>
-      <PageContainer as="div" data-page="author-dashboard" width="default" className="space-y-5">
-        <PageHeader
-          eyebrow={tr('Quản lý sản xuất học liệu')}
-          title={
-            <span className="inline-flex items-center gap-2.5">
-              <FeatureIcon feature="overview" size="lg" />
-              <span>{tr('Nội dung của tôi')}</span>
-            </span>
-          }
-          description={tr('Theo dõi toàn bộ bài học, từ vựng, Hán tự, ngữ pháp và đề thi theo trạng thái kiểm duyệt.')}
+      <PageContainer as="div" data-page="author-dashboard" width="default" className="space-y-4 sm:space-y-5">
+        <AuthorPageHeaderCard
+          feature="overview"
+          eyebrow="Quản lý sản xuất học liệu"
+          title="Nội dung của tôi"
+          description="Theo dõi toàn bộ bài học, từ vựng, Hán tự, ngữ pháp và đề thi theo trạng thái kiểm duyệt."
           actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                to="/bulk-import/"
-                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text-2 hover:border-rp-brand-border"
-              >
-                <FolderUp className="h-4 w-4" />
-                <span>{tr('Nhập Excel')}</span>
-              </Link>
-              <Link
-                to="/content-manual/"
-                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white hover:bg-rp-brand-deep"
-              >
-                <FilePlus2 className="h-4 w-4" />
-                <span>{tr('Soạn nội dung')}</span>
-              </Link>
-            </div>
+            <>
+              <Button variant="secondary" icon={FolderUp} onClick={() => navigate('/bulk-import/')}>
+                {tr('Nhập học liệu')}
+              </Button>
+              <Button variant="primary" icon={FilePlus2} onClick={() => navigate('/content-manual/')}>
+                {tr('Soạn nội dung')}
+              </Button>
+            </>
           }
         />
 
         {counts.Rejected > 0 && statusFilter !== 'Rejected' && (
           <Banner
             tone="danger"
-            title={trf('Có {0} mục bị Quản trị viên từ chối cần rà soát', { 0: counts.Rejected })}
+            title={trf('Có {0} mục cần rà soát lại theo góp ý của Quản trị viên', { 0: counts.Rejected })}
             actions={
               <Button size="sm" variant="outline" onClick={() => handleStatusChange('Rejected')}>
-                {tr('Lọc mục bị từ chối')}
+                {tr('Lọc mục cần sửa')}
               </Button>
             }
           >
-            {tr('Bạn có thể mở trực tiếp từng mục ở đây để đọc góp ý, chỉnh sửa và gửi duyệt lại.')}
+            {tr('Mở trực tiếp từng mục ở đây để đọc góp ý, chỉnh sửa và gửi duyệt lại.')}
           </Banner>
         )}
 
-        {/* Unified Workspace Toolbar: Status Tabs + Search + Filters + View Toggle (hidden when author has 0 items total) */}
         {mineQuery.isSuccess && items.length > 0 && (
           <UnifiedToolbar
             tabs={{
@@ -426,6 +400,7 @@ export default function AuthorDashboard() {
               <>
                 <CustomSelect
                   fitContent
+                  size="md"
                   value={typeFilter}
                   aria-label={tr('Loại học liệu')}
                   onChange={setTypeFilter}
@@ -433,13 +408,14 @@ export default function AuthorDashboard() {
                     { value: 'ALL', label: tr('Tất cả') },
                     ...(entityTypesPresent.length > 0 ? entityTypesPresent : Object.keys(definitions)).map((key) => ({
                       value: key,
-                      label: tr(definitions[key]?.label || key),
+                      label: formatEntityTypeLabel(key, tr),
                     })),
                   ]}
                 />
 
                 <CustomSelect
                   fitContent
+                  size="md"
                   value={levelFilter}
                   aria-label={tr('Cấp độ')}
                   onChange={setLevelFilter}
@@ -454,6 +430,7 @@ export default function AuthorDashboard() {
 
                 <CustomSelect
                   fitContent
+                  size="md"
                   value={sortBy}
                   aria-label={tr('Sắp xếp')}
                   onChange={setSortBy}
@@ -468,18 +445,18 @@ export default function AuthorDashboard() {
             actions={
               <>
                 {hasFilters && (
-                  <Button variant="ghost" icon={X} onClick={resetFilters}>
+                  <Button variant="ghost" size="md" icon={X} onClick={resetFilters}>
                     {tr('Xóa bộ lọc')}
                   </Button>
                 )}
-                <Tabs
-                  variant="pill"
+                <SegmentedControl
+                  size="md"
                   label={tr('Kiểu hiển thị')}
                   value={viewMode}
                   onChange={setViewMode}
-                  tabs={[
-                    { value: 'flat', label: tr('Tất cả mục'), icon: List },
-                    { value: 'grouped', label: tr('Nhóm theo bài / lô'), icon: Layers },
+                  options={[
+                    { value: 'flat', label: 'Danh sách', icon: List },
+                    { value: 'grouped', label: 'Theo lô', icon: Layers },
                   ]}
                 />
               </>
@@ -492,7 +469,6 @@ export default function AuthorDashboard() {
           />
         )}
 
-        {/* Data Area */}
         <DataRefreshBoundary
           query={mineQuery}
           hasData={items.length > 0}
@@ -501,103 +477,101 @@ export default function AuthorDashboard() {
           errorTitle={tr('Chưa tải được danh sách nội dung')}
         >
           {filteredItems.length === 0 ? (
-          <ContextualEmptyState
-            variant={items.length > 0 && hasFilters ? 'search' : 'default'}
-            illustration={items.length > 0 && hasFilters ? 'search' : 'book'}
-            title={items.length > 0 && hasFilters ? tr('Không có mục nào khớp bộ lọc') : tr('Chưa có học liệu nào')}
-            description={
-              items.length > 0 && hasFilters
-                ? tr('Thử đổi trạng thái, cấp độ hoặc xóa bộ lọc để xem toàn bộ mục của bạn.')
-                : tr('Bắt đầu tạo bài học, từ vựng hoặc nhập lô Excel mới để gửi duyệt.')
-            }
-            action={
-              items.length > 0 && hasFilters ? (
-                <Button variant="outline" onClick={resetFilters}>
-                  {tr('Xóa bộ lọc')}
-                </Button>
-              ) : (
-                <Link
-                  to="/content-manual/"
-                  className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white"
+            <ContextualEmptyState
+              variant={items.length > 0 && hasFilters ? 'search' : 'default'}
+              illustration={items.length > 0 && hasFilters ? 'search' : 'book'}
+              title={items.length > 0 && hasFilters ? tr('Không có mục nào khớp bộ lọc') : tr('Chưa có học liệu nào')}
+              description={
+                items.length > 0 && hasFilters
+                  ? tr('Thử đổi trạng thái, cấp độ hoặc xóa bộ lọc để xem toàn bộ mục của bạn.')
+                  : tr('Bắt đầu tạo bài học, từ vựng hoặc nhập gói học liệu mới để gửi duyệt.')
+              }
+              action={
+                items.length > 0 && hasFilters ? (
+                  <Button variant="outline" onClick={resetFilters}>
+                    {tr('Xóa bộ lọc')}
+                  </Button>
+                ) : (
+                  <Button variant="primary" icon={FilePlus2} onClick={() => navigate('/content-manual/')}>
+                    {tr('Soạn nội dung mới')}
+                  </Button>
+                )
+              }
+            />
+          ) : viewMode === 'flat' ? (
+            <AdminDataTable
+              columns={columns}
+              rows={filteredItems}
+              keyField="id"
+              resetPageKey={resetPageKey}
+              itemLabel="mục"
+              rowActions={renderRowActions}
+            />
+          ) : (
+            <div className="space-y-4">
+              {groupedBatches.map((group) => (
+                <DataPanel
+                  key={group.key}
+                  scrollable={false}
+                  title={
+                    group.batchId
+                      ? trf('Lô #{0} · {1}', { 0: group.batchId, 1: group.sourceFileName || tr('Nhập hàng loạt') })
+                      : group.sourceFileName || tr('Soạn thủ công')
+                  }
+                  description={trf('{0} mục nội dung', { 0: group.items.length })}
+                  actions={
+                    group.batchId ? (
+                      <Link
+                        to={`/bulk-import/?view=history&batchId=${group.batchId}`}
+                        className="rp-link text-xs font-semibold text-rp-brand-strong"
+                      >
+                        {tr('Mở chi tiết lô')} →
+                      </Link>
+                    ) : null
+                  }
                 >
-                  <FilePlus2 className="h-4 w-4" />
-                  <span>{tr('Soạn nội dung mới')}</span>
-                </Link>
-              )
-            }
-          />
-        ) : viewMode === 'flat' ? (
-          <DataTable
-            columns={columns}
-            rows={filteredItems}
-            keyField="id"
-            rowActions={renderRowActions}
-          />
-        ) : (
-          <div className="space-y-4">
-            {groupedBatches.map((group) => (
-              <Card key={group.key} className="overflow-hidden p-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line bg-rp-bg-2/70 px-4 py-3">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-sm font-bold text-rp-text">
-                      {group.batchId
-                        ? trf('Lô #{0} · {1}', { 0: group.batchId, 1: group.sourceFileName || tr('Nhập Excel') })
-                        : group.sourceFileName || tr('Soạn thủ công')}
-                    </h2>
-                    <p className="text-xs text-rp-text-muted">{trf('{0} mục nội dung', { 0: group.items.length })}</p>
-                  </div>
-                  {group.batchId && (
-                    <Link
-                      to={`/bulk-import/?view=history&batchId=${group.batchId}`}
-                      className="rp-link text-xs font-semibold text-rp-brand-strong"
-                    >
-                      {tr('Mở chi tiết lô')} →
-                    </Link>
-                  )}
-                </div>
-                <div className="divide-y divide-rp-line">
-                  {group.items.map((item) => {
-                    const code = item.certificateLevelCode || levelById.get(Number(item.certificateLevelId))?.code;
-                    return (
-                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rp-jp font-semibold text-rp-text">{item.rowKey || '—'}</span>
-                            <Badge tone="brand" size="sm" icon={false}>
-                              {tr(definitions[item.entityType]?.label || item.entityType)}
-                            </Badge>
-                            {code && <Badge tone="neutral" size="sm" icon={false}>{code}</Badge>}
-                            <Badge tone={STATUS_BADGE_TONES[item.status] || 'neutral'} size="sm" icon={false}>
-                              {tr(statuses[item.status]?.label ?? item.status)}
-                            </Badge>
+                  <div className="divide-y divide-rp-line">
+                    {group.items.map((item) => {
+                      const code = item.certificateLevelCode || levelById.get(Number(item.certificateLevelId))?.code;
+                      const meta = getContentStatusMeta(item.status);
+                      return (
+                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rp-jp font-semibold text-rp-text">{item.rowKey || '—'}</span>
+                              <Badge tone="brand" size="sm" icon={false}>
+                                {formatEntityTypeLabel(item.entityType, tr)}
+                              </Badge>
+                              {code && <Badge tone="neutral" size="sm" icon={false}>{code}</Badge>}
+                              <AdminStatusBadge tone={meta.tone} label={meta.label} />
+                            </div>
+                            {(item.status === 'Rejected' || item.status === 'ChangesRequested') && item.reviewNote && (
+                              <p className="text-xs text-rp-danger">{tr('Góp ý')}: {item.reviewNote}</p>
+                            )}
                           </div>
-                          {item.status === 'Rejected' && item.reviewNote && (
-                            <p className="text-xs text-rose-800">{tr('Góp ý')}: {item.reviewNote}</p>
-                          )}
+                          {renderRowActions(item)}
                         </div>
-                        {renderRowActions(item)}
-                      </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            ))}
-          </div>
+                      );
+                    })}
+                  </div>
+                </DataPanel>
+              ))}
+            </div>
           )}
         </DataRefreshBoundary>
 
-        {/* Quick Preview Modal */}
+        {/* Preview Modal */}
         <Modal
+          variant="detail"
           open={Boolean(previewTarget)}
           onClose={() => setPreviewTarget(null)}
           title={previewTarget ? `${tr('Xem trước')}: ${previewTarget.rowKey}` : ''}
           size="lg"
           footer={
-            <div className="flex justify-end gap-2">
-              {previewTarget && previewTarget.status !== 'PendingReview' && (
+            previewTarget && previewTarget.status !== 'PendingReview' ? (
+              <div className="flex justify-end gap-2">
                 <Button
-                  variant="outline"
-                  icon={Pencil}
+                  variant="primary"
                   onClick={() => {
                     const next = previewTarget;
                     setPreviewTarget(null);
@@ -606,9 +580,8 @@ export default function AuthorDashboard() {
                 >
                   {tr('Chỉnh sửa')}
                 </Button>
-              )}
-              <Button onClick={() => setPreviewTarget(null)}>{tr('Đóng')}</Button>
-            </div>
+              </div>
+            ) : null
           }
         >
           {detailQuery.isPending ? (
@@ -629,8 +602,9 @@ export default function AuthorDashboard() {
           ) : null}
         </Modal>
 
-        {/* Inline Edit Modal */}
+        {/* Edit Modal */}
         <Modal
+          variant="workspace"
           open={Boolean(editTarget)}
           onClose={() => setEditTarget(null)}
           title={editTarget ? `${tr('Chỉnh sửa')}: ${editTarget.rowKey}` : ''}
@@ -666,7 +640,6 @@ export default function AuthorDashboard() {
           ) : null)}
         </Modal>
 
-        {/* Submit Confirm */}
         <AlertDialog
           open={Boolean(submitTarget)}
           onClose={() => setSubmitTarget(null)}
@@ -679,7 +652,6 @@ export default function AuthorDashboard() {
           cancelLabel={tr('Quay lại')}
         />
 
-        {/* Delete Draft Confirm */}
         <AlertDialog
           open={Boolean(deleteTarget)}
           onClose={() => setDeleteTarget(null)}

@@ -22,11 +22,8 @@ import { getCurrentMentorGroupPolicy } from '@/features/admin/api/adminApi.js';
 import { describeApiError, paymentStateMessage } from '@/api/apiErrors';
 import { getSession } from '@/app/auth/session.js';
 import AdminCohortConsolePanel from '@/features/cohorts/components/AdminCohortConsolePanel';
-import AdminCohortTransferQueuePanel from '@/features/cohorts/components/AdminCohortTransferQueuePanel';
 import AdminCohortScheduleRequestsPanel from '@/features/scheduling/components/AdminCohortScheduleRequestsPanel';
 import AdminCohortComplaintsPanel from '@/features/complaints/components/AdminCohortComplaintsPanel';
-import AdminMentorReplacementPanel from '@/features/cohorts/components/AdminMentorReplacementPanel';
-import LearnerCohortTransferPanel from '@/features/cohorts/components/LearnerCohortTransferPanel';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel';
 import CohortCompletionSummary from '@/features/cohorts/components/CohortCompletionSummary';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel';
@@ -568,9 +565,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                   onRefresh={load}
                 />
                 <AdminCohortScheduleRequestsPanel busy={busy} onRun={action} />
-                <AdminCohortTransferQueuePanel busy={busy} onRun={action} />
                 <AdminCohortComplaintsPanel busy={busy} onRun={action} />
-                <AdminMentorReplacementPanel cohorts={cohorts} mentors={mentors} busy={busy} onRun={action} />
               </>
             )}
 
@@ -699,10 +694,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                         </p>
                       )}
 
-                      {mentor && current.status === 'Transferred' && (
-                        <p className="course-notice">{tr('Học viên đã chuyển sang lớp khác; buổi đã học và bài tập cũ vẫn được lưu trong hồ sơ này.')}</p>
-                      )}
-
                       <h3 style={{ marginTop: 18 }}>{tr('Tiến độ bài tập & điều kiện ôn lại')}</h3>
                       <p>
                         {tr('Bài tập đạt đúng hạn:')}{' '}<strong>{current.eligibility.passedOnTimeHomework}/{current.eligibility.requiredHomework}</strong>{' '}{tr('· Vắng:')}{' '}<strong>{current.eligibility.absentSessions}/{current.eligibility.countedSessions}</strong>{' '}{tr('buổi')}
@@ -724,10 +715,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                         </Form>
                       )}
                     </section>
-
-                    {learner && current.cohortId && current.status !== 'Completed' && (
-                      <LearnerCohortTransferPanel course={current} cohorts={cohorts} busy={busy} onRun={action} />
-                    )}
 
                     {learner && current.cohortId && (activeCompletion?.data?.isClassCompleted || current.status === 'Completed') && (
                       <CohortCompletionSummary

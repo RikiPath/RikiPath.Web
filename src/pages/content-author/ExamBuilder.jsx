@@ -27,23 +27,30 @@ import {
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
+  DataPanel,
   DataRefreshBoundary,
-  RichQuestionText,
-  DataTable,
-  FeatureIcon,
   Field,
   IconButton,
   Input,
   Modal,
   PageContainer,
-  PageHeader,
+  Pagination,
+  RichQuestionText,
   SakuraLoader,
   Tabs,
   Textarea,
   UnifiedToolbar,
   confirmAction,
   notify,
+  useDebouncedValue,
 } from '@/components/ui';
+import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
+import {
+  AdminDataTable,
+  AdminIconAction,
+  AdminRowActions,
+  AdminStatusBadge,
+} from '@/features/admin/components/AdminPrimitives.jsx';
 import { ManualContentWorkspace } from './ManualContentPage.jsx';
 import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
 import {
@@ -63,28 +70,23 @@ import SkillQuestionEditor from '@/features/content-author/components/SkillQuest
 import {
   createBlankCanonicalQuestion,
 } from '@/features/content-author/utils/canonicalQuestionTemplates.js';
-import { useLocale } from '@/locales/locale.js';
 import {
-  formatApprovalStatusLabel,
+  CONTENT_STATUS_META,
   formatQuestionTypeLabel,
-  formatSkillNameLabel,
-} from '@/utils/terminology.js';
+  formatSkillLabel,
+  formatTemplateKindLabel,
+  getContentStatusMeta,
+} from '@/features/content-author/utils/contentStatusModel.js';
+import { useLocale } from '@/locales/locale.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 
 const EXAM_KIND_LABELS = {
-  FullMockTest: 'Đề thi thử JLPT Blueprint',
+  FullMockTest: 'Đề thi thử JLPT chuẩn',
   PracticeSet: 'Bộ đề luyện tập đơn kỹ năng',
   MixedPractice: 'Đề luyện tập hỗn hợp nhiều kỹ năng',
 };
 
-const PUBLISH_BADGES = {
-  Draft: { label: 'Bản nháp', tone: 'neutral' },
-  PendingReview: { label: 'Chờ duyệt', tone: 'warning' },
-  ChangesRequested: { label: 'Cần sửa', tone: 'warning' },
-  Approved: { label: 'Đã duyệt', tone: 'info' },
-  Published: { label: 'Đã xuất bản', tone: 'success' },
-  Rejected: { label: 'Từ chối', tone: 'danger' },
-};
+const FILTER_STATUS_KEYS = ['Draft', 'PendingReview', 'ChangesRequested', 'Approved', 'Published', 'Rejected'];
 
 function createBlankExam(examKind = 'PracticeSet', levelId = 1, defaultSkillId = 1, defaultSection = null) {
   return {
@@ -130,35 +132,53 @@ export default function ExamBuilder() {
   const [filterKind, setFilterKind] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword, 300);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [loadingExamId, setLoadingExamId] = useState(null);
 
   const [editingExam, setEditingExam] = useState(null);
   const [validationResult, setValidationResult] = useState(null);
   const [roundTripReport, setRoundTripReport] = useState(null);
   const [bankPickerTarget, setBankPickerTarget] = useState(null); // sectionIdx
+  const [pickerKeyword, setPickerKeyword] = useState('');
+  const debouncedPickerKeyword = useDebouncedValue(pickerKeyword, 300);
+  const [pickerPage, setPickerPage] = useState(1);
+  const pickerPageSize = 15;
   const [inlineModalTarget, setInlineModalTarget] = useState(null); // { sectionIdx, slotIdx, initial }
 
   const examsQuery = useQuery({
-    queryKey: ['author-exams-v2', filterKind, filterStatus, keyword.trim()],
+    queryKey: ['author-exams-v2', filterKind, filterStatus, debouncedKeyword.trim(), page, pageSize],
     queryFn: () =>
       listAuthorExamsV2({
         examKind: filterKind !== 'ALL' ? filterKind : undefined,
         status: filterStatus !== 'ALL' ? filterStatus : undefined,
-        keyword: keyword.trim() || undefined,
-        page: 1,
-        pageSize: 50,
+        keyword: debouncedKeyword.trim() || undefined,
+        page,
+        pageSize,
       }),
     enabled: modeTab === 'builder-v2',
+    placeholderData: (prev) => prev,
   });
 
   const bankPickerQuery = useQuery({
-    queryKey: ['exam-bank-picker', bankPickerTarget !== null, editingExam?.certificateLevelId],
+    queryKey: [
+      'exam-bank-picker',
+      bankPickerTarget !== null,
+      editingExam?.certificateLevelId,
+      debouncedPickerKeyword.trim(),
+      pickerPage,
+      pickerPageSize,
+    ],
     queryFn: () =>
       searchQuestionBankV2({
         certificateLevelId: editingExam?.certificateLevelId || undefined,
-        page: 1,
-        pageSize: 50,
+        keyword: debouncedPickerKeyword.trim() || undefined,
+        page: pickerPage,
+        pageSize: pickerPageSize,
       }),
     enabled: bankPickerTarget !== null && Boolean(editingExam),
+    placeholderData: (prev) => prev,
   });
 
   const refreshExams = () => {
@@ -241,6 +261,8 @@ export default function ExamBuilder() {
   });
 
   async function openExamDetail(examId) {
+    if (loadingExamId) return;
+    setLoadingExamId(examId);
     try {
       const detail = await getAuthorExamDetailV2(examId);
       setEditingExam(detail);
@@ -248,6 +270,8 @@ export default function ExamBuilder() {
       setRoundTripReport(null);
     } catch (err) {
       notify.apiError(err, tr('Không tải được chi tiết đề thi'), { key: 'exam-load-err' });
+    } finally {
+      setLoadingExamId(null);
     }
   }
 
@@ -356,20 +380,9 @@ export default function ExamBuilder() {
 
   const isLocked = editingExam && ['Published', 'Approved', 'PendingReview'].includes(editingExam.publishStatus);
   const rows = examsQuery.data?.items || [];
+  const totalCount = examsQuery.data?.totalCount ?? rows.length;
   const hasFilters = filterKind !== 'ALL' || filterStatus !== 'ALL' || keyword.trim() !== '';
-
-  const unfilteredExamsQuery = useQuery({
-    queryKey: ['author-exams-v2', 'unfiltered-check'],
-    queryFn: () => listAuthorExamsV2({ page: 1, pageSize: 1 }),
-    enabled: Boolean(modeTab === 'builder-v2' && hasFilters && examsQuery.isSuccess && rows.length === 0),
-    staleTime: 60_000,
-  });
-
-  const unfilteredExamTotal = unfilteredExamsQuery.data?.totalCount ?? unfilteredExamsQuery.data?.items?.length ?? 0;
-  const hasUnderlyingExams = examsQuery.isSuccess && (
-    rows.length > 0 || (hasFilters && (unfilteredExamsQuery.isPending || unfilteredExamTotal > 0))
-  );
-  const isFilterZero = hasFilters && examsQuery.isSuccess && unfilteredExamTotal > 0;
+  const isFilterZero = hasFilters && examsQuery.isSuccess && rows.length === 0;
 
   const examColumns = [
     {
@@ -395,7 +408,9 @@ export default function ExamBuilder() {
       render: (row) => (
         <div className="space-y-1 text-xs">
           <Badge tone="neutral" size="sm" icon={false}>{row.certificateLevelCode || 'JLPT'}</Badge>
-          <p className="text-rp-text-muted">{row.timeLimitMinutes}p · {row.sections?.length || 0} phần</p>
+          <p className="text-rp-text-muted">
+            {trf('{0} phút · {1} phần', { 0: row.timeLimitMinutes ?? 0, 1: row.sections?.length || 0 })}
+          </p>
         </div>
       ),
     },
@@ -405,8 +420,8 @@ export default function ExamBuilder() {
       align: 'center',
       compact: true,
       render: (row) => {
-        const meta = PUBLISH_BADGES[row.publishStatus] || { label: row.publishStatus, tone: 'neutral' };
-        return <Badge tone={meta.tone} size="sm" icon={false}>{tr(meta.label)}</Badge>;
+        const meta = getContentStatusMeta(row.publishStatus);
+        return <AdminStatusBadge status={row.publishStatus} label={tr(meta.label)} tone={meta.tone} />;
       },
     },
   ];
@@ -419,42 +434,40 @@ export default function ExamBuilder() {
   return (
     <ContentAuthorShell pathname="/exam-builder" breadcrumb={tr('Xây đề thi')}>
       <PageContainer as="div" data-page="ExamBuilder" width="default" className="space-y-5">
-        <PageHeader
-          eyebrow={tr('Bộ đề luyện tập · Mixed Practice · Full JLPT Blueprint')}
-          title={
-            <span className="inline-flex items-center gap-2.5">
-              <FeatureIcon feature="mock" size="lg" />
-              <span>{tr('Xây đề thi & Bộ đề luyện tập')}</span>
-            </span>
-          }
-          description={tr('Thiết kế Practice Set, ghép Mixed Practice tái sử dụng câu hỏi từ Ngân hàng hoặc dựng Full Mock Test JLPT, kiểm tra Blueprint, xuất tệp và xác minh Round-Trip.')}
+        <AuthorPageHeaderCard
+          feature="mock"
+          eyebrow={tr('Bộ đề luyện tập · Đề hỗn hợp · Đề thi thử JLPT chuẩn')}
+          title={tr('Xây đề thi & Bộ đề luyện tập')}
+          description={tr('Thiết kế bộ luyện tập, ghép đề hỗn hợp tái sử dụng câu hỏi từ Ngân hàng hoặc dựng đề thi thử JLPT chuẩn, kiểm tra cấu trúc và xuất tệp.')}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" icon={Layers} onClick={() => startNewExam('PracticeSet')}>
-                {tr('+ Bộ đề luyện tập')}
+                {tr('Bộ đề luyện tập')}
               </Button>
               <Button variant="secondary" size="sm" icon={Layers} onClick={() => startNewExam('MixedPractice')}>
-                {tr('+ Đề hỗn hợp (Mixed)')}
+                {tr('Đề hỗn hợp')}
               </Button>
               <Button variant="primary" size="sm" icon={Plus} onClick={() => startNewExam('FullMockTest')}>
-                {tr('+ Full Mock Test JLPT')}
+                {tr('Đề thi thử JLPT')}
               </Button>
             </div>
           }
         />
 
-        <Tabs
-          variant="pill"
-          value={modeTab}
-          onChange={setModeTab}
-          tabs={[
-            { value: 'builder-v2', label: tr('Trình xây đề chuẩn (V2)') },
-            { value: 'legacy', label: tr('Đề thi thử kiểu cũ') },
-          ]}
-        />
+        <DataPanel compact padding="sm">
+          <Tabs
+            variant="pill"
+            value={modeTab}
+            onChange={setModeTab}
+            tabs={[
+              { value: 'builder-v2', label: tr('Trình xây đề chuẩn') },
+              { value: 'legacy', label: tr('Đề thi thử kiểu cũ') },
+            ]}
+          />
+        </DataPanel>
 
         {modeTab === 'legacy' ? (
-          <ManualContentWorkspace heading={tr('Xây đề thi')} pageName="ExamBuilder" examOnly />
+          <ManualContentWorkspace heading={tr('Xây đề thi')} pageName="ExamBuilder" examOnly embedded />
         ) : editingExam ? (
           <div className="space-y-5">
             <Card className="space-y-4 p-5">
@@ -464,9 +477,11 @@ export default function ExamBuilder() {
                     ← {tr('Về danh sách đề')}
                   </Button>
                   <Badge tone="brand" size="sm" icon={false}>{tr(EXAM_KIND_LABELS[editingExam.examKind] || editingExam.examKind)}</Badge>
-                  <Badge tone={PUBLISH_BADGES[editingExam.publishStatus]?.tone || 'neutral'} size="sm" icon={false}>
-                    {tr(PUBLISH_BADGES[editingExam.publishStatus]?.label || editingExam.publishStatus)} · v{editingExam.version || 1}
-                  </Badge>
+                  <AdminStatusBadge
+                    status={editingExam.publishStatus}
+                    label={`${tr(getContentStatusMeta(editingExam.publishStatus).label)} · v${editingExam.version || 1}`}
+                    tone={getContentStatusMeta(editingExam.publishStatus).tone}
+                  />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {editingExam.id && (
@@ -481,10 +496,10 @@ export default function ExamBuilder() {
                         ZIP
                       </Button>
                       <Button variant="outline" size="sm" icon={FileText} onClick={() => handleExportExam(editingExam.id, 'pdf', false)}>
-                        PDF Đề thi
+                        {tr('PDF Đề thi')}
                       </Button>
                       <Button variant="outline" size="sm" icon={Download} onClick={() => handleExportExam(editingExam.id, 'pdf', true)}>
-                        PDF Đáp án
+                        {tr('PDF Đáp án')}
                       </Button>
                       <Button
                         variant="secondary"
@@ -493,7 +508,7 @@ export default function ExamBuilder() {
                         loading={roundTripMutation.isPending}
                         onClick={() => roundTripMutation.mutate({ examId: editingExam.id, format: 'xlsx' })}
                       >
-                        {tr('Kiểm chứng Round-Trip')}
+                        {tr('Kiểm chứng xuất/nhập')}
                       </Button>
                     </>
                   )}
@@ -520,7 +535,7 @@ export default function ExamBuilder() {
               )}
 
               {roundTripReport && (
-                <Banner tone={roundTripReport.passed ? 'success' : 'warning'} title={tr('Kết quả kiểm chứng Round-Trip (Export → Re-parse → So sánh)')}>
+                <Banner tone={roundTripReport.passed ? 'success' : 'warning'} title={tr('Kết quả kiểm chứng khép kín (Xuất → Đọc lại → So sánh)')}>
                   <p className="text-sm">
                     {trf('Câu hỏi gốc: {0} · Đọc lại: {1} · Thiếu: {2}', {
                       0: roundTripReport.sourceQuestionCount ?? 0,
@@ -537,12 +552,12 @@ export default function ExamBuilder() {
               )}
 
               {validationResult && (
-                <Banner tone={validationResult.isValid ? 'success' : 'warning'} title={tr('Kiểm tra Blueprint & Media')}>
+                <Banner tone={validationResult.isValid ? 'success' : 'warning'} title={tr('Kiểm tra cấu trúc đề & tệp đa phương tiện')}>
                   <p className="text-sm">
-                    {trf('Tổng câu hỏi: {0} · Thiếu Audio Nghe: {1} · Kỹ năng: {2}', {
+                    {trf('Tổng câu hỏi: {0} · Thiếu tệp nghe: {1} · Kỹ năng: {2}', {
                       0: validationResult.totalQuestions,
                       1: validationResult.missingAudioCount,
-                      2: (validationResult.coveredSkills || []).join(', ') || '—',
+                      2: (validationResult.coveredSkills || []).map((s) => formatSkillLabel(s, tr)).join(', ') || '—',
                     })}
                   </p>
                   {validationResult.issues?.length > 0 && (
@@ -560,7 +575,7 @@ export default function ExamBuilder() {
                   <Input
                     value={editingExam.title}
                     onChange={(e) => updateExamField({ title: e.target.value })}
-                    placeholder="VD: JLPT N4 Bộ luyện Ngữ pháp & Đọc hiểu"
+                    placeholder={tr('VD: JLPT N4 Bộ luyện Ngữ pháp & Đọc hiểu')}
                   />
                 </Field>
                 <Field label={tr('Loại đề')} required>
@@ -595,7 +610,7 @@ export default function ExamBuilder() {
                       })
                     }
                     options={[
-                      { value: 'SimulatedJlpt', label: tr('Simulated JLPT (thi thử)') },
+                      { value: 'SimulatedJlpt', label: tr('Mô phỏng đề thi JLPT chuẩn') },
                       { value: 'Standard', label: tr('Luyện tập tiêu chuẩn') },
                     ]}
                   />
@@ -676,7 +691,7 @@ export default function ExamBuilder() {
                       <CustomSelect
                         value={section.languageSkillId ? String(section.languageSkillId) : ''}
                         onChange={(v) => updateSection(sIdx, { languageSkillId: Number(v) })}
-                        options={skills.map((sk) => ({ value: String(sk.id), label: sk.name }))}
+                        options={skills.map((sk) => ({ value: String(sk.id), label: formatSkillLabel(sk.name, tr) }))}
                       />
                     </Field>
                     <Field label={tr('Phần Quản trị viên cấu hình')}>
@@ -711,8 +726,17 @@ export default function ExamBuilder() {
                       <p className="text-xs font-semibold uppercase tracking-wide text-rp-text-muted">{tr('Câu hỏi trong phần này')}</p>
                       {!isLocked && (
                         <div className="flex flex-wrap gap-2">
-                          <Button size="xs" variant="outline" icon={Layers} onClick={() => setBankPickerTarget(sIdx)}>
-                            {tr('+ Chọn từ Ngân hàng')}
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            icon={Layers}
+                            onClick={() => {
+                              setPickerKeyword('');
+                              setPickerPage(1);
+                              setBankPickerTarget(sIdx);
+                            }}
+                          >
+                            {tr('Chọn từ Ngân hàng')}
                           </Button>
                           <Button
                             size="xs"
@@ -727,7 +751,7 @@ export default function ExamBuilder() {
                               });
                             }}
                           >
-                            {tr('+ Soạn câu mới vào đề')}
+                            {tr('Soạn câu mới vào đề')}
                           </Button>
                         </div>
                       )}
@@ -747,10 +771,12 @@ export default function ExamBuilder() {
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <Badge tone="brand" size="sm" icon={false}>#{qIdx + 1}</Badge>
                                   {slot.questionBankItemId && (
-                                    <Badge tone="success" size="sm" icon={false}>Bank #{slot.questionBankItemId}</Badge>
+                                    <Badge tone="success" size="sm" icon={false}>
+                                      {trf('Ngân hàng #{0}', { 0: slot.questionBankItemId })}
+                                    </Badge>
                                   )}
-                                  {q.templateKind && <Badge tone="neutral" size="sm" icon={false}>{q.templateKind}</Badge>}
-                                  {q.questionType && <Badge tone="info" size="sm" icon={false}>{q.questionType}</Badge>}
+                                  {q.templateKind && <Badge tone="neutral" size="sm" icon={false}>{formatTemplateKindLabel(q.templateKind, tr)}</Badge>}
+                                  {q.questionType && <Badge tone="info" size="sm" icon={false}>{formatQuestionTypeLabel(q.questionType, tr)}</Badge>}
                                 </div>
                                 <p className="rp-jp truncate font-medium text-rp-text">
                                   {q.questionText ? <RichQuestionText text={q.questionText} /> : trf('Câu hỏi liên kết Ngân hàng #{0}', { 0: slot.questionBankItemId })}
@@ -776,71 +802,87 @@ export default function ExamBuilder() {
             </div>
 
             {!isLocked && (
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-rp-line pt-4">
-                <Button
-                  variant="outline"
-                  icon={ShieldCheck}
-                  loading={validateMutation.isPending}
-                  onClick={() => validateMutation.mutate()}
-                >
-                  {tr('Kiểm tra Blueprint')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  icon={CheckCircle2}
-                  loading={saveExamMutation.isPending}
-                  onClick={() => saveExamMutation.mutate(editingExam)}
-                >
-                  {tr('Lưu bản nháp')}
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={Send}
-                  loading={submitMutation.isPending}
-                  disabled={!editingExam.title?.trim()}
-                  onClick={async () => {
-                    const saved = editingExam.id ? editingExam : await saveExamMutation.mutateAsync(editingExam);
-                    if (saved?.id) submitMutation.mutate(saved.id);
-                  }}
-                >
-                  {tr('Gửi Quản trị viên duyệt')}
-                </Button>
-              </div>
+              <DataPanel compact padding="sm">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    icon={ShieldCheck}
+                    loading={validateMutation.isPending}
+                    onClick={() => validateMutation.mutate()}
+                  >
+                    {tr('Kiểm tra cấu trúc đề')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    icon={CheckCircle2}
+                    loading={saveExamMutation.isPending}
+                    onClick={() => saveExamMutation.mutate(editingExam)}
+                  >
+                    {tr('Lưu bản nháp')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon={Send}
+                    loading={submitMutation.isPending}
+                    disabled={!editingExam.title?.trim()}
+                    onClick={async () => {
+                      const saved = editingExam.id ? editingExam : await saveExamMutation.mutateAsync(editingExam);
+                      if (saved?.id) submitMutation.mutate(saved.id);
+                    }}
+                  >
+                    {tr('Gửi Quản trị viên duyệt')}
+                  </Button>
+                </div>
+              </DataPanel>
             )}
           </div>
         ) : (
           <>
-            {hasUnderlyingExams && (
             <UnifiedToolbar
               search={{
                 value: keyword,
-                onChange: (e) => setKeyword(e.target.value),
-                onClear: () => setKeyword(''),
-                placeholder: 'Tìm đề thi / bộ luyện tập…',
-                ariaLabel: 'Tìm đề thi',
+                onChange: (e) => {
+                  setKeyword(e.target.value);
+                  setPage(1);
+                },
+                onClear: () => {
+                  setKeyword('');
+                  setPage(1);
+                },
+                placeholder: tr('Tìm đề thi / bộ luyện tập…'),
+                ariaLabel: tr('Tìm đề thi'),
               }}
               filters={
                 <>
                   <CustomSelect
                     fitContent
-                    size="sm"
-                    label="Loại đề"
+                    size="md"
+                    label={tr('Loại đề')}
                     value={filterKind}
-                    onChange={setFilterKind}
+                    onChange={(v) => {
+                      setFilterKind(v);
+                      setPage(1);
+                    }}
                     options={[
-                      { value: 'ALL', label: tr('Tất cả') },
+                      { value: 'ALL', label: tr('Tất cả loại đề') },
                       ...Object.entries(EXAM_KIND_LABELS).map(([k, label]) => ({ value: k, label: tr(label) })),
                     ]}
                   />
                   <CustomSelect
                     fitContent
-                    size="sm"
-                    label="Trạng thái"
+                    size="md"
+                    label={tr('Trạng thái')}
                     value={filterStatus}
-                    onChange={setFilterStatus}
+                    onChange={(v) => {
+                      setFilterStatus(v);
+                      setPage(1);
+                    }}
                     options={[
-                      { value: 'ALL', label: tr('Tất cả') },
-                      ...Object.entries(PUBLISH_BADGES).map(([k, meta]) => ({ value: k, label: tr(meta.label) })),
+                      { value: 'ALL', label: tr('Tất cả trạng thái') },
+                      ...FILTER_STATUS_KEYS.map((k) => ({
+                        value: k,
+                        label: tr(CONTENT_STATUS_META[k]?.label || k),
+                      })),
                     ]}
                   />
                 </>
@@ -850,7 +892,6 @@ export default function ExamBuilder() {
                 refreshing: examsQuery.isFetching && !examsQuery.isPending,
               }}
             />
-            )}
 
             <DataRefreshBoundary
               query={examsQuery}
@@ -867,7 +908,7 @@ export default function ExamBuilder() {
                   description={
                     isFilterZero
                       ? tr('Thử đổi loại đề, trạng thái hoặc từ khóa tìm kiếm khác.')
-                      : tr('Hãy tạo Bộ đề luyện tập, Đề hỗn hợp Mixed Practice hoặc Full Mock Test JLPT mới.')
+                      : tr('Hãy tạo bộ đề luyện tập, đề hỗn hợp hoặc đề thi thử JLPT chuẩn mới.')
                   }
                   action={
                     isFilterZero ? (
@@ -878,6 +919,7 @@ export default function ExamBuilder() {
                           setKeyword('');
                           setFilterKind('ALL');
                           setFilterStatus('ALL');
+                          setPage(1);
                         }}
                       >
                         {tr('Xóa bộ lọc')}
@@ -890,55 +932,65 @@ export default function ExamBuilder() {
                   }
                 />
               ) : (
-                <DataTable
-                  columns={examColumns}
-                  rows={rows}
-                  keyField="id"
-                  onRowClick={(row) => openExamDetail(row.id)}
-                  rowActions={(row) => (
-                    <div className="inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <Button size="xs" variant="outline" onClick={() => openExamDetail(row.id)}>
-                        {tr('Mở')}
-                      </Button>
-                      {['Draft', 'Rejected', 'ChangesRequested'].includes(row.publishStatus) && (
-                        <>
-                          <IconButton
-                            icon={Send}
-                            size="sm"
-                            variant="ghost"
-                            label={tr('Gửi duyệt')}
-                            onClick={() => submitMutation.mutate(row.id)}
-                          />
-                          <IconButton
-                            icon={Trash2}
-                            size="sm"
-                            variant="ghost"
-                            label={tr('Xóa nháp')}
-                            onClick={async () => {
-                              const ok = await confirmAction({
-                                title: tr('Xóa bản nháp đề thi?'),
-                                description: tr('Bản nháp đề thi sẽ bị xóa khỏi danh sách và không thể khôi phục.'),
-                                confirmLabel: tr('Xóa bản nháp'),
-                                cancelLabel: tr('Giữ lại'),
-                                tone: 'danger',
-                              });
-                              if (ok) deleteMutation.mutate(row.id);
-                            }}
-                          />
-                        </>
-                      )}
-                      {['Published', 'Approved'].includes(row.publishStatus) && (
-                        <IconButton
-                          icon={GitBranch}
-                          size="sm"
-                          variant="ghost"
-                          label={tr('Tạo phiên bản v+1')}
-                          onClick={() => newVersionMutation.mutate(row.id)}
+                <DataPanel noPadding>
+                  <AdminDataTable
+                    columns={examColumns}
+                    rows={rows}
+                    keyField="id"
+                    page={page}
+                    pageSize={pageSize}
+                    total={totalCount}
+                    itemLabel={tr('đề thi')}
+                    onPageChange={setPage}
+                    onPageSizeChange={(nextSize) => {
+                      setPageSize(nextSize);
+                      setPage(1);
+                    }}
+                    onRowClick={(row) => openExamDetail(row.id)}
+                    rowActions={(row) => (
+                      <AdminRowActions>
+                        <AdminIconAction
+                          action="edit"
+                          label={tr('Mở trình xây đề')}
+                          disabled={loadingExamId === row.id}
+                          onClick={() => openExamDetail(row.id)}
                         />
-                      )}
-                    </div>
-                  )}
-                />
+                        {['Draft', 'Rejected', 'ChangesRequested'].includes(row.publishStatus) && (
+                          <>
+                            <AdminIconAction
+                              action="submit"
+                              tone="brand"
+                              label={tr('Gửi duyệt')}
+                              onClick={() => submitMutation.mutate(row.id)}
+                            />
+                            <AdminIconAction
+                              action="delete"
+                              tone="danger"
+                              label={tr('Xóa nháp')}
+                              onClick={async () => {
+                                const ok = await confirmAction({
+                                  title: tr('Xóa bản nháp đề thi?'),
+                                  description: tr('Bản nháp đề thi sẽ bị xóa khỏi danh sách và không thể khôi phục.'),
+                                  confirmLabel: tr('Xóa bản nháp'),
+                                  cancelLabel: tr('Giữ lại'),
+                                  tone: 'danger',
+                                });
+                                if (ok) deleteMutation.mutate(row.id);
+                              }}
+                            />
+                          </>
+                        )}
+                        {['Published', 'Approved'].includes(row.publishStatus) && (
+                          <AdminIconAction
+                            action="version"
+                            label={tr('Tạo phiên bản v+1')}
+                            onClick={() => newVersionMutation.mutate(row.id)}
+                          />
+                        )}
+                      </AdminRowActions>
+                    )}
+                  />
+                </DataPanel>
               )}
             </DataRefreshBoundary>
           </>
@@ -950,37 +1002,72 @@ export default function ExamBuilder() {
           onClose={() => setBankPickerTarget(null)}
           title={tr('Chọn câu hỏi từ Ngân hàng (Tái sử dụng không nhân bản)')}
           size="xl"
+          variant="list"
         >
-          {bankPickerQuery.isPending ? (
-            <SakuraLoader variant="section" context="lesson" delay={120} />
-          ) : bankPickerQuery.isError ? (
-            <ContextualErrorState compact error={bankPickerQuery.error} onRetry={() => bankPickerQuery.refetch()} />
-          ) : (
-            <div className="max-h-[60vh] space-y-2 overflow-y-auto">
-              {(bankPickerQuery.data?.items || []).map((q) => (
-                <Card key={q.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone="neutral" size="sm" icon={false}>{q.certificateLevelCode}</Badge>
-                      <Badge tone="info" size="sm" icon={false}>{formatSkillNameLabel(q.skillName, tr)}</Badge>
-                      <Badge tone="brand" size="sm" icon={false}>{formatQuestionTypeLabel(q.questionType, tr)}</Badge>
-                      <Badge tone={PUBLISH_BADGES[q.publishStatus]?.tone || 'neutral'} size="sm" icon={false}>
-                        {formatApprovalStatusLabel(q.publishStatus, tr)}
-                      </Badge>
-                    </div>
-                    <p className="rp-jp text-sm font-medium text-rp-text">{q.questionText}</p>
-                  </div>
-                  <Button
-                    size="xs"
-                    variant="primary"
-                    onClick={() => addBankQuestionsToSection(bankPickerTarget, q)}
-                  >
-                    {tr('Gắn vào phần thi')}
-                  </Button>
-                </Card>
-              ))}
-            </div>
-          )}
+          <div className="space-y-3">
+            <Input
+              value={pickerKeyword}
+              onChange={(e) => {
+                setPickerKeyword(e.target.value);
+                setPickerPage(1);
+              }}
+              placeholder={tr('Tìm nội dung câu hỏi trong Ngân hàng…')}
+            />
+            {bankPickerQuery.isPending ? (
+              <SakuraLoader variant="section" context="lesson" delay={120} />
+            ) : bankPickerQuery.isError ? (
+              <ContextualErrorState compact error={bankPickerQuery.error} onRetry={() => bankPickerQuery.refetch()} />
+            ) : (
+              <>
+                <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+                  {(bankPickerQuery.data?.items || []).map((q) => {
+                    const statusMeta = getContentStatusMeta(q.publishStatus);
+                    return (
+                      <Card key={q.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge tone="neutral" size="sm" icon={false}>{q.certificateLevelCode}</Badge>
+                            <Badge tone="info" size="sm" icon={false}>{formatSkillLabel(q.skillName, tr)}</Badge>
+                            <Badge tone="brand" size="sm" icon={false}>{formatQuestionTypeLabel(q.questionType, tr)}</Badge>
+                            <AdminStatusBadge
+                              status={q.publishStatus}
+                              label={tr(statusMeta.label)}
+                              tone={statusMeta.tone}
+                            />
+                          </div>
+                          <p className="rp-jp text-sm font-medium text-rp-text">{q.questionText}</p>
+                        </div>
+                        <Button
+                          size="xs"
+                          variant="primary"
+                          onClick={() => addBankQuestionsToSection(bankPickerTarget, q)}
+                        >
+                          {tr('Gắn vào phần thi')}
+                        </Button>
+                      </Card>
+                    );
+                  })}
+                  {(bankPickerQuery.data?.items || []).length === 0 && (
+                    <ContextualEmptyState
+                      variant="compact"
+                      illustration="search"
+                      title={tr('Không tìm thấy câu hỏi phù hợp')}
+                      description={tr('Thử đổi từ khóa tìm kiếm khác hoặc soạn câu hỏi mới trực tiếp vào phần thi.')}
+                    />
+                  )}
+                </div>
+                {(bankPickerQuery.data?.totalCount ?? 0) > pickerPageSize && (
+                  <Pagination
+                    page={pickerPage}
+                    pageSize={pickerPageSize}
+                    total={bankPickerQuery.data?.totalCount ?? 0}
+                    itemLabel={tr('câu hỏi')}
+                    onPageChange={setPickerPage}
+                  />
+                )}
+              </>
+            )}
+          </div>
         </Modal>
 
         {/* Inline Question Authoring Modal for Exam Section */}
@@ -989,6 +1076,7 @@ export default function ExamBuilder() {
           onClose={() => setInlineModalTarget(null)}
           title={tr('Soạn câu hỏi mới vào phần thi')}
           size="xl"
+          variant="workspace"
         >
           {inlineModalTarget && (
             <SkillQuestionEditor

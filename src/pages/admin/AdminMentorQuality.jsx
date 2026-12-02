@@ -1,396 +1,228 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useLocation } from 'react-router-dom';
-import { AlertCircle, BarChart3, CheckCircle2, Clock, Layers, X } from 'lucide-react';
-import {
-  formatCompletionRatio,
-  formatMinutesVi,
-  formatTurnaroundVi,
-  getAdminMentorKpiList,
-} from '@/features/mentor/api/mentorGovernanceApi.js';
-import { ADMIN_KEYS } from '@/features/admin/api/adminQueryKeys.js';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { ChartNoAxesCombined } from 'lucide-react';
+import { AdminShell } from '@/layouts';
 import {
   Badge,
-  Button,
   Card,
-  CardHeader,
-  ContextualEmptyState,
   ContextualErrorState,
+  CustomSelect,
   DataTable,
-  DateRangePicker,
-  Drawer,
-  OverlayCard,
-  RefreshingIndicator,
+  RatingStars,
   SakuraLoader,
   SearchInput,
-  StaleDataBar,
+  UserAvatar,
 } from '@/components/ui';
 import AdminPageHeader from '@/features/admin/components/AdminPageHeader.jsx';
+import { AdminIconAction, AdminToolbar, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
+import { CHART_PALETTE } from '@/features/admin/components/chartPalette.js';
+import { getKpiOverview, mentorKpiKeys } from '@/features/mentor-kpi/mentorKpiApi.js';
+import { KpiStatusBadge } from '@/features/mentor-kpi/components/KpiChartCards.jsx';
 import {
-  AdminDataTable,
-  AdminIconAction,
-  AdminRowActions,
-  AdminStatCard,
-  AdminToolbar,
-} from '@/features/admin/components/AdminPrimitives.jsx';
-import { AdminBarChart, AdminDonutChart } from '@/features/admin/components/AdminCharts.jsx';
-import { AdminShell } from '@/layouts';
+  KPI_ROW_LABELS,
+  businessMonth,
+  formatMinutes,
+  formatPercent,
+  formatRating,
+  monthOptions,
+} from '@/features/mentor-kpi/mentorKpiModel.js';
 import { useLocale } from '@/locales/locale.js';
 
-function defaultRange() {
-  const to = new Date();
-  const from = new Date(to.getFullYear(), to.getMonth() - 2, 1);
-  const toIso = (d) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { from: toIso(from), to: toIso(to) };
+const PERCENT_KEYS = ['teaching', 'homework', 'grading', 'onTime', 'positive'];
+
+/** Centre-wide grouped bars: actual vs policy target per criterion (all on the same % axis). */
+function CentreKpiChart({ metrics }) {
+  const { tr, fmt } = useLocale();
+  const [hover, setHover] = useState(null);
+  const items = PERCENT_KEYS.map((k) => metrics.find((m) => m.key === k)).filter(Boolean);
+  const height = 200;
+  const groupW = 96;
+  const barW = 26;
+  const padL = 34;
+  const width = padL + items.length * groupW + 8;
+  const y = (v) => 12 + (height - 12) * (1 - Math.min(100, Math.max(0, v)) / 100);
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${width} ${height + 40}`} className="h-auto w-full" role="img" aria-label={tr('Hiệu suất toàn trung tâm so với mục tiêu')}>
+        {[0, 50, 100].map((t) => (
+          <g key={t}>
+            <line x1={padL} x2={width} y1={y(t)} y2={y(t)} stroke="var(--rp-line, #E7E1DA)" strokeDasharray="3 4" />
+            <text x={padL - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--rp-text-muted, #8A817B)">{t}%</text>
+          </g>
+        ))}
+        {items.map((m, i) => {
+          const gx = padL + i * groupW + (groupW - 2 * barW - 6) / 2;
+          const actual = m.actualValue;
+          const target = m.targetValue;
+          return (
+            <g key={m.key} onMouseEnter={() => setHover(m)} onMouseLeave={() => setHover(null)} tabIndex={0} onFocus={() => setHover(m)} onBlur={() => setHover(null)}>
+              {actual != null && <rect x={gx} y={y(actual)} width={barW} height={height - y(actual)} rx="4" fill={CHART_PALETTE[0]} />}
+              {actual == null && <rect x={gx} y={height - 3} width={barW} height={3} rx="1.5" fill="var(--rp-line, #E7E1DA)" />}
+              {target != null && <rect x={gx + barW + 6} y={y(target)} width={barW} height={height - y(target)} rx="4" fill={CHART_PALETTE[5]} opacity="0.45" />}
+              <text x={gx + barW / 2} y={(actual != null ? y(actual) : height) - 4} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor">
+                {actual != null ? formatPercent(actual, fmt?.tag) : '—'}
+              </text>
+              <text x={padL + i * groupW + groupW / 2} y={height + 18} textAnchor="middle" fontSize="11" fill="var(--rp-text-2, #6B6460)">
+                {tr(KPI_ROW_LABELS[m.key])}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <ul className="m-0 flex list-none flex-wrap gap-4 p-0 text-[12px] text-rp-text-2">
+        <li className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: CHART_PALETTE[0] }} />{tr('Thực tế')}</li>
+        <li className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm opacity-45" style={{ background: CHART_PALETTE[5] }} />{tr('Mục tiêu')}</li>
+      </ul>
+      {hover && (
+        <div className="pointer-events-none absolute right-2 top-0 rounded-lg border border-rp-line bg-white px-3 py-2 text-[12px] shadow-sm">
+          <p className="m-0 font-semibold text-rp-text">{tr(KPI_ROW_LABELS[hover.key])}</p>
+          <p className="m-0 text-rp-text-2">
+            {hover.actualValue != null ? `${formatPercent(hover.actualValue, fmt?.tag)} (${hover.numerator}/${hover.denominator})` : tr('Chưa có dữ liệu')}
+            {hover.targetValue != null ? ` · ≥ ${formatPercent(hover.targetValue, fmt?.tag)}` : ''}
+          </p>
+        </div>
+      )}
+    </div>
+  );
 }
 
-export default function AdminMentorQuality() {
-  const { tr, trf } = useLocale();
-  const { pathname } = useLocation();
-  const initial = useMemo(() => defaultRange(), []);
-  const [fromDate, setFromDate] = useState(initial.from);
-  const [toDate, setToDate] = useState(initial.to);
-  const [search, setSearch] = useState('');
-  const [drawerMentor, setDrawerMentor] = useState(null);
-
-  const kpiQuery = useQuery({
-    queryKey: [...ADMIN_KEYS.mentorKpis, fromDate, toDate],
-    queryFn: () => getAdminMentorKpiList({ from: fromDate, to: toDate, page: 1, pageSize: 100 }),
-  });
-
-  const mentors = useMemo(() => kpiQuery.data || [], [kpiQuery.data]);
-  const filteredMentors = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return mentors;
-    return mentors.filter(
-      (m) => String(m.mentorId).includes(q) || String(m.mentorName || '').toLowerCase().includes(q),
-    );
-  }, [mentors, search]);
-
-  const totals = useMemo(
-    () =>
-      filteredMentors.reduce(
-        (acc, m) => ({
-          assigned: acc.assigned + (m.totalAssignedSessions || 0),
-          completed: acc.completed + (m.completedValidSessions || 0),
-          cancelled: acc.cancelled + (m.cancelledSessionsCount || 0),
-          missed: acc.missed + (m.missedOrNoShowSessionsCount || 0),
-          confirmedMinutes: acc.confirmedMinutes + (m.confirmedTeachingMinutes || 0),
-          disputes: acc.disputes + (m.totalDisputesCount || 0),
-        }),
-        { assigned: 0, completed: 0, cancelled: 0, missed: 0, confirmedMinutes: 0, disputes: 0 },
-      ),
-    [filteredMentors],
+function Fact({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <p className="m-0 text-[12px] text-rp-text-muted">{label}</p>
+      <p className="m-0 text-[18px] font-bold tabular-nums text-rp-text">{value}</p>
+    </div>
   );
+}
 
-  const hasFilters = search.trim() !== '' || fromDate !== initial.from || toDate !== initial.to;
-  const isSourceEmpty = kpiQuery.isSuccess && mentors.length === 0 && !hasFilters;
-  const showToolbar = kpiQuery.isSuccess && (mentors.length > 0 || hasFilters);
-  const resetFilters = () => {
-    setSearch('');
-    setFromDate(initial.from);
-    setToDate(initial.to);
+/** Admin "Chấm công & KPI Giáo viên": one centre chart + Giáo viên list (no ranking, no composite score). */
+export default function AdminMentorQuality() {
+  const { tr, trf, fmt } = useLocale();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const month = searchParams.get('month') || businessMonth();
+  const level = searchParams.get('level') || '';
+  const search = searchParams.get('q') || '';
+  const page = Number(searchParams.get('page') || 1);
+
+  const query = useQuery({
+    queryKey: mentorKpiKeys.overview({ month, level }),
+    queryFn: () => getKpiOverview({ month, level }),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  const data = query.data || null;
+  const setParam = (patch) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(patch).forEach(([k, v]) => (v === '' || v == null ? next.delete(k) : next.set(k, String(v))));
+    setSearchParams(next, { replace: true });
   };
 
-  const columns = [
-    {
-      key: 'mentorName',
-      header: tr('Giáo viên'),
-      align: 'left',
-      render: (m) => (
-        <div>
-          <p className="font-semibold text-rp-text">{m.mentorName}</p>
-          {m.mentorEmail && <p className="text-xs text-rp-text-muted">{m.mentorEmail}</p>}
-        </div>
-      ),
-    },
-    {
-      key: 'sessions',
-      header: tr('Buổi hợp lệ / giao'),
-      align: 'center',
-      compact: true,
-      render: (m) => (
-        <span className="tabular-nums font-medium">
-          {m.completedValidSessions} / {m.totalAssignedSessions}{' '}
-          <span className="text-xs text-rp-text-muted">({formatCompletionRatio(m.completedValidSessions, m.totalAssignedSessions)})</span>
-        </span>
-      ),
-    },
-    {
-      key: 'confirmedMinutes',
-      header: tr('Thời lượng xác nhận'),
-      align: 'center',
-      compact: true,
-      render: (m) => <span className="text-sm tabular-nums">{formatMinutesVi(m.confirmedTeachingMinutes)}</span>,
-    },
-    {
-      key: 'outcomes',
-      header: tr('Hủy · Vắng · Chờ'),
-      align: 'center',
-      render: (m) => (
-        <span className="text-xs tabular-nums text-rp-text-2">
-          {trf('{0} hủy · {1} vắng · {2} chờ', {
-            0: m.cancelledSessionsCount,
-            1: m.missedOrNoShowSessionsCount,
-            2: m.upcomingOrIncompleteSessionsCount,
-          })}
-        </span>
-      ),
-    },
-    {
-      key: 'homework',
-      header: tr('Bài tập (giao/nộp/chấm)'),
-      align: 'center',
-      compact: true,
-      render: (m) => (
-        <span className="tabular-nums text-xs">
-          {m.homeworkAssignedCount} / {m.homeworkSubmittedCount} / {m.homeworkGradedCount}
-        </span>
-      ),
-    },
-    {
-      key: 'rating',
-      header: tr('Đánh giá & KN'),
-      align: 'center',
-      render: (m) => (
-        <div className="space-y-0.5 text-xs">
-          <p className="font-medium text-rp-text">
-            {m.averageRating != null ? `${m.averageRating} ★ (${m.totalReviewsCount})` : tr('Chưa có đánh giá')}
-          </p>
-          <p className="text-rp-text-muted">
-            {trf('{0} khiếu nại ({1} mở)', { 0: m.totalDisputesCount, 1: m.openDisputesCount })}
-          </p>
-        </div>
-      ),
-    },
-  ];
+  // Search filters the table only; the centre chart keeps the month/level scope.
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (data?.mentors || []).filter((m) => !q || m.mentorName.toLowerCase().includes(q));
+  }, [data?.mentors, search]);
+
+  const openMentor = (m) => {
+    const p = new URLSearchParams({ month });
+    if (level) p.set('level', level);
+    navigate(`/admin/mentor-quality/${m.mentorId}?${p.toString()}`);
+  };
 
   return (
-    <AdminShell pathname={pathname} breadcrumb={tr('Điểm danh & KPI')}>
-      <main data-page="AdminMentorQuality" className="rp-container py-[var(--rp-space-page-y)] space-y-4 text-rp-text">
-        <AdminPageHeader
-          icon={BarChart3}
-          title="Điểm danh & KPI"
-        />
-
-        {/* Compact Single-Row Filter Toolbar (hidden when source dataset is truly empty) */}
-        {showToolbar && (
-          <AdminToolbar
-            refresh={{
-              onRefresh: () => kpiQuery.refetch({ cancelRefetch: true }),
-              refreshing: kpiQuery.isFetching && !kpiQuery.isPending,
-            }}
-          >
-            <SearchInput
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-              placeholder="Tìm tên Giáo viên…"
-              aria-label={tr('Tìm Giáo viên')}
-              className="w-full sm:w-[240px]"
-            />
-
-            <DateRangePicker
-              compact
-              from={fromDate}
-              to={toDate}
-              onFromChange={setFromDate}
-              onToChange={setToDate}
-            />
-
-            {hasFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9"
-                icon={X}
-                onClick={resetFilters}
-              >
-                {tr('Xóa bộ lọc')}
-              </Button>
-            )}
-          </AdminToolbar>
-        )}
-
-        {kpiQuery.isError && kpiQuery.data && (
-          <StaleDataBar onRetry={() => kpiQuery.refetch()} retrying={kpiQuery.isFetching} />
-        )}
-        {kpiQuery.isFetching && !kpiQuery.isPending && (
-          <div className="pointer-events-none sticky top-2 z-20 flex h-0 justify-end overflow-visible">
-            <div className="mr-1 mt-1">
-              <RefreshingIndicator active delay={60} />
-            </div>
-          </div>
-        )}
-
-        {kpiQuery.isPending && !kpiQuery.data ? (
-          <SakuraLoader variant="section" context="data" delay={140} />
-        ) : kpiQuery.isError && !kpiQuery.data ? (
-          <ContextualErrorState
-            error={kpiQuery.error}
-            title={tr('Không tải được dữ liệu KPI Giáo viên')}
-            onRetry={() => kpiQuery.refetch()}
-          />
-        ) : isSourceEmpty ? (
-          <Card className="p-6">
-            <ContextualEmptyState
-              variant="compact"
-              illustration="chart"
-              title={tr('Chưa có dữ liệu điểm danh hoặc KPI Giáo viên')}
-              description={tr('Dữ liệu buổi dạy, điểm danh và đánh giá sẽ hiển thị khi Giáo viên có lịch giảng dạy.')}
-            />
-          </Card>
-        ) : (
-          <>
-            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <AdminStatCard
-                icon={Layers}
-                tone="neutral"
-                label="Tổng buổi được giao"
-                value={totals.assigned}
-              />
-              <AdminStatCard
-                icon={CheckCircle2}
-                tone="success"
-                label="Buổi hoàn thành hợp lệ"
-                value={totals.completed}
-                subtext={formatCompletionRatio(totals.completed, totals.assigned)}
-              />
-              <AdminStatCard
-                icon={Clock}
-                tone="brand"
-                label="Thời lượng dạy đã xác nhận"
-                value={formatMinutesVi(totals.confirmedMinutes)}
-              />
-              <AdminStatCard
-                icon={AlertCircle}
-                tone={totals.disputes > 0 ? 'danger' : 'info'}
-                label="Tổng khiếu nại trong kỳ"
-                value={totals.disputes}
-              />
-            </section>
-
-            {filteredMentors.length > 0 && (
-              <section className="grid gap-4 lg:grid-cols-12">
-              <Card className="p-3.5 lg:col-span-5">
-                <CardHeader title={tr('Phân bổ trạng thái buổi dạy')} className="mb-1.5" />
-                <AdminDonutChart
-                  size={132}
-                  centerValue={totals.assigned}
-                  centerLabel="Tổng buổi"
-                  segments={[
-                    { label: 'Hoàn thành hợp lệ', value: totals.completed, color: '#16A34A' },
-                    { label: 'Hủy ca', value: totals.cancelled, color: '#F59E0B' },
-                    { label: 'Vắng / Lỗi buổi', value: totals.missed, color: '#DC2626' },
-                  ]}
-                />
-              </Card>
-
-              <Card className="p-3.5 lg:col-span-7">
-                <CardHeader title={tr('Số buổi hợp lệ theo Giáo viên')} className="mb-1.5" />
-                <AdminBarChart
-                  height={155}
-                  data={filteredMentors
-                    .slice(0, 8)
-                    .map((m) => ({
-                      label: (m.mentorName || `#${m.mentorId}`).split(' ').slice(-2).join(' '),
-                      value: m.completedValidSessions || 0,
-                      color: '#E05A7A',
-                    }))}
-                />
-              </Card>
-            </section>
-            )}
-
-            {filteredMentors.length === 0 ? (
-              <ContextualEmptyState
-                variant="search"
-                illustration="search"
-                title={tr('Không tìm thấy Giáo viên phù hợp')}
-                description={tr('Hãy mở rộng khoảng ngày hoặc xóa từ khóa tìm kiếm.')}
-                action={
-                  hasFilters ? (
-                    <Button variant="outline" size="sm" onClick={resetFilters}>
-                      {tr('Xóa bộ lọc')}
-                    </Button>
-                  ) : null
-                }
-              />
-            ) : (
-              <AdminDataTable
-                columns={columns}
-                rows={filteredMentors}
-                rowKey={(m) => m.mentorId}
-                scrollClassName="max-h-[clamp(220px,34vh,340px)]"
-                itemLabel="Giáo viên"
-                rowActions={(m) => (
-                  <AdminRowActions>
-                    <AdminIconAction
-                      kind="view"
-                      tooltip="Xem chi tiết điểm danh & KPI Giáo viên"
-                      onClick={() => setDrawerMentor(m)}
-                    />
-                  </AdminRowActions>
-                )}
-              />
-            )}
-          </>
-        )}
-
-        {/* Monthly & Weekly KPI Drawer */}
-        <Drawer
-          open={Boolean(drawerMentor)}
-          onClose={() => setDrawerMentor(null)}
-          title={drawerMentor ? `${tr('Chi tiết KPI')}: ${drawerMentor.mentorName}` : ''}
-          width="w-[min(860px,100vw)]"
-        >
-          {drawerMentor && (
-            <div className="space-y-4">
-              <OverlayCard className="flex flex-wrap gap-2 py-3">
-                <Badge tone="brand" size="sm" icon={false}>
-                  {tr('Phản hồi bài tập TB')}: {formatTurnaroundVi(drawerMentor.averageFeedbackTurnaroundMinutes)}
-                </Badge>
-                <Badge tone="neutral" size="sm" icon={false}>
-                  {tr('Điểm đánh giá')}: {drawerMentor.averageRating != null ? `${drawerMentor.averageRating} ★` : tr('Chưa có')}
-                </Badge>
-              </OverlayCard>
-
-              <OverlayCard className="space-y-2.5">
-                <h3 className="text-sm font-bold text-rp-text">{tr('Thống kê theo tháng')}</h3>
-                <DataTable
-                  emptyIllustration="chart"
-                  rowKey={(p) => p.periodKey}
-                  rows={drawerMentor.monthlyBreakdown || []}
-                  columns={[
-                    { key: 'periodKey', header: tr('Tháng'), align: 'left', render: (p) => <span className="font-semibold">{p.periodKey}</span> },
-                    { key: 'sessions', header: tr('Hợp lệ / Giao'), align: 'center', render: (p) => `${p.completedValidSessions} / ${p.totalAssignedSessions}` },
-                    { key: 'minutes', header: tr('Xác nhận'), align: 'center', render: (p) => formatMinutesVi(p.confirmedTeachingMinutes) },
-                    { key: 'hw', header: tr('Bài tập (chấm/nộp)'), align: 'center', render: (p) => `${p.homeworkGradedCount} / ${p.homeworkSubmittedCount}` },
-                    { key: 'rating', header: tr('Sao / KN'), align: 'center', render: (p) => `${p.averageRating != null ? `${p.averageRating}★` : '—'} · ${p.disputesCount}` },
-                  ]}
-                />
-              </OverlayCard>
-
-              <OverlayCard className="space-y-2.5">
-                <h3 className="text-sm font-bold text-rp-text">{tr('Thống kê theo tuần')}</h3>
-                <DataTable
-                  emptyIllustration="chart"
-                  rowKey={(p) => p.periodKey}
-                  rows={(drawerMentor.weeklyBreakdown || []).slice(0, 12)}
-                  columns={[
-                    { key: 'periodKey', header: tr('Tuần'), align: 'left', render: (p) => <span className="font-semibold">{p.periodKey}</span> },
-                    { key: 'sessions', header: tr('Hợp lệ / Giao'), align: 'center', render: (p) => `${p.completedValidSessions} / ${p.totalAssignedSessions}` },
-                    { key: 'minutes', header: tr('Xác nhận'), align: 'center', render: (p) => formatMinutesVi(p.confirmedTeachingMinutes) },
-                    { key: 'hw', header: tr('Bài tập (chấm/nộp)'), align: 'center', render: (p) => `${p.homeworkGradedCount} / ${p.homeworkSubmittedCount}` },
-                    { key: 'cancel', header: tr('Hủy / Vắng'), align: 'center', render: (p) => `${p.cancelledSessionsCount} / ${p.missedOrNoShowSessionsCount}` },
-                  ]}
-                />
-              </OverlayCard>
+    <AdminShell breadcrumb={tr('Chấm công & KPI Giáo viên')}>
+      <AdminWorkspace>
+        <AdminPageHeader icon={ChartNoAxesCombined} title="Chấm công & KPI Giáo viên" />
+        <AdminToolbar
+          refresh={{ onRefresh: () => query.refetch(), refreshing: query.isFetching && !query.isPending }}
+          left={(
+            <div className="flex flex-wrap items-center gap-2">
+              <CustomSelect size="sm" fitContent value={month} onChange={(v) => setParam({ month: v, page: '' })}
+                options={monthOptions(tr, (s, p) => s.replace('{0}', p[0]).replace('{1}', p[1]))} aria-label={tr('Tháng thống kê')} />
+              <CustomSelect size="sm" fitContent value={level} onChange={(v) => setParam({ level: v, page: '' })}
+                options={[{ value: '', label: tr('Tất cả cấp độ') }, ...(data?.levelOptions || []).map((l) => ({ value: l, label: l }))]} aria-label={tr('Cấp độ')} />
             </div>
           )}
-        </Drawer>
-      </main>
+        />
+
+        {query.isError && !data ? (
+          <Card><ContextualErrorState error={query.error} onRetry={() => query.refetch()} retrying={query.isFetching} /></Card>
+        ) : !data ? (
+          <Card className="p-8"><SakuraLoader variant="section" context="data" label={tr('Đang tải Chấm công & KPI')} delay={160} /></Card>
+        ) : (
+          <div className={`space-y-4 transition-opacity duration-200 motion-reduce:transition-none ${query.isPlaceholderData ? 'opacity-60' : ''}`}>
+            <Card className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="rp-type-card m-0 text-rp-text">{tr('Hiệu suất toàn trung tâm')}</h3>
+                <span className="text-[12px] text-rp-text-muted">
+                  {tr('Chính sách KPI')} v{data.policy.version}{data.periodEnded ? '' : ` · ${tr('tạm tính')}`}
+                </span>
+              </div>
+              <div className="grid gap-5 lg:grid-cols-[1fr_220px]">
+                <CentreKpiChart metrics={data.metrics} />
+                <div className="grid grid-cols-2 gap-4 self-center lg:grid-cols-1">
+                  <Fact label={tr('Giáo viên có hoạt động')} value={data.activeMentors} />
+                  <Fact label={tr('Buổi đã giảng dạy')} value={data.taughtSessions} />
+                  <Fact label={tr('Giờ giảng dạy')} value={formatMinutes(data.confirmedMinutes, tr, trf)} />
+                  <div>
+                    <p className="m-0 text-[12px] text-rp-text-muted">{tr('Đánh giá trung bình')}</p>
+                    <p className="m-0 flex items-center gap-2 text-[18px] font-bold tabular-nums text-rp-text">
+                      {data.totalReviews > 0 ? formatRating(data.averageRating, fmt?.tag) : '—'}
+                      {data.totalReviews > 0 && <RatingStars rating={data.averageRating} size="sm" />}
+                    </p>
+                    <p className="m-0 text-[11.5px] text-rp-text-muted">{trf('{0} lượt đánh giá', { 0: data.totalReviews })}</p>
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="space-y-3 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="rp-type-card m-0 text-rp-text">{tr('Giáo viên')}</h3>
+                <SearchInput
+                  value={search}
+                  onChange={(e) => setParam({ q: e.target.value, page: '' })}
+                  onClear={() => setParam({ q: '', page: '' })}
+                  placeholder={tr('Tìm Giáo viên…')}
+                  aria-label={tr('Tìm Giáo viên')}
+                  className="w-full sm:w-[240px]"
+                  inputClassName="h-9"
+                />
+              </div>
+              <DataTable
+                rows={rows}
+                rowKey={(r) => r.mentorId}
+                page={page}
+                onPageChange={(p) => setParam({ page: p > 1 ? p : '' })}
+                pageSize={10}
+                itemLabel="Giáo viên"
+                onRowClick={openMentor}
+                columns={[
+                  {
+                    key: 'name', header: tr('Giáo viên'), align: 'left', sortValue: (r) => r.mentorName,
+                    render: (r) => (
+                      <span className="flex items-center gap-2.5">
+                        <UserAvatar src={r.avatarUrl} name={r.mentorName} size={30} />
+                        <span className="font-semibold text-rp-text">{r.mentorName}</span>
+                        {!r.hasActivity && <Badge tone="neutral" icon={false} size="sm">{tr('Chưa có hoạt động')}</Badge>}
+                      </span>
+                    ),
+                  },
+                  { key: 'levels', header: tr('Cấp độ giảng dạy'), sortable: false, render: (r) => (r.activeLevels.length ? r.activeLevels.join(', ') : '—') },
+                  { key: 'sessions', header: tr('Buổi dạy'), sortValue: (r) => r.taughtSessions, render: (r) => <span className="tabular-nums">{r.requiredSessions ? `${r.taughtSessions}/${r.requiredSessions}` : '—'}</span> },
+                  { key: 'minutes', header: tr('Giờ dạy'), sortValue: (r) => r.confirmedMinutes, render: (r) => <span className="tabular-nums">{formatMinutes(r.confirmedMinutes, tr, trf)}</span> },
+                  { key: 'rating', header: tr('Đánh giá'), sortValue: (r) => r.averageRating ?? -1, render: (r) => (r.totalReviews ? <span className="tabular-nums">{formatRating(r.averageRating, fmt?.tag)}/5 <span className="text-rp-text-muted">({r.totalReviews})</span></span> : '—') },
+                  { key: 'grading', header: tr('Chấm bài'), sortValue: (r) => r.gradingCompletion.actualValue ?? -1, render: (r) => <span className="inline-flex items-center gap-1.5 tabular-nums">{formatPercent(r.gradingCompletion.actualValue, fmt?.tag)}<KpiStatusBadge metric={r.gradingCompletion} /></span> },
+                  { key: 'onTime', header: tr('Phản hồi đúng hạn'), sortValue: (r) => r.onTimeResponse.actualValue ?? -1, render: (r) => <span className="inline-flex items-center gap-1.5 tabular-nums">{formatPercent(r.onTimeResponse.actualValue, fmt?.tag)}<KpiStatusBadge metric={r.onTimeResponse} /></span> },
+                  { key: 'view', header: '', sortable: false, render: (r) => <AdminIconAction kind="view" tone="brand" tooltip={trf('Xem Chấm công & KPI của {0}', { 0: r.mentorName })} onClick={(e) => { e?.stopPropagation?.(); openMentor(r); }} /> },
+                ]}
+              />
+            </Card>
+          </div>
+        )}
+      </AdminWorkspace>
     </AdminShell>
   );
 }

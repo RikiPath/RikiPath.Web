@@ -87,6 +87,9 @@ export const ROUTES = [
   { path: '/cohorts', page: 'CohortDiscoveryPage', roles: L },
   { path: '/my-courses', page: 'LearnerMyCoursesPage', roles: L },
   { path: '/my-courses/:courseId', page: 'CohortWorkspacePage', roles: L },
+  { path: '/my-courses/:courseId/final-assessment', page: 'CourseFinalAssessmentPage', roles: L },
+  { path: '/class-quizzes/:assignmentId', page: 'ClassQuizAttemptPage', roles: L },
+  { path: '/class-quizzes/:assignmentId/result', page: 'ClassQuizResultPage', roles: L },
   { path: '/calendar', page: 'LearnerCalendarPage', roles: L },
   { path: '/homework', page: 'HomeworkPage', roles: L },
   // Retired summary route stays available only to redirect old bookmarks and deep links.
@@ -146,13 +149,12 @@ export const ROUTES = [
   { path: '/admin/study-catalog', page: 'AdminStudyCatalog', roles: A },
   { path: '/admin/plans', page: 'AdminPlansWorkspace', roles: A },
   { path: '/admin/policies', page: 'AdminLearningPolicies', roles: A },
+  { path: '/admin/kpi-policies', page: 'AdminKpiPolicies', roles: A },
   { path: '/admin/payments', page: 'AdminPaymentsWorkspace', roles: A },
   { path: '/admin/study-courses', page: 'AdminGroupWorkspace', roles: A },
   { path: '/admin/cohorts/create', page: 'AdminCohortCreatePage', roles: A },
   { path: '/admin/retake-support', page: 'AdminRetakeSupport', roles: A },
   { path: '/admin/schedule-requests', page: 'AdminScheduleRequests', roles: A },
-  { path: '/admin/mentor-replacements', page: 'AdminMentorReplacements', roles: A },
-  { path: '/admin/transfers', page: 'AdminCohortTransfers', roles: A },
   { path: '/admin/complaints', page: 'AdminComplaints', roles: A },
   { path: '/admin/mentor-homework', page: 'HomeworkPage', props: { admin: true }, roles: A },
   { path: '/admin/mentors', page: 'AdminMentorHub', roles: A },
@@ -163,6 +165,7 @@ export const ROUTES = [
   { path: '/admin/slot-review', page: 'AdminSlotReview', roles: A },
   { path: '/admin/mentor-template', page: 'AdminMentorTemplate', roles: A },
   { path: '/admin/mentor-quality', page: 'AdminMentorQuality', roles: A },
+  { path: '/admin/mentor-quality/:mentorId', page: 'AdminMentorKpiDetail', roles: A },
   { path: '/admin/mentor-cases', page: 'AdminMentorCases', roles: A },
 ];
 
@@ -218,6 +221,8 @@ export const REDIRECTS = [
   ['/admin/policies/admission', '/admin/policies'],
   ['/admin/policies/training', '/admin/policies'],
   ['/admin/mentor-group-policy', '/admin/policies'],
+  ['/admin/mentor-replacements', '/admin/study-courses/?section=cohorts'],
+  ['/admin/transfers', '/admin/study-courses/?section=cohorts'],
 ];
 
 export const ROLE_HOME = {

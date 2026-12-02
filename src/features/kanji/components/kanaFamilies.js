@@ -11,6 +11,7 @@ const ROWS = [
     hira: ['あ', 'い', 'う', 'え', 'お'],
     kata: ['ア', 'イ', 'ウ', 'エ', 'オ'],
     romaji: ['a', 'i', 'u', 'e', 'o'],
+    kataExtras: [{ kana: 'ヴ', romaji: 'vu', baseChar: 'ウ', variantType: 'tenten' }],
   },
   {
     id: 'k',
@@ -104,9 +105,9 @@ const ROWS = [
   {
     id: 'y',
     name: 'Hàng Y',
-    hira: ['や', 'ゆ', 'よ'],
-    kata: ['ヤ', 'ユ', 'ヨ'],
-    romaji: ['ya', 'yu', 'yo'],
+    hira: ['や', null, 'ゆ', null, 'よ'],
+    kata: ['ヤ', null, 'ユ', null, 'ヨ'],
+    romaji: ['ya', null, 'yu', null, 'yo'],
   },
   {
     id: 'r',
@@ -121,22 +122,26 @@ const ROWS = [
   {
     id: 'w',
     name: 'Hàng W',
-    hira: ['わ', 'を'],
-    kata: ['ワ', 'ヲ'],
-    romaji: ['wa', 'o'],
+    hira: ['わ', null, null, null, 'を'],
+    kata: ['ワ', null, null, null, 'ヲ'],
+    romaji: ['wa', null, null, null, 'o'],
   },
   {
     id: 'nn',
-    name: 'Âm ngắt',
-    hira: ['ん'],
-    kata: ['ン'],
-    romaji: ['n'],
+    name: 'Âm mũi N',
+    hira: ['ん', null, null, null, null],
+    kata: ['ン', null, null, null, null],
+    romaji: ['n', null, null, null, null],
   },
 ];
 
-function glyphs(row, script) {
+function compactGlyphs(row, script) {
   const letters = script === 'kata' ? row.kata : row.hira;
-  return letters.map((kana, index) => ({ kana, romaji: row.romaji[index] }));
+  const out = [];
+  letters.forEach((kana, index) => {
+    if (kana) out.push({ kana, romaji: row.romaji[index] });
+  });
+  return out;
 }
 
 function comboGlyphs(list, script) {
@@ -144,19 +149,190 @@ function comboGlyphs(list, script) {
   return list.map(([hira, kata, romaji]) => ({ kana: script === 'kata' ? kata : hira, romaji }));
 }
 
+export const GOJUON_COLUMNS = ['a', 'i', 'u', 'e', 'o'];
+
+/**
+ * Canonical 11×5 Gojūon rows preserving empty positions (`null`) so y-row (`や _ ゆ _ よ`),
+ * w-row (`わ _ _ _ を`), and `ん` (`ん _ _ _ _`) never shift columns.
+ */
+export function getGojuonRows(script) {
+  const normalized = script === 'katakana' || script === 'kata' ? 'kata' : 'hira';
+  return ROWS.map((row) => ({
+    id: row.id,
+    name: row.name,
+    cells: row[normalized].map((kana, colIndex) => (
+      kana ? { character: kana, romaji: row.romaji[colIndex], rowId: row.id, rowName: row.name } : null
+    )),
+  }));
+}
+
+export const KANA_META_BY_CHAR = (() => {
+  const map = new Map();
+  for (const row of ROWS) {
+    row.hira.forEach((kana, idx) => {
+      if (!kana) return;
+      map.set(kana, {
+        character: kana,
+        script: 'hiragana',
+        romaji: row.romaji[idx],
+        rowId: row.id,
+        rowName: row.name,
+        baseChar: kana,
+        variantType: 'basic',
+      });
+    });
+    row.kata.forEach((kana, idx) => {
+      if (!kana) return;
+      map.set(kana, {
+        character: kana,
+        script: 'katakana',
+        romaji: row.romaji[idx],
+        rowId: row.id,
+        rowName: row.name,
+        baseChar: kana,
+        variantType: 'basic',
+      });
+    });
+    if (row.tenten) {
+      row.tenten.hira.forEach((kana, idx) => {
+        map.set(kana, {
+          character: kana,
+          script: 'hiragana',
+          romaji: row.tenten.romaji[idx],
+          rowId: row.id,
+          rowName: row.name,
+          baseChar: row.hira[idx],
+          variantType: 'tenten',
+        });
+      });
+      row.tenten.kata.forEach((kana, idx) => {
+        map.set(kana, {
+          character: kana,
+          script: 'katakana',
+          romaji: row.tenten.romaji[idx],
+          rowId: row.id,
+          rowName: row.name,
+          baseChar: row.kata[idx],
+          variantType: 'tenten',
+        });
+      });
+    }
+    if (row.maru) {
+      row.maru.hira.forEach((kana, idx) => {
+        map.set(kana, {
+          character: kana,
+          script: 'hiragana',
+          romaji: row.maru.romaji[idx],
+          rowId: row.id,
+          rowName: row.name,
+          baseChar: row.hira[idx],
+          variantType: 'maru',
+        });
+      });
+      row.maru.kata.forEach((kana, idx) => {
+        map.set(kana, {
+          character: kana,
+          script: 'katakana',
+          romaji: row.maru.romaji[idx],
+          rowId: row.id,
+          rowName: row.name,
+          baseChar: row.kata[idx],
+          variantType: 'maru',
+        });
+      });
+    }
+    if (row.kataExtras) {
+      row.kataExtras.forEach((extra) => {
+        map.set(extra.kana, {
+          character: extra.kana,
+          script: 'katakana',
+          romaji: extra.romaji,
+          rowId: row.id,
+          rowName: row.name,
+          baseChar: extra.baseChar,
+          variantType: extra.variantType,
+        });
+      });
+    }
+  }
+  return map;
+})();
+
+export function getKanaMeta(character) {
+  return KANA_META_BY_CHAR.get(character) || null;
+}
+
+export function getAllKanaVariants(script) {
+  const target = script === 'katakana' || script === 'kata' ? 'katakana' : 'hiragana';
+  return [...KANA_META_BY_CHAR.values()].filter((item) => item.script === target);
+}
+
 export function kanaFamily(character, script) {
-  const row = ROWS.find((entry) => {
-    const letters = [...entry.hira, ...entry.kata, ...(entry.tenten?.hira || []), ...(entry.tenten?.kata || []), ...(entry.maru?.hira || []), ...(entry.maru?.kata || [])];
-    return letters.includes(character);
-  });
+  const normalized = script === 'katakana' || script === 'kata' ? 'kata' : 'hira';
+  const meta = getKanaMeta(character);
+  const row = meta
+    ? ROWS.find((entry) => entry.id === meta.rowId)
+    : ROWS.find((entry) => {
+        const letters = [
+          ...entry.hira.filter(Boolean),
+          ...entry.kata.filter(Boolean),
+          ...(entry.tenten?.hira || []),
+          ...(entry.tenten?.kata || []),
+          ...(entry.maru?.hira || []),
+          ...(entry.maru?.kata || []),
+          ...(entry.kataExtras?.map((e) => e.kana) || []),
+        ];
+        return letters.includes(character);
+      });
   if (!row) return null;
+
   const sections = [
-    { title: 'Chữ gốc', items: glyphs(row, script) },
+    { title: 'Nhóm chữ gốc', items: compactGlyphs(row, normalized), clickable: true },
   ];
-  if (row.tenten) sections.push({ title: 'Tenten', hint: 'Thêm ゛', items: glyphs(row.tenten, script) });
-  if (row.maru) sections.push({ title: 'Maru', hint: 'Thêm ゜', items: glyphs(row.maru, script) });
-  if (row.youon?.plain) sections.push({ title: 'Âm ghép', hint: 'Ghép với ゃ ゅ ょ', items: comboGlyphs(row.youon.plain, script) });
-  if (row.youon?.tenten) sections.push({ title: 'Tenten + âm ghép', items: comboGlyphs(row.youon.tenten, script) });
-  if (row.youon?.maru) sections.push({ title: 'Maru + âm ghép', items: comboGlyphs(row.youon.maru, script) });
+  if (row.tenten) {
+    sections.push({
+      title: 'Âm đục (Dakuten / tenten)',
+      hint: 'Thêm dấu ゛',
+      items: compactGlyphs(row.tenten, normalized),
+      clickable: true,
+    });
+  } else if (normalized === 'kata' && row.kataExtras?.length) {
+    sections.push({
+      title: 'Âm đục mở rộng',
+      hint: 'Thêm dấu ゛',
+      items: row.kataExtras.map((e) => ({ kana: e.kana, romaji: e.romaji })),
+      clickable: true,
+    });
+  }
+  if (row.maru) {
+    sections.push({
+      title: 'Âm bán đục (Handakuten / maru)',
+      hint: 'Thêm dấu ゜',
+      items: compactGlyphs(row.maru, normalized),
+      clickable: true,
+    });
+  }
+  if (row.youon?.plain) {
+    sections.push({
+      title: 'Âm ghép (Yōon)',
+      hint: normalized === 'kata' ? 'Ghép với ャ ュ ョ' : 'Ghép với ゃ ゅ ょ',
+      items: comboGlyphs(row.youon.plain, normalized),
+      clickable: false,
+    });
+  }
+  if (row.youon?.tenten) {
+    sections.push({
+      title: 'Âm đục ghép (Yōon)',
+      items: comboGlyphs(row.youon.tenten, normalized),
+      clickable: false,
+    });
+  }
+  if (row.youon?.maru) {
+    sections.push({
+      title: 'Âm bán đục ghép (Yōon)',
+      items: comboGlyphs(row.youon.maru, normalized),
+      clickable: false,
+    });
+  }
   return { name: row.name, sections };
 }
