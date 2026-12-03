@@ -501,7 +501,7 @@ export default function AdminMentorVerifications() {
                 {tr('Hủy')}
               </Button>
               <Button
-                variant={actionModal?.decision === 'Reject' ? 'danger' : 'warning'}
+                variant={actionModal?.decision === 'Reject' ? 'danger' : 'primary'}
                 loading={reviewMutation.isPending}
                 onClick={submitDecision}
               >

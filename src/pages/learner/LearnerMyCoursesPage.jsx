@@ -532,13 +532,15 @@ export default function LearnerMyCoursesPage() {
               title={tr('Bạn chưa có lớp học nào')}
               description={tr('Khám phá các lớp JLPT theo cấp độ phù hợp để học trực tiếp cùng Giáo viên.')}
               action={
-                <Link
+                <Button
+                  as={Link}
                   to="/cohorts"
-                  className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-xl bg-rp-brand-pressed px-4 text-sm font-semibold text-white hover:bg-rp-brand-strong"
+                  variant="primary"
+                  size="md"
+                  iconRight={ArrowRight}
                 >
                   {tr('Khám phá lớp học')}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                </Button>
               }
             />
           </Card>

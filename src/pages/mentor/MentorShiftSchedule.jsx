@@ -1565,7 +1565,11 @@ export default function MentorShiftSchedule() {
               className="!h-9 rounded-xl"
             >
               <span>{tr('Danh sách đăng ký')}</span>
-              <CountBadge count={actionRequiredProposalCount} size="sm" />
+              <CountBadge
+                count={actionRequiredProposalCount}
+                size="sm"
+                ariaLabel={actionRequiredProposalCount > 0 ? trf('{0} đăng ký cần xử lý', { 0: actionRequiredProposalCount }) : undefined}
+              />
             </Button>
           ) : null}
           proposalMode

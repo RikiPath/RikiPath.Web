@@ -524,10 +524,14 @@ export default function MentorPublicProfile() {
 
                     <Card className="space-y-3 p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <h3 className="m-0 text-sm font-bold text-rp-text">{tr('Nhận xét gần đây')}</h3>
-                          <Badge tone="neutral" size="sm">{reviewComments.length}</Badge>
-                        </div>
+                        <h3 className="m-0 text-sm font-bold text-rp-text">
+                          {tr('Nhận xét gần đây')}
+                          {reviewComments.length > 0 ? (
+                            <span className="ml-1.5 text-xs font-medium tabular-nums text-rp-text-muted">
+                              ({reviewComments.length})
+                            </span>
+                          ) : null}
+                        </h3>
                         <div className="flex flex-wrap items-center gap-2">
                           <CustomSelect
                             fitContent

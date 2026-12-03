@@ -17,13 +17,11 @@ import {
   ContextualEmptyState,
   ContextualErrorState,
   DataRefreshBoundary,
-  DataTable,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
   Modal,
   OverlayCard,
-  PageContainer,
   RichQuestionText,
   RowActions,
   SakuraLoader,
@@ -32,7 +30,7 @@ import {
   notify,
 } from '@/components/ui';
 import AudioTranscriptPanel from '@/components/AudioTranscriptPanel.jsx';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   getPassageGroupV2,
   listPassagesV2,
@@ -392,7 +390,7 @@ export default function PassageLibraryWorkspace({ kind = 'reading' }) {
 
   return (
     <ContentAuthorShell breadcrumb={tr(cfg.breadcrumb)}>
-      <PageContainer as="div" data-page={cfg.pageName} width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked page={cfg.pageName}>
         <h1 className="sr-only">{tr(cfg.title)}</h1>
 
         <UnifiedToolbar
@@ -481,6 +479,7 @@ export default function PassageLibraryWorkspace({ kind = 'reading' }) {
           query={passagesQuery}
           hasData={filteredRows.length > 0}
           context="lesson"
+          fillHeight
           loadingLabel={tr(cfg.loadingLabel)}
           errorTitle={tr(cfg.errorTitle)}
           onRetry={() => passagesQuery.refetch({ cancelRefetch: true })}
@@ -504,12 +503,14 @@ export default function PassageLibraryWorkspace({ kind = 'reading' }) {
               }
             />
           ) : (
-            <DataTable
+            <AdminDataTable
               columns={columns}
               rows={pagedRows}
               keyField="id"
               actionsHeader="Thao tác"
-              stickyHeader
+              fillHeight
+              showTotal={false}
+              showPageJump={false}
               page={page}
               pageSize={pageSize}
               total={filteredRows.length}
@@ -546,7 +547,7 @@ export default function PassageLibraryWorkspace({ kind = 'reading' }) {
             />
           )}
         </DataRefreshBoundary>
-      </PageContainer>
+      </AdminWorkspace>
 
       {/* Detail Modal */}
       <Modal

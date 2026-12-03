@@ -11,6 +11,7 @@ import {
   Video,
 } from 'lucide-react';
 import { Modal, Popover, Tabs } from '@/components/ui/overlay.jsx';
+import { Button } from '@/components/ui/core.jsx';
 import { RefreshButton } from '@/components/ui/RefreshButton.jsx';
 import { RefreshingIndicator } from '@/components/ui/SakuraLoader.jsx';
 import { ContextualEmptyState } from '@/components/ui/SmartDataBoundary.jsx';
@@ -1080,7 +1081,7 @@ export default function SakuraCalendar({
               );
             })}
             <div className="flex justify-end pt-2">
-              <button
+              <Button
                 type="button"
                 onClick={() => {
                   const k = monthDayModal.dayKey;
@@ -1088,10 +1089,11 @@ export default function SakuraCalendar({
                   setAnchor(k);
                   setView('day');
                 }}
-                className="inline-flex h-9 items-center rounded-xl bg-rp-brand-pressed px-3.5 text-[12.5px] font-semibold text-white hover:bg-rp-brand-strong"
+                variant="primary"
+                size="sm"
               >
                 {tr('Mở chế độ xem Ngày')}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
@@ -1147,23 +1149,27 @@ export default function SakuraCalendar({
 
                   <div className={`grid gap-2.5 pt-1 ${hasJoin ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
                     {selectedEvent.href && (
-                      <Link
+                      <Button
+                        as={Link}
                         to={selectedEvent.href}
                         onClick={closeDetail}
-                        className="rp-focus inline-flex h-10 items-center justify-center rounded-xl border border-rp-brand-border bg-white px-4 text-[13px] font-semibold text-rp-brand-strong transition-colors duration-150 hover:bg-rp-brand-tint"
+                        variant="sakura-outline"
+                        size="md"
                       >
                         {tr(selectedEvent.hrefLabel || 'Xem chi tiết lớp')}
-                      </Link>
+                      </Button>
                     )}
                     {hasJoin && (
-                      <Link
+                      <Button
+                        as={Link}
                         to={selectedEvent.joinHref}
                         onClick={closeDetail}
-                        className="rp-focus rp-anim-fade inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rp-brand-pressed px-4 text-[13px] font-semibold text-white shadow-rp-xs transition-[background-color,box-shadow] duration-150 hover:bg-rp-brand-strong hover:shadow-rp-sm"
+                        variant="primary"
+                        size="md"
+                        icon={Video}
                       >
-                        <Video aria-hidden="true" className="h-4 w-4" />
                         {tr(selectedEvent.joinLabel || 'Tham gia buổi học')}
-                      </Link>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -1186,22 +1192,26 @@ export default function SakuraCalendar({
                   <div className="flex flex-wrap items-center gap-2 border-t border-rp-line pt-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {selectedEvent.href && (
-                        <Link
+                        <Button
+                          as={Link}
                           to={selectedEvent.href}
                           onClick={closeDetail}
-                          className="inline-flex h-9 items-center rounded-xl bg-rp-brand-pressed px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-rp-brand-strong"
+                          variant="primary"
+                          size="sm"
                         >
                           {tr(selectedEvent.hrefLabel || 'Xem chi tiết lớp')}
-                        </Link>
+                        </Button>
                       )}
                       {selectedEvent.secondaryHref && (
-                        <Link
+                        <Button
+                          as={Link}
                           to={selectedEvent.secondaryHref}
                           onClick={closeDetail}
-                          className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 transition-colors hover:bg-rp-brand-tint"
+                          variant="secondary"
+                          size="sm"
                         >
                           {tr(selectedEvent.secondaryLabel || 'Xem chi tiết lớp')}
-                        </Link>
+                        </Button>
                       )}
                       {renderEventActions && renderEventActions(selectedEvent, closeDetail)}
                     </div>
@@ -1263,22 +1273,26 @@ export default function SakuraCalendar({
                 {(selectedEvent.href || selectedEvent.secondaryHref) && (
                   <div className="flex flex-wrap items-center gap-2">
                     {selectedEvent.href && (
-                      <Link
+                      <Button
+                        as={Link}
                         to={selectedEvent.href}
                         onClick={closeDetail}
-                        className="inline-flex h-9 items-center rounded-xl bg-rp-brand-pressed px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-rp-brand-strong"
+                        variant="primary"
+                        size="sm"
                       >
                         {tr(selectedEvent.hrefLabel || 'Mở chi tiết')}
-                      </Link>
+                      </Button>
                     )}
                     {selectedEvent.secondaryHref && (
-                      <Link
+                      <Button
+                        as={Link}
                         to={selectedEvent.secondaryHref}
                         onClick={closeDetail}
-                        className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 transition-colors hover:bg-rp-brand-tint"
+                        variant="secondary"
+                        size="sm"
                       >
                         {tr(selectedEvent.secondaryLabel || 'Không gian lớp học')}
-                      </Link>
+                      </Button>
                     )}
                   </div>
                 )}

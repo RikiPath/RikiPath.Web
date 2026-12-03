@@ -364,8 +364,9 @@ export default function CohortWorkspacePage() {
         ...s,
         label: tr(s.label),
         count: s.value === 'homework' && pendingHwCount > 0 ? pendingHwCount : undefined,
+        countAriaLabel: s.value === 'homework' && pendingHwCount > 0 ? trf('{0} bài tập cần hoàn thành', { 0: pendingHwCount }) : undefined,
       })),
-    [pendingHwCount, tr],
+    [pendingHwCount, tr, trf],
   );
 
   const cohortIdValue = current?.cohortId ?? null;

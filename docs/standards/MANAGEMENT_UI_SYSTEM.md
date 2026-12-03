@@ -50,22 +50,27 @@ Defined once in `src/styles/tokens.css` for `[data-shell="admin" | "mentor" | "c
 ## 4. Data listing template (Template B)
 
 ```
-AdminWorkspace viewportLocked
+AdminWorkspace viewportLocked   (pb-6 = 24px bottom gap; gap-4 = 16px section gap)
 ├─ AdminPageHeader              (shrink-0)
 ├─ UnifiedToolbar               (shrink-0; hidden while the dataset is empty)
-├─ Banners                      (shrink-0)
+├─ Banners / ActiveFilterBar    (shrink-0)
 └─ DataRefreshBoundary fillHeight
-   └─ AdminDataTable fillHeight (sticky header · scrolling rows · pagination footer)
+   └─ AdminDataTable fillHeight (fixed Header -> independently scrolling Body -> shrink-0 Footer)
 ```
 
 ### Table contract (`DataTable` in `components/ui/data.jsx`, admin defaults in `AdminDataTable`)
 
-- Header row is sticky inside the table's scroll area; only rows scroll; pagination is a `shrink-0` footer.
-- With `fillHeight`, short lists keep the card only as tall as their rows. Longer lists scroll within the available
-  workspace height, with pagination directly below the rows. Client-side lists may show more rows when the viewport
+- Uses a coordinated split structure (`data-table-part="header"` + `data-table-part="body"`): Header stays fixed above
+  the Body scroller (`.rp-table-body-scroll`), compensated for vertical scrollbar gutter width with column widths synced
+  1:1; only Body scrolls vertically/horizontally; Pagination is a `shrink-0` footer anchored at card bottom.
+- With `fillHeight` on desktop (`>= 1024px` and `height >= 540px`), the Table Card occupies remaining workspace height
+  down to the fixed `24px` (`pb-6`) bottom gap across short, medium, and long datasets; smaller viewports fall back via
+  `clamp(260px, 68vh, 740px)` so Body never collapses to `0px`. Client-side lists may show more rows when the viewport
   has room; server-side lists only show rows actually returned by the API.
 - Pagination comes from real counts: client mode = filtered `rows.length`; server mode = `page` + `total` +
-  `onPageChange`. Page sizes 10 / 20 / 50 / 100. No footer when everything fits on one page; never "1–0 / 0".
+  `onPageChange`. Page sizes 10 / 20 / 50 / 100. Supports `showPageSize`, `showTotal`, `showFirstLast`, and `showPageJump`
+  (Admin keeps defaults `true`; Content Author workspaces pass `showTotal={false} showPageJump={false}`). No footer when
+  everything fits on one page; never "1–0 / 0".
 - Pass `resetPageKey` (e.g. `` `${status}|${query}` ``) so a filter/search change returns to page 1.
   Deleting the last row of a page clamps to the last existing page automatically.
 - Alignment: text left, numbers/money right (`align: 'right'`), status centre, actions at the end.

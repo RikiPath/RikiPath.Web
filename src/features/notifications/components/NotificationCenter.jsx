@@ -313,7 +313,18 @@ export default function NotificationCenter() {
               >
                 <span>{tr(tab.label)}</span>
                 {badgeNum != null && (
-                  <CountBadge count={badgeNum} size="sm" max={99} />
+                  <CountBadge
+                    count={badgeNum}
+                    size="sm"
+                    max={99}
+                    ariaLabel={
+                      badgeNum > 0
+                        ? (tab.id === 'unread'
+                            ? trf('{0} thông báo chưa đọc', { 0: badgeNum })
+                            : trf('{0} thông báo cần xử lý', { 0: badgeNum }))
+                        : undefined
+                    }
+                  />
                 )}
               </button>
             );
@@ -536,6 +547,7 @@ export default function NotificationCenter() {
             count={unreadCount}
             size="xs"
             max={99}
+            aria-hidden="true"
             className="pointer-events-none absolute -right-0.5 -top-0.5"
           />
         )

@@ -35,7 +35,7 @@ import RikiInteractivePanel from './RikiInteractivePanel.jsx';
  * - Strictly hides on timed exam/meeting routes and closes overlays when modals or Notebook open
  */
 export default function FloatingSakuraCompanion() {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   const { pathname, search } = useLocation();
   const { isLearner, session } = useAuth();
   const activeSession = session || getSession();
@@ -459,7 +459,11 @@ export default function FloatingSakuraCompanion() {
             }}
             aria-expanded={effectivePanelOpen}
             aria-haspopup="dialog"
-            aria-label={tr('Mở trợ lý học tập cáo Sakura Riki')}
+            aria-label={
+              stats.dueCards > 0 && !prefs.mutedProactive
+                ? trf('Mở trợ lý học tập cáo Sakura Riki ({0} thẻ đến hạn ôn tập)', { 0: stats.dueCards })
+                : tr('Mở trợ lý học tập cáo Sakura Riki')
+            }
             className={cx(
               'rp-focus relative flex h-16 w-16 items-center justify-center rounded-full border p-1 transition-transform duration-200 sm:h-[72px] sm:w-[72px]',
               dragging
@@ -475,6 +479,7 @@ export default function FloatingSakuraCompanion() {
                 count={stats.dueCards}
                 size="xs"
                 max={99}
+                aria-hidden="true"
                 className="pointer-events-none absolute right-0.5 top-0.5"
               />
             )}

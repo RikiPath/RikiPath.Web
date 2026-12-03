@@ -10,7 +10,7 @@ import {
   Layers3,
   RefreshCw,
 } from 'lucide-react';
-import { CountBadge, Drawer, IconButton, Popover, RefreshButton, SakuraLoader, cx } from '@/components/ui';
+import { Button, CountBadge, Drawer, IconButton, Popover, RefreshButton, SakuraLoader, cx } from '@/components/ui';
 import { SpotArt } from '@/assets/illustrations/SpotArt.jsx';
 import {
   CALENDAR_CATEGORIES,
@@ -694,18 +694,21 @@ function CalendarPopoverBody({
             {tr('Yêu cầu đổi/hủy lịch')}
           </Link>
         ) : <span />}
-        <Link
+        <Button
+          as={Link}
           to={fullCalendarRoute}
           onClick={onClose}
-          className="rp-focus inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-rp-brand-pressed px-3 text-xs font-semibold text-white transition-colors hover:bg-rp-brand-strong"
+          variant="primary"
+          size="sm"
+          iconRight={ArrowRight}
+          className="shrink-0"
         >
           {roleKey === 'Learner'
             ? tr('Xem lịch đầy đủ')
             : roleKey === 'ContentAuthor'
               ? tr('Công việc của tôi')
               : tr('Xem lịch đầy đủ')}
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+        </Button>
       </div>
     </div>
   );
@@ -735,6 +738,7 @@ export default function HeaderCalendarPopover({ roleKey }) {
       count={badgeCount}
       size="xs"
       max={99}
+      aria-hidden="true"
       className="pointer-events-none absolute -right-0.5 -top-0.5"
     />
   ) : null;

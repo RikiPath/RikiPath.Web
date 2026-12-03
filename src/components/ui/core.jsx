@@ -45,18 +45,17 @@ const BUTTON_VARIANTS = {
   soft: 'bg-rp-brand-tint text-rp-brand-strong border border-rp-brand-soft hover:bg-rp-brand-soft disabled:opacity-60 disabled:hover:bg-rp-brand-tint',
   ghost: 'bg-transparent text-rp-text-2 hover:bg-rp-muted hover:text-rp-text disabled:text-rp-text-disabled disabled:hover:bg-transparent disabled:hover:text-rp-text-disabled',
   link: 'rp-underline bg-transparent text-rp-brand-strong hover:text-rp-brand-deep px-1 shadow-none disabled:text-rp-text-disabled',
-  success:
-    'rp-btn-primary bg-rp-brand-pressed text-white shadow-rp-brand hover:bg-rp-brand-strong enabled:hover:scale-[1.02] enabled:hover:shadow-[0_10px_24px_-8px_rgba(194,67,98,0.45)] enabled:active:scale-[0.985] enabled:active:duration-100 motion-reduce:transform-none disabled:bg-rp-muted-strong disabled:text-rp-text-disabled disabled:shadow-none',
-  confirm:
-    'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 active:bg-emerald-800 disabled:bg-rp-muted-strong disabled:text-rp-text-disabled disabled:shadow-none',
-  warning:
-    'bg-amber-600 text-white shadow-sm hover:bg-amber-700 active:bg-amber-800 disabled:bg-rp-muted-strong disabled:text-rp-text-disabled disabled:shadow-none',
   neutral:
     'bg-rp-surface text-rp-text-2 border border-rp-line hover:bg-rp-muted hover:text-rp-text hover:border-rp-line-strong disabled:text-rp-text-disabled disabled:bg-rp-muted disabled:hover:border-rp-line disabled:hover:bg-rp-muted',
   danger: 'bg-rp-danger text-white hover:bg-[#A61F1F] disabled:bg-rp-muted-strong disabled:text-rp-text-disabled disabled:hover:bg-rp-muted-strong',
   'danger-soft':
     'bg-rp-muted/70 text-rp-text-2 border border-rp-line hover:border-rp-danger-line hover:bg-rp-danger-bg/60 hover:text-rp-danger disabled:opacity-60 disabled:hover:border-rp-line disabled:hover:bg-rp-muted/70 disabled:hover:text-rp-text-2',
 };
+// Legacy action variants are aliases of the Sakura primary: module or semantic colours never paint a main action.
+// Semantic colour belongs to icons/badges/banners; destructive actions use `danger`.
+BUTTON_VARIANTS.success = BUTTON_VARIANTS.primary;
+BUTTON_VARIANTS.confirm = BUTTON_VARIANTS.primary;
+BUTTON_VARIANTS.warning = BUTTON_VARIANTS.primary;
 
 const BUTTON_SIZES = {
   xs: 'h-7 px-2.5 text-xs gap-1 rounded-[8px]',
@@ -349,7 +348,7 @@ export function Banner({ tone = 'info', title, children, actions, onDismiss, cla
   return (
     <div
       role={role || (tone === 'danger' ? 'alert' : 'status')}
-      className={cx('flex items-start gap-3 rounded-rp-input border px-4 py-3 text-sm', t.cls, className)}
+      className={cx('flex shrink-0 items-start gap-3 rounded-rp-input border px-4 py-3 text-sm', t.cls, className)}
     >
       <Icon aria-hidden="true" className="mt-0.5 h-[18px] w-[18px] shrink-0" />
       <div className="min-w-0 flex-1 leading-6">

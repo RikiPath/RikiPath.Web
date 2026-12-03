@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { BookOpenText, ClipboardCheck, Clock, Flame, Layers, Medal, Sparkles, Trophy, X } from 'lucide-react';
-import { cx, useFocusTrap } from '@/components/ui';
+import { Button, IconButton, cx, useFocusTrap } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import ConfettiBurst from '@/features/learning-moments/ConfettiBurst.jsx';
 
@@ -214,14 +214,15 @@ export default function StreakDialog({
         {/* warm halo */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[260px] bg-[radial-gradient(ellipse_at_50%_30%,#FFF1D6_0%,#FFF8EC_45%,rgba(255,255,255,0)_75%)] dark:opacity-20" />
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={tr('Đóng')}
-          className="rp-focus absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-rp-muted text-rp-text-2 transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong"
-        >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </button>
+        <div className="absolute right-4 top-4 z-10">
+          <IconButton
+            label={tr('Đóng')}
+            icon={X}
+            size="lg"
+            onClick={onClose}
+            className="bg-rp-muted"
+          />
+        </div>
 
         <div className="rp-no-scrollbar relative min-h-0 overflow-y-auto px-5 pb-3.5 pt-4 sm:px-7">
           {/* Flame — the streak's own symbol; size and companions follow the state */}
@@ -290,18 +291,18 @@ export default function StreakDialog({
           </p>
 
           {atRisk && (
-            <div className="mx-auto mt-3.5 flex w-fit items-baseline gap-1.5 rounded-full bg-[#FFF3D9] px-5 py-2.5 text-[15px] font-bold text-[#2B2A35]">
+            <div className="mx-auto mt-3.5 flex w-fit items-baseline gap-1.5 rounded-full bg-rp-warning-bg px-5 py-2.5 text-[15px] font-bold text-rp-warning">
               <span>{tr('Còn')}</span>
               <span className="text-[22px] font-black tabular-nums">{timeLeft.hours}</span>
-              <span className="text-xs font-semibold text-[#8A8170]">{tr('giờ')}</span>
+              <span className="text-xs font-semibold text-rp-warning/75">{tr('giờ')}</span>
               <span className="text-[22px] font-black tabular-nums">{String(timeLeft.minutes).padStart(2, '0')}</span>
-              <span className="text-xs font-semibold text-[#8A8170]">{tr('phút')}</span>
+              <span className="text-xs font-semibold text-rp-warning/75">{tr('phút')}</span>
               <span>{atRisk ? tr('để giữ chuỗi') : tr('trong hôm nay')}</span>
             </div>
           )}
 
           {/* Week */}
-          <div className="mt-3.5 grid grid-cols-7 gap-1.5 rounded-3xl border border-[#EFE8DE] bg-[#FBF8F3] px-2 py-3" role="list" aria-label={tr('Các ngày học trong tuần')}>
+          <div className="mt-3.5 grid grid-cols-7 gap-1.5 rounded-3xl border border-rp-line bg-rp-bg-2 px-2 py-3" role="list" aria-label={tr('Các ngày học trong tuần')}>
             {weekDays.map((day, idx) => {
               const done = day.active;
               const today = day.isToday;
@@ -319,19 +320,19 @@ export default function StreakDialog({
                       done
                         ? cx('bg-gradient-to-b from-[#FFB347] to-[#FF7A1A] shadow-[0_3px_0_#E0601A]', today && 'rp-today-done')
                         : today
-                          ? 'rp-today-ring border-[2.5px] border-dashed border-[#FF8A2B] bg-white shadow-[0_0_0_4px_rgba(255,138,43,0.14)]'
-                          : 'border-2 border-dashed border-[#E2DBD0] bg-white',
+                          ? 'rp-today-ring border-[2.5px] border-dashed border-[#FF8A2B] bg-rp-surface shadow-[0_0_0_4px_rgba(255,138,43,0.14)]'
+                          : 'border-2 border-dashed border-rp-line-strong bg-rp-surface',
                     )}
                   >
                     {done && <Flame aria-hidden="true" className="h-[18px] w-[18px] fill-white text-white" strokeWidth={2} />}
                   </span>
-                  <span className={cx('text-[13px] font-bold', today ? 'text-[#FF7A1A]' : 'text-[#8A93A6]')}>{day.label}</span>
+                  <span className={cx('text-[13px] font-bold', today ? 'text-[#FF7A1A]' : 'text-rp-text-muted')}>{day.label}</span>
                 </div>
               );
             })}
           </div>
 
-          <p className="mt-3.5 text-center text-[15px] text-[#2B2A35]">
+          <p className="mt-3.5 text-center text-[15px] text-rp-text">
             {toBadge != null && nextMilestone != null ? (
               <span className="inline-flex flex-wrap items-center justify-center gap-1">
                 <Medal aria-hidden="true" className="h-4 w-4 text-[#E59A12]" />
@@ -353,32 +354,34 @@ export default function StreakDialog({
                   key={a.id}
                   type="button"
                   onClick={() => go(a.to)}
-                  className="rp-focus rp-streak-activity flex items-center gap-2 rounded-2xl border border-[#EFE8DE] bg-white px-2.5 py-2.5 text-left shadow-[0_2px_0_#EFE8DE]"
+                  className="rp-focus rp-streak-activity flex items-center gap-2 rounded-2xl border border-rp-line bg-rp-surface px-2.5 py-2.5 text-left shadow-rp-xs"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFF1D6] text-[#F07A1A]">
                     <a.icon aria-hidden="true" className="h-5 w-5" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[14px] font-extrabold leading-tight text-[#14213D]">{a.title}</span>
-                    <span className="mt-1 block text-xs font-medium text-[#8A93A6]">{a.time}</span>
+                    <span className="block text-[14px] font-extrabold leading-tight text-rp-text">{a.title}</span>
+                    <span className="mt-1 block text-xs font-medium text-rp-text-muted">{a.time}</span>
                   </span>
                 </button>
               ))}
             </div>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             onClick={() => (atRisk || start ? go(dueCards > 0 ? '/daily-srs/due/' : '/lessons/') : onClose?.())}
-            className="rp-focus rp-streak-cta relative mt-3.5 flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-r from-[#FF9A3D] to-[#FF7A1A] text-[17px] font-extrabold text-white shadow-[0_5px_0_#D9601A]"
+            className="mt-3.5 w-full"
           >
-            <span aria-hidden="true" className="rp-streak-cta-shine absolute inset-y-0 -left-1/3 w-1/3 skew-x-[-20deg] bg-gradient-to-r from-white/0 via-white/45 to-white/0" />
-            <span className="relative">{start ? tr('Bắt đầu học') : atRisk ? tr('Giữ chuỗi ngay') : tr('Tiếp tục học')}</span>
-          </button>
+            {start ? tr('Bắt đầu học') : atRisk ? tr('Giữ chuỗi ngay') : tr('Tiếp tục học')}
+          </Button>
           {(atRisk || start) && (
-            <button type="button" onClick={onClose} className="rp-focus rp-streak-later mx-auto mt-2 block rounded-full px-5 py-2 text-[15px] font-bold text-[#6B7590] transition-[background-color,color,transform] duration-200 hover:-translate-y-px hover:bg-[#F3EFEA] hover:text-[#14213D] active:translate-y-0 active:bg-[#ECE5DD] motion-reduce:transform-none">
-              {tr('Để sau')}
-            </button>
+            <div className="mt-2 flex justify-center">
+              <Button variant="ghost" size="md" onClick={onClose}>
+                {tr('Để sau')}
+              </Button>
+            </div>
           )}
         </div>
       </div>
