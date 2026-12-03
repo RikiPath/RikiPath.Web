@@ -26,6 +26,7 @@ import {
   submitHomeworkAnswers,
   submitHomeworkAudio,
   submitHomeworkFiles,
+  submitHomeworkText,
 } from '@/features/cohorts/api/cohortApi';
 import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
 import HomeworkSubmissionView from '@/features/homework/components/HomeworkSubmissionView.jsx';
@@ -64,10 +65,6 @@ const ANSWER_MODES = [
 const fetchWorkFile = (item, file, download) => (file.legacy
   ? fetchHomeworkScanBlob(item.id, { download })
   : fetchHomeworkSubmissionFileBlob(item.id, file.key, { download }));
-
-const unfinishedExercisesOf = (item) => (Array.isArray(item?.exercises) ? item.exercises : []).filter(
-  (ex) => ex.scorePercent == null && ex.bestScorePercent == null && ex.completed !== true,
-);
 
 /**
  * Learner homework (Sidebar › Bài tập về nhà and Class Workspace › Bài tập share it; only the scope differs).
@@ -111,14 +108,12 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
   const setDraft = (patch) => activeItem && setDrafts((cur) => ({ ...cur, [activeItem.id]: { ...draft, ...patch } }));
   const keptFiles = existingFiles.filter((f) => draft.keepKeys.includes(f.key));
   const fileSlots = Math.max(0, HOMEWORK_SUBMISSION_MAX_FILES - keptFiles.length);
-  const unfinished = activeItem ? unfinishedExercisesOf(activeItem) : [];
-  const blockedByExercises = unfinished.length > 0;
-  const exercisesDone = (activeItem?.exercises?.length || 0) > 0 && !blockedByExercises;
+  const hasAttachedExercises = (activeItem?.exercises?.length || 0) > 0;
   const hasPayload = isQuiz
     ? questions.every((_, i) => Number.isInteger(draft.answers?.[i]))
     : isSpeaking
       ? draft.audio.length > 0
-      : Boolean(draft.text.trim() || draft.files.length || keptFiles.length || activeItem?.submission?.hasScan || exercisesDone);
+      : Boolean(draft.text.trim() || draft.files.length || keptFiles.length || activeItem?.submission?.hasScan || hasAttachedExercises);
   // Show the editor for a new submission, or when the learner chose to edit before the deadline.
   const showEditor = canSubmit && (!activeItem?.submission || editing);
 
@@ -143,7 +138,7 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!activeItem || !canSubmit || blockedByExercises || !hasPayload || busy) return;
+    if (!activeItem || !canSubmit || !hasPayload || busy) return;
     const target = activeItem;
     try {
       await onRun(async () => {
@@ -155,11 +150,15 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
         } else {
           // Both answer modes are kept: typed text and files are submitted together if the learner used both.
           if (draft.files.length) setProgress(0);
-          await submitHomeworkFiles(target.id, {
-            files: draft.files,
-            textContent: draft.text.trim(),
-            keepFileKeys: draft.keepKeys,
-          }, { onProgress: setProgress });
+          if (!draft.text.trim() && !draft.files.length && !keptFiles.length) {
+            await submitHomeworkText(target.id, { textContent: null, fileUrl: null });
+          } else {
+            await submitHomeworkFiles(target.id, {
+              files: draft.files,
+              textContent: draft.text.trim(),
+              keepFileKeys: draft.keepKeys,
+            }, { onProgress: setProgress });
+          }
         }
         await invalidateSidebarCounters(queryClient);
         syncHomeworkNotificationState();
@@ -356,7 +355,7 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
               <Button variant="secondary" onClick={activeItem.submission ? () => setEditing(false) : close} disabled={busy}>
                 {tr('Hủy')}
               </Button>
-              <Button type="submit" form="learner-submit-homework-form" variant="primary" loading={busy} disabled={blockedByExercises || !hasPayload}>
+              <Button type="submit" form="learner-submit-homework-form" variant="primary" loading={busy} disabled={!hasPayload}>
                 {activeItem.submission ? tr('Cập nhật bài nộp') : tr('Nộp bài')}
               </Button>
             </>
@@ -417,11 +416,6 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
 
             {showEditor ? (
               <form id="learner-submit-homework-form" onSubmit={handleSubmit} className="space-y-3" onPaste={!isQuiz && !isSpeaking ? onPasteFiles : undefined}>
-                {blockedByExercises && (
-                  <Banner tone="warning">
-                    {trf('Cần hoàn thành {0}/{1} bài luyện tập đính kèm trước khi nộp bài.', { 0: unfinished.length, 1: activeItem.exercises.length })}
-                  </Banner>
-                )}
                 <OverlayCard className="space-y-3">
                   <OverlayCardHeader title="Bài làm của bạn" />
                   {isQuiz ? (
