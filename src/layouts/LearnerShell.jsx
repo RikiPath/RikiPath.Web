@@ -8,6 +8,8 @@ import LearnerSelectionCaptureLayer from '@/features/notebook/components/Learner
 
 // Learning Moments: one app-level celebration coordinator (lazy: loads only for learner pages).
 const LearningMomentsManager = lazy(() => import('@/features/learning-moments/LearningMomentsManager.jsx'));
+// Announces the outcome of an AI roadmap generation the learner minimised (idle otherwise).
+const LearningPathGenerationWatcher = lazy(() => import('@/features/learning-path/components/LearningPathGenerationWatcher.jsx'));
 
 /** Learner area — mounts Smart Notebook dock on a shared draggable collision-aware dock layer. */
 export default function LearnerShell({ children, breadcrumb, searchValue, onSearchChange, searchPlaceholder }) {
@@ -29,6 +31,7 @@ export default function LearnerShell({ children, breadcrumb, searchValue, onSear
         </FloatingLabelScopeProvider>
         <Suspense fallback={null}>
           <LearningMomentsManager />
+          <LearningPathGenerationWatcher />
         </Suspense>
       </FloatingWidgetProvider>
     </SmartNotebookProvider>

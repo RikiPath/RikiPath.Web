@@ -1,0 +1,144 @@
+/* Riki AI generation dialog — 2.5D mascot stage built from the existing Riki artwork (no WebGL).
+ * Depth comes from perspective + layered planes (glow, tilted orbit ring, floor shadow).
+ * Only transform and opacity animate; everything stops under prefers-reduced-motion
+ * (docs/standards/INTERACTION_AND_MOTION.md). Colours are rp tokens with dark-theme overrides. */
+
+.rp-riki-stage {
+  position: relative;
+  display: flex;
+  height: 168px;
+  align-items: center;
+  justify-content: center;
+  perspective: 720px;
+}
+
+.rp-riki-stage__glow {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 176px;
+  height: 176px;
+  margin-left: -88px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--color-rp-brand-soft) 0%, var(--color-rp-brand-tint) 48%, transparent 72%);
+}
+
+.rp-riki-stage__orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 196px;
+  height: 196px;
+  margin: -98px 0 0 -98px;
+  border: 1.5px dashed var(--color-rp-brand-border);
+  border-radius: 9999px;
+  transform: rotateX(72deg) rotateZ(0deg);
+  transform-style: preserve-3d;
+}
+
+.rp-riki-stage__petal {
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px 0 9999px 0;
+  background: var(--color-rp-brand);
+  opacity: 0.75;
+}
+
+.rp-riki-stage__petal--b {
+  top: auto;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  opacity: 0.5;
+}
+
+.rp-riki-stage__floor {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  width: 92px;
+  height: 14px;
+  margin-left: -46px;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse, rgba(140, 42, 74, 0.22) 0%, transparent 70%);
+}
+
+.rp-riki-stage__actor {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+/* Running: Riki bobs and turns slightly towards the viewer while the orbit spins. */
+.rp-riki-stage[data-phase='running'] .rp-riki-stage__orbit {
+  animation: rp-riki-orbit 7s linear infinite;
+}
+.rp-riki-stage[data-phase='running'] .rp-riki-stage__actor {
+  animation: rp-riki-think 3.6s ease-in-out infinite;
+}
+.rp-riki-stage[data-phase='running'] .rp-riki-stage__floor {
+  animation: rp-riki-floor 3.6s ease-in-out infinite;
+}
+.rp-riki-stage[data-phase='running'] .rp-riki-stage__glow {
+  animation: rp-riki-glow 3.6s ease-in-out infinite;
+}
+
+/* Finished: one short entrance, then rest. */
+.rp-riki-stage[data-phase='succeeded'] .rp-riki-stage__actor,
+.rp-riki-stage[data-phase='failed'] .rp-riki-stage__actor {
+  animation: rp-riki-land 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rp-riki-stage[data-phase='failed'] .rp-riki-stage__orbit,
+.rp-riki-stage[data-phase='failed'] .rp-riki-stage__glow {
+  opacity: 0.45;
+}
+
+@keyframes rp-riki-orbit {
+  from { transform: rotateX(72deg) rotateZ(0deg); }
+  to { transform: rotateX(72deg) rotateZ(360deg); }
+}
+
+@keyframes rp-riki-think {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateY(-7deg) rotateZ(-1deg); }
+  50% { transform: translate3d(0, -9px, 0) rotateY(7deg) rotateZ(1deg); }
+}
+
+@keyframes rp-riki-floor {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.82); opacity: 0.7; }
+}
+
+@keyframes rp-riki-glow {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+
+@keyframes rp-riki-land {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Active checklist step: a soft pulsing ring, never a fake percentage. */
+.rp-riki-step-pulse {
+  animation: rp-riki-step-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rp-riki-step-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.78); opacity: 0.55; }
+}
+
+[data-theme='dark'] .rp-riki-stage__floor {
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.45) 0%, transparent 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-riki-stage__orbit,
+  .rp-riki-stage__actor,
+  .rp-riki-stage__floor,
+  .rp-riki-stage__glow,
+  .rp-riki-step-pulse {
+    animation: none !important;
+  }
+}

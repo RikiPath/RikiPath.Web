@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
-  BackButton, Badge, Banner, Button, Card, ContextualErrorState, EmptyState, ProgressBar, SakuraLoader,
+  BackButton, Banner, Button, Card, ContextualErrorState, EmptyState, SakuraLoader,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import RoadmapCheckpointModal from '@/features/learning-path/components/RoadmapCheckpointModal.jsx';
@@ -20,12 +20,20 @@ import {
   stageCheckpoints,
   stageKey,
   stageMinutes,
+  stageDisplayTitle,
   stageProgress,
 } from '@/features/learning-journey/journeyModel.js';
 import { lessonPlayerPath, stageDetailPath } from '@/features/learning-journey/lessonNavigation.js';
 import LessonTimeline from '@/features/learning-journey/components/LessonTimeline.jsx';
 import RoadmapMilestoneDialog from '@/features/learning-journey/components/RoadmapMilestoneDialog.jsx';
-import { ToriiGlyph } from '@/features/learning-journey/components/JourneyArt.jsx';
+import {
+  StageDetailLayout,
+  StageHeaderCard,
+  StageNavigation,
+  StageNextStepCard,
+  StagePositionCard,
+  StageTimelineCard,
+} from '@/features/learning-journey/components/StageDetailLayout.jsx';
 
 /** Tier 2 — one stage of the Standard roadmap: lessons in Backend order, then its checkpoint. */
 export default function RoadmapStageDetail() {
@@ -123,137 +131,112 @@ export default function RoadmapStageDetail() {
     const lockedCheckpoint = checkpoints.find((cp) => cp.isUnlocked === false);
     const buildLessonHref = (lesson, step) => lessonPlayerPath(lesson.lessonId, { from: 'roadmap', stageId: key, step });
 
+    const nextCheckpoint = checkpoints.find((cp) => cp.isUnlocked !== false && !cp.isPassed) ?? null;
+    let nextStep;
+    if (nextLesson) {
+      nextStep = {
+        title: tr(nextLesson.title),
+        action: requiresPlan ? null : (
+          <Button as={Link} to={buildLessonHref(nextLesson, null)} variant="primary" size="md" className="w-full" iconRight={ArrowRight}>
+            {nextLesson.isStudied || progress.completed > 0 ? tr('Tiếp tục học') : tr('Bắt đầu học')}
+          </Button>
+        ),
+      };
+    } else if (nextCheckpoint) {
+      nextStep = {
+        message: tr('Bạn đã học xong các bài của chặng. Hãy làm bài kiểm tra cuối chặng.'),
+        action: requiresPlan ? null : (
+          <Button variant="primary" size="md" className="w-full" onClick={() => setActiveCheckpoint(nextCheckpoint)}>
+            {tr('Làm bài kiểm tra')}
+          </Button>
+        ),
+      };
+    } else if (state === 'completed') {
+      nextStep = {
+        message: tr('Bạn đã hoàn thành chặng này.'),
+        action: nextStage ? (
+          <Button variant="primary" size="md" className="w-full" iconRight={ArrowRight} onClick={() => navigate(stageDetailPath(stageKey(nextStage)))}>
+            {tr('Sang chặng tiếp theo')}
+          </Button>
+        ) : null,
+      };
+    } else {
+      nextStep = { message: tr('Chưa có bài nào đang mở trong chặng này.') };
+    }
+
     body = (
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-4">
-          <header className="rounded-rp-card border border-rp-line bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={stage.isBridgeStage ? 'warning' : 'brand'} size="sm" icon={false}>
-                {stage.isBridgeStage ? trf('Chặng bổ trợ nền tảng {0}', { 0: formatJlptLevel(stage.levelCode) }) : formatJlptLevel(stage.levelCode)}
-              </Badge>
-              <Badge tone={meta.tone} size="sm" icon={false}>{tr(meta.label)}</Badge>
-            </div>
-            <h1 className="mt-2 text-[22px] font-bold leading-tight text-rp-text">
-              {trf('Chặng {0} — {1}', { 0: stageIndex + 1, 1: tr(stage.title) })}
-            </h1>
-            {(stage.learningObjectives || stage.description) && (
-              <p className="mt-1.5 max-w-3xl text-[13px] leading-6 text-rp-text-2">{tr(stage.learningObjectives || stage.description)}</p>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-rp-text-muted">
-              <span className="font-semibold text-rp-text-2">{trf('{0}/{1} bài hoàn thành', { 0: progress.completed, 1: progress.total })}</span>
-              {minutes > 0 && (
-                <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden="true" />{trf('~{0} phút', { 0: minutes })}</span>
-              )}
-            </div>
-            <ProgressBar value={progress.completed} max={progress.total || 1} className="mt-2 max-w-md" label={tr('Tiến độ chặng')} />
-            {lockedCheckpoint && (
-              <p className="mt-2 text-[12.5px] text-rp-text-2">{tr('Hoàn thành các bài cần thiết để mở bài kiểm tra cuối chặng.')}</p>
-            )}
-          </header>
+      <StageDetailLayout
+        main={(
+          <>
+            <StageHeaderCard
+              eyebrow={stage.levelCode
+                ? trf('Chặng {0} · {1}', { 0: stageIndex + 1, 1: formatJlptLevel(stage.levelCode) })
+                : trf('Chặng {0}', { 0: stageIndex + 1 })}
+              badges={[
+                stage.isBridgeStage ? { tone: 'warning', label: tr('Chặng bổ trợ nền tảng') } : null,
+                { tone: meta.tone, label: tr(meta.label) },
+              ]}
+              title={tr(stageDisplayTitle(stage.title))}
+              description={stage.learningObjectives || stage.description ? tr(stage.learningObjectives || stage.description) : null}
+              progress={{
+                value: progress.completed,
+                max: progress.total,
+                tone: state === 'completed' ? 'success' : 'brand',
+                label: trf('{0}/{1} bài hoàn thành', { 0: progress.completed, 1: progress.total }),
+              }}
+              minutes={minutes}
+              footnote={lockedCheckpoint ? tr('Hoàn thành các bài cần thiết để mở bài kiểm tra cuối chặng.') : null}
+            />
 
-          {requiresPlan && (
-            <Banner
-              tone="warning"
-              actions={(
-                <>
-                  <Button as={Link} to="/plans/" variant="primary" size="sm">{tr('Mua gói ngay')}</Button>
-                  <Button variant="secondary" size="sm" loading={subscriptionQuery.isFetching} onClick={() => subscriptionQuery.refetch()}>
-                    {tr('Kiểm tra lại quyền')}
-                  </Button>
-                </>
-              )}
-            >
-              {tr('Bạn cần gói tự học đang hiệu lực để mở bài và làm bài luyện tập.')}
-            </Banner>
-          )}
-
-          <section aria-labelledby="stage-lessons-title" className="rounded-rp-card border border-rp-line bg-[linear-gradient(180deg,#FFFFFF_0%,#FFFBFC_100%)] p-4 sm:p-5">
-            <h2 id="stage-lessons-title" className="mb-3 text-[15px] font-bold text-rp-text">{tr('Sơ đồ bài học')}</h2>
-            {lessons.length === 0 ? (
-              <EmptyState
-                variant="compact"
-                illustration="book"
-                title={tr('Chặng này chưa có bài học được công bố')}
-                description={tr('Nội dung sẽ xuất hiện khi bài học được duyệt và công bố.')}
-              />
-            ) : (
-              <LessonTimeline
-                lessons={lessons}
-                checkpoints={checkpoints}
-                currentLessonId={nextLesson?.lessonId}
-                stages={stages}
-                requiresPlan={requiresPlan}
-                buildLessonHref={buildLessonHref}
-                onOpenCheckpoint={setActiveCheckpoint}
-              />
-            )}
-          </section>
-        </div>
-
-        <aside className="space-y-3 lg:sticky lg:top-4">
-          <section className="rounded-rp-card border border-rp-brand-border/80 bg-white p-4" aria-labelledby="stage-next-title">
-            <p id="stage-next-title" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rp-brand-strong">{tr('Bước học tiếp theo')}</p>
-            {nextLesson ? (
-              <>
-                <p className="mt-1.5 text-[14px] font-semibold leading-snug text-rp-text">{tr(nextLesson.title)}</p>
-                {!requiresPlan && (
-                  <Button as={Link} to={buildLessonHref(nextLesson, null)} variant="primary" size="md" className="mt-3 w-full" iconRight={ArrowRight}>
-                    {nextLesson.isStudied || progress.completed > 0 ? tr('Tiếp tục học') : tr('Bắt đầu học')}
-                  </Button>
+            {requiresPlan && (
+              <Banner
+                tone="warning"
+                actions={(
+                  <>
+                    <Button as={Link} to="/plans/" variant="primary" size="sm">{tr('Mua gói ngay')}</Button>
+                    <Button variant="secondary" size="sm" loading={subscriptionQuery.isFetching} onClick={() => subscriptionQuery.refetch()}>
+                      {tr('Kiểm tra lại quyền')}
+                    </Button>
+                  </>
                 )}
-              </>
-            ) : checkpoints.some((cp) => cp.isUnlocked !== false && !cp.isPassed) ? (
-              <>
-                <p className="mt-1.5 text-[13px] text-rp-text-2">{tr('Bạn đã học xong các bài của chặng. Hãy làm bài kiểm tra cuối chặng.')}</p>
-                {!requiresPlan && (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    className="mt-3 w-full"
-                    onClick={() => setActiveCheckpoint(checkpoints.find((cp) => cp.isUnlocked !== false && !cp.isPassed))}
-                  >
-                    {tr('Làm bài kiểm tra')}
-                  </Button>
-                )}
-              </>
-            ) : (
-              <p className="mt-1.5 text-[13px] text-rp-text-2">
-                {state === 'completed' ? tr('Bạn đã hoàn thành chặng này.') : tr('Chưa có bài nào đang mở trong chặng này.')}
-              </p>
+              >
+                {tr('Bạn cần gói tự học đang hiệu lực để mở bài và làm bài luyện tập.')}
+              </Banner>
             )}
-          </section>
 
-          <nav aria-label={tr('Chuyển chặng')} className="flex items-stretch gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="min-w-0 flex-1"
-              disabled={!prevStage}
-              icon={ChevronLeft}
-              onClick={() => prevStage && navigate(stageDetailPath(stageKey(prevStage)))}
-            >
-              {tr('Chặng trước')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="min-w-0 flex-1"
-              disabled={!nextStage}
-              iconRight={ChevronRight}
-              onClick={() => nextStage && navigate(stageDetailPath(stageKey(nextStage)))}
-            >
-              {tr('Chặng sau')}
-            </Button>
-          </nav>
-
-          {roadmap?.targetJlptLevelName && (
-            <div className="flex items-center gap-2 rounded-rp-card border border-rp-line bg-white px-3 py-2.5 text-[12.5px] text-rp-text-2">
-              <ToriiGlyph className="h-5 w-5 text-rp-brand-strong" />
-              {trf('Chặng {0}/{1} trên hành trình tới JLPT {2}', { 0: stageIndex + 1, 1: stages.length, 2: roadmap.targetJlptLevelName })}
-            </div>
-          )}
-        </aside>
-      </div>
+            <StageTimelineCard title={tr('Sơ đồ bài học')} titleId="stage-lessons-title">
+              {lessons.length === 0 ? (
+                <EmptyState
+                  variant="compact"
+                  illustration="book"
+                  title={tr('Chặng này chưa có bài học được công bố')}
+                  description={tr('Nội dung sẽ xuất hiện khi bài học được duyệt và công bố.')}
+                />
+              ) : (
+                <LessonTimeline
+                  lessons={lessons}
+                  checkpoints={checkpoints}
+                  currentLessonId={nextLesson?.lessonId}
+                  stages={stages}
+                  requiresPlan={requiresPlan}
+                  buildLessonHref={buildLessonHref}
+                  onOpenCheckpoint={setActiveCheckpoint}
+                />
+              )}
+            </StageTimelineCard>
+          </>
+        )}
+        aside={(
+          <>
+            <StageNextStepCard {...nextStep} />
+            <StageNavigation
+              onPrevious={prevStage ? () => navigate(stageDetailPath(stageKey(prevStage))) : null}
+              onNext={nextStage ? () => navigate(stageDetailPath(stageKey(nextStage))) : null}
+            />
+            <StagePositionCard index={stageIndex} total={stages.length} targetLevel={roadmap?.targetJlptLevelName} />
+          </>
+        )}
+      />
     );
   }
 

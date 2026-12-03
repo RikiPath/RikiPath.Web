@@ -7,6 +7,7 @@ import {
   formatLessonCompletionState,
 } from '@/features/learning-path/adaptiveRoadmapModel.js';
 import { checkpointId, lessonLockReason, skillNameLabel } from '../journeyModel.js';
+import { TIMELINE_NODE_TONE } from '../timelineNodeTone.js';
 
 function lessonCta(lesson, current) {
   const state = formatLessonCompletionState(lesson);
@@ -20,17 +21,30 @@ function lessonCta(lesson, current) {
   return { label: 'Bắt đầu học', step: null, variant: current ? 'primary' : 'soft' };
 }
 
-function TimelineNode({ tone, children }) {
+export function TimelineNode({ tone, children }) {
   return (
     <span
       aria-hidden="true"
       className={cx(
-        'relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 bg-white text-[13px] font-bold',
+        'relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-[13px] font-bold',
         tone,
       )}
     >
       {children}
     </span>
+  );
+}
+
+/** Vertical rail every stage timeline uses (lessons of a standard stage, days of an AI week). */
+export function TimelineList({ children, className }) {
+  return (
+    <ol className={cx('relative space-y-3', className)}>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-6 left-[17px] top-6 border-l-2 border-dashed border-rp-brand-border/70"
+      />
+      {children}
+    </ol>
   );
 }
 
@@ -46,14 +60,14 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
     ? Number(lesson.quickCheckPassingScorePercent)
     : null;
   const nodeTone = completed
-    ? 'border-rp-success bg-rp-success text-white'
+    ? TIMELINE_NODE_TONE.completed
     : locked
-      ? 'border-rp-line text-rp-text-muted'
+      ? TIMELINE_NODE_TONE.locked
       : state.code === 'NEEDS_REVIEW'
-        ? 'border-rp-warning-line bg-rp-warning-bg text-rp-warning'
+        ? TIMELINE_NODE_TONE.review
         : current
-          ? 'border-rp-brand-pressed bg-rp-brand-pressed text-white ring-4 ring-rp-brand-tint'
-          : 'border-rp-brand-border text-rp-brand-strong';
+          ? TIMELINE_NODE_TONE.current
+          : TIMELINE_NODE_TONE.ready;
 
   return (
     <li
@@ -71,7 +85,7 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
       </span>
       <div
         className={cx(
-          'flex flex-wrap items-center gap-3 rounded-rp-card border bg-white px-4 py-3',
+          'flex flex-wrap items-center gap-3 rounded-rp-card border bg-rp-surface px-4 py-3',
           current ? 'border-rp-brand-border shadow-rp-xs' : completed ? 'border-rp-success-line/80' : 'border-rp-line',
           locked && 'bg-rp-bg-2',
         )}
@@ -80,6 +94,7 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
           <p className="text-[11.5px] font-semibold text-rp-text-muted">{trf('Bài {0}', { 0: index + 1 })}</p>
           <h3 className="mt-0.5 text-[14.5px] font-bold leading-snug text-rp-text">{tr(lesson.title)}</h3>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-rp-text-muted">
+            {lesson.isRemediation && <span className="font-semibold text-rp-warning">{tr('Bài bổ trợ')}</span>}
             {lesson.languageSkillName && <span>{tr(skillNameLabel(lesson.languageSkillName))}</span>}
             {lesson.estimatedMinutes > 0 && (
               <span className="inline-flex items-center gap-1">
@@ -107,8 +122,8 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {current && !locked && !completed && <Badge tone="brand" size="sm" icon={false}>{tr('Bài tiếp theo')}</Badge>}
-          {lesson.isRemediation && <Badge tone="warning" size="sm" icon={false}>{tr('Bổ trợ')}</Badge>}
+          {/* One learning-state badge; "next lesson" is carried by the highlighted row and its primary action. */}
+          {current && !locked && !completed && <span className="sr-only">{tr('Bài tiếp theo')}</span>}
           <Badge tone={locked ? 'neutral' : state.tone} size="sm" icon={locked ? Lock : completed ? Check : false}>
             {tr(state.label)}
           </Badge>
@@ -139,7 +154,7 @@ function CheckpointRow({ checkpoint, requiresPlan, onOpen }) {
           className={cx(
             'relative z-10 flex h-8 w-8 rotate-45 items-center justify-center rounded-md border-2',
             passed ? 'border-rp-success bg-rp-success text-white'
-              : locked ? 'border-rp-line bg-white text-rp-text-muted'
+              : locked ? 'border-rp-line bg-rp-surface text-rp-text-muted'
                 : 'border-rp-brand-pressed bg-rp-brand-tint text-rp-brand-strong',
           )}
         >
@@ -196,11 +211,7 @@ export default function LessonTimeline({
   onOpenCheckpoint,
 }) {
   return (
-    <ol className="relative space-y-3">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-6 left-[17px] top-6 border-l-2 border-dashed border-rp-brand-border/70"
-      />
+    <TimelineList>
       {lessons.map((lesson, index) => (
         <LessonRow
           key={lesson.lessonId}
@@ -220,6 +231,6 @@ export default function LessonTimeline({
           onOpen={onOpenCheckpoint}
         />
       ))}
-    </ol>
+    </TimelineList>
   );
 }

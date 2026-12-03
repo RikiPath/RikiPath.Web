@@ -43,6 +43,7 @@ export function lessonPlayerPath(lessonId, context = {}) {
   const params = new URLSearchParams();
   if (LESSON_SOURCES.includes(context.from)) params.set('from', context.from);
   if (context.stageId != null && context.stageId !== '') params.set('stage', String(context.stageId));
+  if (Number.isInteger(Number(context.day)) && Number(context.day) > 0) params.set('day', String(Number(context.day)));
   if (SUPPORTED_JLPT_LEVELS.includes(context.level)) params.set('level', context.level);
   const resolvedCategory = resolveLessonCategory({
     categoryParam: context.category,
@@ -76,6 +77,7 @@ export function readLessonContext(searchParams) {
   return {
     from,
     stageId: clean(get('stage'), 120) || null,
+    day: Number.isInteger(Number(get('day'))) && Number(get('day')) > 0 ? Number(get('day')) : null,
     level,
     category,
     section,
@@ -92,6 +94,15 @@ export function lessonBackTarget(context) {
       ? { to: stageDetailPath(context.stageId), label: 'Quay lại chặng' }
       : { to: '/roadmap/', label: 'Quay lại lộ trình' };
   }
-  if (context?.from === 'ai') return { to: '/roadmap/#ai-roadmap-panel', label: 'Quay lại lộ trình' };
+  if (context?.from === 'ai') {
+    // Back to the same stage and day of the AI roadmap the learner opened this lesson from.
+    const params = new URLSearchParams();
+    if (/^phase-\d{1,3}$/.test(context.stageId ?? '')) {
+      params.set('stage', context.stageId);
+      if (context.day) params.set('day', String(context.day));
+    }
+    const qs = params.toString();
+    return { to: qs ? `/roadmap/?${qs}` : '/roadmap/#ai-roadmap-panel', label: qs ? 'Quay lại ngày học' : 'Quay lại lộ trình' };
+  }
   return { to: catalogPath(context ?? {}), label: 'Quay lại danh sách bài học' };
 }

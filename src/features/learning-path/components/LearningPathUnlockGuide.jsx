@@ -38,11 +38,13 @@ export function LearningPathUnlockGuide({
   generating = false,
   generateError = null,
   onGenerateAi,
+  onShowProgress,
   onNavigate,
+  aiQuota = null,
   compact = false,
   headingAs: Heading = 'h2',
 }) {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   const hasGoal = Boolean(flow?.hasGoal);
   const hasPlacement = Boolean(flow?.hasPlacementCompleted);
   const hasActive = Boolean(flow?.hasActiveAiPath);
@@ -86,14 +88,18 @@ export function LearningPathUnlockGuide({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-2.5">
           <Heading className={cx('font-extrabold text-rp-navy', compact ? 'text-lg leading-6' : 'text-xl leading-7 sm:text-2xl')}>
-            {flow?.step === 'generate-ai'
+            {generating
+              ? tr('Riki đang tạo lộ trình AI cho bạn')
+              : flow?.step === 'generate-ai'
               ? tr('Sẵn sàng tạo lộ trình AI')
               : flow?.step === 'placement'
                 ? tr('Hiểu rõ hơn về trình độ của bạn')
                 : tr('Bạn muốn bắt đầu từ đâu?')}
           </Heading>
           <p className="text-sm leading-6 text-rp-text-2">
-            {flow?.step === 'generate-ai'
+            {generating
+              ? tr('Bạn có thể tiếp tục học trong lúc chờ. Riki sẽ báo khi lộ trình sẵn sàng.')
+              : flow?.step === 'generate-ai'
               ? tr('Mục tiêu và kết quả đánh giá đã sẵn sàng. Hãy tạo lộ trình học phù hợp với bạn.')
               : tr('Đặt mục tiêu và đánh giá năng lực để RikiPath xây dựng lộ trình sát với trình độ của bạn.')}
           </p>
@@ -109,12 +115,17 @@ export function LearningPathUnlockGuide({
       <div className="min-w-0 flex-1 space-y-3.5">
 
         {generating && (
-          <div className="rounded-rp-input border border-rp-brand-border bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-rp-input border border-rp-brand-border bg-rp-surface p-3.5">
             <SakuraLoader
               variant="inline"
               context="roadmap"
               label={tr('Riki đang thiết kế lộ trình cá nhân hóa từ kết quả đánh giá của bạn…')}
             />
+            {onShowProgress && (
+              <Button variant="sakura-outline" size="sm" onClick={onShowProgress}>
+                {tr('Xem tiến trình')}
+              </Button>
+            )}
           </div>
         )}
 
@@ -231,7 +242,7 @@ export function LearningPathUnlockGuide({
               {tr('Làm bài đánh giá năng lực')}
             </Button>
           )}
-          {hasGoal && hasPlacement && !hasActive && (
+          {hasGoal && hasPlacement && !hasActive && !generating && (
             onGenerateAi ? (
               <Button
                 variant="primary"
@@ -239,11 +250,11 @@ export function LearningPathUnlockGuide({
                 icon={Sparkles}
                 iconRight={ArrowRight}
                 className="rp-celebrate-cta-glow"
-                loading={generating}
-                disabled={generating}
                 onClick={onGenerateAi}
               >
-                {tr('Tạo lộ trình học với AI')}
+                {aiQuota
+                  ? trf('Tạo lộ trình · {0} lượt AI', { 0: aiQuota.cost })
+                  : tr('Tạo lộ trình học với AI')}
               </Button>
             ) : (
               <Button
@@ -256,9 +267,16 @@ export function LearningPathUnlockGuide({
                 iconRight={ArrowRight}
                 className="rp-celebrate-cta-glow"
               >
-                {tr('Tạo lộ trình học với AI')}
+                {aiQuota
+                  ? trf('Tạo lộ trình · {0} lượt AI', { 0: aiQuota.cost })
+                  : tr('Tạo lộ trình học với AI')}
               </Button>
             )
+          )}
+          {hasGoal && hasPlacement && !hasActive && aiQuota && !generating && (
+            <span className="text-xs font-medium text-rp-text-muted">
+              {trf('Lượt AI còn lại: {0}', { 0: aiQuota.remaining })}
+            </span>
           )}
           {hasGoal && hasPlacement && latestAttemptId && (
             <Button as={Link} to="/app/placement-test/" onClick={onNavigate} variant="secondary" size="md">
