@@ -48,12 +48,12 @@ export async function getLatestLearningPath() {
 }
 
 export async function generateLearningPath(options = {}) {
-  const response = await api.post('/LearningPath/generate', options);
+  const response = await api.post('/LearningPath/generate', options, { timeout: 660000 });
   return response?.result ?? response;
 }
 
 export async function previewLearningPath(options) {
-  const response = await api.post('/LearningPath/preview', options);
+  const response = await api.post('/LearningPath/preview', options, { timeout: 660000 });
   return response?.result ?? response;
 }
 

@@ -200,9 +200,7 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
             const work = submissionFilesOf(item);
             const score10 = graded ? scoreTo10(item.publishedGrade?.score) : null;
             const cta = {
-              notSubmitted: item.classCompleted
-                ? { label: 'Xem đề bài', variant: 'outline', icon: Eye }
-                : { label: 'Làm bài', variant: 'primary', icon: PenLine },
+              notSubmitted: { label: 'Làm bài', variant: 'primary', icon: PenLine },
               submitted: { label: 'Xem bài đã nộp', variant: 'outline', icon: Eye },
               graded: { label: 'Xem chi tiết', variant: 'outline', icon: Eye },
               overdue: { label: 'Xem đề bài', variant: 'outline', icon: Eye },

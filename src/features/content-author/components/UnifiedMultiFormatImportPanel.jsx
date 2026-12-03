@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -18,6 +18,7 @@ import {
   previewUnifiedImport,
   triggerBlobDownload,
 } from '@/features/content-author/api/contentAuthoringV2Api.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   formatContentTypeLabel,
   formatExamKindLabel,
@@ -83,6 +84,7 @@ const WIZARD_PAGE_SIZE = 10;
 
 export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
   const { tr, trf } = useLocale();
+  const queryClient = useQueryClient();
   const [selectedFile, setSelectedFile] = useState(null);
   const [expectedKind, setExpectedKind] = useState('Auto');
   const [preview, setPreview] = useState(null);
@@ -122,6 +124,9 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
     },
     onSuccess: (res) => {
       setConfirmResult(res);
+      void queryClient.invalidateQueries({ queryKey: ['author-import-batches'] });
+      void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+      void invalidateSidebarCounters(queryClient);
       notify.success(tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.'), '', { key: 'uni-conf-ok' });
       onConfirmed?.(res);
     },
@@ -311,7 +316,7 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
               size="sm"
               label={tr('Loại học liệu')}
               value={expectedKind}
-              onChange={setExpectedKind}
+              onChange={(value) => { setExpectedKind(value); setPreview(null); setConfirmResult(null); setRowPage(1); }}
               options={KIND_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
             />
           </div>
@@ -329,6 +334,9 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 setSelectedFile(file);
+                setPreview(null);
+                setConfirmResult(null);
+                setRowPage(1);
                 previewMutation.mutate({ file, kind: expectedKind });
               }}
             />
@@ -365,7 +373,7 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
                 variant="primary"
                 size="sm"
                 icon={Sparkles}
-                disabled={!preview.canConfirm}
+                disabled={!preview.canConfirm || Boolean(confirmResult) || previewMutation.isPending}
                 loading={confirmMutation.isPending}
                 onClick={() => confirmMutation.mutate()}
               >

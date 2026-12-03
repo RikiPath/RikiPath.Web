@@ -17,6 +17,7 @@ export const jaGroupLearning = {
   'Chưa tải được thông tin tài liệu chuẩn bị.': '予習資料の情報を読み込めませんでした。',
   'ZIP tài liệu lớp đã được lưu trên Supabase.': 'クラス資料のZIPをSupabaseに保存しました。',
   'Lớp đã có ZIP tài liệu chuẩn bị.': 'このクラスには予習資料のZIPがあります。',
+  'Lớp chưa có ZIP tài liệu chuẩn bị.': 'このクラスには予習資料のZIPがまだありません。',
   'Chưa kiểm tra được ZIP tài liệu của lớp.': 'クラス資料のZIPを確認できませんでした。',
   'Thay ZIP tài liệu': '資料のZIPを差し替える',
   'Tải ZIP lên Supabase': 'ZIPをSupabaseにアップロード',

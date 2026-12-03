@@ -655,6 +655,8 @@ export const jaLearnerScreens = {
   'Điểm bắt đầu': 'スタート地点',
   'Chặng {0}': 'ステージ {0}',
   'Đích mục tiêu': '目標ゴール',
+  'Chặng ôn ngắn hạn': '短期復習ステージ',
+  'Sau chặng này, làm đề thi thử chung để đánh giá lại.': 'このステージの後、共通の模擬試験で実力を確認しましょう。',
   'Về đích lộ trình': 'ロードマップ完走',
   'Hoàn thành tất cả chặng': '全ステージ完了',
   'Mở rộng tất cả nhánh': 'すべての分岐を展開',

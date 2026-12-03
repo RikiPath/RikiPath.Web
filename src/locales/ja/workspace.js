@@ -153,8 +153,6 @@ export const jaWorkspace = {
   'Lịch học & Dời lịch': 'スケジュール・日程変更',
   'Bài tập lớp': 'クラスの宿題',
   'Khiếu nại & Hỗ trợ': 'お問い合わせ・再受験サポート',
-  'Khiếu nại & hỗ trợ': 'お問い合わせ・サポート',
-  'Gửi yêu cầu': '申請を送信',
   'Đang mở đăng ký': '申込受付中',
   'Cần chỉnh sửa': '要修正',
   'Đã chấm điểm': '採点済み',

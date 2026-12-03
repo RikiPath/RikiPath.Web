@@ -146,6 +146,10 @@ export default function CohortWorkspacePage() {
     () => cohorts.find((c) => c.id === current?.cohortId) || null,
     [cohorts, current?.cohortId],
   );
+  const canAccessPreparationZip = Boolean(
+    current?.cohortId
+      && isConfirmedCourseAccess(current)
+  );
 
   const title = current ? displayCourseTitle(current, tr('Không gian lớp học')) : tr('Không gian lớp học');
   const levelCode = formatJlptLevel(current?.level);
@@ -181,12 +185,12 @@ export default function CohortWorkspacePage() {
   const preparationZipQuery = useQuery({
     queryKey: ['cohort-preparation-zip', current?.cohortId, uid],
     queryFn: () => getCohortPreparationZip(current.cohortId),
-    enabled: Boolean(current?.cohortId && isConfirmedCourseAccess(current)),
+    enabled: canAccessPreparationZip,
     staleTime: 5 * 60_000,
     retry: false,
   });
   const downloadPreparationZip = async () => {
-    if (!current?.cohortId || preparationDownloading) return;
+    if (!canAccessPreparationZip || preparationDownloading) return;
     setPreparationDownloading(true);
     setPreparationError('');
     try {
@@ -532,7 +536,7 @@ export default function CohortWorkspacePage() {
 
                 {/* Right Column (~33%): Natural-height overview cards */}
                 <div className="min-w-0 space-y-4 lg:col-span-4">
-                  {preparationZipQuery.data && <Card className="space-y-3 p-4 sm:p-5">
+                  {canAccessPreparationZip && preparationZipQuery.data && <Card className="space-y-3 p-4 sm:p-5">
                     <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
                       <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
                       <span>{tr('Tài liệu chuẩn bị trước buổi học')}</span>
@@ -544,9 +548,17 @@ export default function CohortWorkspacePage() {
                     </Button>
                     {preparationError && <p role="alert" className="text-xs text-rp-danger">{preparationError}</p>}
                   </Card>}
-                  {preparationZipQuery.isError && preparationZipQuery.error?.status !== 404 &&
+                  {canAccessPreparationZip && preparationZipQuery.isError && preparationZipQuery.error?.status === 404 &&
                     <Card className="space-y-2 p-4 sm:p-5">
-                      <p className="text-xs text-rp-danger">{tr('Chưa tải được thông tin tài liệu chuẩn bị.')}</p>
+                      <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
+                        <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
+                        <span>{tr('Tài liệu chuẩn bị trước buổi học')}</span>
+                      </h2>
+                      <p className="text-xs leading-5 text-rp-text-2">{tr('Lớp chưa có ZIP tài liệu chuẩn bị.')}</p>
+                    </Card>}
+                  {canAccessPreparationZip && preparationZipQuery.isError && preparationZipQuery.error?.status !== 404 &&
+                    <Card className="space-y-2 p-4 sm:p-5">
+                      <p role="alert" className="text-xs text-rp-danger">{describeApiError(preparationZipQuery.error)}</p>
                       <Button variant="secondary" size="sm" onClick={() => preparationZipQuery.refetch()}>{tr('Thử lại')}</Button>
                     </Card>}
                   {/* Card 1: Tiến trình khóa học */}

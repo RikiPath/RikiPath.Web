@@ -1,5 +1,17 @@
 // 日本語 — Mentor workspace (pages/mentor), scheduling (features/scheduling), mentor feature components.
 export const jaMentor = {
+  'Bài học và bài luyện tập': 'レッスンと練習問題',
+  'Chọn nội dung phù hợp với kỹ năng đã đánh giá; Giáo viên có thể kết hợp thêm đề bài riêng.': '評価したスキルに合う内容を選び、必要に応じて独自の課題を追加できます。',
+  'Đang tải năng lực của học viên…': '学習者のスキルを読み込み中…',
+  'Chưa tải được năng lực học viên. Bạn vẫn có thể chọn bài học theo cấp độ lớp.': '学習者のスキルを読み込めませんでした。クラスのレベルからレッスンを選べます。',
+  'Kỹ năng cần ưu tiên của học viên': '学習者が優先して学ぶスキル',
+  'Điểm thấp hơn được xếp trước. Giáo viên quyết định nội dung giao cho học viên.': '点数が低いスキルから表示しています。課題の内容は教師が決めます。',
+  'Chưa có đủ kết quả đánh giá theo kỹ năng; hãy chọn bài học theo cấp độ lớp.': 'スキル別の評価結果が不足しています。クラスのレベルからレッスンを選んでください。',
+  'Lọc theo kỹ năng': 'スキルで絞り込む',
+  'Lớp chưa có cấp độ để tìm bài học phù hợp.': 'クラスのレベルが未設定のため、レッスンを検索できません。',
+  'Chưa tải được danh sách bài học. Hãy thử lại sau.': 'レッスン一覧を読み込めませんでした。後でもう一度お試しください。',
+  'Chưa có bài học phù hợp với bộ lọc này.': 'この条件に合うレッスンはありません。',
+  'Đã chọn {0} bài học, {1} bài luyện tập.': 'レッスン{0}件、練習問題{1}件を選択しました。',
   'Đã nhận lớp học.': 'クラスの担当を引き受けました。',
   'Đã từ chối lời mời.': '担当依頼を辞退しました。',
   'Chưa phản hồi được lời mời': '担当依頼に返答できませんでした',

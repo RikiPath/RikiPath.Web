@@ -1515,8 +1515,9 @@ export default function MentorClassWorkspace() {
     selectedCohort
     && (selectedCohort.cohortObj?.canAssignHomework ?? (
       selectedCohort.isWorkspaceOpen
-      && ['Upcoming', 'Teaching'].includes(selectedCohort.lifecycle.id)
-      && selectedCohort.enrolledCourses.some((c) => ['Paid', 'PartiallyRefunded'].includes(c.paymentStatus) && c.status === 'Active')
+      && ['Upcoming', 'Teaching', 'Completed'].includes(selectedCohort.lifecycle.id)
+      && selectedCohort.enrolledCourses.some((c) => ['Paid', 'PartiallyRefunded'].includes(c.paymentStatus)
+        && c.status === (selectedCohort.lifecycle.id === 'Completed' ? 'Completed' : 'Active'))
     )),
   );
   const isPreStartLifecycle = Boolean(
@@ -1533,7 +1534,7 @@ export default function MentorClassWorkspace() {
     if (selectedCohort.lifecycle.id === 'Completed') {
       return {
         title: 'Lớp học đã hoàn thành',
-        reason: 'Lớp học đã kết thúc nên không thể phát hành thêm bài tập.',
+        reason: 'Chưa có học viên hoàn thành lớp đủ điều kiện nhận bài tập.',
       };
     }
     if (selectedCohort.confirmedCount === 0) {
@@ -2273,11 +2274,12 @@ export default function MentorClassWorkspace() {
                   cohortId={selectedCohort.cohortId}
                   cohortName={selectedCohort.name}
                   cohortLevel={selectedCohort.level}
+                  isClassCompleted={selectedCohort.lifecycle.id === 'Completed'}
                   coursesInCohort={selectedCohort.enrolledCourses}
                   items={cohortHomework}
                   role="Mentor"
                   canAssign={canAssignHomework}
-                  hideDisabledAssign={selectedCohort.lifecycle.id === 'Completed' || selectedCohort.lifecycle.id === 'Cancelled'}
+                  hideDisabledAssign={selectedCohort.lifecycle.id === 'Cancelled'}
                   assignBlockedTitle={homeworkBlockMeta.title}
                   assignBlockedReason={homeworkBlockMeta.reason}
                   busy={busy}

@@ -236,6 +236,7 @@ export default function HorizontalAiRoadmapTree({
 }) {
   const { tr, trf } = useLocale();
   const scrollRef = useRef(null);
+  const isShortPlan = Number(path?.planDurationDays) > 0 && Number(path?.planDurationDays) <= 7;
   const model = useMemo(
     () => buildAiRoadmapTree(path, { targetLevelLabel }),
     [path, targetLevelLabel],
@@ -642,7 +643,7 @@ export default function HorizontalAiRoadmapTree({
               )}
             >
               <Badge tone={model.goal.isCompleted ? 'success' : 'brand'} size="sm" icon={false}>
-                {model.goal.isCompleted ? tr('Hoàn thành tất cả chặng') : tr('Đích mục tiêu')}
+                {model.goal.isCompleted ? tr('Hoàn thành tất cả chặng') : isShortPlan ? tr('Chặng ôn ngắn hạn') : tr('Đích mục tiêu')}
               </Badge>
               <p className="mt-2 text-sm font-bold text-rp-text">
                 {model.goal.levelCode ? formatJlptLevel(model.goal.levelCode) : tr('Về đích lộ trình')}
@@ -650,6 +651,11 @@ export default function HorizontalAiRoadmapTree({
               <p className="mt-1 text-xs leading-5 text-rp-text-2">
                 {trf('{0}/{1} ngày', { 0: model.goal.completedDays, 1: model.goal.totalDays })} · {model.goal.progressPercent}%
               </p>
+              {isShortPlan && (
+                <p className="mt-2 text-xs leading-5 text-rp-text-2">
+                  {tr('Sau chặng này, làm đề thi thử chung để đánh giá lại.')}
+                </p>
+              )}
               <div className="mt-3">
                 <Button
                   as={Link}

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldCheck, X } from 'lucide-react';
@@ -39,6 +39,12 @@ import AdminPublishManagerPanel from '@/features/admin/components/AdminPublishMa
 import AdminModerationV2Panel from '@/features/admin/components/AdminModerationV2Panel.jsx';
 import Icon from '@/components/ui/Icon.jsx';
 import { useLocale } from '@/locales/locale.js';
+import {
+  getContentApprovalRun,
+  resetFinishedContentApprovalRun,
+  startContentApprovalRun,
+  subscribeContentApprovalRun,
+} from '@/features/admin/contentApprovalBackground.js';
 
 const approvalKeys = {
   all: ADMIN_KEYS.contentApprovals,
@@ -675,32 +681,6 @@ function BatchRejectModal({ selectedItems, onClose, onSubmit, submitting }) {
 }
 
 const PAGE_SIZE = 20;
-const BULK_REVIEW_ENTITY_TYPES = ['Lesson', 'Kanji', 'Vocabulary', 'Grammar', 'PracticeExercise', 'MockTest', 'PracticeSet'];
-
-// Chỉ đọc tối đa 20 mục mỗi lần. Mục lỗi được bỏ qua trong lần chạy hiện tại
-// để các mục phía sau vẫn có cơ hội được xử lý mà không lặp vô hạn.
-async function getNextPendingApprovalBatch(entityType, failedIds, tr) {
-  const params = { entityType, pageSize: PAGE_SIZE };
-  const requestConfig = { timeout: 0 };
-  const first = await getPendingApprovals({ ...params, page: 1 }, requestConfig);
-  const totalPages = Array.isArray(first)
-    ? 1
-    : Math.max(1, Number(first?.totalPages) || Math.ceil((Number(first?.totalCount) || 0) / PAGE_SIZE));
-  const lessonFirst = entityType === 'Lesson';
-
-  for (let page = lessonFirst ? totalPages : 1; lessonFirst ? page >= 1 : page <= totalPages; page += lessonFirst ? -1 : 1) {
-    const response = page === 1 ? first : await getPendingApprovals({ ...params, page }, requestConfig);
-    const items = Array.isArray(response) ? response : response?.items;
-    if (!Array.isArray(items)) throw new Error(tr('Không thể đọc danh sách nội dung chờ duyệt.'));
-    const candidates = items
-      .filter((item) => item.entityType === entityType && !failedIds.has(item.requestId))
-      .slice(0, PAGE_SIZE);
-    if (candidates.length > 0) {
-      return lessonFirst ? candidates.sort((left, right) => left.requestId - right.requestId) : candidates;
-    }
-  }
-  return [];
-}
 
 export default function AdminContentReview() {
   const { tr, trf } = useLocale();
@@ -717,7 +697,9 @@ export default function AdminContentReview() {
   const [batchOutcome, setBatchOutcome] = useState(null);
   const [showBatchRejectModal, setShowBatchRejectModal] = useState(false);
   const [showApproveAllModal, setShowApproveAllModal] = useState(false);
-  const [approveAllProgress, setApproveAllProgress] = useState(null);
+  const approveAllRun = useSyncExternalStore(subscribeContentApprovalRun, getContentApprovalRun);
+  const isApproveAllRunning = approveAllRun.status === 'running';
+  const approveAllProgress = isApproveAllRunning ? approveAllRun : null;
 
   const queryParams = { page, pageSize: PAGE_SIZE, ...(entityType ? { entityType } : {}), ...(searchQuery ? { searchQuery } : {}) };
 
@@ -830,97 +812,18 @@ export default function AdminContentReview() {
     }),
   });
 
-  const approveAllMutation = useMutation({
-    onMutate: () => {
+  const handleApproveAll = () => {
+    if (startContentApprovalRun({ queryClient: qc, tr, trf })) {
       setBatchOutcome(null);
-      setApproveAllProgress({ stage: 'checking', successCount: 0, batchCount: 0 });
-    },
-    mutationFn: async () => {
-      const result = { successCount: 0, failures: [], batchCount: 0, unconfirmedCount: 0, lessonBlocked: false, interruptedReason: '' };
-      const failedIdsByType = new Map(BULK_REVIEW_ENTITY_TYPES.map((type) => [type, new Set()]));
-      let approvedThisPass;
+      setCheckedIds([]);
+      setSelectedId(null);
+    }
+  };
 
-      do {
-        approvedThisPass = false;
-        for (const entityType of BULK_REVIEW_ENTITY_TYPES) {
-          const failedIds = failedIdsByType.get(entityType);
-          while (true) {
-            setApproveAllProgress({ stage: 'checking', successCount: result.successCount, batchCount: result.batchCount });
-            let chunk;
-            try {
-              chunk = await getNextPendingApprovalBatch(entityType, failedIds, tr);
-            } catch (error) {
-              result.interruptedReason = describeApiError(error).message;
-              return result;
-            }
-            if (chunk.length === 0) break;
-
-            for (const item of chunk) {
-              const batchNumber = result.batchCount + 1;
-              setApproveAllProgress({ stage: 'reviewing', successCount: result.successCount, batchCount: batchNumber });
-              result.batchCount = batchNumber;
-              let outcome;
-              try {
-                outcome = await batchReviewContentRequests([{
-                  requestId: item.requestId,
-                  approve: true,
-                  reviewNote: '',
-                }]);
-              } catch (error) {
-                // Kết nối có thể mất sau khi server đã commit: không tự gửi lại mục này.
-                result.unconfirmedCount = 1;
-                result.interruptedReason = describeApiError(error).message;
-                return result;
-              }
-
-              const failures = Array.isArray(outcome.failures) ? outcome.failures : [];
-              const successCount = Number(outcome.successCount) || 0;
-              result.successCount += successCount;
-              if (successCount > 0) approvedThisPass = true;
-              result.failures.push(...failures);
-              failures.forEach((failure) => failedIds.add(failure.requestId));
-              if (successCount + failures.length !== 1) {
-                result.unconfirmedCount = 1;
-                result.interruptedReason = tr('Một đợt duyệt chưa trả đủ kết quả. Vui lòng tải lại danh sách trước khi tiếp tục.');
-                return result;
-              }
-            }
-          }
-          if (entityType === 'Lesson' && failedIds.size > 0) {
-            result.lessonBlocked = true;
-            return result;
-          }
-        }
-      } while (approvedThisPass);
-      return result;
-    },
-    onSuccess: (result) => {
-      onMutationSuccess();
-      setShowApproveAllModal(false);
-      setApproveAllProgress(null);
-      setBatchOutcome({ ...result, isApproveAll: true });
-      if (result.failures.length || result.unconfirmedCount || result.lessonBlocked || result.interruptedReason) {
-        const summary = result.unconfirmedCount > 0
-          ? trf('Đợt cuối có {0} mục chưa xác nhận kết quả.', { 0: result.unconfirmedCount })
-          : result.interruptedReason || trf('Đã phê duyệt {0} mục qua {1} đợt; {2} mục lỗi.', {
-            0: result.successCount,
-            1: result.batchCount,
-            2: result.failures.length,
-          });
-        notify.warning(tr('Đã dừng duyệt hàng loạt.'), summary, { key: 'admin-review-all', replace: true });
-      } else {
-        notify.success(result.batchCount === 0
-          ? tr('Không có nội dung chung đang chờ duyệt.')
-          : trf('Đã phê duyệt {0} mục nội dung.', { 0: result.successCount }), '', {
-          key: 'admin-review-all', replace: true,
-        });
-      }
-    },
-    onError: (error) => {
-      setApproveAllProgress(null);
-      notify.apiError(error, 'Không thể tải danh sách nội dung chờ duyệt', { key: 'admin-review-all', replace: true });
-    },
-  });
+  const handleOpenApproveAll = () => {
+    if (approveAllRun.status === 'finished') resetFinishedContentApprovalRun();
+    setShowApproveAllModal(true);
+  };
 
   // Handlers cho Checkbox
   const handleToggleSelectAll = () => {
@@ -961,9 +864,12 @@ export default function AdminContentReview() {
     return items.filter((item) => checkedIds.includes(item.requestId));
   }, [items, checkedIds]);
 
-  const isSubmitting = singleReviewMutation.isPending || batchReviewMutation.isPending || groupReviewMutation.isPending || approveAllMutation.isPending;
-  const rawMutationError = singleReviewMutation.error || batchReviewMutation.error || groupReviewMutation.error || approveAllMutation.error;
+  const isSubmitting = singleReviewMutation.isPending || batchReviewMutation.isPending || groupReviewMutation.isPending || isApproveAllRunning;
+  const rawMutationError = singleReviewMutation.error || batchReviewMutation.error || groupReviewMutation.error;
   const mutationError = rawMutationError ? describeApiError(rawMutationError).message : '';
+  const reviewOutcome = batchOutcome || (approveAllRun.status === 'finished' && approveAllRun.result
+    ? { ...approveAllRun.result, isApproveAll: true }
+    : null);
   const hasFilters = Boolean(entityType || searchQuery.trim());
   const isSourceEmpty = !isLoading && !error && !hasFilters && allItems.length === 0;
   const showToolbar = !isLoading && (!error || allItems.length > 0) && (allItems.length > 0 || hasFilters);
@@ -989,7 +895,7 @@ export default function AdminContentReview() {
           <Tabs
             variant="pill"
             value={adminTab}
-            onChange={setAdminTab}
+            onChange={(tab) => { setAdminTab(tab); setShowApproveAllModal(false); }}
             tabs={[
               { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi') },
               { value: 'requests', label: tr('Duyệt học liệu thủ công & nhập liệu'), count: totalCount || undefined },
@@ -998,6 +904,37 @@ export default function AdminContentReview() {
             ]}
           />
         </div>
+
+        {isApproveAllRunning && !showApproveAllModal && (
+          <div className="mb-4">
+            <Banner
+              tone="info"
+              title={tr('Đang phê duyệt toàn bộ nội dung')}
+              actions={<Button size="sm" variant="outline" onClick={() => setShowApproveAllModal(true)}>{tr('Xem tiến độ')}</Button>}
+            >
+              {approveAllProgress.stage === 'checking'
+                ? trf('Đang tìm đợt tiếp theo. Đã phê duyệt {0} mục qua {1} đợt.', {
+                  0: approveAllProgress.successCount, 1: approveAllProgress.batchCount,
+                })
+                : trf('Đang gửi mục thứ {0}. Đã phê duyệt {1} mục.', {
+                  0: approveAllProgress.batchCount, 1: approveAllProgress.successCount,
+                })}
+            </Banner>
+          </div>
+        )}
+        {approveAllRun.status === 'finished' && approveAllRun.result
+          && !approveAllRun.result.failures.length
+          && !approveAllRun.result.unconfirmedCount
+          && !approveAllRun.result.lessonBlocked
+          && !approveAllRun.result.interruptedReason && (
+          <div className="mb-4">
+            <Banner tone="success" onDismiss={() => { setShowApproveAllModal(false); resetFinishedContentApprovalRun(); }}>
+              {approveAllRun.result.batchCount === 0
+                ? tr('Không có nội dung chung đang chờ duyệt.')
+                : trf('Đã phê duyệt {0} mục nội dung.', { 0: approveAllRun.result.successCount })}
+            </Banner>
+          </div>
+        )}
 
         {adminTab === 'moderation-v2' && <AdminModerationV2Panel />}
 
@@ -1034,8 +971,8 @@ export default function AdminContentReview() {
                     {tr('Xóa bộ lọc')}
                   </Button>
                 )}
-                <Button size="md" variant="primary" icon={Check} disabled={isSubmitting} onClick={() => setShowApproveAllModal(true)}>
-                  {tr('Phê duyệt toàn bộ nội dung chung')}
+                <Button size="md" variant="primary" icon={Check} disabled={isSubmitting && !isApproveAllRunning} onClick={handleOpenApproveAll}>
+                  {tr(isApproveAllRunning ? 'Xem tiến độ phê duyệt' : 'Phê duyệt toàn bộ nội dung chung')}
                 </Button>
               </div>
             }
@@ -1082,29 +1019,29 @@ export default function AdminContentReview() {
           </div>
         )}
 
-        {batchOutcome && (batchOutcome.failures.length > 0 || batchOutcome.unconfirmedCount > 0 || batchOutcome.lessonBlocked || batchOutcome.interruptedReason) && (
+        {reviewOutcome && (reviewOutcome.failures.length > 0 || reviewOutcome.unconfirmedCount > 0 || reviewOutcome.lessonBlocked || reviewOutcome.interruptedReason) && (
           <div className="mb-4">
             <Banner tone="warning" title={tr('Một số mục chưa được xử lý.')}>
-              {(!batchOutcome.isApproveAll || batchOutcome.batchCount > 0) && <p>{batchOutcome.isApproveAll
+              {(!reviewOutcome.isApproveAll || reviewOutcome.batchCount > 0) && <p>{reviewOutcome.isApproveAll
                 ? trf('Đã phê duyệt {0} mục qua {1} đợt; {2} mục lỗi.', {
-                  0: batchOutcome.successCount, 1: batchOutcome.batchCount, 2: batchOutcome.failures.length,
+                  0: reviewOutcome.successCount, 1: reviewOutcome.batchCount, 2: reviewOutcome.failures.length,
                 })
                 : trf('Đã xử lý {0} mục; {1} mục chưa xử lý.', {
-                  0: batchOutcome.successCount, 1: batchOutcome.failures.length,
+                  0: reviewOutcome.successCount, 1: reviewOutcome.failures.length,
                 })}</p>}
-              {batchOutcome.unconfirmedCount > 0 && <p className="mt-1">{trf('Trạng thái của {0} mục trong đợt cuối chưa được xác nhận. Tải lại danh sách trước khi chạy tiếp.', { 0: batchOutcome.unconfirmedCount })}</p>}
-              {batchOutcome.lessonBlocked && <p className="mt-1">{tr('Một số bài học duyệt lỗi. Nội dung phụ thuộc chưa được gửi; hãy xử lý bài học trước.')}</p>}
-              {batchOutcome.interruptedReason && <p className="mt-1">{batchOutcome.interruptedReason}</p>}
-              {batchOutcome.failures.length > 0 && (
+              {reviewOutcome.unconfirmedCount > 0 && <p className="mt-1">{trf('Trạng thái của {0} mục trong đợt cuối chưa được xác nhận. Tải lại danh sách trước khi chạy tiếp.', { 0: reviewOutcome.unconfirmedCount })}</p>}
+              {reviewOutcome.lessonBlocked && <p className="mt-1">{tr('Một số bài học duyệt lỗi. Nội dung phụ thuộc chưa được gửi; hãy xử lý bài học trước.')}</p>}
+              {reviewOutcome.interruptedReason && <p className="mt-1">{reviewOutcome.interruptedReason}</p>}
+              {reviewOutcome.failures.length > 0 && (
                 <ul className="mt-2 list-disc space-y-1 pl-5">
-                  {batchOutcome.failures.slice(0, 20).map((failure, index) => (
+                  {reviewOutcome.failures.slice(0, 20).map((failure, index) => (
                     <li key={`${failure.requestId}-${index}`}>
                       {trf('Mục #{0}: {1}', { 0: failure.requestId, 1: failure.reason })}
                     </li>
                   ))}
                 </ul>
               )}
-              {batchOutcome.failures.length > 20 && <p className="mt-1">{trf('Còn {0} lỗi khác trong lần chạy này.', { 0: batchOutcome.failures.length - 20 })}</p>}
+              {reviewOutcome.failures.length > 20 && <p className="mt-1">{trf('Còn {0} lỗi khác trong lần chạy này.', { 0: reviewOutcome.failures.length - 20 })}</p>}
             </Banner>
           </div>
         )}
@@ -1261,23 +1198,28 @@ export default function AdminContentReview() {
           />
         )}
         <Modal
-          open={showApproveAllModal}
+          open={showApproveAllModal && approveAllRun.status !== 'finished'}
           onClose={() => setShowApproveAllModal(false)}
-          dismissible={!approveAllMutation.isPending}
+          dismissible
           variant="confirm"
           title={tr('Phê duyệt toàn bộ nội dung chung')}
           description={tr('Áp dụng cho các mục nội dung chung đang chờ duyệt, kể cả ngoài trang hiện tại và bộ lọc.')}
           footer={
-            <>
-              <Button variant="outline" disabled={approveAllMutation.isPending} onClick={() => setShowApproveAllModal(false)}>{tr('Hủy')}</Button>
-              <Button variant="primary" icon={Check} loading={approveAllMutation.isPending} disabled={approveAllMutation.isPending} onClick={() => approveAllMutation.mutate()}>
-                {tr('Xác nhận phê duyệt')}
-              </Button>
-            </>
+            isApproveAllRunning ? (
+              <Button variant="outline" onClick={() => setShowApproveAllModal(false)}>{tr('Ẩn')}</Button>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setShowApproveAllModal(false)}>{tr('Hủy')}</Button>
+                <Button variant="primary" icon={Check} onClick={handleApproveAll}>
+                  {tr('Xác nhận phê duyệt')}
+                </Button>
+              </>
+            )
           }
         >
           <p className="text-sm text-rp-text-2">{tr('Hệ thống lấy tối đa 20 mục mỗi lượt, ưu tiên bài học trước, rồi gửi từng mục một và chờ kết quả trước khi gửi mục tiếp theo. Nếu bài học có lỗi, nội dung phụ thuộc sẽ chờ bạn kiểm tra.')}</p>
           <p className="mt-2 text-sm text-rp-text-muted">{tr('Ngân hàng câu hỏi và đoạn đọc được duyệt ở tab Kiểm duyệt Câu hỏi & Đề thi (V2).')}</p>
+          {isApproveAllRunning && <p className="mt-2 text-sm text-rp-text-muted">{tr('Bạn có thể ẩn và chuyển trang khác. Hãy giữ tab trình duyệt mở cho đến khi hoàn tất.')}</p>}
           {approveAllProgress && (
             <div role="status" aria-live="polite" className="mt-4 rounded-xl border border-rp-info-line bg-rp-info-bg p-3 text-sm text-rp-info">
               <p className="font-semibold">{tr('Đang phê duyệt toàn bộ nội dung')}</p>

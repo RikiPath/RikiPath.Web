@@ -10,6 +10,7 @@ import { workbookEditKey } from '@/features/content-author/utils/workbookModel.j
 import { ContentAuthorShell } from '@/layouts';
 import { Banner, Button, CustomSelect, EmptyState, IconActionButton, Modal, PageContainer, RichQuestionText, SakuraLoader, UnifiedToolbar } from '@/components/ui';
 import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
+import ZipExcelImportPanel from '@/features/content-author/components/ZipExcelImportPanel.jsx';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
 import {
@@ -881,6 +882,7 @@ function ContentImportPreviewPage() {
                     onChange: setImportMode,
                     tabs: [
                         { value: 'unified', label: tr('Nhập đa định dạng') },
+                        { value: 'zip-excel', label: tr('ZIP Excel + MP3 + ảnh') },
                         { value: 'legacy-excel', label: tr('Nhập bảng tính giáo trình') },
                     ],
                 }}
@@ -896,7 +898,10 @@ function ContentImportPreviewPage() {
                 }
             />
 
-            {importMode === 'unified' ? (
+            <div hidden={importMode !== 'zip-excel'}>
+                <ZipExcelImportPanel active={importMode === 'zip-excel'} />
+            </div>
+            {importMode === 'zip-excel' ? null : importMode === 'unified' ? (
                 <UnifiedMultiFormatImportPanel
                     onConfirmed={() => refreshAuthorContent(null)}
                 />

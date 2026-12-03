@@ -27,6 +27,7 @@ export default function CohortHomeworkPanel({
   cohortId,
   cohortName = '',
   cohortLevel = '',
+  isClassCompleted = false,
   cohortMap = null,
   coursesInCohort = [],
   items = [],
@@ -63,13 +64,13 @@ export default function CohortHomeworkPanel({
   const attachmentPreview = useAttachmentPreview();
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Recipients follow real enrollment (no hardcoded class size): paid/active learners of this class.
+  // Recipients follow real enrollment, including graduates receiving post-course homework.
   const activeLearners = useMemo(
     () => (coursesInCohort || []).filter(
       (c) => c?.learnerId && (!c.paymentStatus || c.paymentStatus === 'Paid' || c.paymentStatus === 'PartiallyRefunded')
-        && (!c.status || c.status === 'Active'),
+        && (!c.status || c.status === 'Active' || (isClassCompleted && c.status === 'Completed')),
     ),
-    [coursesInCohort],
+    [coursesInCohort, isClassCompleted],
   );
   const spansCohorts = useMemo(() => new Set(items.map((x) => x?.cohortId).filter(Boolean)).size > 1, [items]);
 
@@ -85,9 +86,7 @@ export default function CohortHomeworkPanel({
     });
   };
 
-  // A completed class never shows assign CTAs (Backend refuses the write as well).
-  const classCompleted = items.some((x) => x?.classCompleted);
-  const showAssign = isMentor && Boolean(cohortId) && !classCompleted && (canAssign || !hideDisabledAssign);
+  const showAssign = isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign);
   const assignButton = showAssign ? (
     canAssign ? (
       <Button variant="primary" size="sm" icon={Plus} disabled={busy} onClick={() => setCreateOpen(true)}>
@@ -121,7 +120,7 @@ export default function CohortHomeworkPanel({
           cohortId={cohortId}
           cohortName={cohortName}
           learners={activeLearners}
-          canAssign={canAssign && !classCompleted}
+          canAssign={canAssign && !isClassCompleted}
           dense={dense}
           focusAssignmentId={searchParams.get('quizAssignmentId')}
           focusQuizId={searchParams.get('quizId')}
