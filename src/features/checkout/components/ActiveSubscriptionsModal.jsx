@@ -7,6 +7,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import {
+  Banner,
   Badge,
   Button,
   Collapsible,
@@ -21,9 +22,11 @@ import {
   computeRemainingDays,
   featureDisplayName,
   formatPlanDate,
+  isAiPackKind,
   isUnlimitedSubscription,
   orderDurationLabel,
   productAccentOf,
+  resolveUnifiedAiWallet,
 } from '../planGroups.js';
 import { PLAN_KIND_ICONS } from '../planIcons.js';
 
@@ -137,7 +140,9 @@ function ActiveOrderCard({ order, isUpcoming, sellable, features, expanded, onTo
             onClick={() => onRenew(order.planId)}
             data-testid={`renew-active-plan-${order.id}`}
           >
-            {order.kind === 'ai_grading' || order.kind === 'learning_path' ? tr('Mua thêm lượt') : tr('Gia hạn gói')}
+            {isAiPackKind(order.kind) || order.kind === 'ai_grading' || order.kind === 'learning_path'
+              ? tr('Bổ sung lượt AI')
+              : tr('Gia hạn gói')}
           </Button>
         )}
       </div>
@@ -189,12 +194,8 @@ export default function ActiveSubscriptionsModal({
   const upcomingOrders = summary?.upcomingOrders || [];
   const hasAnyPlan = activeOrders.length > 0 || upcomingOrders.length > 0;
 
-  const totalAiCredits = useMemo(() => (
-    Number(access?.aiGradingUsesRemaining || 0)
-    + Number(access?.learningPathUsesRemaining || 0)
-    + Number(access?.speakingUsesRemaining || 0)
-    + Number(access?.writingUsesRemaining || 0)
-  ), [access]);
+  const wallet = useMemo(() => resolveUnifiedAiWallet(access), [access]);
+  const totalAiCredits = wallet.unifiedRemaining + wallet.legacyTotal;
 
   function toggleOrder(id) {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -235,7 +236,7 @@ export default function ActiveSubscriptionsModal({
         description={
           totalAiCredits > 0
             ? trf('Bạn hiện đang sử dụng gói miễn phí cơ bản và có {0} lượt AI khả dụng trong ví.', { 0: totalAiCredits })
-            : tr('Khám phá các gói tự học JLPT, luyện nói/viết với AI hoặc gói kết hợp phù hợp với mục tiêu của bạn.')
+            : tr('Khám phá Gói tự học JLPT, Gói AI hoặc Gói kết hợp toàn diện phù hợp với mục tiêu của bạn.')
         }
         action={
           <Button variant="primary" onClick={onClose}>
@@ -247,6 +248,25 @@ export default function ActiveSubscriptionsModal({
   } else {
     body = (
       <div className="space-y-3">
+        {(wallet.unifiedRemaining > 0 || wallet.legacyBalances.length > 0) && (
+          <Banner tone="info" title={tr('Chi tiết số dư lượt AI')}>
+            <div className="space-y-1 text-xs">
+              <p>
+                {tr('Lượt AI dùng chung còn lại')}: <strong>{wallet.unifiedRemaining}</strong>
+              </p>
+              {wallet.legacyBalances.length > 0 && (
+                <ul className="space-y-0.5 text-rp-text-2">
+                  {wallet.legacyBalances.map((legacy) => (
+                    <li key={legacy.category}>
+                      {tr(legacy.label)}: <strong>{legacy.remaining}</strong>
+                      {legacy.earliestExpiryUtc ? ` · ${tr('Hết hạn:')} ${formatPlanDate(legacy.earliestExpiryUtc)}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Banner>
+        )}
         {activeOrders.map((order) => (
           <ActiveOrderCard
             key={order.id}

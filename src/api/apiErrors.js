@@ -112,6 +112,8 @@ export const ERROR_MESSAGES = Object.freeze({
   ORDER_REVISION_CONFLICT: 'Dữ liệu vừa được quản trị viên khác cập nhật. Vui lòng tải lại.',
   // Cấu hình gói học & thanh toán (Admin)
   PLAN_CATEGORY_INVALID: 'Loại gói học không hợp lệ.',
+  PLAN_CATEGORY_RETIRED: 'Nhóm gói AI cũ đã ngừng mở bán theo mô hình mới. Vui lòng tạo lựa chọn mới trong Gói AI.',
+  PLAN_CATEGORY_LOCKED_BY_ORDERS: 'Không thể đổi nhóm của gói đã có đơn thanh toán để bảo toàn quyền lợi lịch sử.',
   SUBSCRIPTION_PLAN_NAME_INVALID: 'Tên gói học là bắt buộc và tối đa 150 ký tự.',
   SUBSCRIPTION_PLAN_DESCRIPTION_TOO_LONG: 'Mô tả gói học tối đa 500 ký tự.',
   SUBSCRIPTION_PLAN_PRICE_INVALID: 'Giá gói phải là số nguyên VND không âm.',

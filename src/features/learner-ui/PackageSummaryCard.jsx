@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Bot, CalendarClock, RefreshCw, Route as RouteIcon } from 'lucide-react';
+import { ArrowRight, Bot, CalendarClock, RefreshCw } from 'lucide-react';
 import { Badge, Button, SakuraLoader, cx } from '@/components/ui';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
 import { ACCESS } from '@/features/entitlements/featureAccess.js';
+import { resolveUnifiedAiWallet } from '@/features/checkout/planGroups.js';
 import { currentIntlTag, useLocale } from '@/locales/locale.js';
 import { parseUtcDate } from '@/utils/vnDateTime.js';
 import WebClayIcon from './WebClayIcon.jsx';
@@ -28,8 +29,9 @@ export default function PackageSummaryCard({ className }) {
   const { status, data, query } = access;
   if (status === ACCESS.NOT_APPLICABLE) return null;
 
-  const aiGrading = num(data?.aiGradingUsesRemaining);
-  const aiPath = num(data?.learningPathUsesRemaining);
+  const wallet = data ? resolveUnifiedAiWallet(data) : null;
+  const unifiedAi = wallet ? wallet.unifiedRemaining : null;
+  const legacyTotal = wallet ? wallet.legacyTotal : 0;
   // A far-future expiry (e.g. 2100-01-01) is the Backend's "no end date" sentinel — show it as unlimited, not 26 701 days.
   const rawDays = num(data?.selfStudyDaysRemaining);
   const unlimited = rawDays != null && rawDays > 3650;
@@ -73,16 +75,13 @@ export default function PackageSummaryCard({ className }) {
             </span>
           </li>
         )}
-        {aiGrading != null && (
+        {unifiedAi != null && (
           <li className="flex items-center gap-1.5">
             <Bot aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
-            <span>{trf('{0} lượt chấm AI', { 0: aiGrading })}</span>
-          </li>
-        )}
-        {aiPath != null && (
-          <li className="flex items-center gap-1.5">
-            <RouteIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
-            <span>{trf('{0} lượt tạo lộ trình AI', { 0: aiPath })}</span>
+            <span>
+              {trf('Lượt AI còn lại: {0}', { 0: unifiedAi })}
+              {legacyTotal > 0 ? ` (${trf('+{0} lượt gói cũ', { 0: legacyTotal })})` : ''}
+            </span>
           </li>
         )}
       </ul>

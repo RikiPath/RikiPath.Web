@@ -139,7 +139,9 @@ export default function AdminFeaturePolicyPanel({ features, groups }) {
               {tr('Bật hoặc tạm ngừng cung cấp từng tính năng và chọn điều kiện truy cập. Tạm ngừng không làm mất điều kiện truy cập đã cấu hình.')}
             </p>
           </div>
-          <Badge tone="neutral" size="sm" icon={false}>{trf('{0} tính năng', { 0: features.length })}</Badge>
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-rp-text-muted">
+            {trf('{0} tính năng', { 0: features.length })}
+          </span>
         </div>
 
         <div className="space-y-5" data-testid="admin-feature-policies-list">
@@ -254,7 +256,7 @@ export default function AdminFeaturePolicyPanel({ features, groups }) {
           </Field>
 
           {previewGroup && previewGroup.variants.length > 1 && (
-            <div role="radiogroup" aria-label={tr('Chọn thời hạn')} className="flex flex-wrap gap-1.5">
+            <div role="radiogroup" aria-label={tr('Chọn lựa chọn gói')} className="flex flex-wrap gap-1.5">
               {previewGroup.variants.map((variant) => {
                 const checked = variant.id === previewPlanId;
                 return (
