@@ -38,6 +38,8 @@ export default function SentenceStudio() {
 
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
+  // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
+  const temporaryAiAccess = studyAccess.featureByCode?.AI_WRITING?.accessSource === 'TEST_FREE';
   const writingQuota = subscription
     ? (Number(subscription.writingUsesRemaining ?? 0) + Number(subscription.aiGradingUsesRemaining ?? 0))
     : null;
@@ -113,7 +115,7 @@ export default function SentenceStudio() {
           description={tr('Chọn cấp độ JLPT N5–N2, nhập đoạn văn tiếng Nhật để lưu bài và chấm gợi ý bằng AI.')}
           actions={
             <ControlGroup>
-              {writingQuota !== null && (
+              {!temporaryAiAccess && writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI viết: {0}', { 0: writingQuota })}
                 </CounterPill>
@@ -125,7 +127,7 @@ export default function SentenceStudio() {
           }
         />
 
-        {writingQuota === 0 && (
+        {!temporaryAiAccess && writingQuota === 0 && (
           <Banner
             tone="warning"
             className="mb-4"

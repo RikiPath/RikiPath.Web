@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   FileJson,
   FileSpreadsheet,
   FileText,
+  Send,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -19,6 +20,8 @@ import {
   previewUnifiedImport,
   triggerBlobDownload,
 } from '@/features/content-author/api/contentAuthoringV2Api.js';
+import { submitAuthorImportBatch } from '@/features/content-author/api/contentImportApi.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   Badge,
   Banner,
@@ -61,16 +64,19 @@ const KIND_OPTIONS = [
 
 export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
   const { tr, trf } = useLocale();
+  const queryClient = useQueryClient();
   const [selectedFile, setSelectedFile] = useState(null);
   const [expectedKind, setExpectedKind] = useState('Auto');
   const [preview, setPreview] = useState(null);
   const [confirmResult, setConfirmResult] = useState(null);
+  const [submittedBatchId, setSubmittedBatchId] = useState(null);
 
   const previewMutation = useMutation({
     mutationFn: ({ file, kind }) => previewUnifiedImport(file, kind),
     onSuccess: (res) => {
       setPreview(res);
       setConfirmResult(null);
+      setSubmittedBatchId(null);
       if (res?.canConfirm) {
         notify.success(tr('Đã phân tích tệp xem trước.'), '', { key: 'uni-prev-ok' });
       } else {
@@ -96,10 +102,25 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
     },
     onSuccess: (res) => {
       setConfirmResult(res);
+      void queryClient.invalidateQueries({ queryKey: ['author-import-batches'] });
+      void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
       notify.success(tr('Đã lưu bản nháp thành công từ tệp nhập liệu.'), '', { key: 'uni-conf-ok' });
       onConfirmed?.(res);
     },
     onError: (err) => notify.apiError(err, tr('Không xác nhận lưu nháp được'), { key: 'uni-conf-err' }),
+  });
+
+  const submitBatchMutation = useMutation({
+    mutationFn: (batchId) => submitAuthorImportBatch(batchId),
+    onSuccess: (_, batchId) => {
+      setSubmittedBatchId(batchId);
+      void queryClient.invalidateQueries({ queryKey: ['author-import-batches'] });
+      void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
+      void invalidateSidebarCounters(queryClient);
+      notify.success(tr('Đã gửi nội dung cho Quản trị viên duyệt.'), '', { key: 'uni-submit-ok' });
+    },
+    onError: (err) => notify.apiError(err, tr('Chưa gửi nội dung để duyệt được'), { key: 'uni-submit-err' }),
   });
 
   const handleDownloadTemplate = async (kind, fmt) => {
@@ -224,7 +245,7 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
               size="sm"
               label={tr('Loại dữ liệu')}
               value={expectedKind}
-              onChange={setExpectedKind}
+              onChange={(value) => { setExpectedKind(value); setPreview(null); setConfirmResult(null); setSubmittedBatchId(null); }}
               options={KIND_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) }))}
             />
           </div>
@@ -242,6 +263,9 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 setSelectedFile(file);
+                setPreview(null);
+                setConfirmResult(null);
+                setSubmittedBatchId(null);
                 previewMutation.mutate({ file, kind: expectedKind });
               }}
             />
@@ -278,11 +302,11 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
                 variant="primary"
                 size="sm"
                 icon={Sparkles}
-                disabled={!preview.canConfirm}
+                disabled={!preview.canConfirm || Boolean(confirmResult) || previewMutation.isPending}
                 loading={confirmMutation.isPending}
                 onClick={() => confirmMutation.mutate()}
               >
-                {tr('Xác nhận nhập vào Bản nháp (Draft)')}
+                {tr('Lưu bản nháp')}
               </Button>
             </div>
 
@@ -327,14 +351,21 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
 
             {confirmResult && (
               <Banner tone="success" title={tr('Đã tạo bản nháp thành công')}>
-                <p className="text-xs">
-                  {trf('Lô #{0}: {1} đoạn/nhóm, {2} câu hỏi vào Ngân hàng câu hỏi.', {
-                    0: confirmResult.batchId,
-                    1: confirmResult.passagesDrafted,
-                    2: confirmResult.questionsDrafted,
-                  })}
-                  {confirmResult.examDraftId ? ` ${trf('Đề nháp #{0} sẵn sàng trong Trình tạo đề.', { 0: confirmResult.examDraftId })}` : ''}
-                </p>
+                <div className="space-y-2 text-xs">
+                  <p>{trf('Đã chuẩn bị {0} đoạn/nhóm và {1} câu hỏi trong bản nháp.', {
+                    0: confirmResult.passagesDrafted,
+                    1: confirmResult.questionsDrafted,
+                  })}</p>
+                  {submittedBatchId === confirmResult.batchId ? (
+                    <Badge tone="warning" icon={CheckCircle2}>{tr('Đang chờ Quản trị viên duyệt')}</Badge>
+                  ) : (
+                    <Button type="button" size="sm" variant="primary" icon={Send}
+                      loading={submitBatchMutation.isPending}
+                      onClick={() => submitBatchMutation.mutate(confirmResult.batchId)}>
+                      {tr('Gửi Quản trị viên duyệt')}
+                    </Button>
+                  )}
+                </div>
               </Banner>
             )}
 

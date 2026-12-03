@@ -118,13 +118,15 @@ export const createCohortHomework = async (cohortId, body) =>
  */
 export const createCohortHomeworkWithFiles = async (cohortId, {
   title, instructions, dueAt, targetLearnerIds, answerGuide, promptFiles = [], answerFiles = [],
-  promptDraftTokens = [], answerDraftTokens = [],
+  promptDraftTokens = [], answerDraftTokens = [], lessonIds = [], practiceExerciseIds = [],
 } = {}, { onProgress } = {}) => {
   const form = new FormData();
   form.append('title', title || '');
   if (instructions) form.append('instructions', instructions);
   if (dueAt) form.append('dueAt', dueAt);
   (targetLearnerIds || []).forEach((id) => form.append('targetLearnerIds', String(id)));
+  lessonIds.forEach((id) => form.append('lessonIds', String(id)));
+  practiceExerciseIds.forEach((id) => form.append('practiceExerciseIds', String(id)));
   if (answerGuide) form.append('answerGuide', answerGuide);
   promptFiles.forEach((file) => form.append('promptFiles', file));
   answerFiles.forEach((file) => form.append('answerFiles', file));
@@ -132,6 +134,9 @@ export const createCohortHomeworkWithFiles = async (cohortId, {
   answerDraftTokens.forEach((token) => form.append('answerDraftTokens', token));
   return (await api.post(`/homework/cohorts/${cohortId}/with-files`, form, multipartConfig(onProgress))).result;
 };
+
+export const getHomeworkCatalog = async ({ level, skill, page = 1 } = {}) =>
+  (await api.get('/homework/catalog', { params: { level, skill, page } })).result || [];
 
 export const uploadHomeworkDraftFile = async (file, kind = 'Prompt') => {
   const form = new FormData();

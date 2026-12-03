@@ -12,6 +12,7 @@ import { Button, CustomSelect, DataPanel, EmptyState, Modal, PageContainer, Rich
 import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
 import CurriculumPackageImportPanel from '@/features/content-author/components/CurriculumPackageImportPanel.jsx';
 import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
+import ZipExcelImportPanel from '@/features/content-author/components/ZipExcelImportPanel.jsx';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -903,13 +904,17 @@ function ContentImportPreviewPage({ active = true }) {
                     onChange={setImportMode}
                     tabs={[
                         { value: 'unified', label: tr('Nhập đa định dạng & 7 mẫu chuẩn') },
+                        { value: 'zip-excel', label: tr('ZIP Excel + MP3 + ảnh') },
                         { value: 'curriculum-package', label: tr('Gói giáo trình JLPT N5–N2') },
                         { value: 'legacy-excel', label: tr('Nhập Excel giáo trình') },
                     ]}
                 />
             </DataPanel>
 
-            {importMode === 'unified' ? (
+            <div hidden={importMode !== 'zip-excel'}>
+                <ZipExcelImportPanel active={active && importMode === 'zip-excel'} />
+            </div>
+            {importMode === 'zip-excel' ? null : importMode === 'unified' ? (
                 <UnifiedMultiFormatImportPanel
                     onConfirmed={() => queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] })}
                 />

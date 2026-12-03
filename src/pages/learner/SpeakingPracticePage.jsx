@@ -39,6 +39,8 @@ export default function SpeakingPracticePage() {
 
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
+  // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
+  const temporaryAiAccess = studyAccess.featureByCode?.AI_SPEAKING?.accessSource === 'TEST_FREE';
   const speakingQuota = subscription
     ? (Number(subscription.speakingUsesRemaining ?? 0) + Number(subscription.aiGradingUsesRemaining ?? 0))
     : null;
@@ -137,7 +139,7 @@ export default function SpeakingPracticePage() {
                   options={lessonOptions}
                 />
               </div>
-              {speakingQuota !== null && (
+              {!temporaryAiAccess && speakingQuota !== null && (
                 <CounterPill icon={Ticket} tone={speakingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI nói: {0}', { 0: speakingQuota })}
                 </CounterPill>
@@ -174,7 +176,7 @@ export default function SpeakingPracticePage() {
           }
         />
 
-        {speakingQuota === 0 && (
+        {!temporaryAiAccess && speakingQuota === 0 && (
           <Banner
             tone="warning"
             className="mb-4"

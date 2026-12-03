@@ -293,6 +293,8 @@ export const jaAdmin = {
   'Áp dụng cho các mục nội dung chung đang chờ duyệt, kể cả ngoài trang hiện tại và bộ lọc.': '現在のページやフィルターの対象外も含め、承認待ちの一般コンテンツに適用します。',
   'Hệ thống lấy tối đa 20 mục mỗi lượt, ưu tiên bài học trước, rồi gửi từng mục một và chờ kết quả trước khi gửi mục tiếp theo. Nếu bài học có lỗi, nội dung phụ thuộc sẽ chờ bạn kiểm tra.': '一度に最大20件を取得し、レッスンを優先して1件ずつ送信します。各結果を確認してから次を送ります。レッスンでエラーが起きた場合、関連コンテンツは確認が終わるまで保留します。',
   'Đang phê duyệt toàn bộ nội dung': 'コンテンツを一括承認中',
+  'Xem tiến độ phê duyệt': '承認の進捗を見る',
+  'Bạn có thể ẩn và chuyển trang khác. Hãy giữ tab trình duyệt mở cho đến khi hoàn tất.': '非表示にしてほかのページで作業できます。完了するまでブラウザーのタブを開いたままにしてください。',
   'Đang tìm đợt tiếp theo. Đã phê duyệt {0} mục qua {1} đợt.': '次の処理対象を確認中です。{1}回で{0}件を承認しました。',
   'Đang gửi mục thứ {0}. Đã phê duyệt {1} mục.': '{0}件目を送信中です。承認済みは{1}件です。',
   'Đã phê duyệt {0} mục qua {1} đợt; {2} mục lỗi.': '{1}回で{0}件を承認しました。エラーは{2}件です。',

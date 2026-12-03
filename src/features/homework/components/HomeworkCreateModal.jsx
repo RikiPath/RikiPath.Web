@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Banner,
   Button,
   Checkbox,
   Collapsible,
+  CustomSelect,
   DatePicker,
   Field,
   FileUpload,
@@ -21,9 +23,12 @@ import {
   discardHomeworkDraftFile,
   fetchHomeworkDraftBlob,
   fetchHomeworkDraftPreview,
+  getHomeworkCatalog,
+  getMentorLearnerSkillProfile,
   uploadHomeworkDraftFile,
 } from '@/features/cohorts/api/cohortApi';
 import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
+import { formatSkillLabel, normalizeSkillCode } from '@/features/cohorts/utils/skillLabels.js';
 import {
   HOMEWORK_ANSWER_GUIDE_MAX,
   HOMEWORK_ATTACHMENT_MAX_FILES,
@@ -50,6 +55,7 @@ export default function HomeworkCreateModal({
   onClose,
   cohortId,
   cohortName = '',
+  cohortLevel = '',
   learners = [],
   canAssign = true,
   assignBlockedReason = '',
@@ -64,6 +70,10 @@ export default function HomeworkCreateModal({
   const [dueTime, setDueTime] = useState('23:59');
   const [scopeMode, setScopeMode] = useState('common');
   const [selectedLearners, setSelectedLearners] = useState([]);
+  const [selectedSkill, setSelectedSkill] = useState('');
+  const [selectedLessonIds, setSelectedLessonIds] = useState([]);
+  const [selectedExerciseIds, setSelectedExerciseIds] = useState([]);
+  const [catalogPage, setCatalogPage] = useState(1);
   const [instructions, setInstructions] = useState('');
   const [promptFiles, setPromptFiles] = useState([]);
   const [withAnswer, setWithAnswer] = useState(false);
@@ -75,8 +85,38 @@ export default function HomeworkCreateModal({
   const [error, setError] = useState('');
 
   const learnerOptions = useMemo(() => learners.filter((l) => l?.learnerId), [learners]);
+  const profileLearnerId = scopeMode === 'selected' && selectedLearners.length === 1 ? selectedLearners[0] : null;
+  const profileQuery = useQuery({
+    queryKey: ['homework', 'learner-skill-profile', cohortId, profileLearnerId],
+    queryFn: () => getMentorLearnerSkillProfile(profileLearnerId, cohortId),
+    enabled: Boolean(open && cohortId && profileLearnerId),
+    staleTime: 60_000,
+  });
+  const skillEvidence = useMemo(() => {
+    const profile = profileQuery.data;
+    const inClass = profile?.inClassCompetency?.skills || [];
+    const baseline = profile?.baselinePlacement?.skills || [];
+    const source = inClass.length > 0 ? inClass : baseline.length > 0 ? baseline : profile?.skills || [];
+    return source.map((item) => ({
+      code: normalizeSkillCode(item.skillCode || item.skill || item.skillLabel),
+      label: item.skillLabel || item.skill || item.skillCode,
+      score: item.averageScorePercent ?? item.scorePercent ?? null,
+      samples: item.sampleCount ?? item.totalCount ?? 0,
+    })).filter((item) => item.code && item.score !== null && Number.isFinite(Number(item.score)) && item.samples > 0)
+      .sort((a, b) => Number(a.score) - Number(b.score));
+  }, [profileQuery.data]);
+  const catalogQuery = useQuery({
+    queryKey: ['homework', 'catalog', cohortLevel, selectedSkill, catalogPage],
+    queryFn: () => getHomeworkCatalog({ level: cohortLevel, skill: selectedSkill || undefined, page: catalogPage }),
+    enabled: Boolean(open && cohortLevel),
+    staleTime: 60_000,
+  });
+  const catalogItems = Array.isArray(catalogQuery.data) ? catalogQuery.data : [];
+  const toggleId = (setter, id) => setter((current) => current.includes(id)
+    ? current.filter((value) => value !== id)
+    : current.length < 30 ? [...current, id] : current);
   const dirty = Boolean(open && (title.trim() || instructions.trim() || dueDate || selectedLearners.length
-    || promptFiles.length || answerGuide.trim() || answerFiles.length));
+    || selectedLessonIds.length || selectedExerciseIds.length || promptFiles.length || answerGuide.trim() || answerFiles.length));
   const { confirmLeave } = useUnsavedGuard(dirty, {
     title: 'Bỏ bài tập đang soạn?',
     description: 'Nội dung bài tập chưa được giao sẽ không được lưu lại.',
@@ -89,6 +129,10 @@ export default function HomeworkCreateModal({
     setDueTime('23:59');
     setScopeMode('common');
     setSelectedLearners([]);
+    setSelectedSkill('');
+    setSelectedLessonIds([]);
+    setSelectedExerciseIds([]);
+    setCatalogPage(1);
     setInstructions('');
     setPromptFiles([]);
     setWithAnswer(false);
@@ -106,7 +150,7 @@ export default function HomeworkCreateModal({
     onClose?.();
   };
 
-  const hasContent = Boolean(instructions.trim() || promptFiles.length);
+  const hasContent = Boolean(instructions.trim() || promptFiles.length || selectedLessonIds.length || selectedExerciseIds.length);
   const allFilesReady = [...promptFiles, ...(withAnswer ? answerFiles : [])]
     .every((file) => drafts.some((draft) => draft.file === file));
   const canSubmit = canAssign && !uploadingDrafts && allFilesReady && title.trim() && dueDate && dueTime && hasContent
@@ -176,6 +220,8 @@ export default function HomeworkCreateModal({
         instructions: instructions.trim(),
         dueAt: isoDue,
         targetLearnerIds: scopeMode === 'selected' ? selectedLearners : [],
+        lessonIds: selectedLessonIds,
+        practiceExerciseIds: selectedExerciseIds,
         answerGuide: withAnswer ? answerGuide.trim() : '',
         promptDraftTokens: drafts.filter((draft) => draft.kind === 'Prompt').map((draft) => draft.token),
         answerDraftTokens: withAnswer ? drafts.filter((draft) => draft.kind === 'AnswerKey').map((draft) => draft.token) : [],
@@ -288,6 +334,87 @@ export default function HomeworkCreateModal({
                 </div>
               </div>
             </Collapsible>
+          </div>
+        </OverlayCard>
+
+        <OverlayCard className="space-y-3">
+          <OverlayCardHeader title={tr('Bài học và bài luyện tập')} description={tr('Chọn nội dung phù hợp với kỹ năng đã đánh giá; Giáo viên có thể kết hợp thêm đề bài riêng.')} />
+          {profileLearnerId && profileQuery.isPending && <p className="m-0 text-sm text-rp-text-2" role="status">{tr('Đang tải năng lực của học viên…')}</p>}
+          {profileLearnerId && profileQuery.isError && <Banner tone="warning">{tr('Chưa tải được năng lực học viên. Bạn vẫn có thể chọn bài học theo cấp độ lớp.')}</Banner>}
+          {profileLearnerId && profileQuery.isSuccess && skillEvidence.length > 0 && (
+            <div className="space-y-2">
+              <p className="m-0 text-sm font-semibold text-rp-text">{tr('Kỹ năng cần ưu tiên của học viên')}</p>
+              <div className="flex flex-wrap gap-2">
+                {skillEvidence.map((item) => (
+                  <Button
+                    key={item.code}
+                    type="button"
+                    size="sm"
+                    variant={selectedSkill === item.code ? 'sakura-outline' : 'outline'}
+                    disabled={busy}
+                    onClick={() => { setSelectedSkill(item.code); setCatalogPage(1); }}
+                  >
+                    {formatSkillLabel(item.label, tr)} · {Math.round(Number(item.score))}%
+                  </Button>
+                ))}
+              </div>
+              <p className="m-0 text-xs text-rp-text-2">{tr('Điểm thấp hơn được xếp trước. Giáo viên quyết định nội dung giao cho học viên.')}</p>
+            </div>
+          )}
+          {profileLearnerId && profileQuery.isSuccess && skillEvidence.length === 0 && (
+            <p className="m-0 text-sm text-rp-text-2">{tr('Chưa có đủ kết quả đánh giá theo kỹ năng; hãy chọn bài học theo cấp độ lớp.')}</p>
+          )}
+          <Field label={tr('Lọc theo kỹ năng')}>
+            <CustomSelect
+              value={selectedSkill}
+              onChange={(value) => { setSelectedSkill(value); setCatalogPage(1); }}
+              options={[
+                { value: '', label: tr('Tất cả kỹ năng') },
+                ...['vocabulary', 'kanji', 'grammar', 'reading', 'listening', 'writing', 'speaking'].map((code) => ({ value: code, label: formatSkillLabel(code, tr) })),
+              ]}
+              disabled={busy || !cohortLevel}
+            />
+          </Field>
+          {!cohortLevel && <Banner tone="warning">{tr('Lớp chưa có cấp độ để tìm bài học phù hợp.')}</Banner>}
+          {catalogQuery.isPending && cohortLevel && <p className="m-0 text-sm text-rp-text-2" role="status">{tr('Đang tải bài học…')}</p>}
+          {catalogQuery.isError && <Banner tone="warning">{tr('Chưa tải được danh sách bài học. Hãy thử lại sau.')}</Banner>}
+          {catalogQuery.isSuccess && catalogItems.length === 0 && (
+            <p className="m-0 text-sm text-rp-text-2">{tr('Chưa có bài học phù hợp với bộ lọc này.')}</p>
+          )}
+          {catalogQuery.isSuccess && catalogItems.length > 0 && (
+            <div className="max-h-64 space-y-2 overflow-y-auto rounded-rp-input border border-rp-line p-3">
+              {catalogItems.map(({ lesson, exercises = [] }) => (
+                <div key={lesson.id} className="space-y-2 border-b border-rp-line pb-2 last:border-0 last:pb-0">
+                  <Checkbox
+                    checked={selectedLessonIds.includes(lesson.id)}
+                    disabled={busy}
+                    onChange={() => toggleId(setSelectedLessonIds, lesson.id)}
+                    label={lesson.title}
+                    description={`${formatSkillLabel(lesson.skill, tr)} · ${lesson.level}`}
+                  />
+                  {exercises.length > 0 && <div className="ml-6 flex flex-wrap gap-2">
+                    {exercises.map((exercise) => (
+                      <Checkbox
+                        key={exercise.id}
+                        checked={selectedExerciseIds.includes(exercise.id)}
+                        disabled={busy}
+                        onChange={() => toggleId(setSelectedExerciseIds, exercise.id)}
+                        label={exercise.title}
+                      />
+                    ))}
+                  </div>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="m-0 text-xs text-rp-text-2">
+              {trf('Đã chọn {0} bài học, {1} bài luyện tập.', { 0: selectedLessonIds.length, 1: selectedExerciseIds.length })}
+            </p>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" size="sm" disabled={catalogPage <= 1 || busy} onClick={() => setCatalogPage((page) => page - 1)}>{tr('Trước')}</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={catalogItems.length < 20 || busy} onClick={() => setCatalogPage((page) => page + 1)}>{tr('Sau')}</Button>
+            </div>
           </div>
         </OverlayCard>
 
