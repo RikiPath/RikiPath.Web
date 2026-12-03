@@ -1,18 +1,5 @@
 import { useState } from 'react';
 import {
-  Archive,
-  ArchiveRestore,
-  CheckCircle2,
-  DoorOpen,
-  Eye,
-  GitBranch,
-  Lock,
-  Pencil,
-  Send,
-  Trash2,
-  Unlock,
-} from 'lucide-react';
-import {
   Avatar,
   Banner,
   Button,
@@ -20,8 +7,9 @@ import {
   CustomSelect,
   DataTable,
   Field,
+  IconActionButton,
   Modal,
-  Tooltip,
+  RowActions,
   UnifiedToolbar,
   cx,
 } from '@/components/ui';
@@ -126,83 +114,16 @@ export function AdminStatusBadge({ tone = 'neutral', label, className, withDot =
 
 /* ------------------------------------------------------------------ Row Icon Actions */
 
-const ACTION_ICONS = {
-  view: Eye,
-  preview: Eye,
-  openWorkspace: DoorOpen,
-  edit: Pencil,
-  send: Send,
-  submit: Send,
-  version: GitBranch,
-  check: CheckCircle2,
-  lock: Lock,
-  unlock: Unlock,
-  archive: Archive,
-  restore: ArchiveRestore,
-  delete: Trash2,
-};
-
-const ACTION_TONES = {
-  neutral: 'text-rp-text-2 hover:border-rp-line hover:bg-rp-muted hover:text-rp-text',
-  brand: 'text-[#C84666] hover:border-[#F2CCD7] hover:bg-[#FDF1F4] hover:text-[#9E2F49]',
-  danger: 'text-rp-danger hover:border-rp-danger-line hover:bg-rp-danger-bg',
-  success: 'text-rp-success hover:border-rp-success-line hover:bg-rp-success-bg',
-  warning: 'text-rp-warning hover:border-rp-warning-line hover:bg-rp-warning-bg',
-};
-
 /**
- * Icon-only table action button with required contextual tooltip + accessible aria-label.
+ * Icon-only table action button backed by shared `@/components/ui` IconActionButton + Tooltip.
  * Never displays visible text labels inside table row action cells.
  */
-export function AdminIconAction({
-  kind,
-  icon,
-  tooltip,
-  tone = 'neutral',
-  disabled = false,
-  onClick,
-  className,
-  ...rest
-}) {
-  const { tr } = useLocale();
-  const Icon = icon || ACTION_ICONS[kind] || Eye;
-  const resolvedLabel = tr(tooltip);
-  const toneCls = ACTION_TONES[tone] || ACTION_TONES.neutral;
-
-  const button = (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick?.(e);
-      }}
-      aria-label={resolvedLabel}
-      className={cx(
-        'rp-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40',
-        toneCls,
-        className,
-      )}
-      {...rest}
-    >
-      <Icon aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-    </button>
-  );
-
-  if (disabled) return button;
-  return (
-    <Tooltip content={resolvedLabel} side="top">
-      {button}
-    </Tooltip>
-  );
+export function AdminIconAction(props) {
+  return <IconActionButton {...props} />;
 }
 
-export function AdminRowActions({ children, className }) {
-  return (
-    <div className={cx('inline-flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap', className)}>
-      {children}
-    </div>
-  );
+export function AdminRowActions(props) {
+  return <RowActions {...props} />;
 }
 
 /* ------------------------------------------------------------------ Workspace, Filter Toolbar & Table */
@@ -243,7 +164,7 @@ export function AdminToolbar({ children, actions, refresh, tabs, left, search, f
 export const FilterBar = AdminToolbar;
 export const StatusBadge = AdminStatusBadge;
 export const RoleBadge = AdminRoleBadge;
-export const IconActionButton = AdminIconAction;
+export { IconActionButton };
 
 export function AdminDataTable({
   actionsHeader = 'Thao tác',

@@ -47,8 +47,12 @@ Never translate: **RikiPath**, **Haru**, **JLPT**, level codes **N5–N2**, **Pa
 | Mentor replacement | Thay Giáo viên | 担当講師の交代 |
 | Course completion summary | Tổng kết khóa học | コース修了まとめ |
 | Notifications / Settings | Thông báo / Cài đặt | 通知 / 設定 |
-| Content Author | Tác giả nội dung | コンテンツ作成者 |
+| Content Author | Người biên soạn (nội dung) | コンテンツ作成者 |
 | Admin | Quản trị viên | 管理者 |
+| Author review status: pending / approved / revision | Chờ duyệt / Đã duyệt / Cần chỉnh sửa | 承認待ち / 承認済み / 要修正 |
+| Unpublish / Republish | Ngừng xuất bản / Xuất bản lại | 非公開にする / 再公開する |
+| Practice set / Mock exam builder | Bộ đề luyện tập / Đề thi thử JLPT | 演習セット / JLPT模擬試験 |
+| Passage / Audio library | Thư viện bài đọc / Thư viện bài nghe | 読解パッセージ / 聴解教材 |
 
 ## Business facts that copy must respect
 

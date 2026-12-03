@@ -1,53 +1,68 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { FilePlus2, FolderUp, Layers, List, X } from 'lucide-react';
+import {
+  Eye,
+  FileSpreadsheet,
+  GitBranch,
+  Layers,
+  List,
+  MessageSquareWarning,
+  Pencil,
+  Search,
+  Send,
+} from 'lucide-react';
 import { api } from '@/api/client.js';
-import { errorMessage as formatApiError } from '@/api/apiErrors.js';
+import { useAuth } from '@/app/auth/authContext.js';
 import { ContentAuthorShell } from '@/layouts';
 import {
+  ActiveFilterBar,
   AlertDialog,
   Badge,
   Banner,
   Button,
+  Card,
   ContextualEmptyState,
   ContextualErrorState,
   CustomSelect,
-  DataPanel,
   DataRefreshBoundary,
+  DataTable,
+  FilterChip,
+  FilterPopover,
+  FilterPopoverSection,
+  IconButton,
   Modal,
+  OverlayCard,
   PageContainer,
+  RowActions,
   SakuraLoader,
-  SegmentedControl,
   UnifiedToolbar,
+  confirmAction,
   notify,
-  useDebouncedValue,
 } from '@/components/ui';
-import {
-  AdminDataTable,
-  AdminIconAction,
-  AdminRowActions,
-  AdminStatusBadge,
-} from '@/features/admin/components/AdminPrimitives.jsx';
-import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
-import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
-import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
-import { formatEntityTypeLabel, getContentStatusMeta } from '@/features/content-author/utils/contentStatusModel.js';
+import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   ContentForm,
   ContentPreviewPanel,
-} from '@/pages/content-author/ManualContentPage.jsx';
-import { useLocale } from '@/locales/locale.js';
-import { formatVnDateTime } from '@/utils/vnDateTime.js';
+} from '@/features/content-author/components/ManualContentForm.jsx';
+import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
+import {
+  PRIMARY_AUTHOR_STATUS_OPTIONS,
+  formatContentTypeLabel,
+  formatDisplayTitle,
+  getAuthorStatusMeta,
+  isAuthorApprovedStatus,
+  isAuthorNeedsRevisionStatus,
+  matchesAuthorStatusFilter,
+  resolveAuthorEditRoute,
+} from '@/features/content-author/utils/authorStatus.js';
+import { normalizeKeys } from '@/features/content-author/utils/contentModel.js';
+import { definitions } from '@/features/content-author/utils/contentDefinitions.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import { useLocale } from '@/locales/locale.js';
 
-const STATUS_TABS = [
-  { id: 'all', label: 'Tất cả' },
-  { id: 'Rejected', label: 'Cần chỉnh sửa' },
-  { id: 'Draft', label: 'Bản nháp' },
-  { id: 'PendingReview', label: 'Chờ duyệt' },
-  { id: 'Approved', label: 'Đã duyệt' },
-];
+const MANUAL_MODAL_TYPES = new Set(['Vocabulary', 'Kanji', 'Grammar', 'Lesson', 'PracticeExercise']);
 
 function resolveGroupKey(item) {
   if (item.batchId) {
@@ -58,33 +73,32 @@ function resolveGroupKey(item) {
   return item.sourceFileName ? `manual:${item.sourceFileName}` : 'manual:direct';
 }
 
+function normalizeUrlStatus(raw) {
+  if (!raw || raw === 'all' || raw === 'ALL') return 'ALL';
+  if (raw === 'Rejected') return 'ChangesRequested';
+  return raw;
+}
+
 export default function AuthorDashboard() {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+  const formId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialStatus = searchParams.get('status') || 'all';
 
-  const [statusFilter, setStatusFilter] = useState(
-    STATUS_TABS.some((t) => t.id === initialStatus) ? initialStatus : 'all',
-  );
+  const statusFilter = normalizeUrlStatus(searchParams.get('status'));
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [levelFilter, setLevelFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('recent');
   const [viewMode, setViewMode] = useState('flat');
   const [searchText, setSearchText] = useState('');
-  const debouncedSearch = useDebouncedValue(searchText.trim().toLowerCase(), 250);
 
-  const [previewTarget, setPreviewTarget] = useState(null);
-  const [editTarget, setEditTarget] = useState(null);
+  const [modalState, setModalState] = useState(null); // { item, mode: 'detail' | 'edit' }
+  const [editPreviewMode, setEditPreviewMode] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   const [submitTarget, setSubmitTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-
-  const [lastUrlStatus, setLastUrlStatus] = useState(initialStatus);
-  if (initialStatus !== lastUrlStatus) {
-    setLastUrlStatus(initialStatus);
-    setStatusFilter(STATUS_TABS.some((t) => t.id === initialStatus) ? initialStatus : 'all');
-  }
 
   const { lookups, levels, levelById } = useAuthorLookups();
 
@@ -96,50 +110,44 @@ export default function AuthorDashboard() {
     },
   });
 
-  const activeDetailId = previewTarget?.targetEntityId || editTarget?.targetEntityId || null;
+  const activeItem = modalState?.item || null;
+  const activeRequestId = activeItem?.id ?? activeItem?.targetEntityId;
+  const isManualModalItem = Boolean(activeItem && MANUAL_MODAL_TYPES.has(activeItem.entityType));
+  const canFetchManualDetail = Boolean(activeRequestId && isManualModalItem);
+
   const detailQuery = useQuery({
-    queryKey: ['manual-content-detail', activeDetailId],
-    queryFn: () => api.get(`/content-author/manual/items/detail/${activeDetailId}`),
-    enabled: Boolean(activeDetailId),
+    queryKey: ['manual-content-detail', user?.userId, activeRequestId],
+    queryFn: async () =>
+      normalizeKeys((await api.get(`/content-author/manual/items/detail/${activeRequestId}`)).result),
+    enabled: canFetchManualDetail,
   });
 
   const invalidateAll = () => {
-    queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
-    queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
-    queryClient.invalidateQueries({ queryKey: ['manual-content-lookups'] });
-    queryClient.invalidateQueries({ queryKey: ['author-import-batches'] });
-    invalidateSidebarCounters(queryClient);
+    void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+    void queryClient.invalidateQueries({ queryKey: ['manual-content-items'] });
+    void queryClient.invalidateQueries({ queryKey: ['author-unified-content'] });
+    void queryClient.invalidateQueries({ queryKey: ['author-import-batches'] });
+    void invalidateSidebarCounters(queryClient);
   };
 
-  const saveEdit = useMutation({
+  const saveManualItem = useMutation({
     mutationFn: (payload) =>
       api.put(
-        `/content-author/manual/items/${editTarget.entityType}/${editTarget.targetEntityId}`,
+        `/content-author/manual/items/${activeItem.entityType}/${activeRequestId}?submitForReview=true`,
         payload,
       ),
     onSuccess: () => {
+      const wasApproved = isAuthorApprovedStatus(activeItem?.status);
       invalidateAll();
-      queryClient.invalidateQueries({ queryKey: ['manual-content-detail', editTarget?.targetEntityId] });
-      notify.success(tr('Đã cập nhật học liệu.'), { key: 'author-dash-save', replace: true });
-      setEditTarget(null);
+      setFormDirty(false);
+      setEditPreviewMode(false);
+      setModalState(null);
+      notify.success(
+        tr(wasApproved ? 'Đã gửi đề xuất chỉnh sửa để Quản trị viên xét duyệt.' : 'Đã cập nhật và gửi lại để Quản trị viên xét duyệt.'),
+        { key: 'author-dash-save', replace: true },
+      );
     },
-    onError: (err) => notify.apiError(err, tr('Không lưu được chỉnh sửa'), { key: 'author-dash-save', replace: true }),
-  });
-
-  const saveAndSubmitEdit = useMutation({
-    mutationFn: async (payload) => {
-      const targetType = editTarget.entityType;
-      const targetId = editTarget.targetEntityId;
-      await api.put(`/content-author/manual/items/${targetType}/${targetId}`, payload);
-      await api.post(`/content-author/manual/items/${targetId}/submit`, {});
-      return targetId;
-    },
-    onSuccess: () => {
-      invalidateAll();
-      notify.success(tr('Đã lưu và gửi Quản trị viên duyệt.'), { key: 'author-dash-submit', replace: true });
-      setEditTarget(null);
-    },
-    onError: (err) => notify.apiError(err, tr('Không gửi duyệt được mục này'), { key: 'author-dash-submit', replace: true }),
+    onError: (err) => notify.apiError(err, tr('Không cập nhật và gửi duyệt được mục nội dung'), { key: 'author-dash-save', replace: true }),
   });
 
   const submitItem = useMutation({
@@ -147,7 +155,7 @@ export default function AuthorDashboard() {
     onSuccess: () => {
       invalidateAll();
       setSubmitTarget(null);
-      notify.success(tr('Đã gửi mục nội dung cho Quản trị viên duyệt.'), { key: 'author-dash-send', replace: true });
+      notify.success(tr('Đã gửi mục nội dung để Quản trị viên duyệt.'), { key: 'author-dash-send', replace: true });
     },
     onError: (err) => notify.apiError(err, tr('Chưa thể gửi duyệt mục này'), { key: 'author-dash-send', replace: true }),
   });
@@ -157,21 +165,55 @@ export default function AuthorDashboard() {
     onSuccess: () => {
       invalidateAll();
       setDeleteTarget(null);
-      notify.success(tr('Đã xóa bản nháp.'), { key: 'author-dash-delete', replace: true });
+      notify.success(tr('Đã xóa nội dung khỏi danh sách.'), { key: 'author-dash-delete', replace: true });
     },
     onError: (err) => notify.apiError(err, tr('Không thể xóa mục này'), { key: 'author-dash-delete', replace: true }),
   });
 
-  const items = useMemo(() => mineQuery.data || [], [mineQuery.data]);
+  const closeModal = async () => {
+    if (saveManualItem.isPending) return false;
+    if (modalState?.mode === 'edit' && formDirty) {
+      const ok = await confirmAction({
+        title: 'Bỏ thay đổi chưa gửi?',
+        description: 'Thay đổi trên mục này sẽ không được gửi lên hệ thống.',
+        confirmLabel: 'Bỏ thay đổi',
+        cancelLabel: 'Tiếp tục chỉnh sửa',
+        tone: 'brand',
+      });
+      if (!ok) return false;
+    }
+    setFormDirty(false);
+    setEditPreviewMode(false);
+    setModalState(null);
+    return true;
+  };
 
-  const counts = useMemo(() => {
-    const tally = { all: items.length, Rejected: 0, Draft: 0, PendingReview: 0, Approved: 0 };
-    items.forEach((item) => {
-      if (item.status === 'ChangesRequested' || item.status === 'Rejected') tally.Rejected += 1;
-      else if (Object.hasOwn(tally, item.status)) tally[item.status] += 1;
-    });
-    return tally;
-  }, [items]);
+  const openModalForItem = (item, mode = 'detail') => {
+    if (mode === 'edit' && !MANUAL_MODAL_TYPES.has(item.entityType)) {
+      navigate(resolveAuthorEditRoute(item));
+      return;
+    }
+    saveManualItem.reset();
+    setFormDirty(false);
+    setEditPreviewMode(false);
+    setModalState({ item, mode });
+  };
+
+  const items = useMemo(() => mineQuery.data || [], [mineQuery.data]);
+  const hasLegacyDrafts = useMemo(
+    () => items.some((item) => matchesAuthorStatusFilter(item.status, 'Draft')),
+    [items],
+  );
+  const needsRevisionCount = useMemo(
+    () => items.filter((item) => isAuthorNeedsRevisionStatus(item.status)).length,
+    [items],
+  );
+
+  const statusFilterOptions = useMemo(() => {
+    const base = PRIMARY_AUTHOR_STATUS_OPTIONS.map((opt) => ({ value: opt.value, label: tr(opt.label) }));
+    if (hasLegacyDrafts) base.push({ value: 'Draft', label: tr('Chưa gửi duyệt') });
+    return base;
+  }, [hasLegacyDrafts, tr]);
 
   const entityTypesPresent = useMemo(() => {
     const present = new Set(items.map((item) => item.entityType).filter(Boolean));
@@ -179,17 +221,14 @@ export default function AuthorDashboard() {
   }, [items]);
 
   const filteredItems = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
     const list = items.filter((item) => {
-      if (statusFilter === 'Rejected') {
-        if (item.status !== 'Rejected' && item.status !== 'ChangesRequested') return false;
-      } else if (statusFilter !== 'all' && item.status !== statusFilter) {
-        return false;
-      }
+      if (!matchesAuthorStatusFilter(item.status, statusFilter)) return false;
       if (typeFilter !== 'ALL' && item.entityType !== typeFilter) return false;
       if (levelFilter !== 'ALL' && String(item.certificateLevelId || '') !== levelFilter) return false;
-      if (!debouncedSearch) return true;
+      if (!q) return true;
       const haystack = `${item.rowKey || ''} ${item.sourceFileName || ''} ${item.reviewNote || ''}`.toLowerCase();
-      return haystack.includes(debouncedSearch);
+      return haystack.includes(q);
     });
 
     return [...list].sort((a, b) => {
@@ -200,7 +239,7 @@ export default function AuthorDashboard() {
       const tb = new Date(b.updatedAt || b.submittedAt || 0).getTime();
       return sortBy === 'oldest' ? ta - tb : tb - ta;
     });
-  }, [items, statusFilter, typeFilter, levelFilter, debouncedSearch, sortBy]);
+  }, [items, levelFilter, searchText, sortBy, statusFilter, typeFilter]);
 
   const groupedBatches = useMemo(() => {
     const groups = new Map();
@@ -219,23 +258,72 @@ export default function AuthorDashboard() {
     return Array.from(groups.values());
   }, [filteredItems]);
 
-  const hasFilters = statusFilter !== 'all' || typeFilter !== 'ALL' || levelFilter !== 'ALL' || searchText.trim() !== '';
-
-  const resetFilters = () => {
-    setStatusFilter('all');
-    setTypeFilter('ALL');
-    setLevelFilter('ALL');
-    setSearchText('');
-    setSearchParams({});
-  };
-
-  const handleStatusChange = (id) => {
-    setStatusFilter(id);
+  const setStatusFilterParam = (nextStatus) => {
     const next = new URLSearchParams(searchParams);
-    if (id === 'all') next.delete('status');
-    else next.set('status', id);
+    if (!nextStatus || nextStatus === 'ALL') next.delete('status');
+    else next.set('status', nextStatus);
     setSearchParams(next, { replace: true });
   };
+
+  const activeAdvancedFilterCount =
+    (statusFilter !== 'ALL' ? 1 : 0) +
+    (typeFilter !== 'ALL' ? 1 : 0) +
+    (levelFilter !== 'ALL' ? 1 : 0) +
+    (sortBy !== 'recent' ? 1 : 0);
+
+  const hasFilters = activeAdvancedFilterCount > 0 || searchText.trim() !== '';
+
+  const resetFilters = () => {
+    setTypeFilter('ALL');
+    setLevelFilter('ALL');
+    setSortBy('recent');
+    setSearchText('');
+    setStatusFilterParam('ALL');
+  };
+
+  const activeFilterChips = useMemo(() => {
+    const chips = [];
+    if (searchText.trim()) {
+      chips.push({
+        key: 'search',
+        icon: Search,
+        label: searchText.trim(),
+        onClear: () => setSearchText(''),
+      });
+    }
+    if (statusFilter !== 'ALL') {
+      const lbl = statusFilterOptions.find((o) => o.value === statusFilter)?.label || tr(getAuthorStatusMeta(statusFilter).label);
+      chips.push({
+        key: 'status',
+        label: `${tr('Trạng thái')}: ${lbl}`,
+        onClear: () => setStatusFilterParam('ALL'),
+      });
+    }
+    if (typeFilter !== 'ALL') {
+      chips.push({
+        key: 'type',
+        label: `${tr('Loại học liệu')}: ${formatContentTypeLabel(typeFilter, tr)}`,
+        onClear: () => setTypeFilter('ALL'),
+      });
+    }
+    if (levelFilter !== 'ALL') {
+      const lvl = levels.find((item) => String(item.id) === String(levelFilter));
+      chips.push({
+        key: 'level',
+        label: `${tr('Cấp độ')}: ${lvl?.code || levelFilter}`,
+        onClear: () => setLevelFilter('ALL'),
+      });
+    }
+    if (sortBy !== 'recent') {
+      chips.push({
+        key: 'sort',
+        label: sortBy === 'name' ? tr('Tên A–Z') : tr('Cũ nhất'),
+        onClear: () => setSortBy('recent'),
+      });
+    }
+    return chips;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [levelFilter, levels, searchText, sortBy, statusFilter, statusFilterOptions, tr, typeFilter]);
 
   const columns = [
     {
@@ -244,14 +332,16 @@ export default function AuthorDashboard() {
       align: 'left',
       render: (row) => (
         <div className="min-w-0 max-w-[380px] space-y-1">
-          <p title={row.rowKey || ''} className="rp-jp truncate font-semibold text-rp-text">{row.rowKey || '—'}</p>
-          {(row.status === 'Rejected' || row.status === 'ChangesRequested') && row.reviewNote && (
-            <p className="line-clamp-2 rounded-lg border border-rp-danger-line bg-rp-danger-bg px-2 py-1 text-xs text-rp-danger">
-              {tr('Góp ý')}: {row.reviewNote}
-            </p>
-          )}
-          {row.sourceFileName && (
-            <p title={row.sourceFileName} className="truncate text-xs text-rp-text-muted">{row.sourceFileName}</p>
+          <div className="flex flex-wrap items-center justify-start gap-1.5">
+            <span title={row.rowKey || ''} className="rp-jp truncate font-semibold text-rp-text">
+              {formatDisplayTitle(row.rowKey, tr)}
+            </span>
+          </div>
+          {row.reviewNote && (
+            <div className="inline-flex items-center gap-1 text-xs font-medium text-rp-danger">
+              <MessageSquareWarning className="h-3.5 w-3.5 shrink-0" />
+              <span>{tr('Có phản hồi')}</span>
+            </div>
           )}
         </div>
       ),
@@ -263,7 +353,7 @@ export default function AuthorDashboard() {
       compact: true,
       render: (row) => (
         <Badge tone="brand" size="sm" icon={false}>
-          {formatEntityTypeLabel(row.entityType, tr)}
+          {formatContentTypeLabel(row.entityType, tr)}
         </Badge>
       ),
     },
@@ -283,8 +373,8 @@ export default function AuthorDashboard() {
       align: 'center',
       compact: true,
       render: (row) => {
-        const meta = getContentStatusMeta(row.status);
-        return <AdminStatusBadge tone={meta.tone} label={meta.label} />;
+        const meta = getAuthorStatusMeta(row.status);
+        return <AdminStatusBadge tone={meta.tone} label={tr(meta.label)} />;
       },
     },
     {
@@ -301,252 +391,293 @@ export default function AuthorDashboard() {
   ];
 
   const renderRowActions = (row) => {
-    const editable = Boolean(row.targetEntityId) && row.status !== 'PendingReview';
-    const canModify = Boolean(row.targetEntityId) && (row.status === 'Draft' || row.status === 'Rejected' || row.status === 'ChangesRequested');
+    const isManual = MANUAL_MODAL_TYPES.has(row.entityType);
+    const isLegacyDraft = matchesAuthorStatusFilter(row.status, 'Draft');
+    const needsRevision = isAuthorNeedsRevisionStatus(row.status);
+    const approved = isAuthorApprovedStatus(row.status);
+    const hasEditTarget = isManual ? Boolean(row.id) : Boolean(row.targetEntityId);
+    const canDelete = isManual && Boolean(row.id) && (isLegacyDraft || needsRevision);
+    const canEdit = hasEditTarget && row.status !== 'PendingReview';
+
     return (
-      <AdminRowActions>
-        {row.targetEntityId && (
-          <AdminIconAction
-            kind="view"
-            tooltip="Xem trước"
-            onClick={() => setPreviewTarget(row)}
-          />
-        )}
-        {editable && (
-          <AdminIconAction
-            kind="edit"
-            tone="brand"
-            tooltip={row.status === 'Rejected' || row.status === 'ChangesRequested' ? 'Sửa & gửi lại' : 'Chỉnh sửa'}
-            onClick={() => setEditTarget(row)}
-          />
-        )}
-        {canModify && (
-          <>
-            <AdminIconAction
-              kind="send"
-              tone="success"
-              tooltip="Gửi Quản trị viên duyệt"
-              onClick={() => setSubmitTarget(row)}
-            />
-            <AdminIconAction
-              kind="delete"
-              tone="danger"
-              tooltip="Xóa bản nháp"
-              onClick={() => setDeleteTarget(row)}
-            />
-          </>
-        )}
-      </AdminRowActions>
+      <RowActions
+        items={[
+          {
+            key: 'view',
+            kind: 'view',
+            tooltip: tr('Xem chi tiết'),
+            onClick: () => openModalForItem(row, 'detail'),
+          },
+          ...(canEdit
+            ? [
+                approved
+                  ? {
+                      key: 'propose',
+                      kind: 'propose',
+                      tooltip: tr('Đề xuất chỉnh sửa'),
+                      onClick: () => openModalForItem(row, 'edit'),
+                    }
+                  : {
+                      key: 'edit',
+                      kind: 'edit',
+                      tooltip: tr('Chỉnh sửa'),
+                      tone: needsRevision ? 'warning' : 'neutral',
+                      onClick: () => openModalForItem(row, 'edit'),
+                    },
+              ]
+            : []),
+          ...(isLegacyDraft && isManual && row.id
+            ? [
+                {
+                  key: 'submit',
+                  kind: 'submit',
+                  tooltip: tr('Gửi duyệt'),
+                  tone: 'success',
+                  onClick: () => setSubmitTarget(row),
+                },
+              ]
+            : []),
+          ...(canDelete
+            ? [
+                {
+                  key: 'delete',
+                  kind: 'delete',
+                  tooltip: tr('Xóa'),
+                  onClick: () => setDeleteTarget(row),
+                },
+              ]
+            : []),
+        ]}
+      />
     );
   };
 
-  const resetPageKey = `${statusFilter}|${typeFilter}|${levelFilter}|${debouncedSearch}|${sortBy}`;
-
   return (
     <ContentAuthorShell breadcrumb={tr('Nội dung của tôi')}>
-      <PageContainer as="div" data-page="author-dashboard" width="default" className="space-y-4 sm:space-y-5">
-        <AuthorPageHeaderCard
-          feature="overview"
-          eyebrow="Quản lý sản xuất học liệu"
-          title="Nội dung của tôi"
-          description="Theo dõi toàn bộ bài học, từ vựng, Hán tự, ngữ pháp và đề thi theo trạng thái kiểm duyệt."
-          actions={
-            <>
-              <Button variant="secondary" icon={FolderUp} onClick={() => navigate('/bulk-import/')}>
-                {tr('Nhập học liệu')}
-              </Button>
-              <Button variant="primary" icon={FilePlus2} onClick={() => navigate('/content-manual/')}>
-                {tr('Soạn nội dung')}
-              </Button>
-            </>
-          }
-        />
+      <PageContainer as="div" data-page="author-dashboard" width="default" className="space-y-4">
+        <h1 className="sr-only">{tr('Nội dung của tôi')}</h1>
 
-        {counts.Rejected > 0 && statusFilter !== 'Rejected' && (
+        {mineQuery.isSuccess && needsRevisionCount > 0 && statusFilter !== 'ChangesRequested' && (
           <Banner
             tone="danger"
-            title={trf('Có {0} mục cần rà soát lại theo góp ý của Quản trị viên', { 0: counts.Rejected })}
+            title={trf('Có {0} mục cần chỉnh sửa theo phản hồi của Quản trị viên', { 0: needsRevisionCount })}
             actions={
-              <Button size="sm" variant="outline" onClick={() => handleStatusChange('Rejected')}>
-                {tr('Lọc mục cần sửa')}
+              <Button size="sm" variant="outline" onClick={() => setStatusFilterParam('ChangesRequested')}>
+                {tr('Lọc mục cần chỉnh sửa')}
               </Button>
             }
           >
-            {tr('Mở trực tiếp từng mục ở đây để đọc góp ý, chỉnh sửa và gửi duyệt lại.')}
+            {tr('Mở chi tiết để xem phản hồi và lịch sử xét duyệt, sau đó chỉnh sửa và gửi lại.')}
           </Banner>
         )}
 
-        {mineQuery.isSuccess && items.length > 0 && (
-          <UnifiedToolbar
-            tabs={{
-              label: tr('Lọc theo trạng thái'),
-              value: statusFilter,
-              onChange: handleStatusChange,
-              tabs: STATUS_TABS.map((tab) => ({
-                value: tab.id,
-                label: tr(tab.label),
-                count: counts[tab.id] || 0,
-              })),
-            }}
-            search={{
-              value: searchText,
-              onChange: (e) => setSearchText(e.target.value),
-              onClear: () => setSearchText(''),
-              placeholder: 'Tìm tên mục, tệp, góp ý…',
-              ariaLabel: 'Tìm kiếm nội dung',
-              className: 'sm:max-w-[205px] xl:max-w-[220px]',
-            }}
-            filters={
-              <>
-                <CustomSelect
-                  fitContent
-                  size="md"
-                  value={typeFilter}
-                  aria-label={tr('Loại học liệu')}
-                  onChange={setTypeFilter}
-                  options={[
-                    { value: 'ALL', label: tr('Tất cả') },
-                    ...(entityTypesPresent.length > 0 ? entityTypesPresent : Object.keys(definitions)).map((key) => ({
-                      value: key,
-                      label: formatEntityTypeLabel(key, tr),
-                    })),
-                  ]}
-                />
+        <UnifiedToolbar
+          ariaLabel={tr('Nội dung của tôi')}
+          summary={{
+            count: filteredItems.length,
+            totalCount: items.length,
+            label: tr('nội dung'),
+            loading: mineQuery.isPending,
+          }}
+          search={{
+            value: searchText,
+            onChange: (e) => setSearchText(e.target.value),
+            onClear: () => setSearchText(''),
+            placeholder: 'Tìm tên mục, tệp, góp ý…',
+            ariaLabel: 'Tìm kiếm nội dung',
+            className: 'sm:max-w-[260px]',
+          }}
+          filters={
+            <FilterPopover
+              label="Bộ lọc"
+              panelTitle="Lọc & sắp xếp"
+              activeCount={activeAdvancedFilterCount}
+              hasReset={hasFilters}
+              onReset={resetFilters}
+              triggerTestId="author-dashboard-filters-trigger"
+              resetTestId="author-dashboard-filters-reset"
+            >
+              <div className="space-y-3.5">
+                <FilterPopoverSection label="Trạng thái">
+                  <div className="flex flex-wrap gap-1.5">
+                    {statusFilterOptions.map((opt) => (
+                      <FilterChip
+                        key={opt.value}
+                        active={statusFilter === opt.value}
+                        onClick={() => setStatusFilterParam(opt.value)}
+                      >
+                        {opt.label}
+                      </FilterChip>
+                    ))}
+                  </div>
+                </FilterPopoverSection>
 
-                <CustomSelect
-                  fitContent
-                  size="md"
-                  value={levelFilter}
-                  aria-label={tr('Cấp độ')}
-                  onChange={setLevelFilter}
-                  options={[
-                    { value: 'ALL', label: tr('Tất cả') },
-                    ...levels.map((lvl) => ({
-                      value: String(lvl.id),
-                      label: lvl.code,
-                    })),
-                  ]}
-                />
+                <FilterPopoverSection label="Loại học liệu">
+                  <div className="flex flex-wrap gap-1.5">
+                    <FilterChip active={typeFilter === 'ALL'} onClick={() => setTypeFilter('ALL')}>
+                      {tr('Tất cả')}
+                    </FilterChip>
+                    {(entityTypesPresent.length > 0 ? entityTypesPresent : Object.keys(definitions)).map((key) => (
+                      <FilterChip
+                        key={key}
+                        active={typeFilter === key}
+                        onClick={() => setTypeFilter(key)}
+                      >
+                        {formatContentTypeLabel(key, tr)}
+                      </FilterChip>
+                    ))}
+                  </div>
+                </FilterPopoverSection>
 
-                <CustomSelect
-                  fitContent
-                  size="md"
-                  value={sortBy}
-                  aria-label={tr('Sắp xếp')}
-                  onChange={setSortBy}
-                  options={[
-                    { value: 'recent', label: tr('Mới cập nhật') },
-                    { value: 'name', label: tr('Tên A–Z') },
-                    { value: 'oldest', label: tr('Cũ nhất') },
-                  ]}
+                <FilterPopoverSection label="Cấp độ">
+                  <div className="flex flex-wrap gap-1.5">
+                    <FilterChip active={levelFilter === 'ALL'} onClick={() => setLevelFilter('ALL')}>
+                      {tr('Tất cả')}
+                    </FilterChip>
+                    {levels.map((lvl) => (
+                      <FilterChip
+                        key={lvl.id}
+                        active={String(levelFilter) === String(lvl.id)}
+                        onClick={() => setLevelFilter(String(lvl.id))}
+                      >
+                        {lvl.code}
+                      </FilterChip>
+                    ))}
+                  </div>
+                </FilterPopoverSection>
+
+                <FilterPopoverSection label="Sắp xếp">
+                  <CustomSelect
+                    size="sm"
+                    floatingLabel={false}
+                    value={sortBy}
+                    aria-label={tr('Sắp xếp')}
+                    onChange={setSortBy}
+                    options={[
+                      { value: 'recent', label: tr('Mới cập nhật nhất') },
+                      { value: 'oldest', label: tr('Cũ nhất') },
+                      { value: 'name', label: tr('Tên A–Z') },
+                    ]}
+                  />
+                </FilterPopoverSection>
+              </div>
+            </FilterPopover>
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex h-10 items-center rounded-rp-input border border-rp-line bg-white p-0.5 shadow-rp-xs">
+                <IconButton
+                  icon={List}
+                  size="sm"
+                  variant={viewMode === 'flat' ? 'secondary' : 'ghost'}
+                  label={tr('Dạng bảng')}
+                  onClick={() => setViewMode('flat')}
                 />
-              </>
-            }
-            actions={
-              <>
-                {hasFilters && (
-                  <Button variant="ghost" size="md" icon={X} onClick={resetFilters}>
-                    {tr('Xóa bộ lọc')}
-                  </Button>
-                )}
-                <SegmentedControl
-                  size="md"
-                  label={tr('Kiểu hiển thị')}
-                  value={viewMode}
-                  onChange={setViewMode}
-                  options={[
-                    { value: 'flat', label: 'Danh sách', icon: List },
-                    { value: 'grouped', label: 'Theo lô', icon: Layers },
-                  ]}
+                <IconButton
+                  icon={Layers}
+                  size="sm"
+                  variant={viewMode === 'grouped' ? 'secondary' : 'ghost'}
+                  label={tr('Nhóm theo nguồn')}
+                  onClick={() => setViewMode('grouped')}
                 />
-              </>
-            }
-            refresh={{
-              onRefresh: () => mineQuery.refetch({ cancelRefetch: true }),
-              refreshing: mineQuery.isFetching && !mineQuery.isPending,
-              disabled: mineQuery.isPending,
-            }}
-          />
-        )}
+              </div>
+              <Button variant="secondary" size="md" icon={FileSpreadsheet} onClick={() => navigate('/bulk-import/')}>
+                {tr('Nhập hàng loạt')}
+              </Button>
+            </div>
+          }
+          refresh={{
+            onRefresh: () => mineQuery.refetch({ cancelRefetch: true }),
+            refreshing: mineQuery.isFetching && !mineQuery.isPending,
+          }}
+        />
+
+        <ActiveFilterBar
+          items={activeFilterChips}
+          count={mineQuery.isSuccess ? filteredItems.length : undefined}
+          onResetAll={resetFilters}
+        />
 
         <DataRefreshBoundary
           query={mineQuery}
           hasData={items.length > 0}
           context="lesson"
-          loadingLabel={tr('Đang tải nội dung của bạn…')}
+          loadingLabel={tr('Đang tải danh sách nội dung của bạn…')}
           errorTitle={tr('Chưa tải được danh sách nội dung')}
+          onRetry={() => mineQuery.refetch()}
         >
           {filteredItems.length === 0 ? (
             <ContextualEmptyState
-              variant={items.length > 0 && hasFilters ? 'search' : 'default'}
-              illustration={items.length > 0 && hasFilters ? 'search' : 'book'}
-              title={items.length > 0 && hasFilters ? tr('Không có mục nào khớp bộ lọc') : tr('Chưa có học liệu nào')}
-              description={
-                items.length > 0 && hasFilters
-                  ? tr('Thử đổi trạng thái, cấp độ hoặc xóa bộ lọc để xem toàn bộ mục của bạn.')
-                  : tr('Bắt đầu tạo bài học, từ vựng hoặc nhập gói học liệu mới để gửi duyệt.')
-              }
+              variant={hasFilters ? 'search' : 'default'}
+              illustration={hasFilters ? 'search' : 'book'}
+              title={hasFilters ? tr('Không tìm thấy mục phù hợp') : tr('Chưa có nội dung nào được gửi')}
+              description={hasFilters ? tr('Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.') : tr('Hãy biên soạn nội dung tại các trang chuyên biệt trong thanh điều hướng bên trái.')}
               action={
-                items.length > 0 && hasFilters ? (
-                  <Button variant="outline" onClick={resetFilters}>
-                    {tr('Xóa bộ lọc')}
+                hasFilters ? (
+                  <Button variant="outline" size="sm" onClick={resetFilters}>
+                    {tr('Đặt lại bộ lọc')}
                   </Button>
                 ) : (
-                  <Button variant="primary" icon={FilePlus2} onClick={() => navigate('/content-manual/')}>
-                    {tr('Soạn nội dung mới')}
+                  <Button variant="primary" onClick={() => navigate('/lesson-cms/')}>
+                    {tr('Đi tới Bài học')}
                   </Button>
                 )
               }
             />
           ) : viewMode === 'flat' ? (
-            <AdminDataTable
+            <DataTable
               columns={columns}
               rows={filteredItems}
               keyField="id"
-              resetPageKey={resetPageKey}
+              pageSize={15}
               itemLabel="mục"
+              stickyHeader
+              actionsHeader={tr('Thao tác')}
+              onRowClick={(row) => openModalForItem(row, 'detail')}
               rowActions={renderRowActions}
             />
           ) : (
             <div className="space-y-4">
               {groupedBatches.map((group) => (
-                <DataPanel
-                  key={group.key}
-                  scrollable={false}
-                  title={
-                    group.batchId
-                      ? trf('Lô #{0} · {1}', { 0: group.batchId, 1: group.sourceFileName || tr('Nhập hàng loạt') })
-                      : group.sourceFileName || tr('Soạn thủ công')
-                  }
-                  description={trf('{0} mục nội dung', { 0: group.items.length })}
-                  actions={
-                    group.batchId ? (
+                <Card key={group.key} className="overflow-hidden border border-rp-line">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line bg-rp-bg-2/70 px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="neutral" size="sm" icon={false}>
+                        {group.sourceFileName || tr('Nhập thủ công')}
+                      </Badge>
+                      <span className="text-xs font-medium text-rp-text-muted">
+                        {trf('{0} mục', { 0: group.items.length })}
+                      </span>
+                    </div>
+                    {group.batchId && (
                       <Link
-                        to={`/bulk-import/?view=history&batchId=${group.batchId}`}
+                        to={`/bulk-import/?view=history&batchId=${encodeURIComponent(group.batchId)}`}
                         className="rp-link text-xs font-semibold text-rp-brand-strong"
                       >
-                        {tr('Mở chi tiết lô')} →
+                        {tr('Mở lô nhập liệu')} →
                       </Link>
-                    ) : null
-                  }
-                >
+                    )}
+                  </div>
                   <div className="divide-y divide-rp-line">
                     {group.items.map((item) => {
                       const code = item.certificateLevelCode || levelById.get(Number(item.certificateLevelId))?.code;
-                      const meta = getContentStatusMeta(item.status);
+                      const meta = getAuthorStatusMeta(item.status);
                       return (
-                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="rp-jp font-semibold text-rp-text">{item.rowKey || '—'}</span>
+                              <span className="rp-jp font-semibold text-rp-text">{formatDisplayTitle(item.rowKey, tr)}</span>
                               <Badge tone="brand" size="sm" icon={false}>
-                                {formatEntityTypeLabel(item.entityType, tr)}
+                                {formatContentTypeLabel(item.entityType, tr)}
                               </Badge>
                               {code && <Badge tone="neutral" size="sm" icon={false}>{code}</Badge>}
-                              <AdminStatusBadge tone={meta.tone} label={meta.label} />
+                              <AdminStatusBadge tone={meta.tone} label={tr(meta.label)} />
                             </div>
-                            {(item.status === 'Rejected' || item.status === 'ChangesRequested') && item.reviewNote && (
-                              <p className="text-xs text-rp-danger">{tr('Góp ý')}: {item.reviewNote}</p>
+                            {item.reviewNote && (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-rp-danger">
+                                <MessageSquareWarning className="h-3.5 w-3.5 shrink-0" />
+                                <span>{tr('Có phản hồi')}</span>
+                              </span>
                             )}
                           </div>
                           {renderRowActions(item)}
@@ -554,113 +685,239 @@ export default function AuthorDashboard() {
                       );
                     })}
                   </div>
-                </DataPanel>
+                </Card>
               ))}
             </div>
           )}
         </DataRefreshBoundary>
 
-        {/* Preview Modal */}
+        {/* Unified Detail / Edit Modal with Full Feedback + ReviewHistory */}
         <Modal
-          variant="detail"
-          open={Boolean(previewTarget)}
-          onClose={() => setPreviewTarget(null)}
-          title={previewTarget ? `${tr('Xem trước')}: ${previewTarget.rowKey}` : ''}
-          size="lg"
-          footer={
-            previewTarget && previewTarget.status !== 'PendingReview' ? (
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    const next = previewTarget;
-                    setPreviewTarget(null);
-                    setEditTarget(next);
-                  }}
-                >
-                  {tr('Chỉnh sửa')}
-                </Button>
+          open={Boolean(modalState)}
+          onClose={() => {
+            setFormDirty(false);
+            setEditPreviewMode(false);
+            setModalState(null);
+          }}
+          beforeClose={closeModal}
+          dismissible={!saveManualItem.isPending}
+          variant={modalState?.mode === 'edit' ? 'form' : 'detail'}
+          size={activeItem?.entityType === 'Lesson' ? 'xl' : 'lg'}
+          title={
+            activeItem
+              ? modalState?.mode === 'edit'
+                ? `${tr(isAuthorApprovedStatus(activeItem.status) ? 'Đề xuất chỉnh sửa' : 'Chỉnh sửa')}: ${formatDisplayTitle(activeItem.rowKey, tr)}`
+                : formatDisplayTitle(activeItem.rowKey, tr)
+              : ''
+          }
+          titleBadge={
+            activeItem ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone="brand" size="sm" icon={false}>
+                  {formatContentTypeLabel(activeItem.entityType, tr)}
+                </Badge>
+                <AdminStatusBadge
+                  tone={getAuthorStatusMeta(activeItem.status).tone}
+                  label={tr(getAuthorStatusMeta(activeItem.status).label)}
+                />
               </div>
             ) : null
           }
+          footer={
+            activeItem && (
+              modalState?.mode === 'edit' ? (
+                <div className="flex w-full flex-wrap items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={saveManualItem.isPending}
+                    onClick={() => void closeModal()}
+                  >
+                    {tr('Hủy')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={editPreviewMode ? 'secondary' : 'outline'}
+                    icon={editPreviewMode ? Pencil : Eye}
+                    disabled={saveManualItem.isPending || detailQuery.isPending || !detailQuery.data}
+                    onClick={() => setEditPreviewMode((prev) => !prev)}
+                  >
+                    {editPreviewMode ? tr('Quay lại chỉnh sửa') : tr('Xem trước')}
+                  </Button>
+                  <Button
+                    type="submit"
+                    form={formId}
+                    variant="primary"
+                    icon={Send}
+                    loading={saveManualItem.isPending}
+                    disabled={saveManualItem.isPending || detailQuery.isPending || !detailQuery.data}
+                  >
+                    {isAuthorApprovedStatus(activeItem.status)
+                      ? tr('Gửi đề xuất chỉnh sửa')
+                      : isAuthorNeedsRevisionStatus(activeItem.status)
+                        ? tr('Gửi lại')
+                        : tr('Gửi duyệt')}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex w-full flex-wrap justify-end gap-2">
+                  {activeItem.status !== 'PendingReview' && (
+                    <Button
+                      variant="primary"
+                      icon={isAuthorApprovedStatus(activeItem.status) ? GitBranch : Pencil}
+                      onClick={() => openModalForItem(activeItem, 'edit')}
+                    >
+                      {isAuthorApprovedStatus(activeItem.status)
+                        ? tr('Đề xuất chỉnh sửa')
+                        : isManualModalItem
+                          ? isAuthorNeedsRevisionStatus(activeItem.status)
+                            ? tr('Chỉnh sửa & gửi lại')
+                            : tr('Chỉnh sửa')
+                          : tr('Mở trình biên soạn')}
+                    </Button>
+                  )}
+                  <Button variant="secondary" onClick={() => setModalState(null)}>{tr('Đóng')}</Button>
+                </div>
+              )
+            )
+          }
         >
-          {detailQuery.isPending ? (
-            <SakuraLoader variant="section" context="lesson" delay={120} />
-          ) : detailQuery.isError ? (
-            <ContextualErrorState
-              compact
-              error={detailQuery.error}
-              title={tr('Chưa tải được bản xem trước')}
-              onRetry={() => detailQuery.refetch()}
-            />
-          ) : detailQuery.data && previewTarget ? (
-            <ContentPreviewPanel
-              type={previewTarget.entityType}
-              data={detailQuery.data}
-              lookups={lookups}
-            />
-          ) : null}
+          {activeItem && (
+            modalState?.mode === 'edit' ? (
+              detailQuery.isPending ? (
+                <SakuraLoader variant="section" context="lesson" delay={120} />
+              ) : detailQuery.isError ? (
+                <ContextualErrorState
+                  compact
+                  error={detailQuery.error}
+                  title={tr('Chưa tải được chi tiết để chỉnh sửa')}
+                  onRetry={() => detailQuery.refetch()}
+                />
+              ) : detailQuery.data ? (
+                <div className="space-y-4">
+                  {activeItem.reviewNote && (
+                    <Banner
+                      tone={isAuthorNeedsRevisionStatus(activeItem.status) ? 'danger' : 'info'}
+                      title={tr('Phản hồi từ Quản trị viên')}
+                    >
+                      {activeItem.reviewNote}
+                    </Banner>
+                  )}
+                  <div className="rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card sm:p-5">
+                    <ContentForm
+                      key={activeRequestId}
+                      formId={formId}
+                      hideFooter
+                      previewMode={editPreviewMode}
+                      onPreviewModeChange={setEditPreviewMode}
+                      type={activeItem.entityType}
+                      record={activeItem}
+                      initial={detailQuery.data}
+                      lookups={lookups}
+                      save={saveManualItem}
+                      saveAndSubmit={saveManualItem}
+                      close={() => void closeModal()}
+                      onDirtyChange={setFormDirty}
+                    />
+                  </div>
+                </div>
+              ) : null
+            ) : (
+              <div className="space-y-4">
+                <OverlayCard className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AdminStatusBadge
+                      tone={getAuthorStatusMeta(activeItem.status).tone}
+                      label={tr(getAuthorStatusMeta(activeItem.status).label)}
+                    />
+                    {activeItem.updatedAt && (
+                      <span className="text-xs text-rp-text-muted">
+                        {tr('Cập nhật')}: {formatVnDateTime(activeItem.updatedAt)}
+                      </span>
+                    )}
+                  </div>
+                  {activeItem.reviewNote && (
+                    <Banner tone={isAuthorNeedsRevisionStatus(activeItem.status) ? 'danger' : 'info'} title={tr('Phản hồi từ Quản trị viên')}>
+                      {activeItem.reviewNote}
+                    </Banner>
+                  )}
+                  {activeItem.sourceFileName && (
+                    <p className="text-xs text-rp-text-muted">
+                      {tr('Nguồn dữ liệu')}: <strong className="text-rp-text-2">{activeItem.sourceFileName}</strong>
+                    </p>
+                  )}
+                </OverlayCard>
+
+                {Array.isArray(activeItem.reviewHistory) && activeItem.reviewHistory.length > 0 && (
+                  <OverlayCard className="space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-rp-text-muted">
+                      {tr('Lịch sử xét duyệt')}
+                    </p>
+                    <ul className="space-y-2 border-l-2 border-rp-line pl-3 text-xs">
+                      {activeItem.reviewHistory.map((entry, idx) => (
+                        <li key={idx} className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-rp-text">
+                              {tr(getAuthorStatusMeta(entry.status || entry.decision).label)}
+                            </span>
+                            {entry.actorName && <span className="text-rp-text-muted">· {entry.actorName}</span>}
+                            {(entry.atUtc || entry.reviewedAt) && (
+                              <span className="text-rp-text-muted">· {formatVnDateTime(entry.atUtc || entry.reviewedAt)}</span>
+                            )}
+                          </div>
+                          {entry.note && <p className="text-rp-text-2">{entry.note}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </OverlayCard>
+                )}
+
+                {canFetchManualDetail && (
+                  detailQuery.isPending ? (
+                    <SakuraLoader variant="section" context="lesson" delay={120} />
+                  ) : detailQuery.isError ? (
+                    <ContextualErrorState
+                      compact
+                      error={detailQuery.error}
+                      title={tr('Chưa tải được bản xem trước')}
+                      onRetry={() => detailQuery.refetch()}
+                    />
+                  ) : detailQuery.data ? (
+                    <ContentPreviewPanel
+                      type={activeItem.entityType}
+                      data={detailQuery.data}
+                      lookups={lookups}
+                    />
+                  ) : null
+                )}
+              </div>
+            )
+          )}
         </Modal>
 
-        {/* Edit Modal */}
-        <Modal
-          variant="workspace"
-          open={Boolean(editTarget)}
-          onClose={() => setEditTarget(null)}
-          title={editTarget ? `${tr('Chỉnh sửa')}: ${editTarget.rowKey}` : ''}
-          size="xl"
-        >
-          {editTarget && (detailQuery.isPending ? (
-            <SakuraLoader variant="section" context="lesson" delay={120} />
-          ) : detailQuery.isError ? (
-            <ContextualErrorState
-              compact
-              error={detailQuery.error}
-              title={tr('Không tải được chi tiết mục cần sửa')}
-              description={formatApiError(detailQuery.error)}
-              onRetry={() => detailQuery.refetch()}
-            />
-          ) : detailQuery.data ? (
-            <ContentForm
-              key={editTarget.targetEntityId}
-              type={editTarget.entityType}
-              record={{
-                id: editTarget.targetEntityId,
-                entityType: editTarget.entityType,
-                rowKey: editTarget.rowKey,
-                status: editTarget.status,
-                reviewNote: editTarget.reviewNote,
-              }}
-              initial={detailQuery.data}
-              lookups={lookups}
-              save={saveEdit}
-              saveAndSubmit={saveAndSubmitEdit}
-              close={() => setEditTarget(null)}
-            />
-          ) : null)}
-        </Modal>
-
+        {/* Submit Confirm */}
         <AlertDialog
           open={Boolean(submitTarget)}
           onClose={() => setSubmitTarget(null)}
-          onConfirm={() => submitTarget?.targetEntityId && submitItem.mutate(submitTarget.targetEntityId)}
+          onConfirm={() => (submitTarget?.id ?? submitTarget?.targetEntityId) && submitItem.mutate(submitTarget?.id ?? submitTarget?.targetEntityId)}
           loading={submitItem.isPending}
           tone="success"
           title={tr('Gửi Quản trị viên kiểm duyệt?')}
-          description={submitTarget ? trf('Mục "{0}" sẽ chuyển sang trạng thái Chờ duyệt.', { 0: submitTarget.rowKey }) : ''}
+          description={submitTarget ? trf('Mục "{0}" sẽ chuyển sang trạng thái Chờ duyệt.', { 0: formatDisplayTitle(submitTarget.rowKey, tr) }) : ''}
           confirmLabel={tr('Gửi duyệt')}
           cancelLabel={tr('Quay lại')}
         />
 
+        {/* Delete Confirm */}
         <AlertDialog
           open={Boolean(deleteTarget)}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => deleteTarget?.targetEntityId && deleteItem.mutate(deleteTarget.targetEntityId)}
+          onConfirm={() => (deleteTarget?.id ?? deleteTarget?.targetEntityId) && deleteItem.mutate(deleteTarget?.id ?? deleteTarget?.targetEntityId)}
           loading={deleteItem.isPending}
           tone="danger"
-          title={tr('Xóa bản nháp này?')}
-          description={deleteTarget ? trf('Bản nháp "{0}" sẽ bị xóa khỏi danh sách và không thể khôi phục.', { 0: deleteTarget.rowKey }) : ''}
-          confirmLabel={tr('Xóa bản nháp')}
+          title={tr('Xóa mục nội dung này?')}
+          description={deleteTarget ? trf('Mục "{0}" sẽ bị xóa khỏi danh sách và không thể khôi phục.', { 0: formatDisplayTitle(deleteTarget.rowKey, tr) }) : ''}
+          confirmLabel={tr('Xóa')}
           cancelLabel={tr('Giữ lại')}
         />
       </PageContainer>

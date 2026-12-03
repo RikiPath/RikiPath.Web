@@ -80,6 +80,10 @@ export async function saveExamDraftV2(payload) {
   return unwrap(await api.post('/content-author/exams/draft', payload));
 }
 
+export async function saveAndSubmitExamV2(payload) {
+  return unwrap(await api.post('/content-author/exams/submit', payload));
+}
+
 export async function createExamNewVersionV2(examId) {
   return unwrap(await api.post(`/content-author/exams/${examId}/new-version`));
 }
@@ -107,7 +111,7 @@ export async function downloadSkillTemplate(templateKind, format = 'xlsx') {
   });
   return {
     blob,
-    fileName: `rikipath-template-${templateKind}-v2.${format === 'json' ? 'json' : 'xlsx'}`,
+    fileName: `rikipath-mau-${templateKind}.${format === 'json' ? 'json' : 'xlsx'}`,
   };
 }
 
@@ -131,11 +135,15 @@ export async function confirmUnifiedImport(payload) {
   return unwrap(await api.post('/content-import/unified/confirm', payload, { timeout: 90000 }));
 }
 
-export async function confirmUnifiedZipArchive(file, expectedKind = 'Auto', idempotencyKey = null) {
+export async function confirmUnifiedZipArchive(file, expectedKind = 'Auto', idempotencyKey = null, submitForReview = false) {
   const formData = new FormData();
   formData.append('file', file, file.name);
   const res = await api.post('/content-import/unified/confirm-archive', formData, {
-    params: { expectedKind, ...(idempotencyKey ? { idempotencyKey } : {}) },
+    params: {
+      expectedKind,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      ...(submitForReview ? { submitForReview: true } : {}),
+    },
     timeout: 90000,
     transformRequest: [
       (data, headers) => {

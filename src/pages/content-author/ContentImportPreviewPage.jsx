@@ -1,6 +1,6 @@
 import AudioTranscriptPanel from '@/components/AudioTranscriptPanel.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useMatch, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/auth/authContext.js';
 import AuthorImportHistory from './AuthorImportHistory.jsx';
@@ -8,12 +8,9 @@ import WorkbookPreview from './WorkbookPreview.jsx';
 import { workbookEditKey } from '@/features/content-author/utils/workbookModel.js';
 
 import { ContentAuthorShell } from '@/layouts';
-import { Button, CustomSelect, DataPanel, EmptyState, Modal, PageContainer, RichQuestionText, SakuraLoader, Tabs } from '@/components/ui';
-import AuthorPageHeaderCard from '@/features/content-author/components/AuthorPageHeaderCard.jsx';
-import CurriculumPackageImportPanel from '@/features/content-author/components/CurriculumPackageImportPanel.jsx';
+import { Banner, Button, CustomSelect, EmptyState, IconActionButton, Modal, PageContainer, RichQuestionText, SakuraLoader, UnifiedToolbar } from '@/components/ui';
 import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
 import ZipExcelImportPanel from '@/features/content-author/components/ZipExcelImportPanel.jsx';
-import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
 import {
@@ -24,6 +21,7 @@ import {
     useConfirmContentImportMutation,
 } from '@/features/content-author/hooks/usePreviewContentImport.js';
 import { confirmAction, notify } from '@/components/ui/feedbackStore.js';
+import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { useLocale } from '@/locales/locale.js';
 
 const ACTIONS = ['New', 'Modified', 'Unchanged', 'Error'];
@@ -31,44 +29,44 @@ const ACTIONS = ['New', 'Modified', 'Unchanged', 'Error'];
 const ACTION_META = {
     New: { label: 'Mới', countKey: 'newCount', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200', num: 'text-emerald-600' },
     Modified: { label: 'Thay đổi', countKey: 'modifiedCount', badge: 'bg-amber-50 text-amber-800 ring-amber-200', num: 'text-amber-600' },
-    Unchanged: { label: 'Không đổi', countKey: 'unchangedCount', badge: 'bg-slate-100 text-slate-600 ring-slate-200', num: 'text-slate-500' },
+    Unchanged: { label: 'Không đổi', countKey: 'unchangedCount', badge: 'bg-rp-bg-2 text-rp-text-2 ring-rp-line', num: 'text-rp-text-muted' },
     Error: { label: 'Lỗi dữ liệu', countKey: 'errorCount', badge: 'bg-rose-50 text-rose-700 ring-rose-200', num: 'text-rose-600' },
 };
 
 const ENTITY_LABELS = {
-    Kanji: 'Hán tự (Kanji)',
-    Vocabulary: 'Từ vựng (Vocabulary)',
-    Grammar: 'Ngữ pháp (Grammar)',
-    Lesson: 'Bài học (Lesson)',
-    MockTest: 'Đề thi thử (Mock Test)',
-    PracticeExercise: 'Bài tập luyện tập (Practice Exercise)',
+    Kanji: 'Hán tự',
+    Vocabulary: 'Từ vựng',
+    Grammar: 'Ngữ pháp',
+    Lesson: 'Bài học',
+    MockTest: 'Đề thi thử JLPT',
+    PracticeExercise: 'Bài tập luyện tập',
     ...Object.fromEntries(CONTENT_IMPORT_TYPES.map((t) => [t.value, t.label])),
 };
 
 const FIELD_LABELS = {
     // Kanji
-    character: 'Chữ Kanji',
-    meaning: 'Nghĩa',
+    character: 'Chữ Hán',
+    meaning: 'Nghĩa tiếng Việt',
     sinoVietnamese: 'Âm Hán Việt',
     onYomi: 'Âm On',
     kunYomi: 'Âm Kun',
     strokeCount: 'Số nét',
     certificateLevelCode: 'Cấp độ',
-    certificateLevelId: 'ID Cấp độ',
+    certificateLevelId: 'Cấp độ',
     lessonTitle: 'Bài học',
     // Vocabulary
-    word: 'Từ',
+    word: 'Từ vựng',
     reading: 'Cách đọc',
     exampleSentence: 'Câu ví dụ',
     exampleSentenceMeaning: 'Nghĩa câu ví dụ',
-    audioUrl: 'Đường dẫn âm thanh',
+    audioUrl: 'Tệp âm thanh',
     // Grammar & Lesson
     title: 'Tiêu đề',
     structure: 'Cấu trúc',
     usageNotes: 'Cách dùng',
     description: 'Mô tả',
     languageSkillName: 'Kỹ năng',
-    languageSkillCode: 'Mã kỹ năng',
+    languageSkillCode: 'Kỹ năng',
     sortOrder: 'Thứ tự',
     // Mock Test
     mockTestTitle: 'Tên đề thi thử',
@@ -106,7 +104,7 @@ function ActionBadge({ action }) {
     );
 }
 
-/** Component modal hiển thị so sánh chi tiết giữa Hệ thống (DB) và File Excel */
+/** Component modal hiển thị so sánh chi tiết giữa Dữ liệu hiện có và Bảng tính Excel */
 function DiffModal({ row, entityType, onClose }) {
   const { tr, trf } = useLocale();
   if (!row) return null;
@@ -114,21 +112,20 @@ function DiffModal({ row, entityType, onClose }) {
   const changes = Object.entries(row.changedFields ?? {});
   const parsedFields = row.parsedFields ?? {};
   const hasChanges = changes.length > 0;
-  const sheetLabel = ENTITY_LABELS[entityType] ?? entityType;
+  const sheetLabel = tr(ENTITY_LABELS[entityType] ?? entityType ?? 'Học liệu');
 
   return (
     <Modal
       open={Boolean(row)}
       onClose={onClose}
       size="xl"
-      variant="detail"
       title={
         <span className="inline-flex flex-wrap items-center gap-2">
           <span>{tr('So sánh dữ liệu:')} <span className="text-rp-brand-strong">{row.rowKey}</span></span>
           <ActionBadge action={row.action} />
         </span>
       }
-      description={`${tr('Dòng')} ${row.sourceRowNumber} · ${sheetLabel}${row.targetEntityId ? ` · ${trf('Bản ghi #{0}', { 0: row.targetEntityId })}` : ''}`}
+      description={`${tr('Dòng')} ${row.sourceRowNumber} · ${sheetLabel}`}
       footer={
         <Button type="button" variant="secondary" size="sm" onClick={onClose}>
           {tr('Đóng')}
@@ -137,19 +134,13 @@ function DiffModal({ row, entityType, onClose }) {
     >
       <div className="space-y-4">
         {row.errors?.length > 0 && (
-          <div className="rounded-xl border border-rp-danger-line bg-rp-danger-bg p-4">
-            <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-rp-danger">
-              <svg className="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-              </svg>
-              <span>{tr('Phát hiện lỗi không thể import:')}</span>
-            </div>
-            <ul className="list-inside list-disc space-y-0.5 pl-2 text-sm text-rp-danger">
+          <Banner tone="danger" title={tr('Phát hiện lỗi chưa thể nhập liệu:')}>
+            <ul className="list-inside list-disc space-y-0.5 pl-1 text-sm">
               {row.errors.map((err, i) => (
                 <li key={i}>{err}</li>
               ))}
             </ul>
-          </div>
+          </Banner>
         )}
 
         {hasChanges ? (
@@ -157,10 +148,10 @@ function DiffModal({ row, entityType, onClose }) {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h4 className="flex items-center gap-2 text-sm font-bold text-rp-text">
                 <span className="flex h-2 w-2 rounded-full bg-rp-warning" />
-                {tr('Các trường có sự thay đổi (')}{changes.length})
+                {trf('Các trường có sự thay đổi ({0})', { 0: changes.length })}
               </h4>
               <span className="text-xs text-rp-text-muted">
-                {tr('Giá trị từ DB sẽ được cập nhật bằng giá trị từ File Excel')}
+                {tr('Hệ thống sẽ cập nhật theo giá trị mới trong bảng tính Excel')}
               </span>
             </div>
 
@@ -172,13 +163,13 @@ function DiffModal({ row, entityType, onClose }) {
                     <th scope="col" className="border-r border-rp-line bg-rp-bg-2/80 px-4 py-3 text-left align-middle text-rp-text-2">
                       <div className="flex items-center justify-start gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full bg-rp-text-disabled" />
-                        {tr('Hiện tại trong DB (Cũ)')}
+                        {tr('Dữ liệu hiện có (Cũ)')}
                       </div>
                     </th>
                     <th scope="col" className="bg-amber-50/50 px-4 py-3 text-left align-middle text-amber-900">
                       <div className="flex items-center justify-start gap-1.5">
                         <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
-                        {tr('Trong file Excel (Mới)')}
+                        {tr('Trong bảng tính Excel (Mới)')}
                       </div>
                     </th>
                   </tr>
@@ -189,7 +180,7 @@ function DiffModal({ row, entityType, onClose }) {
                     return (
                       <tr key={field} className="transition hover:bg-rp-bg-2/40">
                         <td className="bg-rp-bg-2/40 px-4 py-3 align-middle font-semibold text-rp-text-2 whitespace-nowrap">
-                          {fieldLabel(field)}
+                          {tr(fieldLabel(field))}
                         </td>
                         <td className="break-words whitespace-pre-wrap border-r border-rp-line bg-rp-bg-2/30 px-4 py-3 align-middle font-mono text-xs text-rp-text-2">
                           {from ? (
@@ -218,17 +209,17 @@ function DiffModal({ row, entityType, onClose }) {
           </div>
         ) : row.action === 'New' ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-sm text-emerald-800">
-            <strong>{tr('Mục mới:')}</strong>{' '}{tr('Bản ghi này chưa tồn tại trong cơ sở dữ liệu. Sau khi import sẽ được thêm mới toàn bộ.')}
+            <strong>{tr('Mục mới:')}</strong>{' '}{tr('Mục này chưa có trên hệ thống và sẽ được thêm mới sau khi gửi duyệt.')}
           </div>
         ) : row.action === 'Unchanged' ? (
           <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-4 text-sm text-rp-text-2">
-            <strong>{tr('Không đổi:')}</strong>{' '}{tr('Dữ liệu trong file Excel hoàn toàn trùng khớp với cơ sở dữ liệu hiện tại.')}
+            <strong>{tr('Không đổi:')}</strong>{' '}{tr('Dữ liệu trong tệp Excel hoàn toàn trùng khớp với nội dung hiện có.')}
           </div>
         ) : null}
 
         <div>
           <h4 className="mb-2 text-sm font-bold text-rp-text">
-            {trf('Toàn bộ trường dữ liệu đọc từ file Excel ({0})', { 0: Object.keys(parsedFields).length })}
+            {trf('Toàn bộ trường dữ liệu đọc từ tệp Excel ({0})', { 0: Object.keys(parsedFields).length })}
           </h4>
           <div className="rounded-xl border border-rp-line bg-rp-bg-2/30 p-4">
             <dl className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
@@ -243,7 +234,7 @@ function DiffModal({ row, entityType, onClose }) {
                       }`}
                   >
                     <dt className="flex items-center justify-between font-medium text-rp-text-muted">
-                      <span>{fieldLabel(k)}</span>
+                      <span>{tr(fieldLabel(k))}</span>
                       {isChanged && (
                         <span className="rounded bg-amber-100 px-1 text-[10px] font-semibold uppercase text-amber-700">
                           {tr('Đổi')}
@@ -287,10 +278,10 @@ function DiffModal({ row, entityType, onClose }) {
                   <svg className="h-4 w-4 text-rp-brand-strong" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                   </svg>
-                  {tr('Nội dung đề/bài tập chi tiết (')}{sections.length}{' '}{tr('phần ·')}{' '}{totalQuestions}{' '}{tr('câu hỏi)')}
+                  {trf('Nội dung đề / bài tập chi tiết ({0} phần · {1} câu hỏi)', { 0: sections.length, 1: totalQuestions })}
                 </h4>
                 <span className="text-xs text-rp-text-muted">
-                  {tr('Trích xuất từ Payload JSON tạo bản nháp')}
+                  {tr('Chi tiết các câu hỏi sẽ được tạo trong lô nhập liệu')}
                 </span>
               </div>
 
@@ -327,7 +318,7 @@ function DiffModal({ row, entityType, onClose }) {
                                 <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                                 </svg>
-                                Audio
+                                {tr('Âm thanh')}
                               </span>
                             )}
                           </div>
@@ -407,7 +398,7 @@ function RowDetail({ row, onOpenDiff }) {
                             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                             </svg>
-                            {tr('So sánh DB ➔ Excel (')}{changes.length}{' '}{tr('thay đổi):')}
+                            {trf('Thay đổi dữ liệu ({0})', { 0: changes.length })}:
                         </span>
                         {onOpenDiff && (
                             <button
@@ -475,7 +466,7 @@ function RowDetail({ row, onOpenDiff }) {
             )}
 
             {row.action === 'Unchanged' && (
-                <p className="text-xs text-slate-500">{tr('Đã có trong cơ sở dữ liệu, giá trị giống hệt trong file Excel.')}</p>
+                <p className="text-xs text-rp-text-muted">{tr('Đã có trên hệ thống, nội dung giống hệt trong tệp Excel.')}</p>
             )}
         </div>
     );
@@ -509,7 +500,7 @@ function SummaryCard({ action, value, active, onClick }) {
     );
 }
 
-function ListeningAudioUpload({ active = true }) {
+function ListeningAudioUpload() {
   const { trf, tr } = useLocale();
     const [uploading, setUploading] = useState(false);
     const [files, setFiles] = useState([]);
@@ -520,7 +511,7 @@ function ListeningAudioUpload({ active = true }) {
         if (!selected.length || uploading) return;
         setUploading(true);
         const toastKey = 'import-audio-upload';
-        notify.loading(trf('Đang tải {0} tệp âm thanh…', { 0: selected.length }), '', { key: toastKey, maxWaitMs: 45000 });
+        notify.loading(trf('Đang tải {0} tệp âm thanh MP3…', { 0: selected.length }), '', { key: toastKey, maxWaitMs: 45000 });
         let okCount = 0;
         let failCount = 0;
         try {
@@ -550,13 +541,13 @@ function ListeningAudioUpload({ active = true }) {
     }
 
     return <section className="rounded-xl border border-rp-line bg-white p-5">
-        <h2 className="font-semibold text-rp-text">{tr('Tệp nghe hiểu cho đề JLPT N5–N2')}</h2>
-        <p className="mt-1 text-sm text-slate-600">
-            {tr('Đề cần đủ Từ vựng, Ngữ pháp, Đọc hiểu và Nghe hiểu. Tải tệp MP3 hoặc WAV lên rồi dán đường dẫn của từng câu nghe vào cột AudioUrl trong bảng đề thi.')}
+        <h2 className="font-semibold text-rp-text">{tr('Âm thanh nghe hiểu cho đề thi JLPT')}</h2>
+        <p className="mt-1 text-sm text-rp-text-2">
+            {tr('Tải tệp âm thanh MP3 lên trước, sau đó sao chép đường dẫn vào cột âm thanh trong trang tính Đề thi thử. Dùng cột ảnh câu hỏi và ảnh đáp án cho hình minh họa tương ứng.')}
         </p>
-        <label className="mt-3 block text-sm font-medium text-slate-700">
-            {tr('Chọn tệp âm thanh (MP3 / WAV)')}
-            <input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" multiple disabled={uploading}
+        <label className="mt-3 block text-sm font-medium text-rp-text">
+            {tr('Chọn tệp âm thanh MP3')}
+            <input type="file" accept=".mp3,audio/mpeg" multiple disabled={uploading}
                 onChange={uploadSelected} className="ml-3 max-w-full text-sm" />
         </label>
         {uploading && <SakuraLoader variant="inline" size={16} context="data" label={tr('Đang tải tệp âm thanh…')} className="mt-2" />}
@@ -564,10 +555,10 @@ function ListeningAudioUpload({ active = true }) {
             {files.map((file, index) => <li key={index} className="rounded-lg bg-rp-brand-tint p-2">
                 <span className="font-medium">{file.name}</span>
                 {file.error
-                    ? <p role="alert" className="mt-1 text-rose-700">{file.error}</p>
-                    : <input readOnly aria-label={'AudioUrl của ' + file.name} value={file.url}
-                        onFocus={(event) => event.target.select()} className="mt-1 w-full rounded border border-slate-300 bg-white p-2" />}
-                {file.url && <AudioTranscriptPanel audioUrl={file.url} active={active} />}
+                    ? <Banner tone="danger" className="mt-2">{file.error}</Banner>
+                    : <input readOnly aria-label={trf('Đường dẫn âm thanh của {0}', { 0: file.name })} value={file.url}
+                        onFocus={(event) => event.target.select()} className="mt-1 w-full rounded border border-rp-line bg-white p-2" />}
+                {file.url && <AudioTranscriptPanel audioUrl={file.url} />}
             </li>)}
         </ul>}
     </section>;
@@ -613,9 +604,9 @@ function ContentImageUpload() {
     }
 
     return <details className="rounded-xl border border-rp-line bg-white p-5">
-        <summary className="cursor-pointer font-semibold text-rp-text">{tr('Ảnh cho nội dung Excel')}</summary>
+        <summary className="cursor-pointer font-semibold text-rp-text">{tr('Ảnh minh họa cho bảng tính')}</summary>
         <p className="mt-1 text-sm text-rp-text-muted">
-            {tr('Tải ảnh riêng, rồi dán đường dẫn vào cột ImageUrl hoặc OptionImageUrl trong Excel trước khi xem trước.')}
+            {tr('Tải ảnh lên trước rồi dán đường dẫn vào cột ảnh câu hỏi hoặc ảnh đáp án trong tệp bảng tính.')}
         </p>
         <label className="mt-3 block text-sm font-medium text-rp-text">
             {tr('Chọn ảnh JPG, PNG, WebP hoặc GIF')}
@@ -627,8 +618,8 @@ function ContentImageUpload() {
             {files.map((file, index) => <li key={`${file.name}-${index}`} className="rounded-lg bg-rp-brand-tint p-2">
                 <span className="font-medium">{file.name}</span>
                 {file.error
-                    ? <p role="alert" className="mt-1 text-rp-danger">{file.error}</p>
-                    : <input readOnly aria-label={trf('ImageUrl của {0}', { 0: file.name })} value={file.url}
+                    ? <Banner tone="danger" className="mt-2">{file.error}</Banner>
+                    : <input readOnly aria-label={trf('Đường dẫn ảnh của {0}', { 0: file.name })} value={file.url}
                         onFocus={(event) => event.target.select()} className="mt-1 w-full rounded border border-rp-line bg-white p-2" />}
             </li>)}
         </ul>}
@@ -651,8 +642,9 @@ function mediaUrlsFromSheets(sheets, kind) {
     return [...urls];
 }
 
-function ContentImportPreviewPage({ active = true }) {
+function ContentImportPreviewPage() {
   const { tr, trf } = useLocale();
+    const navigate = useNavigate();
     const { pathname } = useLocation();
     const { user } = useAuth();
     const queryClient = useQueryClient();
@@ -681,6 +673,7 @@ function ContentImportPreviewPage({ active = true }) {
         void queryClient.invalidateQueries({ queryKey: ['author-import-batch', user?.userId, savedBatchId] });
         void queryClient.invalidateQueries({ queryKey: ['manual-content-items', user?.userId] });
         void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
+        void queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] });
         void invalidateSidebarCounters(queryClient);
     }
 
@@ -761,15 +754,20 @@ function ContentImportPreviewPage({ active = true }) {
         if (!workbookPreview.data) workbookPreview.mutate(file);
     }
 
-    function saveDraft(sendForReview = false) {
+    function submitImportedRows() {
+        if (!canSendForReview) return;
+        if (confirmResult?.batchId) {
+            submitReview.mutate(confirmResult.batchId);
+            return;
+        }
         if (!canSaveDraft) return;
-
         setConfirmError('');
-        notify.loading('Đang lưu bản nháp vào hệ thống…', '', { key: 'import-confirm-save', maxWaitMs: 45000 });
+        notify.loading(tr('Đang xác nhận và gửi nội dung để xét duyệt…'), '', { key: 'import-confirm-save', maxWaitMs: 45000 });
         confirmImport.mutate(
             {
                 batchId,
                 sourceFileName: result.fileName || file.name,
+                submitForReview: true,
                 rows: confirmableRows,
             },
             {
@@ -777,22 +775,15 @@ function ContentImportPreviewPage({ active = true }) {
                     const saved = data?.result ?? data;
                     setConfirmResult(saved);
                     refreshAuthorContent(saved.batchId);
-                    notify.success('Đã lưu bản nháp vào hệ thống.', '', { key: 'import-confirm-save', replace: true });
-                    if (sendForReview) submitReview.mutate(saved.batchId);
+                    notify.success(tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.'), '', { key: 'import-confirm-save', replace: true });
                 },
                 onError: (err) => {
                     const msg = getErrorMessage(err);
                     setConfirmError(msg);
-                    notify.apiError(err, 'Chưa lưu được bản nháp', { key: 'import-confirm-save', replace: true });
+                    notify.apiError(err, tr('Chưa gửi duyệt được nội dung'), { key: 'import-confirm-save', replace: true });
                 },
             }
         );
-    }
-
-    function sendForReview() {
-        if (!canSendForReview) return;
-        if (confirmResult?.batchId) submitReview.mutate(confirmResult.batchId);
-        else saveDraft(true);
     }
 
     // Unwrap response an toàn: hỗ trợ cả { isSuccess, result } lẫn trực tiếp result
@@ -878,53 +869,45 @@ function ContentImportPreviewPage({ active = true }) {
     }
 
     return (
-        <ContentAuthorShell pathname={pathname} breadcrumb={tr('Nhập Excel')}>
-        <PageContainer as="div" width="default" className="space-y-5">
-            <AuthorPageHeaderCard
-                feature="overview"
-                eyebrow={tr('Nhập học liệu hàng loạt')}
-                title={tr('Nhập học liệu & Gói giáo trình')}
-                description={tr('Tải tệp Excel, JSON, gói nén, PDF hoặc nhập gói giáo trình chuẩn JLPT N5–N2 để đối chiếu, lưu lô nháp và gửi Quản trị viên duyệt.')}
+        <ContentAuthorShell pathname={pathname} breadcrumb={tr('Nhập học liệu')}>
+        <PageContainer as="div" width="default" className="space-y-4">
+            <h1 className="sr-only">{tr('Nhập học liệu')}</h1>
+
+            <UnifiedToolbar
+                ariaLabel={tr('Nhập học liệu')}
+                title={tr('Nhập học liệu')}
+                tabs={{
+                    label: tr('Chế độ nhập liệu'),
+                    value: importMode,
+                    onChange: setImportMode,
+                    tabs: [
+                        { value: 'unified', label: tr('Nhập đa định dạng') },
+                        { value: 'zip-excel', label: tr('ZIP Excel + MP3 + ảnh') },
+                        { value: 'legacy-excel', label: tr('Nhập bảng tính giáo trình') },
+                    ],
+                }}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button as={Link} to="?view=history" variant="secondary" size="sm" icon={History}>
+                        <Button variant="secondary" size="md" icon={History} onClick={() => navigate('?view=history')}>
                             {tr('Lịch sử nhập liệu')}
                         </Button>
-                        <Button as={Link} to="/content-manual/" variant="primary" size="sm" icon={FilePlus2}>
-                            {tr('Biên soạn nội dung')}
+                        <Button variant="outline" size="md" icon={FilePlus2} onClick={() => navigate('/lesson-cms/')}>
+                            {tr('Quản lý bài học')}
                         </Button>
                     </div>
                 }
             />
 
-            <DataPanel compact padding="sm">
-                <Tabs
-                    variant="pill"
-                    value={importMode}
-                    onChange={setImportMode}
-                    tabs={[
-                        { value: 'unified', label: tr('Nhập đa định dạng & 7 mẫu chuẩn') },
-                        { value: 'zip-excel', label: tr('ZIP Excel + MP3 + ảnh') },
-                        { value: 'curriculum-package', label: tr('Gói giáo trình JLPT N5–N2') },
-                        { value: 'legacy-excel', label: tr('Nhập Excel giáo trình') },
-                    ]}
-                />
-            </DataPanel>
-
             <div hidden={importMode !== 'zip-excel'}>
-                <ZipExcelImportPanel active={active && importMode === 'zip-excel'} />
+                <ZipExcelImportPanel active={importMode === 'zip-excel'} />
             </div>
             {importMode === 'zip-excel' ? null : importMode === 'unified' ? (
                 <UnifiedMultiFormatImportPanel
-                    onConfirmed={() => queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] })}
-                />
-            ) : importMode === 'curriculum-package' ? (
-                <CurriculumPackageImportPanel
-                    onBatchChanged={(res) => refreshAuthorContent(res?.batchId)}
+                    onConfirmed={() => refreshAuthorContent(null)}
                 />
             ) : (
             <>
-            {(!entityType || entityType === 'MockTest') && <ListeningAudioUpload active={active} />}
+            {(!entityType || entityType === 'MockTest') && <ListeningAudioUpload />}
             <ContentImageUpload />
 
             {/* ---- Upload Card ---- */}
@@ -1024,37 +1007,39 @@ function ContentImportPreviewPage({ active = true }) {
                 </div>
 
                 {(fileError || preview.isError) && (
-                    <div role="alert" className="mt-4 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
+                    <Banner tone="danger" className="mt-4">
                         {fileError || getErrorMessage(preview.error)}
-                    </div>
+                    </Banner>
                 )}
             </form>
 
-            {importedImageUrls.length > 0 && <details className="rounded-xl border border-[#E8DFDC] bg-white p-4 text-sm">
-                <summary className="cursor-pointer font-semibold text-primary">Ảnh đã gắn trong Excel ({importedImageUrls.length})</summary>
+            {importedImageUrls.length > 0 && <details className="rounded-xl border border-rp-line bg-white p-4 text-sm">
+                <summary className="cursor-pointer font-semibold text-primary">Ảnh đã gắn trong bảng tính ({importedImageUrls.length})</summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                    {importedImageUrls.map(url => <figure key={url} className="rounded-lg border border-card-border p-2">
-                        <img src={url} alt="Ảnh nội dung import" loading="lazy" className="max-h-48 w-full object-contain" />
+                    {importedImageUrls.map(url => <figure key={url} className="rounded-lg border border-rp-line p-2">
+                        <img src={url} alt="Ảnh nội dung nhập liệu" loading="lazy" className="max-h-48 w-full object-contain" />
                         <figcaption className="mt-1 break-all text-xs text-slate-500">{url}</figcaption>
                     </figure>)}
                 </div>
             </details>}
 
-            {importedAudioUrls.length > 0 && <details className="rounded-xl border border-[#E8DFDC] bg-white p-4 text-sm">
-                <summary className="cursor-pointer font-semibold text-primary">Bản chép lời audio trong Excel ({importedAudioUrls.length})</summary>
-                <p className="mt-2 text-slate-600">Bản chép lời được lưu theo câu nghe để AI phân tích và giải thích đáp án.</p>
+            {importedAudioUrls.length > 0 && <details className="rounded-xl border border-rp-line bg-white p-4 text-sm">
+                <summary className="cursor-pointer font-semibold text-primary">Bản chép lời âm thanh ({importedAudioUrls.length})</summary>
+                <p className="mt-2 text-slate-600">Bản chép lời được lưu theo câu nghe để hỗ trợ kiểm tra và giải thích đáp án.</p>
                 {importedAudioUrls.map(url => <div key={url} className="mt-3">
                     <p className="break-all text-xs text-slate-500">{url}</p>
-                    <AudioTranscriptPanel audioUrl={url} active={active} />
+                    <AudioTranscriptPanel audioUrl={url} />
                 </div>)}
             </details>}
 
             <div hidden={!showWorkbook}>
-                {workbookPreview.isPending && <p role="status" className="text-sm text-slate-600">{tr('Đang đọc các sheet…')}</p>}
-                {workbookPreview.isError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
-                    {getErrorMessage(workbookPreview.error)}
-                    <button type="button" onClick={openWorkbook} className="ml-2 font-semibold underline">{tr('Thử lại')}</button>
-                </div>}
+                {workbookPreview.isPending && <p role="status" className="text-sm text-slate-600">{tr('Đang đọc các trang tính…')}</p>}
+                {workbookPreview.isError && <Banner tone="danger">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span>{getErrorMessage(workbookPreview.error)}</span>
+                        <Button type="button" size="xs" variant="outline" onClick={openWorkbook}>{tr('Thử lại')}</Button>
+                    </div>
+                </Banner>}
                 {workbookPreview.data && <WorkbookPreview workbook={workbookPreview.data} changes={changes} onCellChange={changeCell}
                     busy={busy} applyError={applyWorkbook.error} onApply={() => applyWorkbook.mutate()}
                     onDiscard={() => { setChanges({}); applyWorkbook.reset(); }} />}
@@ -1064,7 +1049,7 @@ function ContentImportPreviewPage({ active = true }) {
             {result && (
                 <section className="space-y-5 animate-fade-in">
                     {/* Header kết quả */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-white px-5 py-4 shadow-sm">
                         <div>
                             <div className="flex items-center gap-2">
                                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
@@ -1073,11 +1058,11 @@ function ContentImportPreviewPage({ active = true }) {
                                 </h2>
                             </div>
                             <p className="mt-0.5 text-xs text-slate-500">
-                                {tr('Tổng số')}{' '}{sheets.length}{' '}{tr('sheet được phân tích • Mã xem trước:')}{' '}<span className="font-mono">{result.previewId?.slice(0, 8)}</span>
+                                {trf('Tổng số {0} trang tính được phân tích', { 0: sheets.length })}
                             </p>
                         </div>
                         <span className="inline-flex items-center rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
-                            {submitReview.isSuccess ? tr('Đã gửi duyệt') : confirmResult ? tr('Đã lưu bản nháp') : tr('Chưa lưu bản nháp')}
+                            {(submitReview.isSuccess || confirmResult) ? tr('Đã gửi duyệt') : tr('Chưa gửi duyệt')}
                         </span>
                     </div>
 
@@ -1094,58 +1079,47 @@ function ContentImportPreviewPage({ active = true }) {
                         ))}
                     </div>
 
-                    {/* Lưu bản nháp và gửi lô cho admin */}
-                    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+                    {/* Xác nhận gửi duyệt */}
+                    <div className="rounded-2xl border border-rp-line bg-white p-4 shadow-sm space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <h3 className="text-sm font-bold text-slate-900">{tr('Lưu vào học liệu của tôi')}</h3>
-                                <p className="mt-1 text-xs text-slate-500">
-                                   {trf('{0} dòng mới hoặc thay đổi đủ điều kiện lưu bản nháp. Các dòng lỗi và không đổi được bỏ qua.', { 0: confirmableRows.length })}
+                                <h3 className="text-sm font-bold text-rp-text">{tr('Gửi Quản trị viên xét duyệt')}</h3>
+                                <p className="mt-1 text-xs text-rp-text-muted">
+                                   {trf('{0} dòng mới hoặc thay đổi đủ điều kiện gửi duyệt. Các dòng lỗi và không đổi được bỏ qua.', { 0: confirmableRows.length })}
                                 </p>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                {!confirmResult && <button
-                                    type="button"
-                                    onClick={() => saveDraft()}
-                                    disabled={!canSaveDraft}
-                                    className="rounded-xl border border-rp-line px-4 py-2.5 text-sm font-semibold text-rp-brand-strong hover:bg-rp-brand-tint disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    {confirmImport.isPending ? tr('Đang lưu…') : tr('Lưu bản nháp')}
-                                </button>}
-                                {!submitReview.isSuccess && <button
-                                    type="button"
-                                    onClick={sendForReview}
-                                    disabled={!canSendForReview}
-                                    className="rounded-xl bg-rp-brand-strong px-4 py-2.5 text-sm font-semibold text-white hover:bg-rp-brand-strong disabled:cursor-not-allowed disabled:opacity-50 rp-press"
-                                >
-                                    {submitReview.isPending ? tr('Đang gửi duyệt…') : tr('Gửi Quản trị viên duyệt')}
-                                </button>}
+                                {!submitReview.isSuccess && !confirmResult && (
+                                    <Button
+                                        type="button"
+                                        variant="primary"
+                                        loading={confirmImport.isPending || submitReview.isPending}
+                                        disabled={!canSendForReview}
+                                        onClick={submitImportedRows}
+                                    >
+                                        {tr('Xác nhận & gửi duyệt')}
+                                    </Button>
+                                )}
                             </div>
                         </div>
                         {confirmError && (
-                            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                                {confirmError}
-                            </div>
+                            <Banner tone="danger">{confirmError}</Banner>
                         )}
                         {submitReview.isError && (
-                            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                               {trf('Đã lưu bản nháp. Gửi duyệt chưa thành công. {0}', { 0: getErrorMessage(submitReview.error) })}
-                            </div>
+                            <Banner tone="danger">
+                               {trf('Gửi duyệt chưa thành công. {0}', { 0: getErrorMessage(submitReview.error) })}
+                            </Banner>
                         )}
                         {confirmResult && (
-                            <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800">
+                            <Banner tone="success">
                                 <p className="font-semibold">
-                                    {submitReview.isSuccess
-                                        ? submitReview.data > 0
-                                            ? 'Đã gửi ' + submitReview.data + ' nội dung cho Quản trị viên duyệt.'
-                                            : tr('Lô này đã được gửi duyệt.')
-                                        : 'Đã lưu ' + (confirmResult.draftsCreatedCount ?? 0) + ' bản nháp.'}
-                                    {confirmResult.skippedCount > 0 && ' Đã bỏ qua ' + confirmResult.skippedCount + ' dòng khi lưu.'}
+                                    {tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.')}
+                                    {confirmResult.skippedCount > 0 && ` ${trf('Đã bỏ qua {0} dòng không hợp lệ.', { 0: confirmResult.skippedCount })}`}
                                 </p>
                                 <Link to={'?view=history&batchId=' + confirmResult.batchId} className="mt-2 inline-block font-semibold underline">
-                                    {tr('Mở lô và xem trạng thái')}
+                                    {tr('Mở lô nhập liệu và xem trạng thái')}
                                 </Link>
-                            </div>
+                            </Banner>
                         )}
                     </div>
 
@@ -1219,11 +1193,11 @@ function ContentImportPreviewPage({ active = true }) {
                                     <table className="w-full text-left text-sm">
                                         <thead className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
                                             <tr>
-                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Dòng')}</th>
-                                                <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Mã / Khóa')}</th>
-                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
-                                                <th scope="col" className="px-4 py-3 text-left align-middle">{tr('So sánh DB ➔ File Excel / Chi tiết')}</th>
-                                                <th scope="col" className="w-[1%] px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
+                                                <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Dòng')}</th>
+                                                <th scope="col" className="px-4 py-3 text-left align-middle whitespace-nowrap">{tr('Nội dung chính')}</th>
+                                                <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Trạng thái')}</th>
+                                                <th scope="col" className="px-4 py-3 text-left align-middle">{tr('Thay đổi & chi tiết')}</th>
+                                                <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">{tr('Thao tác')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
@@ -1247,11 +1221,6 @@ function ContentImportPreviewPage({ active = true }) {
                                                             <div className="font-bold text-slate-900 break-words text-base">
                                                                 {row.rowKey}
                                                             </div>
-                                                            {row.targetEntityId && (
-                                                                <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                                                                    ID #{row.targetEntityId}
-                                                                </div>
-                                                            )}
                                                         </td>
                                                         <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
                                                             <ActionBadge action={row.action} />
@@ -1263,14 +1232,11 @@ function ContentImportPreviewPage({ active = true }) {
                                                             />
                                                         </td>
                                                         <td className="px-4 py-3.5 text-center align-middle whitespace-nowrap">
-                                                            <Button
-                                                                type="button"
-                                                                variant="secondary"
-                                                                size="xs"
+                                                            <IconActionButton
+                                                                kind="view"
+                                                                tooltip={tr('Xem chi tiết')}
                                                                 onClick={() => setSelectedDiffRow(row)}
-                                                            >
-                                                                {tr('So sánh')}
-                                                            </Button>
+                                                            />
                                                         </td>
                                                     </tr>
                                                 );
@@ -1317,7 +1283,7 @@ function ImportWorkspace({ visible }) {
     if (!visible && !opened) return null;
 
     // Keep the file, edits, and pending requests mounted when the author switches pages.
-    return <div hidden={!visible}><ContentImportPreviewPage active={visible} /></div>;
+    return <div hidden={!visible}><ContentImportPreviewPage /></div>;
 }
 
 export function PersistentContentImport() {

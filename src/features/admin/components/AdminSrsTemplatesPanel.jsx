@@ -57,14 +57,15 @@ export default function AdminSrsTemplatesPanel() {
   ]);
 
   const reviewMut = useMutation({
-    mutationFn: ({ id, approve, reviewNote }) => reviewSrsTemplate(id, { approve, reviewNote }),
+    mutationFn: ({ id, approve, requestChanges, reviewNote }) =>
+      reviewSrsTemplate(id, { approve, requestChanges: Boolean(requestChanges), reviewNote }),
     onSuccess: async (_, vars) => {
-      notify.success(vars.approve ? tr('Đã duyệt và xuất bản thẻ mẫu SRS.') : tr('Đã từ chối thẻ mẫu SRS.'));
+      notify.success(vars.approve ? tr('Đã phê duyệt và xuất bản thẻ ôn tập.') : tr('Đã gửi yêu cầu chỉnh sửa thẻ ôn tập.'));
       setReasonModal(null);
       setPreviewItem(null);
       await refresh();
     },
-    onError: (err) => notify.apiError(err, tr('Không thể xử lý thẻ mẫu SRS')),
+    onError: (err) => notify.apiError(err, tr('Không thể xử lý thẻ ôn tập')),
   });
 
   const publishMut = useMutation({
@@ -126,9 +127,9 @@ export default function AdminSrsTemplatesPanel() {
           onChange={setStatusFilter}
           options={[
             { value: 'PendingReview', label: tr('Chờ duyệt') },
-            { value: 'Published', label: tr('Đã xuất bản') },
+            { value: 'Published', label: tr('Đã duyệt') },
+            { value: 'ChangesRequested', label: tr('Cần chỉnh sửa') },
             { value: 'Unpublished', label: tr('Ngừng xuất bản') },
-            { value: 'Rejected', label: tr('Bị từ chối') },
             { value: '', label: tr('Tất cả') },
           ]}
         />
@@ -199,7 +200,7 @@ export default function AdminSrsTemplatesPanel() {
                       </Badge>
                     </div>
                     <span className="text-[11px] text-rp-text-muted">
-                      {item.submittedByName || tr('Tác giả')} · v{item.version || 1}
+                      {item.submittedByName || tr('Người biên soạn')}
                     </span>
                   </div>
 
@@ -223,9 +224,9 @@ export default function AdminSrsTemplatesPanel() {
                     </Banner>
                   )}
 
-                  {item.reviewNote && (item.status === 'Rejected' || item.status === 3) && (
+                  {item.reviewNote && (item.status === 'ChangesRequested' || item.status === 5 || item.status === 'Rejected' || item.status === 3) && (
                     <Banner tone="danger">
-                      <strong>{tr('Ghi chú duyệt')}:</strong> {item.reviewNote}
+                      <strong>{tr('Góp ý chỉnh sửa')}:</strong> {item.reviewNote}
                     </Banner>
                   )}
                 </div>
@@ -245,13 +246,13 @@ export default function AdminSrsTemplatesPanel() {
                     <>
                       <Button
                         type="button"
-                        variant="danger"
+                        variant="outline"
                         size="sm"
                         icon={X}
                         disabled={isApproving}
-                        onClick={() => setReasonModal({ mode: 'reject', item, reason: '' })}
+                        onClick={() => setReasonModal({ mode: 'requestChanges', item, reason: '' })}
                       >
-                        {tr('Từ chối')}
+                        {tr('Yêu cầu chỉnh sửa')}
                       </Button>
                       <Button
                         type="button"
@@ -260,9 +261,9 @@ export default function AdminSrsTemplatesPanel() {
                         icon={Check}
                         loading={isApproving}
                         disabled={isApproving}
-                        onClick={() => reviewMut.mutate({ id: item.id, approve: true, reviewNote: '' })}
+                        onClick={() => reviewMut.mutate({ id: item.id, approve: true, requestChanges: false, reviewNote: '' })}
                       >
-                        {tr('Duyệt & Xuất bản')}
+                        {tr('Phê duyệt')}
                       </Button>
                     </>
                   )}
@@ -275,7 +276,7 @@ export default function AdminSrsTemplatesPanel() {
                       icon={EyeOff}
                       onClick={() => setReasonModal({ mode: 'unpublish', item, reason: '' })}
                     >
-                      {tr('Ngừng xuất bản (An toàn)')}
+                      {tr('Ngừng xuất bản')}
                     </Button>
                   )}
 
@@ -308,7 +309,7 @@ export default function AdminSrsTemplatesPanel() {
             {tr(getSrsTemplateStatusMeta(previewItem.status).label)}
           </Badge>
         ) : null}
-        versionLabel={previewItem ? `${previewItem.submittedByName || tr('Tác giả')} · v${previewItem.version || 1}` : ''}
+        versionLabel=""
         onClose={() => setPreviewItem(null)}
         footer={previewItem && (
           <>
@@ -319,16 +320,16 @@ export default function AdminSrsTemplatesPanel() {
               <>
                 <Button
                   type="button"
-                  variant="danger"
+                  variant="outline"
                   size="sm"
                   icon={X}
                   onClick={() => {
                     const target = previewItem;
                     setPreviewItem(null);
-                    setReasonModal({ mode: 'reject', item: target, reason: '' });
+                    setReasonModal({ mode: 'requestChanges', item: target, reason: '' });
                   }}
                 >
-                  {tr('Từ chối')}
+                  {tr('Yêu cầu chỉnh sửa')}
                 </Button>
                 <Button
                   type="button"
@@ -336,9 +337,9 @@ export default function AdminSrsTemplatesPanel() {
                   size="sm"
                   icon={Check}
                   loading={reviewMut.isPending && reviewMut.variables?.id === previewItem.id}
-                  onClick={() => reviewMut.mutate({ id: previewItem.id, approve: true, reviewNote: '' })}
+                  onClick={() => reviewMut.mutate({ id: previewItem.id, approve: true, requestChanges: false, reviewNote: '' })}
                 >
-                  {tr('Duyệt & Xuất bản')}
+                  {tr('Phê duyệt')}
                 </Button>
               </>
             )}
@@ -350,10 +351,10 @@ export default function AdminSrsTemplatesPanel() {
         variant="confirm"
         open={Boolean(reasonModal)}
         onClose={reviewMut.isPending || publishMut.isPending ? undefined : () => setReasonModal(null)}
-        title={reasonModal?.mode === 'reject' ? tr('Từ chối thẻ mẫu SRS') : tr('Ngừng xuất bản thẻ mẫu SRS')}
+        title={reasonModal?.mode === 'requestChanges' ? tr('Yêu cầu chỉnh sửa thẻ ôn tập') : tr('Ngừng xuất bản thẻ ôn tập')}
         description={
-          reasonModal?.mode === 'reject'
-            ? tr('Thẻ mẫu bị từ chối sẽ được trả về cho Biên soạn viên chỉnh sửa kèm lý do.')
+          reasonModal?.mode === 'requestChanges'
+            ? tr('Thẻ sẽ được trả về cho Người biên soạn chỉnh sửa kèm góp ý cụ thể.')
             : tr('Thẻ mới sẽ không xuất hiện ở danh mục gợi ý, nhưng lịch ôn và thẻ đang học của Học viên vẫn được giữ nguyên.')
         }
         size="sm"
@@ -377,14 +378,19 @@ export default function AdminSrsTemplatesPanel() {
                 !reasonModal?.reason?.trim()
               }
               onClick={() => {
-                if (reasonModal.mode === 'reject') {
-                  reviewMut.mutate({ id: reasonModal.item.id, approve: false, reviewNote: reasonModal.reason.trim() });
+                if (reasonModal.mode === 'requestChanges') {
+                  reviewMut.mutate({
+                    id: reasonModal.item.id,
+                    approve: false,
+                    requestChanges: true,
+                    reviewNote: reasonModal.reason.trim(),
+                  });
                 } else {
                   publishMut.mutate({ id: reasonModal.item.id, publish: false, reason: reasonModal.reason.trim() });
                 }
               }}
             >
-              {reasonModal?.mode === 'reject' ? tr('Xác nhận từ chối') : tr('Ngừng xuất bản')}
+              {reasonModal?.mode === 'requestChanges' ? tr('Gửi yêu cầu chỉnh sửa') : tr('Ngừng xuất bản')}
             </Button>
           </>
         )}

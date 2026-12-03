@@ -415,9 +415,12 @@ export function DataTable({
                     )}
                   >
                     {(() => {
-                      const headerContent = typeof col.header === 'function'
-                        ? col.header({ visibleRows: visible, safePage, pageSize })
-                        : col.header;
+                      const rawHeader = col.header ?? col.label;
+                      const headerContent = typeof rawHeader === 'function'
+                        ? rawHeader({ visibleRows: visible, safePage, pageSize })
+                        : typeof rawHeader === 'string'
+                          ? tr(rawHeader)
+                          : rawHeader;
                       return sortable ? (
                         <button type="button" onClick={() => toggleSort(col.key)} className={cx('rp-focus inline-flex items-center gap-1 whitespace-nowrap rounded hover:text-rp-brand-deep', col.headerButtonClassName)}>
                           {headerContent}

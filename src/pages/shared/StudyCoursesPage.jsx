@@ -126,7 +126,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
 
   const [tab, setTab] = useState(learner ? (initialPayOsReturn.hasCallback ? 'my-courses' : 'cohorts') : 'manage');
   const [courses, setCourses] = useState([]);
-  const [mentors, setMentors] = useState([]);
+  const [, setMentors] = useState([]);
   const [cohorts, setCohorts] = useState([]);
   const [myEntitlements, setMyEntitlements] = useState([]);
   const [cohortHomework, setCohortHomework] = useState([]);

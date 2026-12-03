@@ -425,8 +425,6 @@ function LearnerComplaints({ course, mentors = [], busy, onRun, toolbarExtra = n
     },
     [course?.id],
   );
-  const rows = Array.isArray(query.data) ? query.data : [];
-
   const resetDraftKey = () => {
     idempotencyKey.current = null;
   };

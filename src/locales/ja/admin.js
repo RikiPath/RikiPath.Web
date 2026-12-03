@@ -135,7 +135,6 @@ export const jaAdmin = {
   'Chờ Giáo viên phản hồi': '教師の返答待ち',
   'Đã nhận lớp': '担当を引き受けました',
   'Yêu cầu đổi lịch': '日程変更を申請中',
-  'Đã thay thế': '担当変更済み',
   'Chọn Giáo viên khác': '別の教師を選ぶ',
   'Giáo viên mới': '新しい教師',
   'Lý do phân công': '担当依頼の理由',

@@ -94,6 +94,7 @@ export default function SrsCardPreviewModal({
   description,
   statusBadge = null,
   versionLabel = '',
+  banner = null,
   footer = null,
   onClose,
 }) {
@@ -113,12 +114,15 @@ export default function SrsCardPreviewModal({
       footer={footer}
     >
       {item && (
-        <SrsCardPreviewContent
-          key={cardKey}
-          item={item}
-          statusBadge={statusBadge}
-          versionLabel={versionLabel}
-        />
+        <div className="space-y-3">
+          {banner}
+          <SrsCardPreviewContent
+            key={cardKey}
+            item={item}
+            statusBadge={statusBadge}
+            versionLabel={versionLabel}
+          />
+        </div>
       )}
     </Modal>
   );

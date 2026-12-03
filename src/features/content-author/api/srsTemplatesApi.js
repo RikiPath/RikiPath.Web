@@ -47,8 +47,8 @@ export async function getAdminSrsTemplates({ status = '', jlptLevel = '', cardTy
   return Array.isArray(res) ? res : [];
 }
 
-export async function reviewSrsTemplate(templateId, { approve, reviewNote = '' }) {
-  const data = await api.post(`/srs-templates/${templateId}/review`, { approve, reviewNote });
+export async function reviewSrsTemplate(templateId, { approve, requestChanges = false, reviewNote = '' }) {
+  const data = await api.post(`/srs-templates/${templateId}/review`, { approve, requestChanges, reviewNote });
   return unwrap(data);
 }
 
