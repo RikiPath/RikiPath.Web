@@ -96,12 +96,14 @@ export default function AdminUserDetail() {
             title={tr('Chưa chọn người dùng')}
             description={tr('Hãy mở một tài khoản từ danh sách Người dùng & vai trò để xem và điều chỉnh quyền.')}
             action={
-              <Link
+              <Button
+                as={Link}
                 to="/admin/users/"
-                className="rp-focus inline-flex h-10 items-center rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white"
+                variant="primary"
+                size="md"
               >
                 {tr('Mở danh sách Người dùng')}
-              </Link>
+              </Button>
             }
           />
         ) : (

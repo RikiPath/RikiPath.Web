@@ -15,20 +15,18 @@ import {
   ContextualErrorState,
   CustomSelect,
   DataRefreshBoundary,
-  DataTable,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
   Modal,
   OverlayCard,
-  PageContainer,
   RowActions,
   SakuraLoader,
   UnifiedToolbar,
   confirmAction,
   notify,
 } from '@/components/ui';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   ContentForm,
   ContentPreviewPanel,
@@ -917,7 +915,7 @@ export default function ApprovedBankPage({
 
   return (
     <ContentAuthorShell breadcrumb={tr(breadcrumb)}>
-      <PageContainer as="div" data-page={pageName} width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked page={pageName}>
         <h1 className="sr-only">{tr(title)}</h1>
 
         <UnifiedToolbar
@@ -1090,6 +1088,7 @@ export default function ApprovedBankPage({
           query={unifiedQuery}
           hasData={rows.length > 0}
           context="lesson"
+          fillHeight
           loadingLabel={tr('Đang tải danh sách học liệu…')}
           errorTitle={tr('Chưa tải được danh sách học liệu')}
           onRetry={() => unifiedQuery.refetch({ cancelRefetch: true })}
@@ -1117,12 +1116,14 @@ export default function ApprovedBankPage({
               }
             />
           ) : (
-            <DataTable
+            <AdminDataTable
               columns={unifiedColumns}
               rows={rows}
               keyField="canonicalId"
               actionsHeader="Thao tác"
-              stickyHeader
+              fillHeight
+              showTotal={false}
+              showPageJump={false}
               page={page}
               pageSize={pageSize}
               total={totalCount}
@@ -1243,7 +1244,7 @@ export default function ApprovedBankPage({
           confirmLabel={tr('Xóa')}
           cancelLabel={tr('Giữ lại')}
         />
-      </PageContainer>
+      </AdminWorkspace>
     </ContentAuthorShell>
   );
 }

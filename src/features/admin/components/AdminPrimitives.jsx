@@ -133,8 +133,8 @@ export function AdminWorkspace({ viewportLocked = false, page, className, childr
     <main
       data-page={page}
       className={cx(
-        'rp-container flex min-h-[calc(100dvh-var(--spacing-rp-topbar))] min-w-0 flex-col gap-4 py-[var(--rp-space-page-y)] text-rp-text',
-        viewportLocked && 'lg:h-[calc(100dvh-var(--spacing-rp-topbar))] lg:overflow-hidden',
+        'rp-container flex min-h-[calc(100dvh-var(--spacing-rp-topbar))] min-w-0 flex-col gap-4 pt-[var(--rp-space-page-y)] pb-6 text-rp-text',
+        viewportLocked && 'rp-workspace-viewport-locked',
         className,
       )}
     >
@@ -176,7 +176,7 @@ export function AdminDataTable({
   paginationVariant = 'admin',
   ...props
 }) {
-  const resolvedScrollClass = scrollClassName ?? (fillHeight ? 'max-h-[clamp(260px,68vh,740px)] lg:max-h-full' : 'max-h-[clamp(260px,58vh,620px)]');
+  const resolvedScrollClass = scrollClassName ?? (fillHeight ? 'max-h-[clamp(260px,68vh,740px)] rp-table-fill-body' : 'max-h-[clamp(260px,58vh,620px)]');
   return (
     <DataTable
       actionsHeader={actionsHeader}

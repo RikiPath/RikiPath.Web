@@ -32,8 +32,25 @@ export const SKILL_NAME_LABELS = Object.freeze({
   Writing: 'Luyện viết',
 });
 
+const SKILL_NAME_BY_LOWER = Object.freeze(
+  Object.fromEntries(Object.entries(SKILL_NAME_LABELS).map(([key, label]) => [key.toLowerCase(), label])),
+);
+
+/** Vietnamese skill name; AI schedules send lower-case codes ("vocabulary"), lessons send "Vocabulary". */
 export function skillNameLabel(name) {
-  return SKILL_NAME_LABELS[name] || name || '';
+  const raw = String(name ?? '').trim();
+  return SKILL_NAME_LABELS[raw] || SKILL_NAME_BY_LOWER[raw.toLowerCase()] || raw;
+}
+
+// Curriculum topics are authored as "N4 Chặng 1: …" (numbered inside one JLPT level), while a roadmap
+// numbers its stages across levels. Show the topic name alone and the roadmap order/level separately.
+const STAGE_TITLE_PREFIX = /^\s*(?:JLPT\s*)?(?:N[1-5]\s*)?(?:[·\-–—]\s*)?Chặng\s*\d+\s*[:：.\-–—]\s*/iu;
+
+/** Stage name without its authored "N4 Chặng 1:" prefix; the original is returned when nothing is left. */
+export function stageDisplayTitle(title) {
+  const raw = String(title ?? '').trim();
+  const stripped = raw.replace(STAGE_TITLE_PREFIX, '').trim();
+  return stripped || raw;
 }
 
 /** Stable, URL-safe identifier of a stage (Backend StageId, or the synthetic key of the fallback grouping). */
@@ -250,7 +267,7 @@ export function toJourneyStageView(stage) {
   const checkpoints = stageCheckpoints(stage);
   return {
     key: stageKey(stage),
-    title: stage.title,
+    title: stageDisplayTitle(stage.title),
     levelCode: stage.levelCode,
     isBridge: Boolean(stage.isBridgeStage),
     objective: stage.learningObjectives || stage.description || null,
@@ -273,7 +290,7 @@ export function toAiJourneyStageView(branch, { levelCode, onSelect } = {}) {
       : STAGE_STATE.LOCKED;
   return {
     key: branch.id,
-    title: branch.title,
+    title: stageDisplayTitle(branch.title),
     levelCode: levelCode || null,
     isBridge: false,
     objective: branch.focus || null,

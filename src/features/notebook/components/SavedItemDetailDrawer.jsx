@@ -169,7 +169,7 @@ function SavedItemDrawerContent({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-bg-2 p-4">
         <div className="flex min-w-0 items-center gap-2">
-          <Badge tone="sakura" size="sm">{tr(getEntryKindLabel(item.kind))}</Badge>
+          <Badge tone="brand" size="sm">{tr(getEntryKindLabel(item.kind))}</Badge>
           <button
             type="button"
             onClick={() => speakJapanese(item.term)}

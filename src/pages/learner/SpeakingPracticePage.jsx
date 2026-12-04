@@ -17,6 +17,7 @@ import Icon from '@/components/ui/Icon.jsx';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { LearnerShell } from '@/layouts';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx';
 import PronunciationFeedback from '@/features/speaking/PronunciationFeedback.jsx';
 import { useSpeakingGrading } from '@/features/speaking/hooks/useSpeechToText.js';
@@ -43,9 +44,9 @@ export default function SpeakingPracticePage() {
   const subscription = studyAccess.data;
   // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
   const temporaryAiAccess = studyAccess.featureByCode?.AI_SPEAKING?.accessSource === 'TEST_FREE';
-  const speakingQuota = subscription
-    ? (Number(subscription.speakingUsesRemaining ?? 0) + Number(subscription.aiGradingUsesRemaining ?? 0))
-    : null;
+  const speakingQuotaInfo = resolveFeatureAiQuota(subscription, 'AI_SPEAKING', 'speaking');
+  const speakingQuota = speakingQuotaInfo ? speakingQuotaInfo.remaining : null;
+  const speakingCost = speakingQuotaInfo ? speakingQuotaInfo.cost : 1;
 
   const {
     isListening,
@@ -148,7 +149,7 @@ export default function SpeakingPracticePage() {
               </div>
               {!temporaryAiAccess && speakingQuota !== null && (
                 <CounterPill icon={Ticket} tone={speakingQuota > 0 ? 'brand' : 'neutral'}>
-                  {trf('Lượt AI nói: {0}', { 0: speakingQuota })}
+                  {trf('Lượt AI còn lại: {0}', { 0: speakingQuota })}
                 </CounterPill>
               )}
               <Popover
@@ -193,11 +194,11 @@ export default function SpeakingPracticePage() {
                 state={{ from: { pathname }, requiredFeatureLabel: tr('Luyện nói AI') }}
                 className="rp-link text-xs font-semibold"
               >
-                {tr('Mua gói ngay')}
+                {tr('Bổ sung lượt AI')}
               </Link>
             }
           >
-            {tr('Bạn đã hết lượt chấm nói AI. Bạn vẫn có thể thu âm và nghe lại, hoặc nạp thêm lượt để AI chấm.')}
+            {tr('Bạn không đủ lượt AI để thực hiện thao tác này.')}
           </Banner>
         )}
 
@@ -377,7 +378,7 @@ export default function SpeakingPracticePage() {
                       disabled={loading || isListening}
                       onClick={() => gradeRecording(lesson.text, lesson.level)}
                     >
-                      {loading ? tr('Đang chấm…') : tr('Chấm bài bằng AI · 1 lượt')}
+                      {loading ? tr('Đang chấm…') : trf('Chấm bài nói · {0} lượt AI', { 0: speakingCost })}
                     </Button>
                   )}
                 </ControlGroup>

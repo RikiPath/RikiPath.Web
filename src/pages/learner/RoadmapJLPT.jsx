@@ -1,63 +1,27 @@
 import { useLocale } from '@/locales/locale.js';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LockKeyhole } from 'lucide-react';
 
 import { LearnerShell } from '@/layouts';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import { LearningPathUnlockGuide } from '@/features/learning-path/components/LearningPathUnlockGuide.jsx';
 import { LockedAiRoadmapCard, RoadmapSetupState } from '@/features/learning-path/components/RoadmapSetupState.jsx';
-import { proposeLearningPath } from '@/features/learning-path/api/learningPathApi.js';
+import RikiGenerationDialog from '@/features/learning-path/components/RikiGenerationDialog.jsx';
+import { useLearningPathGeneration } from '@/features/learning-path/hooks/useLearningPathGeneration.js';
 import { setRoadmapMode } from '@/features/profile/api/profileApi.js';
 import { normalizeRoadmapMode } from '@/features/learning-path/adaptiveRoadmapModel.js';
-import { buildAiRoadmapTree } from '@/features/learning-path/roadmapTreeModel.js';
 import { invalidateLearnerSetupQueries, useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
+import { readRoadmapView, writeRoadmapView } from '@/features/learning-path/roadmapNavigationModel.js';
+import { buildAiRoadmapTree } from '@/features/learning-path/roadmapTreeModel.js';
 import { useLearnerProfile } from '@/features/dashboard/hooks/useLearnerHome.js';
 import { IllustratedPageHeader } from '@/features/learner-ui';
-import { toAiJourneyStageView } from '@/features/learning-journey/journeyModel.js';
-import JourneyMap from '@/features/learning-journey/components/JourneyMap.jsx';
 import AiLearningPathPanel from './AiLearningPathPanel.jsx';
 import StandardAssessmentRoadmap from './StandardAssessmentRoadmap.jsx';
 import { Badge, Card, ContextualErrorState, SakuraLoader, StaleDataBar, Tabs, notify } from '@/components/ui';
 import Icon from '@/components/ui/Icon.jsx';
-
-function scrollToAiBranch(branchId) {
-  const target = (branchId && document.querySelector(`[data-branch-id="${branchId}"]`))
-    || document.getElementById('ai-roadmap-panel');
-  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-/** AI personalised path shown on the same Journey Map; day-by-day actions stay in the AI panel below. */
-function AiJourney({ latestPath, targetLevel }) {
-  const { tr, trf } = useLocale();
-  const tree = buildAiRoadmapTree(latestPath, { targetLevelLabel: targetLevel });
-  if (tree.branches.length === 0) return null;
-  return (
-    <section aria-labelledby="ai-journey-map-title" className="mb-5 rounded-rp-card border border-rp-line bg-[linear-gradient(180deg,#FFFFFF_0%,#FFFBFC_100%)] p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 id="ai-journey-map-title" className="text-[16px] font-bold text-rp-text">{tr('Hành trình JLPT')}</h2>
-          <p className="mt-0.5 text-[12.5px] text-rp-text-muted">{tr('Chọn một chặng để xem lịch học theo ngày bên dưới.')}</p>
-        </div>
-        {tree.stats.totalDays > 0 && (
-          <Badge tone="brand" size="sm" icon={false}>
-            {trf('{0}/{1} ngày hoàn thành', { 0: tree.stats.completedDays, 1: tree.stats.totalDays })}
-          </Badge>
-        )}
-      </div>
-      <JourneyMap
-        stages={tree.branches.map((branch) => toAiJourneyStageView(branch, {
-          levelCode: targetLevel,
-          onSelect: () => scrollToAiBranch(branch.id),
-        }))}
-        currentKey={tree.activeBranchId}
-        goalLabel={targetLevel ? trf('Mục tiêu JLPT {0}', { 0: targetLevel }) : null}
-        goalReached={tree.goal.isCompleted}
-      />
-    </section>
-  );
-}
 
 export default function RoadmapJLPT() {
   const { trf, tr } = useLocale();
@@ -106,8 +70,15 @@ export default function RoadmapJLPT() {
     },
   });
 
+  function clearRoadmapView() {
+    if (!searchParams.has('stage') && !searchParams.has('day')) return;
+    setSearchParams(writeRoadmapView(searchParams, {}), { replace: true });
+  }
+
   function handleModeChange(nextMode) {
     const normalized = normalizeRoadmapMode(nextMode);
+    // Switching tabs only changes which roadmap is shown: never generates a path or spends AI credits.
+    clearRoadmapView();
     if (normalized === 'AI_PERSONALIZED' && !aiEligible) {
       // State C: allow viewing the locked AI explanation tab without mutating server mode or generating AI.
       setSelectedMode('AI_PERSONALIZED');
@@ -133,24 +104,25 @@ export default function RoadmapJLPT() {
     }
   }
 
-  const generateMutation = useMutation({
-    mutationFn: () => proposeLearningPath({}),
-    onSuccess: async (res) => {
-      const nextActive = res?.active || res?.preview;
-      if (nextActive) {
-        roadmapAccess.setLatestPath(nextActive);
-      }
-      setSelectedMode('AI_PERSONALIZED');
-      notify.success(tr('Lộ trình cá nhân hóa AI đã sẵn sàng!'), '', { key: 'ai-path-propose', replace: true });
-      await Promise.allSettled([
-        invalidateLearnerSetupQueries(queryClient),
-        queryClient.invalidateQueries({ queryKey: ['study-subscription'] }),
-      ]);
-    },
-    onError: (err) => {
-      notify.apiError(err, tr('Chưa tạo được lộ trình học AI'), { key: 'ai-path-propose' });
-    },
+  // Generation outcome (success, failure, credits) is shown inside the Riki dialog from real server status.
+  const { setLatestPath } = roadmapAccess;
+  const handleGenerationSucceeded = useCallback((path) => {
+    if (path) setLatestPath(path);
+    setSelectedMode('AI_PERSONALIZED');
+  }, [setLatestPath]);
+  const generation = useLearningPathGeneration({
+    enabled: roadmapAccess.enabled,
+    onSucceeded: handleGenerationSucceeded,
   });
+
+  function handleExploreGeneratedPath() {
+    generation.dismiss();
+    setSelectedMode('AI_PERSONALIZED');
+    clearRoadmapView();
+    window.requestAnimationFrame(() => {
+      document.getElementById('ai-roadmap-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 
   useEffect(() => {
     if (
@@ -158,7 +130,7 @@ export default function RoadmapJLPT() {
       !roadmapAccess.enabled ||
       roadmapAccess.isPending ||
       autoTriggeredRef.current ||
-      generateMutation.isPending
+      generation.isRunning
     ) {
       return;
     }
@@ -169,7 +141,7 @@ export default function RoadmapJLPT() {
     setSearchParams(nextParams, { replace: true });
 
     if (aiEligible && !roadmapAccess.hasActiveAiPath) {
-      generateMutation.mutate();
+      generation.start();
     }
   }, [
     triggerGenerate,
@@ -179,7 +151,7 @@ export default function RoadmapJLPT() {
     aiEligible,
     searchParams,
     setSearchParams,
-    generateMutation,
+    generation,
   ]);
 
   useEffect(() => {
@@ -189,10 +161,35 @@ export default function RoadmapJLPT() {
     }
   }, [location.hash, roadmapAccess.hasActiveAiPath]);
 
-  const aiUsesRemaining = studyAccess?.data?.learningPathUsesRemaining;
+  const roadmapQuotaInfo = resolveFeatureAiQuota(studyAccess?.data, 'AI_LEARNING_PATH', 'learning_path');
+  const aiUsesRemaining = roadmapQuotaInfo?.remaining;
+  const aiRoadmapCost = roadmapQuotaInfo?.cost ?? 1;
+  const aiPath = roadmapAccess.hasActiveAiPath || roadmapAccess.hasDraftAiPreview ? roadmapAccess.latestPath : null;
+  const aiTree = useMemo(
+    () => (aiPath ? buildAiRoadmapTree(aiPath, { targetLevelLabel: preferredLevel }) : null),
+    [aiPath, preferredLevel],
+  );
+  // AI Stage Detail (?stage=phase-N): like /roadmap/stages/:id it replaces the page header and tabs.
+  const aiStageId = readRoadmapView(searchParams).stageId;
+  const aiStageView = activeMode === 'AI_PERSONALIZED' && aiEligible && !setupIncomplete
+    && Boolean(aiStageId && aiTree?.branches.some((branch) => branch.id === aiStageId));
+  const aiPanel = aiPath ? (
+    <AiLearningPathPanel
+      path={aiPath}
+      tree={aiTree}
+      targetLevelLabel={preferredLevel}
+      setLatestPath={setLatestPath}
+      refetchPath={roadmapAccess.refetch}
+      onUpdateAi={generation.start}
+      updatingAi={generation.isRunning}
+      onShowUpdateProgress={generation.reopen}
+      aiCost={aiRoadmapCost}
+      aiUsesRemaining={aiUsesRemaining}
+    />
+  ) : null;
 
   return (
-    <LearnerShell pathname={pathname} breadcrumb={tr('Lộ trình của tôi')}>
+    <LearnerShell pathname={pathname} breadcrumb={aiStageView ? tr('Chi tiết chặng') : tr('Lộ trình của tôi')}>
       <main
         data-page="RoadmapJLPT"
         data-setup-stage={roadmapAccess.setupStage}
@@ -212,6 +209,8 @@ export default function RoadmapJLPT() {
               retrying={roadmapAccess.isFetching}
             />
           </Card>
+        ) : aiStageView ? (
+          aiPanel
         ) : setupIncomplete ? (
           <>
             <IllustratedPageHeader
@@ -253,8 +252,9 @@ export default function RoadmapJLPT() {
               onActivateStandard={standardEligible ? handleActivateStandard : undefined}
               activatingStandard={roadmapAccess.activatingStandardRoadmap}
               activateStandardError={roadmapAccess.activateStandardError}
-              onGenerateAi={aiEligible ? () => generateMutation.mutate() : undefined}
-              generatingAi={generateMutation.isPending}
+              onGenerateAi={aiEligible ? generation.start : undefined}
+              generatingAi={generation.isRunning}
+              aiQuota={roadmapQuotaInfo}
             />
           </>
         ) : (
@@ -272,14 +272,6 @@ export default function RoadmapJLPT() {
                   {preferredLevel && (
                     <Badge tone="brand" size="sm" icon={false}>
                       {trf('Mục tiêu JLPT {0}', { 0: preferredLevel })}
-                    </Badge>
-                  )}
-                  <Badge tone="neutral" size="sm" icon={false}>
-                    {activeMode === 'AI_PERSONALIZED' ? tr('Lộ trình cá nhân hóa AI') : tr('Lộ trình hệ thống đề xuất')}
-                  </Badge>
-                  {aiEligible && activeMode === 'AI_PERSONALIZED' && Number.isFinite(Number(aiUsesRemaining)) && (
-                    <Badge tone={aiUsesRemaining > 0 ? 'success' : 'warning'} size="sm" icon={false}>
-                      {trf('Lượt tạo lộ trình AI: {0}', { 0: aiUsesRemaining })}
                     </Badge>
                   )}
                 </>
@@ -331,7 +323,7 @@ export default function RoadmapJLPT() {
                   targetLevelName={preferredLevel}
                   onBackToStandard={() => setSelectedMode('STANDARD')}
                 />
-              ) : roadmapAccess.isPending && !generateMutation.isPending ? (
+              ) : roadmapAccess.isPending && !generation.isRunning ? (
                 <Card className="mb-5">
                   <SakuraLoader variant="section" context="roadmap" label={tr('Đang kiểm tra lộ trình AI của bạn')} delay={120} />
                 </Card>
@@ -351,19 +343,15 @@ export default function RoadmapJLPT() {
                     flow={roadmapAccess}
                     targetLevelName={preferredLevel}
                     latestAttemptId={roadmapAccess.placementStatus?.latestCompletedAttemptId}
-                    generating={generateMutation.isPending}
-                    generateError={generateMutation.error}
-                    onGenerateAi={() => generateMutation.mutate()}
+                    generating={generation.isRunning}
+                    onGenerateAi={generation.start}
+                    onShowProgress={generation.isRunning && !generation.dialogOpen ? generation.reopen : undefined}
+                    aiQuota={roadmapQuotaInfo}
                     headingAs="h2"
                   />
                 </Card>
               ) : (
-                <>
-                  {roadmapAccess.hasActiveAiPath && (
-                    <AiJourney latestPath={roadmapAccess.latestPath} targetLevel={preferredLevel} />
-                  )}
-                  <AiLearningPathPanel targetLevelLabel={preferredLevel} />
-                </>
+                aiPanel
               )
             ) : (
               <StandardAssessmentRoadmap />
@@ -371,6 +359,20 @@ export default function RoadmapJLPT() {
           </>
         )}
       </main>
+      <RikiGenerationDialog
+        open={generation.dialogOpen && generation.phase !== 'idle'}
+        phase={generation.phase}
+        status={generation.status}
+        failure={generation.failure}
+        isPreview={generation.isPreview}
+        planDays={generation.result?.planDurationDays ?? generation.status?.planDurationDays}
+        targetLevelName={preferredLevel}
+        canMinimize={generation.canMinimize}
+        onMinimize={generation.minimize}
+        onRetry={generation.start}
+        onExplore={handleExploreGeneratedPath}
+        onDismiss={generation.dismiss}
+      />
     </LearnerShell>
   );
 }

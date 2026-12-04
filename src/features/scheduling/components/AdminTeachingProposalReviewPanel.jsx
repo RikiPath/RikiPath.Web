@@ -1139,13 +1139,15 @@ export default function AdminTeachingProposalReviewPanel({
                 )}
 
                 {(detail.status === 'OpenedClass' || detail.status === 'Approved') && detail.linkedCohortId && (
-                  <Link
+                  <Button
+                    as={Link}
                     to={`/admin/study-courses/?cohortId=${detail.linkedCohortId}`}
-                    className="inline-flex h-8.5 items-center gap-1 rounded-xl bg-rp-brand-pressed px-3 text-xs font-semibold text-white transition-colors hover:bg-rp-brand-strong"
+                    variant="primary"
+                    size="sm"
+                    iconRight={ArrowUpRight}
                   >
-                    <span>{tr('Xem lớp trong Lớp học & ghi danh')}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
+                    {tr('Xem lớp trong Lớp học & ghi danh')}
+                  </Button>
                 )}
               </div>
             )}
@@ -1486,7 +1488,7 @@ export default function AdminTeachingProposalReviewPanel({
                   type="button"
                   size="md"
                   data-testid="confirm-decision-submit-btn"
-                  variant={decisionModal?.decision === 'Reject' ? 'danger' : 'warning'}
+                  variant={decisionModal?.decision === 'Reject' ? 'danger' : 'primary'}
                   loading={reviewMutation.isPending}
                   onClick={submitDecision}
                 >

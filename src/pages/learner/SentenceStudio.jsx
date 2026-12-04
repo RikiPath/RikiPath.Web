@@ -16,6 +16,7 @@ import {
 import { ControlGroup, CounterPill, IllustratedPageHeader, LevelTabs, SUPPORTED_JLPT_LEVELS } from '@/features/learner-ui';
 import { notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import { getCertificateTypes, getLevelsByCertificate } from '@/features/learning-path/api/certificateApi.js';
 import { getPracticeLevelId } from '@/features/practice/api/practiceGradingApi.js';
 import { submitPracticeWriting } from '@/features/practice/api/practiceSubmissionApi.js';
@@ -43,9 +44,9 @@ export default function SentenceStudio() {
   const subscription = studyAccess.data;
   // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
   const temporaryAiAccess = studyAccess.featureByCode?.AI_WRITING?.accessSource === 'TEST_FREE';
-  const writingQuota = subscription
-    ? (Number(subscription.writingUsesRemaining ?? 0) + Number(subscription.aiGradingUsesRemaining ?? 0))
-    : null;
+  const writingQuotaInfo = resolveFeatureAiQuota(subscription, 'AI_WRITING', 'writing');
+  const writingQuota = writingQuotaInfo ? writingQuotaInfo.remaining : null;
+  const writingCost = writingQuotaInfo ? writingQuotaInfo.cost : 1;
 
   const levelsQuery = useQuery({
     queryKey: ['jlpt-certificate-levels'],
@@ -123,7 +124,7 @@ export default function SentenceStudio() {
               </Button>
               {!temporaryAiAccess && writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
-                  {trf('Lượt AI viết: {0}', { 0: writingQuota })}
+                  {trf('Lượt AI còn lại: {0}', { 0: writingQuota })}
                 </CounterPill>
               )}
               <Button as={Link} to="/ai-scoring/" variant="secondary" size="md" icon={History}>
@@ -143,11 +144,11 @@ export default function SentenceStudio() {
                 state={{ from: { pathname }, requiredFeatureLabel: tr('Chấm bài viết AI') }}
                 className="rp-link text-xs font-semibold"
               >
-                {tr('Mua gói ngay')}
+                {tr('Bổ sung lượt AI')}
               </Link>
             }
           >
-            {tr('Bạn đã hết lượt chấm viết AI. Hãy nạp thêm lượt để nhận phân tích chi tiết cho bài nộp mới.')}
+            {tr('Bạn không đủ lượt AI để thực hiện thao tác này.')}
           </Banner>
         )}
 
@@ -211,7 +212,7 @@ export default function SentenceStudio() {
                 loading={submit.isPending}
                 onClick={() => submit.mutate()}
               >
-                {submit.isPending ? tr('Đang chấm…') : tr('Nộp bài')}
+                {submit.isPending ? tr('Đang chấm…') : trf('Chấm bài viết · {0} lượt AI', { 0: writingCost })}
               </Button>
             </div>
           </Card>

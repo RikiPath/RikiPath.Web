@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Flame, Sparkles, Trophy, X } from 'lucide-react';
 import { useLocale } from '@/locales/locale.js';
 import { cx } from './cx.js';
-import { Badge, Card, ProgressBar } from './core.jsx';
+import { Badge, Card, IconButton, ProgressBar } from './core.jsx';
 import {
   markCelebratedOnce,
   prefersReducedMotion,
@@ -323,15 +323,15 @@ export function CelebrationScene({
       <SakuraPetalEffect active={playMotion} density={isFullscreen || isOverlay ? 'hero' : 'card'} />
 
       {dismiss && (
-        <button
-          type="button"
-          onClick={dismiss}
-          title={skipLabel || tr('Đóng')}
-          aria-label={skipLabel || tr('Đóng')}
-          className="rp-focus absolute top-3.5 right-3.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-rp-line/90 bg-white/90 text-rp-text-2 transition-colors hover:border-rp-brand-border hover:bg-rp-brand-tint/40 hover:text-rp-brand-strong"
-        >
-          <X aria-hidden="true" className="h-4 w-4" />
-        </button>
+        <div className="absolute top-3.5 right-3.5 z-10">
+          <IconButton
+            label={skipLabel || tr('Đóng')}
+            icon={X}
+            size="sm"
+            variant="outline"
+            onClick={dismiss}
+          />
+        </div>
       )}
 
       <div className={cx('relative z-[1] p-5 sm:p-6', (isFullscreen || isOverlay) && 'text-center')}>

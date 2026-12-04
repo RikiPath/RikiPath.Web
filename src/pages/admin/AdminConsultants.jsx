@@ -445,19 +445,23 @@ export default function AdminConsultants({ fillHeight = false } = {}) {
         footer={
           detailMentor && (
             <div className="flex flex-wrap justify-between gap-2">
-              <Link
+              <Button
+                as={Link}
                 to={`/admin/mentor-verifications/?mentorId=${detailMentor.id}`}
-                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input border border-rp-line bg-white px-3.5 text-sm font-medium text-rp-text hover:border-rp-brand-border"
+                variant="secondary"
+                size="md"
               >
                 {tr('Mở hồ sơ xét duyệt')}
-              </Link>
-              <Link
+              </Button>
+              <Button
+                as={Link}
                 to="/admin/mentor-qualifications/"
-                className="rp-focus inline-flex h-10 items-center gap-1.5 rounded-rp-input bg-rp-brand-strong px-4 text-sm font-semibold text-white"
+                variant="primary"
+                size="md"
+                icon={GraduationCap}
               >
-                <GraduationCap className="h-4 w-4" />
-                <span>{tr('Phân quyền JLPT')}</span>
-              </Link>
+                {tr('Phân quyền JLPT')}
+              </Button>
             </div>
           )
         }

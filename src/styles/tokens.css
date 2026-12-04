@@ -729,6 +729,63 @@ input[type='search']::-webkit-search-results-decoration {
   background: transparent;
 }
 
+/* Split table body viewport: vertical and horizontal scrolling stays strictly inside Body while fixed Header & Footer frame it. */
+.rp-table-body-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rp-scrollbar-thumb) var(--rp-scrollbar-track);
+}
+
+.rp-table-body-scroll::-webkit-scrollbar {
+  width: var(--rp-scrollbar-size);
+  height: var(--rp-scrollbar-size);
+}
+
+.rp-table-body-scroll::-webkit-scrollbar-track {
+  background: var(--rp-scrollbar-track);
+  border-radius: 9999px;
+}
+
+.rp-table-body-scroll::-webkit-scrollbar-thumb {
+  background: var(--rp-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.rp-table-body-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--rp-scrollbar-thumb-hover);
+}
+
+.rp-table-body-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Zero-height sizing mirror inside body table so intrinsic column widths factor in both header labels and body cells without extra vertical space. */
+.rp-table-sizing-head th {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-top-width: 0 !important;
+  border-bottom-width: 0 !important;
+  line-height: 0 !important;
+  font-size: 13px;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+
+.rp-table-sizing-head .rp-table-sizing-cell {
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  pointer-events: none;
+}
+
 @layer components {
   /* Standardized full-width white surface card for page-level Empty & Error states */
   .rp-state-card {
@@ -1798,26 +1855,7 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
   text-shadow: 0 4px 0 #D9601A, 0 10px 22px rgba(255, 122, 26, 0.25);
 }
 .rp-streak-activity { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease; }
-.rp-streak-activity:hover { transform: translateY(-2px); border-color: #FFD59A; box-shadow: 0 4px 0 #F3E3C9; }
-.rp-streak-cta-shine { animation: rp-streak-cta-shine 2600ms ease-in-out 900ms 3; }
-/* Dialog buttons: CTA lifts with a warm glow on hover and presses into its 3D edge; "Äá»ƒ sau" gets a soft pill. */
-.rp-streak-cta {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, filter 180ms ease;
-}
-.rp-streak-cta:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06) saturate(1.05);
-  box-shadow: 0 7px 0 #D9601A, 0 16px 28px -10px rgba(255, 122, 26, 0.55);
-}
-.rp-streak-cta:hover .rp-streak-cta-shine { animation: rp-streak-cta-shine 900ms ease-out 1; }
-.rp-streak-cta:active {
-  transform: translateY(3px);
-  filter: brightness(0.98);
-  box-shadow: 0 2px 0 #D9601A, 0 6px 12px -8px rgba(255, 122, 26, 0.45);
-}
-.rp-streak-later { transition: background-color 180ms ease, color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
-.rp-streak-later:hover { background-color: #F3EFEA; color: #14213D; transform: translateY(-1px); }
-.rp-streak-later:active { transform: translateY(0); background-color: #ECE5DD; }
+.rp-streak-activity:hover { transform: translateY(-2px); border-color: var(--color-rp-brand-border); box-shadow: var(--shadow-rp-sm, 0 4px 12px -6px rgba(25, 35, 55, 0.12)); }
 /* Learning Moment dialog: mascot floats gently; a short, finite Sakura petal burst for major moments. */
 .rp-moment-mascot { animation: rp-moment-float 3200ms ease-in-out 800ms infinite; }
 @keyframes rp-moment-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
@@ -1836,11 +1874,9 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 /* Scrollable only when the screen is really short â€” never shows a scrollbar track. */
 .rp-no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .rp-no-scrollbar::-webkit-scrollbar { display: none; }
-@keyframes rp-streak-cta-shine { 0% { transform: translateX(0) skewX(-20deg); } 45%, 100% { transform: translateX(420%) skewX(-20deg); } }
 @media (prefers-reduced-motion: reduce) {
   .rp-streak-dialog-in, .rp-flame-enter, .rp-flame-body, .rp-flame-core, .rp-flame-shadow, .rp-hourglass,
-  .rp-sparkle, .rp-today-ring, .rp-today-done, .rp-streak-cta-shine { animation: none !important; }
-  .rp-streak-cta, .rp-streak-cta:hover, .rp-streak-cta:active, .rp-streak-later, .rp-streak-later:hover { transition: none; transform: none; }
+  .rp-sparkle, .rp-today-ring, .rp-today-done { animation: none !important; }
   .rp-sparkle { opacity: 0; }
   .rp-streak-activity, .rp-streak-activity:hover { transition: none; transform: none; }
 }
@@ -1984,6 +2020,25 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
 .rp-app-shell-viewport {
   height: 100dvh;
   overflow: hidden;
+}
+
+@media (min-width: 1024px) and (min-height: 540px) {
+  .rp-workspace-viewport-locked {
+    height: calc(100dvh - var(--spacing-rp-topbar));
+    overflow: hidden;
+  }
+
+  .rp-table-fill-card {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .rp-table-fill-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: none;
+  }
 }
 
 .rp-main-scroll {

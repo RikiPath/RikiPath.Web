@@ -262,7 +262,7 @@ export default function SrsCardLibraryTab({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Badge tone={typeNormalized === 'Kanji' ? 'lavender' : 'neutral'} size="sm" icon={false}>
+                      <Badge tone={typeNormalized === 'Kanji' ? 'brand' : 'neutral'} size="sm" icon={false}>
                         {typeLabel}
                       </Badge>
                     </div>

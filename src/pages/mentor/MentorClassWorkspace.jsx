@@ -1796,20 +1796,32 @@ export default function MentorClassWorkspace() {
                     </Button>
                   )}
                 <Tabs
-                  tabs={TABS.map((tab) => ({
-                    value: tab.id,
-                    label: tab.label,
-                    icon: tab.icon,
-                    count: tab.id === 'homework'
+                  tabs={TABS.map((tab) => {
+                    const supportPendingCount = (selectedCohort.openComplaintsCount || 0)
+                      + selectedCohort.approvedRetakeRequests.filter((r) => !r.mentorSupportPlan).length;
+                    const count = tab.id === 'homework'
                       ? (submittedHomeworkCount || undefined)
                       : tab.id === 'learners'
                         // Actionable only: completed sessions still needing "Điểm danh bổ sung" (never learner totals).
                         ? (selectedCohort.pendingAttendanceCount || undefined)
                         : tab.id === 'support'
-                          ? ((selectedCohort.openComplaintsCount || 0)
-                            + selectedCohort.approvedRetakeRequests.filter((r) => !r.mentorSupportPlan).length) || undefined
-                          : undefined,
-                  }))}
+                          ? (supportPendingCount || undefined)
+                          : undefined;
+                    const countAriaLabel = !count
+                      ? undefined
+                      : tab.id === 'homework'
+                        ? trf('{0} bài tập chờ chấm điểm', { 0: count })
+                        : tab.id === 'learners'
+                          ? trf('{0} buổi học cần điểm danh', { 0: count })
+                          : trf('{0} mục hỗ trợ cần xử lý', { 0: count });
+                    return {
+                      value: tab.id,
+                      label: tab.label,
+                      icon: tab.icon,
+                      count,
+                      countAriaLabel,
+                    };
+                  })}
                   value={activeSection}
                   onChange={switchSection}
                   label={tr('Điều hướng không gian lớp')}

@@ -1,110 +1,170 @@
-import { useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CalendarDays, CheckCircle2, ChevronDown, Play, RotateCcw, Sparkles, TrendingUp } from 'lucide-react';
-import { useAuth } from '@/app/auth/authContext.js';
-import { errorMessage as formatApiError } from '@/api/apiErrors.js';
+import { ArrowRight, BarChart3, BookOpen, Info, Play, RotateCcw, Sparkles } from 'lucide-react';
 import {
   cancelLearningPathPreview,
   completeLearningPathDay,
   confirmLearningPathPreview,
-  getLatestLearningPath,
-  proposeLearningPath,
   startLearningPathDay,
 } from '@/features/learning-path/api/learningPathApi.js';
 import { invalidateLearnerSetupQueries } from '@/features/learning-path/useLearningPathAccess.js';
-import HorizontalAiRoadmapTree from '@/features/learning-path/components/HorizontalAiRoadmapTree.jsx';
+import {
+  readRoadmapView,
+  resolveCurrentPosition,
+  resolveStageSelection,
+  writeRoadmapView,
+} from '@/features/learning-path/roadmapNavigationModel.js';
+import RoadmapStageTree from '@/features/learning-path/components/RoadmapStageTree.jsx';
+import AiStageWorkspace from '@/features/learning-path/components/AiStageWorkspace.jsx';
+import AiAnalysisModal from '@/features/learning-path/components/AiAnalysisModal.jsx';
+import NextLearningCard from '@/features/learning-journey/components/NextLearningCard.jsx';
+import RoadmapProgressCard from '@/features/learning-journey/components/RoadmapProgressCard.jsx';
+import { RoadmapOverviewLayout } from '@/features/learning-journey/components/StageDetailLayout.jsx';
+import { toAiJourneyStageView } from '@/features/learning-journey/journeyModel.js';
+import { lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
 import { getStudyStreak } from '@/features/progress/api/analyticsApi.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
-import { WebClayIcon } from '@/features/learner-ui';
 import {
-  AchievementCard,
-  Badge,
   Banner,
   Button,
-  Card,
   CelebrationScene,
   CompletionSummary,
-  SakuraLoader,
+  confirmAction,
+  formatDate,
   notify,
   resolveLessonCelebrationTier,
-  shouldPlayCelebration,
-  Collapsible,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
-function isPlanOrQuotaError(error) {
-  const code = error?.data?.errorCode || error?.errorCode || '';
+function scrollPanelIntoView() {
+  window.requestAnimationFrame(() => {
+    const panel = document.getElementById('ai-roadmap-panel');
+    if (!panel) return;
+    if (panel.getBoundingClientRect().top < 0) {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      panel.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    }
+  });
+}
+
+/** "Hôm nay nên học gì?" for the AI roadmap: the current plan day, its stage progress and start / continue. */
+function AiTodayCard({ tree, position, isDraftPreview, onOpenDay, onStartDay, startingDay, targetLevelLabel }) {
+  const { tr, trf } = useLocale();
+  const navigate = useNavigate();
+  const stage = tree.branches.find((branch) => branch.id === position?.stageId) || null;
+  const day = stage?.days.find((item) => Number(item.day) === Number(position?.dayNumber)) || null;
+
+  if (tree.goal.isCompleted) {
+    return (
+      <NextLearningCard
+        step={{ kind: 'checkpoint', title: tr('Bạn đã hoàn thành toàn bộ lộ trình học!'), meta: [tr('Đã về đích')] }}
+        actions={(
+          <Button as={Link} to="/mock-tests/" variant="primary" size="md" iconRight={ArrowRight}>
+            {targetLevelLabel ? trf('Làm đề thi thử JLPT {0}', { 0: formatJlptLevel(targetLevelLabel) }) : tr('Làm đề thi thử JLPT')}
+          </Button>
+        )}
+      />
+    );
+  }
+
+  const firstLesson = day ? (day.normalizedLessons || []).find((lesson) => lesson.lessonId != null) || null : null;
+  const lessonTo = firstLesson ? lessonPlayerPath(firstLesson.lessonId, { from: 'ai', stageId: stage.id, day: day.day }) : null;
+  const minutes = Number(day?.coreStudyMinutes) || 0;
+  const lessonCount = (day?.normalizedLessons || []).length;
+  const stageTotal = stage?.days.length || 0;
+  const stageDone = stage ? stage.days.filter((item) => item.status === 'completed').length : 0;
+
+  const handleStart = async () => {
+    try {
+      await onStartDay(day.day);
+    } catch {
+      return;
+    }
+    if (lessonTo) navigate(lessonTo);
+    else onOpenDay(stage.id, day.day);
+  };
+
+  const primaryAction = !day || isDraftPreview ? null
+    : day.status === 'ready' ? (
+      <Button variant="primary" size="md" icon={Play} loading={startingDay === day.day} onClick={handleStart}>
+        {tr('Bắt đầu học')}
+      </Button>
+    ) : day.status === 'active' && lessonTo ? (
+      <Button as={Link} to={lessonTo} variant="primary" size="md" icon={Play}>
+        {tr('Tiếp tục học')}
+      </Button>
+    ) : null;
+
   return (
-    error?.status === 403 ||
-    ['AI_CREDIT_REQUIRED', 'SELF_STUDY_PACKAGE_REQUIRED', 'LEARNING_PATH_PACKAGE_REQUIRED', 'SUBSCRIPTION_REQUIRED'].includes(code)
+    <NextLearningCard
+      step={day ? {
+        kind: lessonCount > 1 ? 'day' : 'lesson',
+        title: (lessonCount === 1 && firstLesson?.title) || day.title || trf('Ngày {0}', { 0: day.day }),
+        meta: [
+          trf('Chặng {0} · Ngày {1}', { 0: stage.index + 1, 1: day.day }),
+          lessonCount > 1 ? trf('{0} bài học', { 0: lessonCount }) : null,
+          minutes > 0 ? trf('{0} phút', { 0: minutes }) : null,
+        ],
+        reason: day.focus || null,
+      } : null}
+      emptyMessage={tr('Lộ trình này chưa có chặng học nào.')}
+      progress={stageTotal > 0 ? {
+        label: tr('Tiến độ chặng'),
+        completed: stageDone,
+        total: stageTotal,
+        valueLabel: trf('{0}/{1} ngày', { 0: stageDone, 1: stageTotal }),
+      } : null}
+      actions={primaryAction}
+    />
   );
 }
 
-function isPlacementRequiredError(error) {
-  const code = error?.data?.errorCode || error?.errorCode || '';
-  return ['PLACEMENT_REQUIRED', 'STANDARD_ROADMAP_PLACEMENT_REQUIRED', 'PLACEMENT_TEST_REQUIRED'].includes(code);
-}
-
-export default function AiLearningPathPanel({ targetLevelLabel }) {
+/**
+ * AI personalised roadmap: Overview (stage tree, then "Tiến độ của tôi" | "Hôm nay nên học gì?") ↔ Stage view
+ * (week → day → lesson). The view lives in the URL (`?stage=phase-N&day=D`), so reload, browser back
+ * and returning from the Lesson Player all land on the same stage and day; switching stage, week or day
+ * never refetches — the whole plan is already in the query cache.
+ */
+export default function AiLearningPathPanel({
+  path,
+  tree,
+  targetLevelLabel,
+  setLatestPath,
+  refetchPath,
+  onUpdateAi,
+  updatingAi = false,
+  onShowUpdateProgress,
+  aiCost = 1,
+  aiUsesRemaining,
+}) {
   const { tr, trf } = useLocale();
-  const { isAuthenticated, isLearner, session, user } = useAuth();
-  const userId = user?.userId;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [previewPath, setPreviewPath] = useState(null);
-  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [dayCelebration, setDayCelebration] = useState(null);
-  const autoTriggeredRef = useRef(false);
 
-  const enabled = isAuthenticated && isLearner && !session?.isPreview;
-
-  const latestQuery = useQuery({
-    queryKey: ['ai-learning-path', userId],
-    queryFn: async () => {
-      try {
-        return await getLatestLearningPath();
-      } catch (err) {
-        if (err?.status === 404) return null;
-        throw err;
-      }
-    },
-    enabled,
-    retry: false,
-  });
+  const position = useMemo(() => resolveCurrentPosition(tree), [tree]);
+  const view = readRoadmapView(searchParams);
+  const selection = view.stageId ? resolveStageSelection(tree, view) : null;
+  const isDraftPreview = String(path?.status ?? '').toUpperCase() === 'DRAFT';
 
   const streakQuery = useQuery({
     queryKey: ['learner', 'study-streak'],
     queryFn: getStudyStreak,
-    enabled,
+    enabled: Boolean(dayCelebration),
     retry: false,
   });
 
-  const proposeMutation = useMutation({
-    mutationFn: () => proposeLearningPath({}),
-    onSuccess: (res) => {
-      if (res?.preview) {
-        setPreviewPath(res.preview);
-        notify.info(tr('Đã tạo bản xem trước lộ trình AI.'), '', {
-          key: 'ai-path-propose',
-        });
-      } else if (res?.active) {
-        setPreviewPath(null);
-        queryClient.setQueryData(['ai-learning-path', userId], res.active);
-        notify.success(tr('Lộ trình cá nhân hóa AI đã sẵn sàng!'), '', { key: 'ai-path-propose' });
-      }
-      void invalidateLearnerSetupQueries(queryClient);
-    },
-    onError: (err) => {
-      notify.apiError(err, tr('Chưa tạo được lộ trình học AI'), { key: 'ai-path-propose' });
-    },
-  });
+  const applyUpdatedPath = (updated) => {
+    if (updated?.pathId) setLatestPath?.(updated);
+    else void refetchPath?.();
+  };
 
   const confirmMutation = useMutation({
     mutationFn: (pathId) => confirmLearningPathPreview(pathId),
     onSuccess: (confirmed) => {
-      setPreviewPath(null);
-      queryClient.setQueryData(['ai-learning-path', userId], confirmed);
+      setLatestPath?.(confirmed);
       void invalidateLearnerSetupQueries(queryClient);
       notify.success(tr('Đã áp dụng lộ trình học mới!'), '', { key: 'ai-path-confirm' });
     },
@@ -114,7 +174,7 @@ export default function AiLearningPathPanel({ targetLevelLabel }) {
   const cancelPreviewMutation = useMutation({
     mutationFn: (previewId) => cancelLearningPathPreview(previewId),
     onSuccess: () => {
-      setPreviewPath(null);
+      void refetchPath?.();
       notify.info(tr('Đã giữ nguyên lộ trình hiện tại.'), '', { key: 'ai-path-cancel' });
     },
     onError: (err) => notify.apiError(err, tr('Không hủy được bản xem trước'), { key: 'ai-path-cancel' }),
@@ -122,315 +182,234 @@ export default function AiLearningPathPanel({ targetLevelLabel }) {
 
   const startDayMutation = useMutation({
     mutationFn: (day) => startLearningPathDay(day),
-    onSuccess: (updated) => {
-      if (updated?.pathId) {
-        queryClient.setQueryData(['ai-learning-path', userId], updated);
-      } else {
-        void latestQuery.refetch();
-      }
-    },
-    onError: (err) => notify.apiError(err, tr('Chưa bắt đầu được chặng học'), { key: 'ai-day-start' }),
+    onSuccess: applyUpdatedPath,
+    onError: (err) => notify.apiError(err, tr('Chưa bắt đầu được ngày học'), { key: 'ai-day-start' }),
   });
 
   const completeDayMutation = useMutation({
     mutationFn: (day) => completeLearningPathDay(day),
     onSuccess: (updated, day) => {
-      const nextPath = updated?.pathId ? updated : latestQuery.data;
-      if (updated?.pathId) {
-        queryClient.setQueryData(['ai-learning-path', userId], updated);
-      } else {
-        void latestQuery.refetch();
-      }
+      const nextPath = updated?.pathId ? updated : path;
+      applyUpdatedPath(updated);
       void queryClient.invalidateQueries({ queryKey: ['learner', 'study-streak'] });
-
       const schedules = nextPath?.dailySchedules || [];
       const phases = nextPath?.phases || [];
-      const completedCount = schedules.filter((d) => d.isCompleted).length || day;
+      const completedCount = schedules.filter((d) => d.isCompleted).length;
       const totalCount = schedules.length || nextPath?.totalStudyDays || 0;
       const finishedPhase = phases.find((p) => Number(p.endDay) === Number(day));
-      const tier = resolveLessonCelebrationTier({
-        completedLessons: completedCount,
-        totalLessons: totalCount,
-        stageCompleted: Boolean(finishedPhase),
-      });
-
       setDayCelebration({
-        tier,
-        day,
+        tier: resolveLessonCelebrationTier({ completedLessons: completedCount, totalLessons: totalCount, stageCompleted: Boolean(finishedPhase) }),
         phaseTitle: finishedPhase?.title || null,
         completedCount,
         totalCount,
       });
     },
-    onError: (err) => notify.apiError(err, tr('Chưa ghi nhận hoàn thành ngày học'), { key: 'ai-day-complete' }),
+    onError: (err) => {
+      const code = err?.errorCode || err?.data?.errorCode;
+      if (code === 'LEARNING_PATH_PRACTICE_PASS_REQUIRED') {
+        notify.warning(
+          tr('Chưa thể hoàn thành ngày học'),
+          tr('Hãy đạt bài kiểm tra nhanh của từng bài học trong ngày này rồi xác nhận lại.'),
+          { key: 'ai-day-complete' },
+        );
+        return;
+      }
+      notify.apiError(err, tr('Chưa ghi nhận hoàn thành ngày học'), { key: 'ai-day-complete' });
+    },
   });
 
-  // `?generateAi=1` is orchestrated strictly by `RoadmapJLPT` after prerequisite validation.
-  void autoTriggeredRef;
-  void searchParams;
-  void setSearchParams;
+  const startDay = (day) => startDayMutation.mutateAsync(day);
+  const startingDay = startDayMutation.isPending ? startDayMutation.variables : null;
+  const completingDay = completeDayMutation.isPending ? completeDayMutation.variables : null;
 
-  if (!enabled) return null;
+  // Stage changes are history entries (browser back returns to the overview); day/week moves replace.
+  const openStage = (stageId, dayNumber = null) => {
+    setSearchParams(writeRoadmapView(searchParams, { stageId, dayNumber }));
+    scrollPanelIntoView();
+  };
+  const selectDay = (dayNumber) => {
+    setSearchParams(writeRoadmapView(searchParams, { stageId: selection?.stage.id, dayNumber }), { replace: true });
+  };
+  const backToOverview = () => {
+    setSearchParams(writeRoadmapView(searchParams, {}));
+    scrollPanelIntoView();
+  };
 
-  const activePath = latestQuery.data;
-  const displayedPath = previewPath || (activePath?.status?.toUpperCase() === 'DRAFT' ? activePath : activePath);
-  const isDraftPreview = Boolean(previewPath || displayedPath?.status?.toUpperCase() === 'DRAFT');
-  const isGenerating = proposeMutation.isPending;
+  const handleUpdateAi = async () => {
+    if (updatingAi) {
+      onShowUpdateProgress?.();
+      return;
+    }
+    const ok = await confirmAction({
+      title: tr('Cập nhật lộ trình AI?'),
+      description: trf(
+        'Riki sẽ tạo một bản lộ trình mới từ kết quả đánh giá gần nhất và dùng {0} lượt AI. Lộ trình hiện tại vẫn được giữ cho đến khi bạn xác nhận áp dụng bản mới.',
+        { 0: aiCost },
+      ),
+      confirmLabel: tr('Cập nhật lộ trình'),
+      cancelLabel: tr('Để sau'),
+    });
+    if (ok) onUpdateAi?.();
+  };
 
-  if (latestQuery.isPending && !displayedPath && !isGenerating) {
-    return (
-      <Card id="ai-roadmap-panel" className="mb-5">
-        <SakuraLoader variant="section" context="roadmap" label={tr('Đang kiểm tra lộ trình AI của bạn')} delay={160} />
-      </Card>
-    );
-  }
+  if (!path) return null;
 
-  if (isGenerating) {
-    return (
-      <Card id="ai-roadmap-panel" className="mb-5 border-rp-line bg-white">
-        <div className="flex flex-col items-center gap-4 py-4 text-center sm:flex-row sm:text-left">
-          <div className="flex shrink-0 items-center justify-center rounded-2xl border border-rp-brand-border/60 bg-rp-brand-tint/40 p-4">
-            <WebClayIcon name="roadmap" size="lg" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-2">
-            <Badge tone="brand" icon={Sparkles} size="sm">
-              {tr('Lộ trình cá nhân hóa AI')}
-            </Badge>
-            <h2 className="text-lg font-bold text-rp-text">
-              {tr('RikiPath đang chuẩn bị lộ trình dành riêng cho bạn…')}
-            </h2>
-            <p className="text-sm leading-6 text-rp-text-2">
-              {tr('Hệ thống đang phân tích kết quả đánh giá và sắp xếp chặng học theo mục tiêu và quỹ thời gian thực tế của bạn.')}
-            </p>
-            <SakuraLoader variant="inline" size={18} context="roadmap" className="pt-1" />
-          </div>
-        </div>
-      </Card>
-    );
-  }
+  const stageViews = tree.branches.map((branch) => ({
+    ...toAiJourneyStageView(branch, { levelCode: targetLevelLabel }),
+    rangeLabel: branch.startDay != null && branch.endDay != null
+      ? trf('Ngày {0}–{1}', { 0: branch.startDay, 1: branch.endDay })
+      : null,
+    onSelect: () => openStage(branch.id),
+  }));
+  const currentStage = tree.branches.find((branch) => branch.id === position?.stageId) || null;
+  const firstDate = tree.branches[0]?.days?.[0]?.date || null;
+  const dailyMinutes = Number(path.dailyStudyMinutes) || 0;
+  const examLine = path.isAlternativePlan && path.planningExamDate
+    ? trf('Ngày thi đề xuất: {0}', { 0: formatDate(path.planningExamDate) })
+    : path.targetExamDate
+      ? trf('Ngày thi: {0}', { 0: formatDate(path.targetExamDate) })
+      : null;
+  const examRow = path.isAlternativePlan && path.planningExamDate
+    ? { label: tr('Ngày thi đề xuất'), value: formatDate(path.planningExamDate) }
+    : path.targetExamDate
+      ? { label: tr('Ngày thi'), value: formatDate(path.targetExamDate) }
+      : null;
+  const remaining = Number(aiUsesRemaining);
+  const canAfford = !Number.isFinite(remaining) || remaining >= aiCost;
 
-  const proposeError = proposeMutation.error;
-  if (proposeError) {
-    const quotaIssue = isPlanOrQuotaError(proposeError);
-    const placementIssue = isPlacementRequiredError(proposeError);
-    return (
-      <Card id="ai-roadmap-panel" className="mb-5 space-y-4">
+  return (
+    <div id="ai-roadmap-panel" className="mb-5 scroll-mt-4 space-y-4" data-roadmap-type="ai">
+      {path.isTestFixture && (
+        <Banner tone="warning" title={tr('Dữ liệu kiểm thử nội bộ')}>
+          {tr('Lộ trình này được tạo trong môi trường kiểm thử, không phải đề xuất của Riki AI. Nội dung ngày học chỉ dùng để kiểm tra hệ thống.')}
+        </Banner>
+      )}
+
+      {isDraftPreview && (
         <Banner
-          tone="danger"
-          title={tr('Chưa tạo được lộ trình học AI')}
+          tone="info"
+          title={tr('Bản xem trước lộ trình AI mới')}
           actions={(
             <div className="flex flex-wrap gap-2">
-              {quotaIssue && (
-                <Button as={Link} to="/plans/" variant="primary" size="sm">
-                  {tr('Mua gói ngay')}
-                </Button>
-              )}
-              {placementIssue && (
-                <Button as={Link} to="/app/placement-test/" variant="primary" size="sm">
-                  {tr('Làm bài đánh giá năng lực')}
-                </Button>
-              )}
-              {!quotaIssue && !placementIssue && (
-                <Button variant="secondary" size="sm" icon={RotateCcw} onClick={() => proposeMutation.mutate()}>
-                  {tr('Thử lại')}
-                </Button>
-              )}
+              <Button variant="primary" size="sm" loading={confirmMutation.isPending} onClick={() => confirmMutation.mutate(path.pathId)}>
+                {tr('Áp dụng lộ trình này')}
+              </Button>
+              <Button variant="secondary" size="sm" loading={cancelPreviewMutation.isPending} onClick={() => cancelPreviewMutation.mutate(path.pathId)}>
+                {tr('Giữ lộ trình hiện tại')}
+              </Button>
             </div>
           )}
         >
-          {formatApiError(proposeError, tr('Vui lòng kiểm tra lại bài đánh giá hoặc thử lại sau ít phút.'))}
+          {tr('Xem các chặng và lịch học mới bên dưới. Lộ trình hiện tại chỉ thay đổi khi bạn chọn áp dụng.')}
         </Banner>
-      </Card>
-    );
-  }
+      )}
 
-  if (!displayedPath) {
-    return (
-      <Card id="ai-roadmap-panel" className="mb-5 border-rp-line bg-white">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1.5">
-            <Badge tone="brand" icon={Sparkles} size="sm">
-              {tr('Lộ trình cá nhân hóa AI')}
-            </Badge>
-            <h2 className="text-base font-bold text-rp-text">
-              {tr('Xây dựng lộ trình học riêng từ kết quả đánh giá của bạn')}
-            </h2>
-            <p className="text-sm text-rp-text-2">
-              {tr('Chia thành từng chặng học và lịch ôn theo ngày phù hợp với mục tiêu JLPT hiện tại.')}
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            size="md"
-            icon={Sparkles}
-            iconRight={ArrowRight}
-            onClick={() => proposeMutation.mutate()}
-            className="rp-celebrate-cta-glow shrink-0"
-          >
-            {tr('Tạo lộ trình học của tôi với AI')}
-          </Button>
-        </div>
-      </Card>
-    );
-  }
-
-  const phases = Array.isArray(displayedPath.phases) ? displayedPath.phases : [];
-  const schedules = Array.isArray(displayedPath.dailySchedules) ? displayedPath.dailySchedules : [];
-  const completedDays = schedules.filter((d) => d.isCompleted).length;
-  const totalDays = schedules.length || displayedPath.totalStudyDays || 0;
-  const nextDay = schedules.find((d) => !d.isCompleted && (d.canStart || d.isStarted)) || schedules[0];
-  const pathKey = displayedPath.pathId ? `ai-path-${displayedPath.pathId}` : undefined;
-  const playPathReveal = pathKey ? shouldPlayCelebration(pathKey) : false;
-
-  const handleStartFirstStage = () => {
-    if (!nextDay) {
-      document.getElementById('self-study-roadmap-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
-    }
-    if (!nextDay.isStarted && !isDraftPreview) {
-      startDayMutation.mutate(nextDay.day);
-    }
-    document.getElementById(`ai-day-${nextDay.day}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-  };
-
-  return (
-    <div id="ai-roadmap-panel" className="mb-5 space-y-4">
-      {/* Compact supporting summary strip — keeps stats supportive so the horizontal branch tree leads */}
-      <Card className="border-rp-brand-border/80 bg-rp-brand-tint/55 p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3.5">
-            <WebClayIcon name="roadmap" size="lg" tone="sakura" hover className="-my-1 hidden sm:inline-flex" />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="brand" icon={Sparkles} size="sm">
-                  {isDraftPreview ? tr('Đề xuất lộ trình AI mới') : tr('Lộ trình cá nhân hóa AI')}
-                </Badge>
-                {targetLevelLabel && (
-                  <Badge tone="neutral" size="sm" icon={false}>
-                    {formatJlptLevel(targetLevelLabel)}
-                  </Badge>
-                )}
-                {displayedPath.dailyStudyMinutes > 0 && (
-                  <Badge tone="neutral" icon={CalendarDays} size="sm">
-                    {trf('{0} phút / ngày', { 0: displayedPath.dailyStudyMinutes })}
-                  </Badge>
-                )}
-              </div>
-              <h2 className="text-lg font-extrabold text-rp-navy sm:text-xl">
-                {isDraftPreview
-                  ? tr('Lộ trình đề xuất mới đã sẵn sàng để xem trước')
-                  : tr('Lộ trình học của bạn đã sẵn sàng!')}
-              </h2>
-              <p className="max-w-3xl text-xs leading-5 text-rp-text-2 sm:text-sm sm:leading-6">
-                {displayedPath.summary || tr('RikiPath đã sắp xếp các chặng học theo đúng năng lực và quỹ thời gian của bạn.')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {isDraftPreview ? (
-              <>
-                <Button
-                  variant="primary"
-                  size="md"
-                  loading={confirmMutation.isPending}
-                  onClick={() => confirmMutation.mutate(displayedPath.pathId)}
-                >
-                  {tr('Áp dụng lộ trình này')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  loading={cancelPreviewMutation.isPending}
-                  onClick={() => cancelPreviewMutation.mutate(displayedPath.pathId)}
-                >
-                  {tr('Giữ lộ trình hiện tại')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="primary"
-                  size="md"
-                  icon={Play}
-                  iconRight={ArrowRight}
-                  className={playPathReveal ? 'rp-celebrate-cta-glow' : ''}
-                  loading={startDayMutation.isPending}
-                  onClick={handleStartFirstStage}
-                >
-                  {tr('Bắt đầu học ngay')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={Sparkles}
-                  onClick={() => proposeMutation.mutate()}
-                >
-                  {tr('Cập nhật lộ trình AI')}
-                </Button>
-              </>
-            )}
-            <button
-              type="button"
-              aria-expanded={insightsOpen}
-              aria-controls="ai-path-insights"
-              onClick={() => setInsightsOpen((v) => !v)}
-              className="rp-focus rp-press inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-rp-line bg-white px-3 text-xs font-semibold text-rp-text-2 hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong"
-            >
-              {insightsOpen ? tr('Ẩn phân tích AI') : tr('Xem phân tích AI')}
-              <ChevronDown aria-hidden="true" className="rp-disclosure-chevron h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <Collapsible open={insightsOpen} id="ai-path-insights">
-          <div className="mt-4 space-y-3 border-t border-rp-line pt-4">
-            <CompletionSummary
-              completedCount={completedDays}
-              totalCount={totalDays}
-              streakDays={Number(streakQuery.data?.currentStreakDays) || 0}
-              levelLabel={targetLevelLabel ? formatJlptLevel(targetLevelLabel) : undefined}
-              summaryText={displayedPath.feasibility}
-              className="bg-white"
-            />
-
-            {(displayedPath.strengths?.length > 0 || displayedPath.weaknesses?.length > 0) && (
-              <div className="grid gap-3 md:grid-cols-2">
-                {displayedPath.strengths?.length > 0 && (
-                  <AchievementCard
-                    tone="success"
-                    icon={CheckCircle2}
-                    label={tr('Điểm mạnh hiện tại')}
-                    detail={displayedPath.strengths.join(' · ')}
-                  />
-                )}
-                {displayedPath.weaknesses?.length > 0 && (
-                  <AchievementCard
-                    tone="brand"
-                    icon={TrendingUp}
-                    label={tr('Ưu tiên cải thiện')}
-                    detail={displayedPath.weaknesses.join(' · ')}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        </Collapsible>
-      </Card>
-
-      {/* CENTRAL HORIZONTAL BRANCHING ROADMAP TREE */}
-      {(phases.length > 0 || schedules.length > 0) && (
-        <HorizontalAiRoadmapTree
-          path={displayedPath}
+      {selection ? (
+        <AiStageWorkspace
+          tree={tree}
+          selection={selection}
           targetLevelLabel={targetLevelLabel}
           isDraftPreview={isDraftPreview}
-          animate={playPathReveal}
-          onStartDay={(day) => startDayMutation.mutate(day)}
+          onBack={backToOverview}
+          onSelectStage={(stageId) => openStage(stageId)}
+          onSelectDay={selectDay}
+          onStartDay={startDay}
           onCompleteDay={(day) => completeDayMutation.mutate(day)}
-          startDayMutation={startDayMutation}
-          completeDayMutation={completeDayMutation}
+          startingDay={startingDay}
+          completingDay={completingDay}
         />
+      ) : (
+        <div className="space-y-4" data-roadmap-view="overview">
+          {stageViews.length > 0 && (
+            <RoadmapStageTree
+              variant="ai"
+              title={tr('Các chặng của lộ trình AI')}
+              description={tr('Chọn một chặng để xem lịch học theo tuần và từng ngày.')}
+              stages={stageViews}
+              currentKey={position?.finished ? null : position?.stageId}
+              actions={isDraftPreview ? null : (
+                <>
+                  {!path.isTestFixture && (
+                    <Button variant="secondary" size="sm" icon={BarChart3} onClick={() => setAnalysisOpen(true)}>
+                      {tr('Xem phân tích AI')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={updatingAi ? RotateCcw : Sparkles}
+                    disabled={!updatingAi && !canAfford}
+                    onClick={handleUpdateAi}
+                    title={Number.isFinite(remaining) ? trf('Còn {0} lượt AI', { 0: remaining }) : undefined}
+                  >
+                    {updatingAi
+                      ? tr('Xem tiến trình cập nhật')
+                      : trf('Cập nhật lộ trình AI · {0} lượt', { 0: aiCost })}
+                  </Button>
+                </>
+              )}
+              goal={{
+                reached: tree.goal.isCompleted,
+                title: targetLevelLabel ? trf('JLPT {0}', { 0: formatJlptLevel(targetLevelLabel) }) : tr('Mục tiêu JLPT'),
+                lines: [
+                  tree.stats.totalDays > 0 ? trf('{0} ngày học', { 0: tree.stats.totalDays }) : null,
+                  examLine,
+                ],
+                action: { to: '/mock-tests/', label: 'Làm đề thi thử JLPT' },
+              }}
+            />
+          )}
+
+          {tree.branches.length > 0 && (
+            <RoadmapOverviewLayout
+              progress={(
+                <RoadmapProgressCard
+                  completed={tree.stats.completedDays}
+                  total={tree.stats.totalDays}
+                  countLabel={tree.stats.totalDays > 0 ? trf('{0}/{1} ngày học', { 0: tree.stats.completedDays, 1: tree.stats.totalDays }) : null}
+                  positionLabel={tree.goal.isCompleted
+                    ? tr('Đã hoàn thành lộ trình')
+                    : currentStage ? trf('Đang ở chặng {0}', { 0: currentStage.index + 1 }) : null}
+                  rows={[
+                    { label: tr('Mục tiêu'), value: targetLevelLabel ? `JLPT ${formatJlptLevel(targetLevelLabel)}` : null },
+                    { label: tr('Số chặng'), value: tree.branches.length || null },
+                    { label: tr('Nhịp học'), value: dailyMinutes > 0 ? trf('{0} phút/ngày', { 0: dailyMinutes }) : null },
+                    { label: tr('Bắt đầu'), value: firstDate ? formatDate(firstDate) : null },
+                    examRow,
+                  ]}
+                  footnote={!isDraftPreview && !canAfford && !updatingAi ? (
+                    <p className="flex flex-wrap items-center gap-1.5 text-rp-text-muted">
+                      <Info aria-hidden="true" className="h-3.5 w-3.5" />
+                      {tr('Bạn đã dùng hết lượt AI của gói hiện tại.')}
+                      <Link to="/plans/" className="rp-link font-semibold">{tr('Xem gói học')}</Link>
+                    </p>
+                  ) : null}
+                />
+              )}
+              today={(
+                <AiTodayCard
+                  tree={tree}
+                  position={position}
+                  isDraftPreview={isDraftPreview}
+                  onOpenDay={(stageId, dayNumber) => openStage(stageId, dayNumber)}
+                  onStartDay={startDay}
+                  startingDay={startingDay}
+                  targetLevelLabel={targetLevelLabel}
+                />
+              )}
+            />
+          )}
+
+          {tree.branches.length === 0 && (
+            <p className="flex items-center gap-2 rounded-rp-card border border-rp-line bg-rp-surface p-4 text-[13px] text-rp-text-muted">
+              <BookOpen aria-hidden="true" className="h-4 w-4" />
+              {tr('Lộ trình này chưa có chặng học nào.')}
+            </p>
+          )}
+        </div>
       )}
+
+      <AiAnalysisModal open={analysisOpen} onClose={() => setAnalysisOpen(false)} path={path} targetLevelLabel={targetLevelLabel} />
 
       <CelebrationScene
         open={Boolean(dayCelebration)}

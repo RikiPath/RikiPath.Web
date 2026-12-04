@@ -27,7 +27,13 @@ import AdminPlanGroupsPanel from '@/features/admin/plans/AdminPlanGroupsPanel.js
 import AdminPlanEditModal from '@/features/admin/plans/AdminPlanEditModal.jsx';
 import AdminFeaturePolicyPanel from '@/features/admin/plans/AdminFeaturePolicyPanel.jsx';
 import AdminPlansAuditPanel from '@/features/admin/plans/AdminPlansAuditPanel.jsx';
-import { PLAN_CATEGORY_OPTIONS, PLANS_AUDIT_SCOPE, groupAdminPlans } from '@/features/admin/plans/adminPlansModel.js';
+import {
+  PLAN_CATEGORY_OPTIONS,
+  PLANS_AUDIT_SCOPE,
+  extractLegacyAdminPlans,
+  groupAdminPlans,
+  isAiPackKind,
+} from '@/features/admin/plans/adminPlansModel.js';
 import { useLocale } from '@/locales/locale.js';
 
 const EMPTY_SUB_DRAFT = {
@@ -51,10 +57,6 @@ const EMPTY_SUB_DRAFT = {
 
 function collapseSpaces(value) {
   return String(value || '').trim().replace(/\s+/g, ' ');
-}
-
-function isCreditCategory(category) {
-  return Boolean(PLAN_CATEGORY_OPTIONS.find((o) => o.value === category)?.creditOnly);
 }
 
 function draftFromPlan(plan) {
@@ -129,6 +131,9 @@ export default function AdminPlansWorkspace() {
   const plans = useMemo(() => subQuery.data?.plans || [], [subQuery.data]);
   const features = useMemo(() => subQuery.data?.features || [], [subQuery.data]);
   const allGroups = useMemo(() => groupAdminPlans(plans), [plans]);
+  const legacyPlans = useMemo(() => extractLegacyAdminPlans(plans), [plans]);
+  const hasPlanFilters = Boolean(search.trim() || categoryFilter !== 'ALL' || statusFilter !== 'ALL');
+  const visibleLegacyPlans = hasPlanFilters ? [] : legacyPlans;
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -139,8 +144,11 @@ export default function AdminPlansWorkspace() {
       if (!q) return true;
       return String(p.name || '').toLowerCase().includes(q) || String(p.description || '').toLowerCase().includes(q);
     });
-    return groupAdminPlans(matching);
-  }, [plans, search, categoryFilter, statusFilter]);
+    return groupAdminPlans(matching, {
+      includeEmptyCanonical: !hasPlanFilters || (statusFilter === 'ALL' && !q),
+      categoryFilter,
+    });
+  }, [plans, search, categoryFilter, statusFilter, hasPlanFilters]);
 
   const subValidation = useMemo(() => {
     const errors = {};
@@ -156,20 +164,32 @@ export default function AdminPlansWorkspace() {
     if (!Number.isInteger(priceNum) || priceNum < 0) errors.price = tr('Giá bán phải là số nguyên VND không âm.');
     else if (subDraft.isActive && priceNum <= 0) errors.price = tr('Gói đang mở bán phải có giá lớn hơn 0 VND.');
 
-    const credit = isCreditCategory(subDraft.planCategory);
+    const aiPack = isAiPackKind(subDraft.planCategory);
     const durNum = Number(subDraft.durationDays);
-    if (credit) {
-      if (durNum !== 0) errors.durationDays = tr('Gói mua theo lượt AI có thời hạn cố định là 0 ngày.');
+    if (aiPack) {
+      if (!Number.isInteger(durNum) || durNum < 0 || durNum > 1095) {
+        errors.durationDays = tr('Thời hạn lượt AI phải từ 0 đến 1095 ngày.');
+      }
     } else if (!Number.isInteger(durNum) || durNum < 1 || durNum > 1095) {
       errors.durationDays = tr('Thời hạn gói phải từ 1 đến 1095 ngày.');
-    } else if (plans.some((p) => p.id !== subDraft.id && p.planCategory === subDraft.planCategory
-      && Number(p.durationDays) === durNum && Number(p.aiGradingQuota) === Number(subDraft.aiGradingQuota))) {
-      errors.durationDays = tr('Nhóm gói này đã có thời hạn và số lượt AI giống hệt. Vui lòng chọn thời hạn khác.');
     }
 
     const quotaNum = Number(subDraft.aiGradingQuota);
-    if (!Number.isInteger(quotaNum) || quotaNum < 0 || quotaNum > 5000) errors.aiGradingQuota = tr('Số lượt AI phải từ 0 đến 5000.');
-    else if (subDraft.planCategory !== 'self_study' && quotaNum < 1) errors.aiGradingQuota = tr('Gói kỹ năng hoặc lượt AI cần tối thiểu 1 lượt AI.');
+    if (!Number.isInteger(quotaNum) || quotaNum < 0 || quotaNum > 5000) {
+      errors.aiGradingQuota = tr('Số lượt AI phải từ 0 đến 5000.');
+    } else if (subDraft.planCategory !== 'self_study' && quotaNum < 1) {
+      errors.aiGradingQuota = tr('Gói AI hoặc gói kết hợp cần tối thiểu 1 lượt AI.');
+    }
+
+    if (!errors.durationDays && !errors.aiGradingQuota && plans.some((p) => (
+      Number(p.id) !== Number(subDraft.id)
+      && p.planCategory === subDraft.planCategory
+      && Number(p.durationDays) === durNum
+      && Number(p.aiGradingQuota) === quotaNum
+    ))) {
+      if (aiPack) errors.aiGradingQuota = tr('Nhóm Gói AI đã có lựa chọn cùng số lượt AI và thời hạn này.');
+      else errors.durationDays = tr('Nhóm gói này đã có thời hạn và số lượt AI giống hệt. Vui lòng chọn thời hạn khác.');
+    }
 
     const sortNum = Number(subDraft.sortOrder);
     if (!Number.isInteger(sortNum) || sortNum < 1) errors.sortOrder = tr('Thứ tự hiển thị phải từ 1 trở lên.');
@@ -218,15 +238,20 @@ export default function AdminPlansWorkspace() {
 
   function openCreateSubModal(category = 'self_study') {
     const nextOrder = plans.length > 0 ? Math.max(...plans.map((p) => Number(p.sortOrder) || 0)) + 1 : 1;
-    const credit = isCreditCategory(category);
+    const aiPack = isAiPackKind(category);
+    const existingCategoryFeatures = [...new Set(plans.filter((p) => p.planCategory === category).flatMap((p) => p.featureIds || []))];
+    const defaultFeatureIds = existingCategoryFeatures.length > 0
+      ? existingCategoryFeatures
+      : aiPack
+        ? features.filter((f) => String(f.category || '').toLowerCase() === 'ai_services').map((f) => f.id)
+        : [];
     setSubDraft({
       ...EMPTY_SUB_DRAFT,
       planCategory: category,
-      durationDays: credit ? '0' : EMPTY_SUB_DRAFT.durationDays,
-      aiGradingQuota: category !== 'self_study' ? '1' : EMPTY_SUB_DRAFT.aiGradingQuota,
+      durationDays: aiPack ? '0' : '30',
+      aiGradingQuota: category === 'self_study' ? '0' : '20',
       sortOrder: String(nextOrder),
-      // Start from the benefits the group's existing variants already grant (no hard-coded feature ids).
-      featureIds: [...new Set(plans.filter((p) => p.planCategory === category).flatMap((p) => p.featureIds || []))],
+      featureIds: defaultFeatureIds,
     });
     setSubOriginal(null);
     setSubSubmitted(false);
@@ -252,21 +277,27 @@ export default function AdminPlansWorkspace() {
       return;
     }
 
-    const credit = isCreditCategory(subDraft.planCategory);
+    const allowedFeatureIds = isAiPackKind(subDraft.planCategory)
+      ? subDraft.featureIds.filter((fid) => {
+        const feat = features.find((f) => f.id === fid);
+        return feat && String(feat.category || '').toLowerCase() === 'ai_services';
+      })
+      : subDraft.featureIds;
+
     saveSubMutation.mutate({
       id: subDraft.id,
       payload: {
         name: collapseSpaces(subDraft.name),
         description: subDraft.description.trim() || null,
         planCategory: subDraft.planCategory,
-        durationDays: credit ? 0 : Number(subDraft.durationDays),
+        durationDays: Number(subDraft.durationDays) || 0,
         price: Number(subDraft.price),
         aiGradingQuota: Number(subDraft.aiGradingQuota),
         sortOrder: Number(subDraft.sortOrder),
         isPopular: Boolean(subDraft.isPopular),
         isActive: Boolean(subDraft.isActive),
         expectedRevision: subDraft.revision ?? undefined,
-        featureIds: subDraft.featureIds,
+        featureIds: allowedFeatureIds,
         reason: subDraft.reason.trim() || null,
       },
     });
@@ -379,11 +410,12 @@ export default function AdminPlansWorkspace() {
           >
             {plans.length === 0 ? (
               <ContextualEmptyState variant="compact" illustration="certificate" title={tr('Chưa có gói học nào.')} description="" action={<Button size="sm" icon={Plus} onClick={() => openCreateSubModal()}>{tr('Thêm gói mới')}</Button>} />
-            ) : filteredGroups.length === 0 ? (
+            ) : filteredGroups.length === 0 && visibleLegacyPlans.length === 0 ? (
               <ContextualEmptyState variant="search" illustration="certificate" title={tr('Chưa có gói học phù hợp bộ lọc.')} description="" action={<Button size="sm" variant="outline" onClick={() => { setSearch(''); setCategoryFilter('ALL'); setStatusFilter('ALL'); }}>{tr('Xóa bộ lọc')}</Button>} />
             ) : (
               <AdminPlanGroupsPanel
                 groups={filteredGroups}
+                legacyPlans={visibleLegacyPlans}
                 features={features}
                 onEdit={openEditSubModal}
                 onCreateInGroup={openCreateSubModal}

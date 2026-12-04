@@ -19,6 +19,7 @@ import {
 import { ControlGroup, CounterPill } from '@/features/learner-ui';
 import { notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota, resolveUnifiedAiWallet } from '@/features/checkout/planGroups.js';
 import {
   getPracticeHistory,
   getPracticeSubmission,
@@ -49,11 +50,7 @@ export default function AIScoringResult() {
   const temporaryAiAccess = ['AI_WRITING', 'AI_SPEAKING'].some(
     (code) => studyAccess.featureByCode?.[code]?.accessSource === 'TEST_FREE',
   );
-  const totalAiQuota = subscription
-    ? (Number(subscription.writingUsesRemaining ?? 0) +
-       Number(subscription.speakingUsesRemaining ?? 0) +
-       Number(subscription.aiGradingUsesRemaining ?? 0))
-    : null;
+  const wallet = subscription ? resolveUnifiedAiWallet(subscription) : null;
 
   const historyQuery = useQuery({
     queryKey: ['practice-history', uid],
@@ -94,6 +91,11 @@ export default function AIScoringResult() {
   const detail = detailQuery.data;
   const grading = detail?.grading;
   const isSpeaking = String(detail?.type || '').toLowerCase() === 'speaking';
+  const activeQuotaInfo = detail
+    ? resolveFeatureAiQuota(subscription, isSpeaking ? 'AI_SPEAKING' : 'AI_WRITING', isSpeaking ? 'speaking' : 'writing')
+    : null;
+  const displayAiQuota = activeQuotaInfo ? activeQuotaInfo.remaining : (wallet ? wallet.unifiedRemaining : null);
+  const regradeCost = activeQuotaInfo ? activeQuotaInfo.cost : 1;
   const isQuotaError = Boolean(
     regrade.isError &&
       (regrade.error?.status === 403 ||
@@ -115,9 +117,9 @@ export default function AIScoringResult() {
           description={tr('Xem lại các bài đã nộp, tiêu chí đánh giá và yêu cầu chấm lại khi cần.')}
           actions={
             <ControlGroup>
-              {!temporaryAiAccess && totalAiQuota !== null && (
-                <CounterPill icon={Ticket} tone={totalAiQuota > 0 ? 'brand' : 'neutral'}>
-                  {trf('Lượt AI còn: {0}', { 0: totalAiQuota })}
+              {!temporaryAiAccess && displayAiQuota !== null && (
+                <CounterPill icon={Ticket} tone={displayAiQuota > 0 ? 'brand' : 'neutral'}>
+                  {trf('Lượt AI còn lại: {0}', { 0: displayAiQuota })}
                 </CounterPill>
               )}
               <Button as={Link} to="/sentence-studio/" variant="primary" size="md" icon={PenLine}>
@@ -382,7 +384,7 @@ export default function AIScoringResult() {
                       loading={regrade.isPending}
                       onClick={() => regrade.mutate()}
                     >
-                      {regrade.isPending ? tr('Đang chấm lại…') : tr('Chấm lại')}
+                      {regrade.isPending ? tr('Đang chấm lại…') : trf('Chấm lại · {0} lượt AI', { 0: regradeCost })}
                     </Button>
                   </div>
                 </div>

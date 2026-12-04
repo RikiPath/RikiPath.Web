@@ -143,7 +143,7 @@ function isCanRespond(item) {
 }
 
 function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, onRun }) {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -168,10 +168,6 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
   );
 
   const openCount = useMemo(() => rows.filter((item) => isCanRespond(item)).length, [rows]);
-  const respondedCount = useMemo(
-    () => rows.filter((item) => Boolean(item.mentorResponse) || item.status === 'Resolved' || item.status === 'Rejected').length,
-    [rows],
-  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -237,9 +233,14 @@ function MentorComplaints({ cohortId = null, highlightComplaintId = null, busy, 
             value: statusFilter,
             onChange: setStatusFilter,
             tabs: [
-              { value: 'ALL', label: 'Tất cả', count: rows.length },
-              { value: 'OPEN', label: 'Cần phản hồi', count: openCount },
-              { value: 'RESPONDED', label: 'Đã phản hồi / Xong', count: respondedCount },
+              { value: 'ALL', label: 'Tất cả' },
+              {
+                value: 'OPEN',
+                label: 'Cần phản hồi',
+                count: openCount || undefined,
+                countAriaLabel: openCount > 0 ? trf('{0} khiếu nại cần phản hồi', { 0: openCount }) : undefined,
+              },
+              { value: 'RESPONDED', label: 'Đã phản hồi / Xong' },
             ],
           }}
           search={{

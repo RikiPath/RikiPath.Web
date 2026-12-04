@@ -14,7 +14,6 @@ import { describeApiError } from '@/api/apiErrors.js';
 import { formatDateTime } from '@/utils/dateTimeFormat.js';
 import { notify } from '@/components/ui/feedbackStore.js';
 import {
-  Badge,
   Banner,
   Button,
   Card,
@@ -888,7 +887,6 @@ export default function AdminContentReview() {
         <AdminPageHeader
           icon={ShieldCheck}
           title="Duyệt nội dung"
-          badge={adminTab === 'requests' && !isLoading && !error ? <Badge tone="brand" size="sm" icon={false}>{trf('{0} mục chờ duyệt', { 0: totalCount })}</Badge> : null}
         />
 
         <div className="mb-5">
@@ -898,7 +896,12 @@ export default function AdminContentReview() {
             onChange={(tab) => { setAdminTab(tab); setShowApproveAllModal(false); }}
             tabs={[
               { value: 'moderation-v2', label: tr('Kiểm duyệt Câu hỏi & Đề thi') },
-              { value: 'requests', label: tr('Duyệt học liệu thủ công & nhập liệu'), count: totalCount || undefined },
+              {
+                value: 'requests',
+                label: tr('Duyệt học liệu thủ công & nhập liệu'),
+                count: totalCount || undefined,
+                countAriaLabel: totalCount > 0 ? trf('{0} mục chờ duyệt', { 0: totalCount }) : undefined,
+              },
               { value: 'srs-templates', label: tr('Thẻ ôn tập') },
               { value: 'publish-control', label: tr('Quản lý xuất bản') },
             ]}

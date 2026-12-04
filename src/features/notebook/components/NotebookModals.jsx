@@ -740,7 +740,7 @@ function LookupDrawerBody({ initialMode, nb, activePage, notePages, onClose }) {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="rp-jp text-[22px] font-bold text-rp-text">{k.character}</span>
-                      {k.sinoVietnamese && <Badge tone="sakura" size="sm">{k.sinoVietnamese}</Badge>}
+                      {k.sinoVietnamese && <Badge tone="brand" size="sm">{k.sinoVietnamese}</Badge>}
                     </div>
                     <p className="mt-1 text-[12.5px] font-medium text-rp-text-2">{k.meaning}</p>
                     {(k.onYomi || k.kunYomi) && (

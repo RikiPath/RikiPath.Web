@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { AlertDialog, Modal, Popover, Tabs } from '@/components/ui/overlay.jsx';
-import { TimeInput, Input } from '@/components/ui/core.jsx';
+import { Button, TimeInput, Input } from '@/components/ui/core.jsx';
 import { DatePicker, formatIsoDateDisplay } from '@/components/ui';
 import { RefreshButton } from '@/components/ui/RefreshButton.jsx';
 import { RefreshingIndicator } from '@/components/ui/SakuraLoader.jsx';
@@ -2878,26 +2878,28 @@ export default function InteractiveSlotCalendar({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
+                  <Button
                     type="button"
                     data-testid="clear-all-selected-btn"
                     disabled={submittingBatch || busy}
                     onClick={clearAllSelectedSlots}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 text-[12px] font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 disabled:opacity-50"
+                    variant="neutral"
+                    size="sm"
+                    icon={X}
                   >
-                    <X className="h-3.5 w-3.5" />
-                    <span>{tr('Bỏ chọn tất cả')}</span>
-                  </button>
-                  <button
+                    {tr('Bỏ chọn tất cả')}
+                  </Button>
+                  <Button
                     type="button"
                     data-testid="open-confirm-modal-btn"
                     disabled={submittingBatch || busy}
                     onClick={() => setConfirmModalOpen(true)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-rp-brand-pressed px-3.5 text-[12px] font-semibold text-white shadow-2xs transition-colors hover:bg-rp-brand-strong disabled:opacity-50"
+                    variant="primary"
+                    size="sm"
+                    icon={Send}
                   >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>{trf('Xem & gửi đăng ký ({0})', { 0: selectedSlots.length })}</span>
-                  </button>
+                    {trf('Xem & gửi đăng ký ({0})', { 0: selectedSlots.length })}
+                  </Button>
                 </div>
               </>
             )}
@@ -2990,22 +2992,26 @@ export default function InteractiveSlotCalendar({
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
                 disabled={busy}
                 onClick={() => setPendingMove(null)}
-                className="inline-flex h-8 items-center gap-1 rounded-xl border border-rp-line bg-white px-3 text-[12px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
+                variant="neutral"
+                size="sm"
+                icon={Undo2}
               >
-                <Undo2 className="h-3.5 w-3.5" /> {tr('Hoàn tác')}
-              </button>
-              <button
+                {tr('Hoàn tác')}
+              </Button>
+              <Button
                 type="button"
                 disabled={busy || hasServerConflict || checkingServer}
                 onClick={confirmMovePending}
-                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-rp-brand-pressed px-3.5 text-[12px] font-semibold text-white hover:bg-rp-brand-strong disabled:opacity-50"
+                variant="primary"
+                size="sm"
+                icon={CheckCircle2}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" /> {busy ? tr('Đang lưu…') : tr('Lưu giờ mới')}
-              </button>
+                {busy ? tr('Đang lưu…') : tr('Lưu giờ mới')}
+              </Button>
             </div>
           </div>
         )}
@@ -4087,25 +4093,27 @@ export default function InteractiveSlotCalendar({
           size="lg"
           footer={(
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <button
+              <Button
                 type="button"
                 disabled={submittingBatch || busy || selectedSlots.length === 0}
                 onClick={clearAllSelectedSlots}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                variant="danger-soft"
+                size="sm"
+                icon={Trash2}
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>{tr('Bỏ chọn tất cả')}</span>
-              </button>
+                {tr('Bỏ chọn tất cả')}
+              </Button>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
                   disabled={submittingBatch}
                   onClick={() => setConfirmModalOpen(false)}
-                  className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
+                  variant="neutral"
+                  size="sm"
                 >
                   {tr('Đóng')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   data-testid="confirm-submit-selected-slots"
                   disabled={
@@ -4117,15 +4125,16 @@ export default function InteractiveSlotCalendar({
                     checkingServer
                   }
                   onClick={submitAllSelectedSlots}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rp-brand-pressed px-4 text-[12.5px] font-semibold text-white hover:bg-rp-brand-strong disabled:opacity-50"
+                  variant="primary"
+                  size="sm"
+                  icon={Send}
                 >
-                  <Send className="h-3.5 w-3.5" />
                   <span>
                     {submittingBatch
                       ? tr('Đang gửi đăng ký…')
                       : trf('Gửi đăng ký ({0})', { 0: validSelectedSlots.length })}
                   </span>
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -4248,20 +4257,22 @@ export default function InteractiveSlotCalendar({
               </p>
             )}
             <div className="flex justify-end gap-2 border-t border-rp-line pt-3">
-              <button
+              <Button
                 type="button"
                 onClick={() => setAdjustingEvent(null)}
-                className="inline-flex h-9 items-center rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 hover:bg-rp-bg-2"
+                variant="neutral"
+                size="sm"
               >
                 {tr('Hủy')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={busy}
-                className="inline-flex h-9 items-center rounded-xl bg-rp-brand-pressed px-4 text-[12.5px] font-semibold text-white hover:bg-rp-brand-strong disabled:opacity-50"
+                variant="primary"
+                size="sm"
               >
                 {tr('Lưu thay đổi')}
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>
@@ -4421,13 +4432,14 @@ export default function InteractiveSlotCalendar({
               {touchCandidates.length === 0 ? (
                 <div className="col-span-full flex flex-col items-center gap-2.5 rounded-xl border border-dashed border-rp-line bg-[#FCF9FB] p-5 text-center text-[12.5px] text-rp-text-2">
                   <span>{trf('Ngày này không còn khung giờ {0} phút khả dụng.', { 0: durationMinutes })}</span>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setTouchPickerDay((cur) => ({ ...cur, dayKey: shiftDateKey(cur.dayKey, 1) }))}
-                    className="inline-flex h-8 items-center rounded-xl bg-rp-brand-pressed px-3.5 text-[12px] font-semibold text-white hover:bg-rp-brand-strong"
+                    variant="primary"
+                    size="sm"
                   >
                     {trf('Xem ngày tiếp theo ({0})', { 0: formatShortDateVn(shiftDateKey(touchPickerDay.dayKey, 1)) })}
-                  </button>
+                  </Button>
                 </div>
               ) : touchCandidates.map((cand) => (
                 <button
@@ -4554,55 +4566,63 @@ export default function InteractiveSlotCalendar({
 
                 {selectedEvent.href && (
                   <div className="flex flex-wrap gap-2">
-                    <Link
+                    <Button
+                      as={Link}
                       to={selectedEvent.href}
                       onClick={() => { setSelectedEvent(null); setActionReason(''); }}
-                      className="inline-flex h-9 items-center rounded-xl bg-rp-brand-pressed px-4 text-[12.5px] font-semibold text-white hover:bg-rp-brand-strong"
+                      variant="primary"
+                      size="sm"
                     >
                       {tr(selectedEvent.hrefLabel || 'Mở lớp')}
-                    </Link>
+                    </Button>
                   </div>
                 )}
 
                 {selectedEvent.isSelectedDraft && selectedEvent.selectedKey && !selectedEvent.locked && !proposalSelectionBlocked && (
                   <div className="flex flex-wrap gap-2 border-t border-rp-line pt-3">
-                    <button
+                    <Button
                       type="button"
                       onClick={() => {
                         const ev = selectedEvent;
                         setSelectedEvent(null);
                         openAdjustTimeModal(ev);
                       }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12px] font-semibold text-rp-text-2 hover:bg-rp-brand-tint"
+                      variant="secondary"
+                      size="sm"
+                      icon={Clock}
                     >
-                      <Clock className="h-4 w-4" /> {tr('Điều chỉnh giờ')}
-                    </button>
-                    <button
+                      {tr('Điều chỉnh giờ')}
+                    </Button>
+                    <Button
                       type="button"
                       onClick={() => {
                         removeSelectedSlotByKey(selectedEvent.selectedKey);
                         setSelectedEvent(null);
                       }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 text-[12px] font-semibold text-red-700 hover:bg-red-100"
+                      variant="danger-soft"
+                      size="sm"
+                      icon={Trash2}
                     >
-                      <Trash2 className="h-4 w-4" /> {tr('Bỏ chọn khung này')}
-                    </button>
+                      {tr('Bỏ chọn khung này')}
+                    </Button>
                   </div>
                 )}
 
                 {canDeletePending && (
                   <div className="flex flex-wrap gap-2 border-t border-rp-line pt-3">
-                    <button
+                    <Button
                       type="button"
                       disabled={busy}
                       onClick={async () => {
                         await onDeletePendingSlot(s.id);
                         setSelectedEvent(null);
                       }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 text-[12px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                      variant="danger-soft"
+                      size="sm"
+                      icon={Trash2}
                     >
-                      <Trash2 className="h-4 w-4" /> {tr('Hủy yêu cầu chờ duyệt')}
-                    </button>
+                      {tr('Hủy yêu cầu chờ duyệt')}
+                    </Button>
                   </div>
                 )}
 
@@ -4618,7 +4638,7 @@ export default function InteractiveSlotCalendar({
                     />
                     <div className="flex flex-wrap gap-2">
                       {canRequestChange && (
-                        <button
+                        <Button
                           type="button"
                           disabled={busy || !actionReason.trim()}
                           onClick={async () => {
@@ -4626,13 +4646,14 @@ export default function InteractiveSlotCalendar({
                             setSelectedEvent(null);
                             setActionReason('');
                           }}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rp-brand-pressed px-3.5 text-[12px] font-semibold text-white hover:bg-rp-brand-strong disabled:opacity-50"
+                          variant="primary"
+                          size="sm"
                         >
                           {tr('Gửi yêu cầu điều chỉnh')}
-                        </button>
+                        </Button>
                       )}
                       {canRequestCancel && (
-                        <button
+                        <Button
                           type="button"
                           disabled={busy || !cancelDaysLeadOk || !actionReason.trim()}
                           title={!cancelDaysLeadOk ? trf('Yêu cầu hủy cần gửi trước giờ bắt đầu ít nhất {0} ngày.', { 0: leadDays }) : undefined}
@@ -4641,23 +4662,26 @@ export default function InteractiveSlotCalendar({
                             setSelectedEvent(null);
                             setActionReason('');
                           }}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12px] font-semibold text-rp-text-2 hover:bg-rp-brand-tint disabled:opacity-50"
+                          variant="secondary"
+                          size="sm"
                         >
                           {cancelDaysLeadOk ? tr('Gửi yêu cầu hủy') : trf('Hủy (cần trước ≥ {0} ngày)', { 0: leadDays })}
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
                 )}
 
                 <div className="flex justify-end border-t border-rp-line pt-3">
-                  <button
+                  <Button
                     type="button"
                     onClick={() => { setSelectedEvent(null); setActionReason(''); }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rp-line bg-white px-3.5 text-[12.5px] font-semibold text-rp-text-2 hover:bg-rp-brand-tint"
+                    variant="neutral"
+                    size="sm"
+                    icon={X}
                   >
-                    <X className="h-3.5 w-3.5" /> {tr('Đóng')}
-                  </button>
+                    {tr('Đóng')}
+                  </Button>
                 </div>
               </div>
             );

@@ -437,6 +437,9 @@ export default function UnifiedMultiFormatImportPanel({ onConfirmed }) {
                 rows={pagedRows}
                 columns={rowColumns}
                 actionsHeader={false}
+                stickyHeader
+                showTotal={false}
+                showPageJump={false}
                 empty={{ title: tr('Không có dòng dữ liệu') }}
                 page={rows.length > WIZARD_PAGE_SIZE ? safePage : undefined}
                 pageSize={WIZARD_PAGE_SIZE}

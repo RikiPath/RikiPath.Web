@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { Card, FeatureIcon, cx } from '@/components/ui';
+import { Button, Card, FeatureIcon, cx } from '@/components/ui';
 import SakuraFox3DActor from '@/features/companion/SakuraFox3DActor.jsx';
 import { COMPANION_REACTIONS, COMPANION_STATES } from '@/features/companion/companionMachine.js';
 import { LearnerShell } from '@/layouts';
@@ -199,13 +199,13 @@ export default function AICounselor() {
               ))}
             </ol>
             <div className="mt-6 flex flex-wrap gap-2">
-              <Link to={focus.to} className="rp-focus inline-flex h-10 items-center gap-2 rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white shadow-rp-brand hover:bg-rp-brand-strong rp-press">
-                {tr(focus.action)} <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
+              <Button as={Link} to={focus.to} variant="primary" size="md" iconRight={ArrowRight}>
+                {tr(focus.action)}
+              </Button>
               {focus.secondaryTo && (
-                <Link to={focus.secondaryTo} className="rp-focus inline-flex h-10 items-center rounded-rp-input border border-rp-line bg-rp-surface px-4 text-sm font-semibold text-rp-text hover:border-rp-brand-border">
+                <Button as={Link} to={focus.secondaryTo} variant="secondary" size="md">
                   {tr(focus.secondaryLabel)}
-                </Link>
+                </Button>
               )}
             </div>
           </Card>

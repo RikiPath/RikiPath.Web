@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CustomSelect, EmptyState } from '@/components/ui';
+import { Button, CustomSelect, EmptyState } from '@/components/ui';
 import { workbookEditKey } from '@/features/content-author/utils/workbookModel.js';
 import { useLocale } from '@/locales/locale.js';
 
@@ -107,11 +107,10 @@ export default function WorkbookPreview({ workbook, changes, onCellChange, onApp
       {editing && !readOnly && <p className="text-sm text-slate-600">{tr('Chọn một ô để sửa. Dùng Shift + Enter để xuống dòng trong ô.')}</p>}
       {!readOnly && changeCount > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span role="status">{trf('{0} ô đã sửa', { 0: changeCount })}</span>
-        <button type="button" disabled={busy} onClick={onApply}
-          className="rounded-lg bg-rp-brand-strong px-3 py-1.5 font-semibold text-white disabled:opacity-50 rp-press">
+        <Button variant="primary" size="sm" loading={busy} onClick={onApply}>
           {busy ? tr('Đang áp dụng…') : tr('Áp dụng thay đổi')}
-        </button>
-        <button type="button" disabled={busy} onClick={onDiscard} className={buttonClass}>{tr('Bỏ thay đổi')}</button>
+        </Button>
+        <Button variant="secondary" size="sm" disabled={busy} onClick={onDiscard}>{tr('Bỏ thay đổi')}</Button>
       </div>}
       {applyError && <p role="alert" className="text-sm text-rose-700">{tr(applyError.message)}</p>}
       {workbook.isTruncated && <p role="status" className="text-sm text-amber-900">{tr('Tệp có dung lượng lớn, chỉ hiển thị một phần dữ liệu xem trước.')}</p>}

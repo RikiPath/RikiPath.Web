@@ -12,21 +12,19 @@ import {
   Checkbox,
   ContextualEmptyState,
   DataRefreshBoundary,
-  DataTable,
   Field,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
   Input,
   Modal,
-  PageContainer,
   RowActions,
   UnifiedToolbar,
   confirmAction,
   cx,
   notify,
 } from '@/components/ui';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   createSrsTemplate,
   deleteSrsTemplate,
@@ -418,7 +416,7 @@ export default function SrsTemplatesPage() {
 
   return (
     <ContentAuthorShell breadcrumb={tr('Thẻ ôn tập')}>
-      <PageContainer as="div" data-page="SrsTemplates" width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked page="SrsTemplates">
         <h1 className="sr-only">{tr('Thẻ ôn tập')}</h1>
 
         <UnifiedToolbar
@@ -498,6 +496,7 @@ export default function SrsTemplatesPage() {
           query={listQuery}
           hasData={allItems.length > 0}
           context="lesson"
+          fillHeight
           loadingLabel={tr('Đang tải danh sách mẫu thẻ ôn tập…')}
           errorTitle={tr('Chưa tải được danh sách mẫu thẻ ôn tập')}
           onRetry={() => listQuery.refetch()}
@@ -525,13 +524,15 @@ export default function SrsTemplatesPage() {
               }
             />
           ) : (
-            <DataTable
+            <AdminDataTable
               columns={columns}
               rows={items}
               keyField="id"
               pageSize={12}
               itemLabel="mẫu thẻ"
-              stickyHeader
+              fillHeight
+              showTotal={false}
+              showPageJump={false}
               actionsHeader={tr('Thao tác')}
               onRowClick={(row) => setPreviewItem(row)}
               rowActions={(row) => {
@@ -880,7 +881,7 @@ export default function SrsTemplatesPage() {
             </>
           )}
         />
-      </PageContainer>
+      </AdminWorkspace>
     </ContentAuthorShell>
   );
 }

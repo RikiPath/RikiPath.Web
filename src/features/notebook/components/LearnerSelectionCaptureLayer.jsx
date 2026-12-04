@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLocale } from '@/locales/locale.js';
-import { Tooltip, notify } from '@/components/ui';
+import { Button, Tooltip, notify } from '@/components/ui';
 import {
   computeContentVersionHash,
   getHighlightColorMeta,
@@ -669,7 +669,7 @@ export default function LearnerSelectionCaptureLayer() {
               )}
             </div>
 
-            <button
+            <Button
               type="button"
               onClick={async () => {
                 try {
@@ -687,10 +687,11 @@ export default function LearnerSelectionCaptureLayer() {
                   notify.apiError(err, tr('Chưa lưu được ghi chú'));
                 }
               }}
-              className="inline-flex h-8 items-center rounded-lg bg-rp-brand-pressed px-3 text-[12px] font-semibold text-white hover:bg-rp-brand-strong"
+              variant="primary"
+              size="sm"
             >
               {tr('Lưu')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
