@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Download, FileSpreadsheet, Send, Upload } from 'lucide-react';
 import { Badge, Banner, Button, Card, DataPanel, notify } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import {
   confirmContentImport,
+  previewExcelWorkbook,
   previewContentImport,
   retryAudioTranscript,
   submitAuthorImportBatch,
@@ -15,6 +16,7 @@ import {
   workbookFileFromBase64,
 } from '@/features/content-author/api/zipExcelImportApi.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
+import WorkbookPreview from '@/pages/content-author/WorkbookPreview.jsx';
 
 const CONFIRM_CHUNK_SIZE = 20;
 
@@ -36,6 +38,8 @@ export default function ZipExcelImportPanel({ active = true }) {
   const { tr, trf } = useLocale();
   const queryClient = useQueryClient();
   const [file, setFile] = useState(null);
+  const [passingScorePercent, setPassingScorePercent] = useState('');
+  const [questionPoints, setQuestionPoints] = useState('');
   const [prepared, setPrepared] = useState(null);
   const [finalWorkbook, setFinalWorkbook] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -69,20 +73,43 @@ export default function ZipExcelImportPanel({ active = true }) {
     },
   });
 
+  const workbookPreview = useQuery({
+    queryKey: ['zip-excel-workbook-preview', prepared?.transcriptToken, Boolean(finalWorkbook)],
+    queryFn: () => previewExcelWorkbook(finalWorkbook || workbookFileFromBase64(
+      prepared.workbookBase64, prepared.workbookFileName)),
+    enabled: Boolean(active && prepared),
+    staleTime: Infinity,
+    retry: false,
+  });
+
+  const sourcePreviews = useQueries({
+    queries: (prepared?.workbooks || []).map((source, index) => ({
+      queryKey: ['zip-excel-source-preview', prepared.transcriptToken, index],
+      queryFn: () => previewExcelWorkbook(workbookFileFromBase64(source.workbookBase64, source.fileName)),
+      enabled: Boolean(active),
+      staleTime: Infinity,
+      retry: false,
+    })),
+  });
+
   const finalizeMutation = useMutation({
     mutationFn: async (source) => {
       const completed = await getZipExcelTranscripts(source.transcriptToken, source.workbookBase64);
       if (!completed.ready || !completed.workbookBase64)
         throw new Error(tr('Bản chép lời MP3 chưa sẵn sàng.'));
       const workbook = workbookFileFromBase64(completed.workbookBase64, source.workbookFileName);
-      const result = await previewContentImport(workbook);
-      return { workbook, result, media: completed.media };
+      try {
+        const result = await previewContentImport(workbook);
+        return { workbook, result };
+      } catch (previewError) {
+        return { workbook, previewError };
+      }
     },
-    onSuccess: ({ workbook, result }) => {
+    onSuccess: ({ workbook, result, previewError }) => {
       setFinalWorkbook(workbook);
-      setPreview(result);
-      setError('');
-      notify.success(tr('Đã gắn URL và bản chép lời vào Excel trong ZIP.'), '', { key: 'zip-import-preview' });
+      setPreview(result ?? null);
+      setError(previewError ? (previewError.message || tr('Không xem trước được Excel trong ZIP.')) : '');
+      if (result) notify.success(tr('Đã gắn URL và bản chép lời vào Excel trong ZIP.'), '', { key: 'zip-import-preview' });
     },
     onError: (failure) => {
       setError(failure?.message || tr('Không xem trước được Excel trong ZIP.'));
@@ -174,7 +201,7 @@ export default function ZipExcelImportPanel({ active = true }) {
       <Card className="space-y-4">
         <div>
           <h2 className="m-0 text-base font-bold text-rp-text">{tr('Nhập ZIP gồm Excel, MP3 và ảnh')}</h2>
-          <p className="mt-1 text-sm text-rp-text-2">{tr('Trong Excel, điền tên tệp hoặc đường dẫn tương đối vào cột AudioUrl/ImageUrl. MP3 lưu trên AWS, ảnh lưu trên Supabase; bản chép lời được bổ sung trước khi xem trước.')}</p>
+          <p className="mt-1 text-sm text-rp-text-2">{tr('ZIP có thể chứa nhiều file Excel theo từng loại nội dung. Điền tên tệp hoặc đường dẫn tương đối vào cột AudioUrl/ImageUrl; MP3 lưu trên AWS và ảnh lưu trên Supabase.')}</p>
         </div>
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-rp-line bg-rp-bg-2 p-4 text-sm font-medium text-rp-text">
           <Archive className="h-5 w-5 text-rp-brand-strong" />
@@ -182,14 +209,66 @@ export default function ZipExcelImportPanel({ active = true }) {
           <input type="file" accept=".zip" className="sr-only" disabled={busy}
             onChange={(event) => { selectFile(event.target.files?.[0] || null); event.target.value = ''; }} />
         </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium text-rp-text">
+            {tr('Điểm đạt bài luyện tập (%)')}
+            <input type="number" min="1" max="100" step="0.01" value={passingScorePercent}
+              onChange={(event) => setPassingScorePercent(event.target.value)} disabled={busy || Boolean(prepared)}
+              placeholder={tr('Nhập nếu Excel chưa có cột này')}
+              className="mt-1 w-full rounded-xl border border-rp-line bg-white px-3 py-2" />
+          </label>
+          <label className="text-sm font-medium text-rp-text">
+            {tr('Điểm cho mỗi câu hỏi')}
+            <input type="number" min="0.01" step="0.01" value={questionPoints}
+              onChange={(event) => setQuestionPoints(event.target.value)} disabled={busy || Boolean(prepared)}
+              placeholder={tr('Nhập nếu Excel chưa có cột này')}
+              className="mt-1 w-full rounded-xl border border-rp-line bg-white px-3 py-2" />
+          </label>
+        </div>
+        <p className="text-xs text-rp-text-2">{tr('Hai giá trị này chỉ điền vào các ô còn thiếu của PracticeExercise; giá trị trong Excel được giữ nguyên.')}</p>
         {error && <Banner tone="danger">{error}</Banner>}
         {prepared && transcriptQuery.data?.ready && !preview && !finalizeMutation.isPending && error &&
           <Button type="button" variant="secondary" onClick={() => finalizeMutation.mutate(prepared)}>{tr('Thử xem trước lại')}</Button>}
         <Button type="button" variant="primary" icon={Upload} loading={prepareMutation.isPending}
-          disabled={!file || busy || Boolean(prepared) || Boolean(error)} onClick={() => prepareMutation.mutate(file)}>
+          disabled={!file || busy || Boolean(prepared) || Boolean(error)} onClick={() => prepareMutation.mutate({ file, passingScorePercent, questionPoints })}>
           {tr('Tải ZIP và xử lý media')}
         </Button>
       </Card>
+
+      {prepared?.workbooks?.length > 0 && <DataPanel className="space-y-3">
+        <h3 className="m-0 text-sm font-bold text-rp-text">{trf('{0} file Excel trong ZIP', { 0: prepared.workbooks.length })}</h3>
+        {prepared.workbooks.map((source, index) => <details key={`${source.fileName}-${index}`} className="rounded-xl border border-rp-line bg-white p-3">
+          <summary className="cursor-pointer text-sm font-semibold text-rp-text">{source.fileName}</summary>
+          {sourcePreviews[index]?.isPending && <p className="text-sm text-rp-text-2">{tr('Đang đọc Excel…')}</p>}
+          {sourcePreviews[index]?.isError && <Banner tone="danger">{sourcePreviews[index].error?.message || tr('Không đọc được Excel.')}</Banner>}
+          {sourcePreviews[index]?.data && <WorkbookPreview workbook={sourcePreviews[index].data} changes={{}} readOnly />}
+        </details>)}
+      </DataPanel>}
+
+      {prepared && <DataPanel className="space-y-3">
+        <div>
+          <h3 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
+            <FileSpreadsheet className="h-4 w-4" />{tr('Nội dung Excel trong ZIP')}
+          </h3>
+          <p className="mt-1 text-xs text-rp-text-2">
+            {tr('Các file Excel đã được gộp để kiểm tra nội dung trước khi lưu bản nháp gửi duyệt.')}
+          </p>
+          {!finalWorkbook && <p role="status" className="mt-1 text-xs text-rp-text-muted">
+            {tr('Đang chờ bản chép lời MP3; bảng sẽ tự cập nhật khi hoàn tất.')}
+          </p>}
+        </div>
+        {workbookPreview.isPending && <p role="status" className="text-sm text-rp-text-2">{tr('Đang đọc các trang tính…')}</p>}
+        {workbookPreview.isError && <Banner tone="danger">
+          {workbookPreview.error?.message || tr('Không đọc được nội dung Excel trong ZIP.')}
+          <Button type="button" variant="secondary" size="sm" onClick={() => workbookPreview.refetch()}>{tr('Thử lại')}</Button>
+        </Banner>}
+        {workbookPreview.data && <WorkbookPreview
+          key={`${prepared.transcriptToken}-${Boolean(finalWorkbook)}`}
+          workbook={workbookPreview.data}
+          changes={{}}
+          readOnly
+        />}
+      </DataPanel>}
 
       {prepared && <DataPanel className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

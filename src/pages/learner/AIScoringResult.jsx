@@ -27,6 +27,7 @@ import {
 } from '@/features/practice/api/practiceSubmissionApi.js';
 import { LearnerShell } from '@/layouts';
 import { useLocale } from '@/locales/locale.js';
+import PronunciationFeedback from '@/features/speaking/PronunciationFeedback.jsx';
 
 import { formatDateTime } from '@/utils/dateTimeFormat.js';
 
@@ -279,6 +280,15 @@ export default function AIScoringResult() {
                       </p>
                     </div>
                   )}
+
+                  {isSpeaking && detail.audioUrl && (
+                    <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3.5">
+                      <p className="mb-2 text-xs font-semibold text-rp-text">Nghe lại bản thu đã lưu</p>
+                      <audio controls src={detail.audioUrl} className="w-full" />
+                    </div>
+                  )}
+
+                  {isSpeaking && <PronunciationFeedback assessment={grading?.pronunciation} audioFeedback={grading?.speakingAudioFeedback} />}
 
                   {detailQuery.data && !grading && (
                     <Banner tone="info">

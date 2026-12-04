@@ -12,6 +12,16 @@ export async function getLearningLessons(certificateLevelId) {
   return data?.result ?? data;
 }
 
+export async function searchLearningTopics(query = '', page = 1) {
+  const data = await api.get('/LessonProgress/topics', { params: { query, page } });
+  return data?.result ?? data;
+}
+
+export async function getTopicLessons(topicId, page = 1) {
+  const data = await api.get(`/LessonProgress/topics/${topicId}/lessons`, { params: { page } });
+  return data?.result ?? data;
+}
+
 export async function getLessonDetail(lessonId) {
   const data = await api.get(`/LessonProgress/lessons/${lessonId}`);
   return data?.result ?? data;

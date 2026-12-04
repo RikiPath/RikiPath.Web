@@ -51,6 +51,15 @@ export const uploadCohortPreparationZip = async (cohortId, file) => {
 };
 export const getCohortPreparationZip = async (cohortId) =>
   (await api.get(`${root}/cohorts/${cohortId}/preparation-zip`)).result;
+export const listLevelPreparationZips = async () =>
+  (await api.get('/admin/level-preparation-zips')).result || [];
+export const getLevelPreparationZip = async (level) =>
+  (await api.get(`/admin/level-preparation-zips/${encodeURIComponent(level)}`)).result;
+export const uploadLevelPreparationZip = async (level, file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.put(`/admin/level-preparation-zips/${encodeURIComponent(level)}`, form, multipartConfig())).result;
+};
 export const inviteCohortMentor = async (cohortId, body) =>
   (await api.post(`${root}/cohorts/${cohortId}/mentor-invitations`, body)).result;
 export const acceptCohortMentorInvitation = async (invitationId) =>

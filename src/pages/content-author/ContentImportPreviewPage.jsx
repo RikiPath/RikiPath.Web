@@ -646,6 +646,7 @@ function ContentImportPreviewPage() {
   const { tr, trf } = useLocale();
     const navigate = useNavigate();
     const { pathname } = useLocation();
+    const [routeParams, setRouteParams] = useSearchParams();
     const { user } = useAuth();
     const queryClient = useQueryClient();
     const [batchId, setBatchId] = useState(null);
@@ -666,7 +667,14 @@ function ContentImportPreviewPage() {
     const [hasEditedFile, setHasEditedFile] = useState(false);
     const [confirmResult, setConfirmResult] = useState(null);
     const [confirmError, setConfirmError] = useState('');
-    const [importMode, setImportMode] = useState('unified');
+    const requestedMode = routeParams.get('mode');
+    const importMode = ['unified', 'zip-excel', 'legacy-excel'].includes(requestedMode)
+        ? requestedMode : 'unified';
+    const setImportMode = (mode) => {
+        const next = new URLSearchParams(routeParams);
+        next.set('mode', mode);
+        setRouteParams(next, { replace: true });
+    };
 
     function refreshAuthorContent(savedBatchId) {
         void queryClient.invalidateQueries({ queryKey: ['author-import-batches', user?.userId] });
@@ -888,7 +896,7 @@ function ContentImportPreviewPage() {
                 }}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="secondary" size="md" icon={History} onClick={() => navigate('?view=history')}>
+                        <Button variant="secondary" size="md" icon={History} onClick={() => navigate(`?view=history&mode=${importMode}`)}>
                             {tr('Lịch sử nhập liệu')}
                         </Button>
                         <Button variant="outline" size="md" icon={FilePlus2} onClick={() => navigate('/lesson-cms/')}>
@@ -1058,13 +1066,23 @@ function ContentImportPreviewPage() {
                                 </h2>
                             </div>
                             <p className="mt-0.5 text-xs text-slate-500">
-                                {trf('Tổng số {0} trang tính được phân tích', { 0: sheets.length })}
+                                {trf('Tổng số {0} trang tính được đọc', { 0: result.sourceSheets?.length ?? sheets.length })}
                             </p>
                         </div>
                         <span className="inline-flex items-center rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
                             {(submitReview.isSuccess || confirmResult) ? tr('Đã gửi duyệt') : tr('Chưa gửi duyệt')}
                         </span>
                     </div>
+
+                    {result.sourceSheets?.length > 0 && <div className="rounded-2xl border border-rp-line bg-white p-4 shadow-sm">
+                        <h3 className="m-0 text-sm font-bold text-rp-text">{tr('Các sheet trong file Excel')}</h3>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {result.sourceSheets.map((source) => <span key={source.sheetName}
+                                className="rounded-lg border border-rp-line bg-rp-bg-2 px-3 py-1.5 text-xs text-rp-text">
+                                <strong>{source.sheetName}</strong> · {trf('{0} dòng dữ liệu', { 0: source.dataRows })}
+                            </span>)}
+                        </div>
+                    </div>}
 
                     {/* Summary Cards */}
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -1141,7 +1159,9 @@ function ContentImportPreviewPage() {
                                         : 'border-transparent text-rp-text-2 hover:bg-rp-bg-2 hover:text-rp-text'
                                         }`}
                                 >
-                                    <span>{ENTITY_LABELS[s.entityType] ?? s.sheetName}</span>
+                                    <span>{s.sheetName === 'Placement Test'
+                                        ? tr('Bài đánh giá đầu vào')
+                                        : ENTITY_LABELS[s.entityType] ?? s.sheetName}</span>
                                     <span className="text-xs font-medium tabular-nums text-rp-text-muted">({s.totalRows})</span>
                                     {s.errorCount > 0 && (
                                         <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">

@@ -3,6 +3,9 @@ export const definitions = {
     { key: 'title', label: 'Tên bài học', kind: 'text', required: true, maxLength: 200, colSpan: 2 },
     { key: 'description', label: 'Mô tả bài học', kind: 'textarea', maxLength: 2000, colSpan: 2 },
     { key: 'sortOrder', label: 'Thứ tự hiển thị', kind: 'number' },
+    { key: 'estimatedMinutes', label: 'Thời lượng dự kiến (phút)', kind: 'number' },
+    { key: 'learningObjectives', label: 'Mục tiêu bài học', kind: 'textarea', maxLength: 2000, colSpan: 2 },
+    { key: 'prerequisiteLessonTitle', label: 'Bài học cần hoàn thành trước', kind: 'text', maxLength: 200, colSpan: 2 },
   ] },
   Vocabulary: { label: 'Từ vựng', fields: [
     { key: 'word', label: 'Từ vựng (Kanji / Kana)', kind: 'text', required: true, maxLength: 150 },
@@ -34,6 +37,7 @@ export const definitions = {
     { key: 'title', label: 'Tên bài luyện tập', kind: 'text', required: true, maxLength: 200, colSpan: 2 },
     { key: 'description', label: 'Mô tả bài luyện tập', kind: 'textarea', maxLength: 2000, colSpan: 2 },
     { key: 'sortOrder', label: 'Thứ tự bài luyện tập', kind: 'number' },
+    { key: 'passingScorePercent', label: 'Điểm đạt (%)', kind: 'number', required: true },
   ] },
   MockTest: { label: 'Đề thi thử', fields: [
     { key: 'title', label: 'Tên đề thi thử', kind: 'text', required: true, maxLength: 200, colSpan: 2 },

@@ -44,7 +44,7 @@ import { describeApiError } from '@/api/apiErrors.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
 
-const EMPTY_FORM = { email: '', password: '', fullName: '', phoneNumber: '' };
+const EMPTY_FORM = { email: '', fullName: '', phoneNumber: '' };
 
 const VERIFY_META = {
   Approved: { label: 'Đã duyệt hồ sơ', tone: 'success' },
@@ -166,7 +166,6 @@ export default function AdminConsultants({ fillHeight = false } = {}) {
     if (!form.fullName.trim()) errors.fullName = tr('Vui lòng nhập họ tên.');
     const email = form.email.trim();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = tr('Vui lòng nhập email hợp lệ.');
-    if (!form.password || form.password.length < 6) errors.password = tr('Mật khẩu cần ít nhất 6 ký tự.');
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -178,7 +177,6 @@ export default function AdminConsultants({ fillHeight = false } = {}) {
     createMutation.mutate({
       fullName: form.fullName.trim(),
       email: form.email.trim(),
-      password: form.password,
       phoneNumber: form.phoneNumber.trim() || null,
     });
   }
@@ -426,21 +424,7 @@ export default function AdminConsultants({ fillHeight = false } = {}) {
               invalid={Boolean(formErrors.email)}
             />
           </Field>
-          <Field label={tr('Mật khẩu tạm thời')} required error={formErrors.password} hint={tr('Ít nhất 6 ký tự.')}>
-            <Input
-              type="password"
-              name={`mentor-password-${createSession}`}
-              autoComplete="new-password"
-              data-lpignore="true"
-              data-form-type="other"
-              readOnly={createAutofillLocked}
-              onFocus={() => setCreateAutofillLocked(false)}
-              onPointerDown={() => setCreateAutofillLocked(false)}
-              value={form.password}
-              onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-              invalid={Boolean(formErrors.password)}
-            />
-          </Field>
+          <Banner tone="info">{tr('Mật khẩu mặc định của Giáo viên là 12345678. Hãy yêu cầu Giáo viên đổi mật khẩu sau khi đăng nhập.')}</Banner>
           <Field label={tr('Số điện thoại')}>
             <Input
               name={`mentor-phone-${createSession}`}

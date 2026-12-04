@@ -10,7 +10,6 @@ import {
   Avatar,
   Banner,
   Button,
-  Checkbox,
   ContextualEmptyState,
   CustomSelect,
   DataRefreshBoundary,
@@ -56,15 +55,13 @@ const ROLE_OPTIONS = [
   { value: 'ContentAuthor', label: 'Quản lý nội dung', dotClass: 'bg-[#EAB308]' },
 ];
 
-const CREATABLE_ROLES = ['Learner', 'ContentAuthor', 'Mentor'];
+const CREATABLE_ROLES = ['Mentor', 'ContentAuthor'];
 
 const EMPTY_CREATE_FORM = {
   fullName: '',
   email: '',
-  password: '',
   phoneNumber: '',
   role: '',
-  isEmailVerified: false,
 };
 
 function normalizeUser(user) {
@@ -271,10 +268,7 @@ export default function AdminUsers() {
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       errors.email = tr('Vui lòng nhập địa chỉ email hợp lệ.');
     }
-    if (!form.password || form.password.length < 6) {
-      errors.password = tr('Mật khẩu cần ít nhất 6 ký tự.');
-    }
-    if (!form.role) {
+    if (!CREATABLE_ROLES.includes(form.role)) {
       errors.role = tr('Vui lòng chọn vai trò hệ thống.');
     }
     setFormErrors(errors);
@@ -288,10 +282,8 @@ export default function AdminUsers() {
     createMutation.mutate({
       fullName: form.fullName.trim(),
       email: form.email.trim(),
-      password: form.password,
       phoneNumber: form.phoneNumber.trim() || null,
       role: form.role,
-      isEmailVerified: form.isEmailVerified,
     });
   }
 
@@ -631,7 +623,7 @@ export default function AdminUsers() {
             user={editTarget}
             callerRole={primaryRole || currentUser?.role}
             selfId={selfId}
-            assignableRoles={CREATABLE_ROLES}
+            assignableRoles={ROLE_OPTIONS.map((role) => role.value)}
             saving={editMutation.isPending}
             submitError={editSubmitError}
             onSave={(nextRole) =>
@@ -690,22 +682,6 @@ export default function AdminUsers() {
                   invalid={Boolean(formErrors.email)}
                 />
               </Field>
-              <Field label={tr('Mật khẩu tạm thời')} required error={formErrors.password} hint={tr('Ít nhất 6 ký tự.')}>
-                <Input
-                  type="password"
-                  name={`create-password-${createSession}`}
-                  autoComplete="new-password"
-                  data-lpignore="true"
-                  data-form-type="other"
-                  readOnly={createAutofillLocked}
-                  onFocus={() => setCreateAutofillLocked(false)}
-                  onPointerDown={() => setCreateAutofillLocked(false)}
-                  value={form.password}
-                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="••••••"
-                  invalid={Boolean(formErrors.password)}
-                />
-              </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={tr('Số điện thoại')}>
                   <Input
@@ -729,11 +705,6 @@ export default function AdminUsers() {
                   />
                 </Field>
               </div>
-              <Checkbox
-                checked={form.isEmailVerified}
-                onChange={(e) => setForm((f) => ({ ...f, isEmailVerified: e.target.checked }))}
-                label={tr('Đánh dấu email đã xác thực khi tạo')}
-              />
             </OverlayCard>
           </form>
         </Modal>

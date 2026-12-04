@@ -57,7 +57,7 @@ import { formatVnDateTime } from '@/utils/vnDateTime.js';
 
 const endpoint = '/content-author/manual';
 
-function BatchContents({ batchId, batch, userId, onBack }) {
+function BatchContents({ batchId, batch, userId, importPath, onBack }) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const formId = useId();
@@ -284,7 +284,7 @@ function BatchContents({ batchId, batch, userId, onBack }) {
                 {trf('Gửi toàn bộ ({0})', { 0: legacyDraftCount })}
               </Button>
             )}
-            <Button variant="secondary" size="md" icon={FileSpreadsheet} onClick={() => navigate('/bulk-import/')}>
+            <Button variant="secondary" size="md" icon={FileSpreadsheet} onClick={() => navigate(importPath)}>
               {tr('Nhập tệp mới')}
             </Button>
           </div>
@@ -527,6 +527,7 @@ export default function AuthorImportHistory() {
   const { user } = useAuth();
   const userId = user?.userId ?? user?.id;
   const [params, setParams] = useSearchParams();
+  const importPath = params.get('mode') === 'legacy-excel' ? '/bulk-import?mode=legacy-excel' : '/bulk-import/';
   const batchId = params.get('batchId');
   const [searchText, setSearchText] = useState('');
 
@@ -606,6 +607,7 @@ export default function AuthorImportHistory() {
             key={batchId}
             batchId={batchId}
             userId={userId}
+            importPath={importPath}
             batch={allBatches.find((b) => b.batchId === batchId)}
             onBack={backToList}
           />
@@ -627,7 +629,7 @@ export default function AuthorImportHistory() {
                 ariaLabel: 'Tìm kiếm lô nhập liệu',
               }}
               actions={
-                <Button variant="primary" size="md" icon={FileSpreadsheet} onClick={() => navigate('/bulk-import/')}>
+                <Button variant="primary" size="md" icon={FileSpreadsheet} onClick={() => navigate(importPath)}>
                   {tr('Nhập tệp mới')}
                 </Button>
               }
@@ -662,7 +664,7 @@ export default function AuthorImportHistory() {
                     searchText.trim() ? (
                       <Button variant="outline" onClick={() => setSearchText('')}>{tr('Xóa bộ lọc')}</Button>
                     ) : (
-                      <Button variant="primary" icon={FileSpreadsheet} onClick={() => navigate('/bulk-import/')}>
+                      <Button variant="primary" icon={FileSpreadsheet} onClick={() => navigate(importPath)}>
                         {tr('Mở Nhập học liệu')}
                       </Button>
                     )

@@ -256,14 +256,14 @@ function OrderingFields({ parts, change }) {
   );
 }
 
-function QuestionsEditor({ rows, onChange, mock }) {
+function QuestionsEditor({ rows, onChange, mock, passages = [] }) {
   const { tr } = useLocale();
   return (
     <RepeaterRows
       rows={rows}
       onChange={onChange}
       name="Câu hỏi"
-      create={newQuestion}
+      create={() => ({ ...newQuestion(), ...(!mock ? { points: 1 } : {}) })}
       movable
       render={(question, change) => (
         <div className="space-y-3">
@@ -285,11 +285,22 @@ function QuestionsEditor({ rows, onChange, mock }) {
             </Field>
           )}
 
+          {passages.length > 0 && <Field label={tr('Đoạn đọc/nghe liên kết')}>
+            <CustomSelect clearable value={question.passageCode || ''}
+              onChange={(value) => change('passageCode', value || null)}
+              options={passages.filter((passage) => passage.passageCode).map((passage) => ({
+                value: passage.passageCode,
+                label: `${passage.passageCode} · ${passage.title || tr('Chưa có tiêu đề')}`,
+              }))} />
+          </Field>}
+
           <DynamicField
             definition={{ key: 'questionText', label: 'Nội dung câu hỏi', kind: 'textarea', required: !mock || !question.imageUrl }}
             data={question}
             change={change}
           />
+          {!mock && <DynamicField definition={{ key: 'points', label: 'Điểm câu hỏi', kind: 'number', required: true }}
+            data={question} change={change} />}
 
           {mock && question.questionType === orderingType ? (
             <OrderingFields parts={question.orderingParts ?? []} change={change} />
@@ -550,16 +561,49 @@ export function ContentPreviewPanel({ type, data, lookups = {}, embedded = false
           className="max-h-36 rounded-xl border border-rp-line bg-rp-surface p-2 object-contain"
         />
       )}
+      {data.imageUrl && isValidHttpUrl(data.imageUrl) && <img
+        src={data.imageUrl} alt={data.title || data.word || data.character || tr('Hình minh họa')}
+        className="max-h-48 max-w-full rounded-xl border border-rp-line object-contain" />}
       {data.audioUrl && isValidHttpUrl(data.audioUrl) && (
         <audio controls preload="none" className="w-full" src={data.audioUrl} />
       )}
+      {type === 'Lesson' && [
+        ['Từ vựng', data.vocabularies, 'word'],
+        ['Hán tự', data.kanjis, 'character'],
+        ['Ngữ pháp', data.grammars, 'title'],
+      ].some(([, rows]) => rows?.length > 0) && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            ['Từ vựng', data.vocabularies, 'word'],
+            ['Hán tự', data.kanjis, 'character'],
+            ['Ngữ pháp', data.grammars, 'title'],
+          ].filter(([, rows]) => rows?.length > 0).map(([label, rows, field]) => (
+            <div key={label} className="rounded-xl border border-rp-line p-3">
+              <h4 className="mb-2 text-sm font-semibold text-rp-text">{tr(label)}</h4>
+              <ul className="space-y-1 text-xs text-rp-text-2">
+                {rows.map((row) => <li key={row.vocabularyId || row.kanjiId || row.grammarPatternId}>{row[field]}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
       {type === 'PracticeExercise' && (data.questions || []).length > 0 && (
         <div className="space-y-2.5">
+          <p className="text-xs text-rp-text-muted">{tr('Điểm đạt (%)')}: {data.passingScorePercent}</p>
+          {(data.passages || []).map((passage, index) => <div key={passage.uiId || index}
+            className="rounded-xl border border-rp-line bg-rp-bg-2/50 p-3 text-sm">
+            <p className="font-semibold text-rp-text">{passage.title}</p>
+            {passage.passageText && <p className="mt-1 whitespace-pre-wrap text-rp-text-2">{passage.passageText}</p>}
+            {passage.imageUrl && isValidHttpUrl(passage.imageUrl) && <img src={passage.imageUrl} alt={passage.title}
+              className="mt-2 max-h-48 max-w-full rounded-lg object-contain" />}
+            {passage.audioUrl && isValidHttpUrl(passage.audioUrl) && <audio controls preload="none" className="mt-2 w-full" src={passage.audioUrl} />}
+          </div>)}
           {data.questions.map((q, idx) => (
             <div key={q.uiId || idx} className="rounded-xl border border-rp-line p-3 text-sm">
               <p className="font-semibold text-rp-text">
-                {idx + 1}. {q.questionText}
+                {idx + 1}. {q.questionText} · {tr('Điểm')}: {q.points || 1}
               </p>
+              {q.passageCode && <p className="text-xs text-rp-text-muted">{tr('Đoạn đọc/nghe liên kết')}: {q.passageCode}</p>}
               <ul className="mt-2 space-y-1 text-xs">
                 {(q.options || []).map((opt, oi) => (
                   <li key={opt.uiId || oi} className={opt.isCorrect ? 'font-semibold text-rp-success' : 'text-rp-text-2'}>
@@ -579,9 +623,23 @@ export function ContentPreviewPanel({ type, data, lookups = {}, embedded = false
                 <h4 className="font-semibold text-rp-text">{sec.title || `${tr('Phần thi')} ${si + 1}`}</h4>
                 <Badge tone="neutral" size="sm" icon={false}>{(sec.questions || []).length} {tr('câu')}</Badge>
               </div>
+              {(sec.passages || []).map((passage, pi) => (
+                <div key={passage.id || passage.uiId || pi} className="rounded-lg border border-rp-line bg-rp-bg-2/50 p-2.5 text-xs">
+                  <p className="font-semibold text-rp-text">{passage.title}</p>
+                  {passage.passageText && <p className="mt-1 whitespace-pre-line text-rp-text-2">{passage.passageText}</p>}
+                  {passage.audioUrl && isValidHttpUrl(passage.audioUrl) && <audio controls preload="none" className="mt-2 w-full" src={passage.audioUrl} />}
+                </div>
+              ))}
               {(sec.questions || []).map((q, qi) => (
                 <div key={q.uiId || qi} className="rounded-lg bg-rp-bg-2/50 p-2.5 text-xs">
                   <p className="font-medium text-rp-text">{qi + 1}. {q.questionText}</p>
+                  {(q.options || []).length > 0 && <ul className="mt-1 space-y-0.5">
+                    {q.options.map((option, oi) => <li key={option.id || option.uiId || oi}
+                      className={option.isCorrect ? 'font-semibold text-rp-success' : 'text-rp-text-2'}>
+                      {option.optionText} {option.isCorrect ? `(${tr('Đáp án đúng')})` : ''}
+                    </li>)}
+                  </ul>}
+                  {q.explanation && <p className="mt-1 text-rp-text-muted">{q.explanation}</p>}
                 </div>
               ))}
             </div>
@@ -619,6 +677,7 @@ export function ContentForm({
   previewMode: previewModeProp,
   onPreviewModeChange,
   onMetaChange,
+  submitLabel,
 }) {
   const { trf, tr } = useLocale();
   const { user } = useAuth();
@@ -660,11 +719,12 @@ export function ContentForm({
   };
   const skills = (lookups.skills || []).map((skill) => ({ value: String(skill.id), label: formatSkillLabel(skill.name, tr) }));
   const exercise = type === 'PracticeExercise';
+  const exerciseScope = data.scope || 'LessonQuickCheck';
 
   const lessons = useQuery({
     queryKey: ['manual-content-lessons', data.certificateLevelId],
     queryFn: () => api.get(`${endpoint}/lessons/${data.certificateLevelId}`),
-    enabled: exercise && Boolean(data.certificateLevelId),
+    enabled: exercise && exerciseScope === 'LessonQuickCheck' && Boolean(data.certificateLevelId),
   });
 
   const levelSections = useMemo(
@@ -702,8 +762,8 @@ export function ContentForm({
 
   const fieldValidationErrors = useMemo(() => {
     const errors = {};
-    if (!data.certificateLevelId) errors.certificateLevelId = tr('Vui lòng chọn cấp độ.');
-    if ((type === 'Lesson' || exercise) && !data.languageSkillId) {
+    if (type !== 'Lesson' && !data.certificateLevelId) errors.certificateLevelId = tr('Vui lòng chọn cấp độ.');
+    if (exercise && !data.languageSkillId) {
       errors.languageSkillId = tr('Vui lòng chọn kỹ năng.');
     }
     const defs = definitions[type]?.fields || [];
@@ -719,6 +779,13 @@ export function ContentForm({
     }
     if (!isValidHttpUrl(data.audioUrl)) {
       errors.audioUrl = tr('Đường dẫn âm thanh phải hợp lệ (http/https).');
+    }
+    if (!isValidHttpUrl(data.imageUrl)) {
+      errors.imageUrl = tr('Đường dẫn phải bắt đầu bằng http:// hoặc https://.');
+    }
+    if (exercise && (!Number.isFinite(Number(data.passingScorePercent))
+      || Number(data.passingScorePercent) <= 0 || Number(data.passingScorePercent) > 100)) {
+      errors.passingScorePercent = tr('Điểm đạt phải từ 1 đến 100%.');
     }
     return errors;
   }, [data, type, exercise, tr, trf]);
@@ -737,8 +804,23 @@ export function ContentForm({
         if (!sec.certificateSectionCode) return trf('Phần thi {0}: vui lòng chọn mục thi theo cấu hình.', { 0: i + 1 });
         if (!sec.languageSkillId) return trf('Phần thi {0}: vui lòng chọn kỹ năng.', { 0: i + 1 });
         if (!sec.questions?.length) return trf('Phần thi {0}: vui lòng thêm ít nhất 1 câu hỏi.', { 0: i + 1 });
+        const passageCodes = new Set();
+        for (const passage of sec.passages || []) {
+          const code = String(passage.passageCode || '').trim().toLowerCase();
+          if (!code || !String(passage.title || '').trim()) {
+            return tr('Mỗi đoạn đọc/nghe cần mã và tiêu đề.');
+          }
+          if (passageCodes.has(code)) return tr('Mã đoạn đọc/nghe không được trùng trong cùng phần thi.');
+          if (!isValidHttpUrl(passage.audioUrl) || !isValidHttpUrl(passage.imageUrl)) {
+            return tr('Đường dẫn âm thanh hoặc hình ảnh không hợp lệ.');
+          }
+          passageCodes.add(code);
+        }
         for (let qIdx = 0; qIdx < sec.questions.length; qIdx += 1) {
           const q = sec.questions[qIdx];
+          if (q.passageCode && !passageCodes.has(String(q.passageCode).trim().toLowerCase())) {
+            return tr('Câu hỏi đang liên kết với đoạn đọc/nghe không tồn tại.');
+          }
           if (q.questionType === orderingType) {
             if ((q.orderingParts?.length ?? 0) < 2 || q.orderingParts.some((p) => !p.text.trim())) {
               return trf('Phần {0}, câu {1}: hãy nhập ít nhất 2 cụm từ và điền đầy đủ.', { 0: i + 1, 1: qIdx + 1 });
@@ -752,12 +834,30 @@ export function ContentForm({
       }
     }
     if (exercise) {
-      if (!data.lessonId && !String(data.lessonTitle || '').trim()) {
+      if (exerciseScope === 'LessonQuickCheck' && !data.lessonId && !String(data.lessonTitle || '').trim()) {
         return tr('Vui lòng chọn bài học liên kết hoặc nhập tên bài học đang chờ duyệt.');
       }
+      if (exerciseScope === 'GroupQuiz' && !data.topicId && !String(data.topicTitle || '').trim()) {
+        return tr('Vui lòng chọn chủ đề liên kết hoặc nhập tên chủ đề.');
+      }
       if (!data.questions?.length) return tr('Bài luyện tập cần ít nhất 1 câu hỏi.');
+      const passageCodes = new Set();
+      for (const passage of data.passages || []) {
+        const code = String(passage.passageCode || '').trim().toLowerCase();
+        if (!code || !String(passage.title || '').trim()) return tr('Mỗi đoạn đọc/nghe cần mã và tiêu đề.');
+        if (passageCodes.has(code)) return tr('Mã đoạn đọc/nghe không được trùng trong cùng phần thi.');
+        if (!String(passage.passageText || '').trim() && !String(passage.audioUrl || '').trim()
+          && !String(passage.imageUrl || '').trim()) return tr('Mỗi đoạn đọc/nghe cần nội dung, âm thanh hoặc hình ảnh.');
+        if (!isValidHttpUrl(passage.audioUrl) || !isValidHttpUrl(passage.imageUrl))
+          return tr('Đường dẫn âm thanh hoặc hình ảnh không hợp lệ.');
+        passageCodes.add(code);
+      }
       for (let qIdx = 0; qIdx < data.questions.length; qIdx += 1) {
         const q = data.questions[qIdx];
+        if (!Number.isFinite(Number(q.points)) || Number(q.points) <= 0)
+          return trf('Câu hỏi {0}: điểm phải lớn hơn 0.', { 0: qIdx + 1 });
+        if (q.passageCode && !passageCodes.has(String(q.passageCode).trim().toLowerCase()))
+          return tr('Câu hỏi đang liên kết với đoạn đọc/nghe không tồn tại.');
         if (!String(q.questionText || '').trim()) return trf('Câu hỏi {0}: vui lòng nhập nội dung câu hỏi.', { 0: qIdx + 1 });
         if ((q.options?.length ?? 0) < 2 || q.options.filter((o) => o.isCorrect).length !== 1) {
           return trf('Câu hỏi {0}: cần ít nhất 2 lựa chọn và đúng 1 đáp án đúng.', { 0: qIdx + 1 });
@@ -888,22 +988,23 @@ export function ContentForm({
             <div className="grid gap-3.5 sm:grid-cols-2">
               <Field
                 label={tr('Chứng chỉ & Cấp độ')}
-                required
+                required={type !== 'Lesson'}
                 className={!hasSkillField ? 'sm:col-span-2' : ''}
                 error={submitted ? fieldValidationErrors.certificateLevelId : undefined}
               >
                 <CustomSelect
+                  clearable={type === 'Lesson'}
                   value={data.certificateLevelId ? String(data.certificateLevelId) : ''}
                   disabled={readOnly}
                   onChange={(value) =>
                     setData((previous) => ({
                       ...previous,
-                      certificateLevelId: Number(value),
+                      certificateLevelId: value ? Number(value) : null,
                       lessonId: null,
                       lessonTitle: exercise ? '' : previous.lessonTitle,
                     }))
                   }
-                  placeholder={tr('Chọn cấp độ')}
+                  placeholder={type === 'Lesson' ? tr('Không gắn cấp độ') : tr('Chọn cấp độ')}
                   options={(lookups.levels || []).map((level) => ({
                     value: String(level.id),
                     label: `${level.certificate} · ${level.code}`,
@@ -914,14 +1015,15 @@ export function ContentForm({
               {hasSkillField && (
                 <Field
                   label={tr('Kỹ năng')}
-                  required
+                  required={type !== 'Lesson'}
                   error={submitted ? fieldValidationErrors.languageSkillId : undefined}
                 >
                   <CustomSelect
+                    clearable={type === 'Lesson'}
                     value={data.languageSkillId ? String(data.languageSkillId) : ''}
                     disabled={readOnly}
-                    onChange={(value) => change('languageSkillId', Number(value))}
-                    placeholder={tr('Chọn kỹ năng')}
+                    onChange={(value) => change('languageSkillId', value ? Number(value) : null)}
+                    placeholder={type === 'Lesson' ? tr('Không gắn kỹ năng') : tr('Chọn kỹ năng')}
                     options={skills}
                   />
                 </Field>
@@ -940,6 +1042,15 @@ export function ContentForm({
                   />
                 </div>
               ))}
+              {type !== 'MockTest' && <div className="sm:col-span-2">
+                <DynamicField definition={{ key: 'imageUrl', label: 'Đường dẫn hình minh họa', kind: 'url' }}
+                  data={data} change={change} error={submitted ? fieldValidationErrors.imageUrl : undefined} />
+              </div>}
+              {type === 'MockTest' && <div className="sm:col-span-2">
+                <Checkbox checked={Boolean(data.isPlacementAssessment)}
+                  onChange={(event) => change('isPlacementAssessment', event.target.checked)}
+                  label={tr('Bài đánh giá năng lực đầu vào')} />
+              </div>}
             </div>
           </section>
 
@@ -951,7 +1062,18 @@ export function ContentForm({
               </h3>
               {type === 'Lesson' && <LessonTopicField data={data} change={change} topics={lookups.topics ?? []} />}
 
-              {exercise && (
+              {exercise && <Field label={tr('Phạm vi bài luyện tập')} required>
+                <CustomSelect value={exerciseScope} disabled={readOnly}
+                  onChange={(value) => setData((previous) => ({ ...previous, scope: value,
+                    lessonId: null, lessonTitle: '', topicId: null, topicTitle: '' }))}
+                  options={[
+                    { value: 'LessonQuickCheck', label: tr('Luyện tập theo bài học') },
+                    { value: 'GroupQuiz', label: tr('Luyện tập theo chủ đề') },
+                    { value: 'StageAssessment', label: tr('Đánh giá theo cấp độ') },
+                  ]} />
+              </Field>}
+
+              {exercise && exerciseScope === 'LessonQuickCheck' && (
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <Field label={tr('Bài học đã xuất bản')}>
                     <CustomSelect
@@ -993,6 +1115,24 @@ export function ContentForm({
                 </div>
               )}
 
+              {exercise && exerciseScope === 'GroupQuiz' && (
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label={tr('Chủ đề đã có')}>
+                    <CustomSelect clearable value={data.topicId ? String(data.topicId) : ''}
+                      disabled={readOnly}
+                      onChange={(value) => {
+                        const topic = (lookups.topics || []).find((item) => item.id === Number(value));
+                        setData((previous) => ({ ...previous, topicId: topic?.id ?? null,
+                          topicTitle: topic?.title ?? '' }));
+                      }}
+                      options={(lookups.topics || []).map((topic) => ({ value: String(topic.id), label: topic.title }))} />
+                  </Field>
+                  {!data.topicId && <DynamicField
+                    definition={{ key: 'topicTitle', label: 'Tên chủ đề', kind: 'text', required: true }}
+                    data={data} change={change} />}
+                </div>
+              )}
+
               {(type === 'Lesson' || type === 'Vocabulary' || type === 'Kanji') && (
                 <AudioUploadField data={data} change={change} error={submitted ? fieldValidationErrors.audioUrl : undefined} />
               )}
@@ -1013,10 +1153,21 @@ export function ContentForm({
           {/* Group 3: Questions / MockTest Sections */}
           {exercise && (
             <section className="space-y-3 border-t border-rp-line pt-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-rp-text-muted">{tr('Đoạn đọc và nghe')}</h3>
+              <RepeaterRows rows={data.passages ?? []} onChange={(value) => change('passages', value)}
+                name="Đoạn đọc/nghe" create={() => ({ passageCode: '', title: '' })} movable
+                render={(passage, changePassage) => <div className="grid gap-3 sm:grid-cols-2">
+                  <DynamicField definition={{ key: 'passageCode', label: 'Mã đoạn đọc/nghe', kind: 'text', required: true }} data={passage} change={changePassage} />
+                  <DynamicField definition={{ key: 'title', label: 'Tiêu đề đoạn đọc/nghe', kind: 'text', required: true }} data={passage} change={changePassage} />
+                  <div className="sm:col-span-2"><DynamicField definition={{ key: 'passageText', label: 'Nội dung đoạn đọc', kind: 'textarea' }} data={passage} change={changePassage} /></div>
+                  <DynamicField definition={{ key: 'audioUrl', label: 'Đường dẫn âm thanh', kind: 'url' }} data={passage} change={changePassage} />
+                  <DynamicField definition={{ key: 'imageUrl', label: 'Đường dẫn hình ảnh', kind: 'url' }} data={passage} change={changePassage} />
+                  <div className="sm:col-span-2"><DynamicField definition={{ key: 'audioTranscript', label: 'Bản chép lời âm thanh', kind: 'textarea' }} data={passage} change={changePassage} /></div>
+                </div>} />
               <h3 className="text-xs font-bold uppercase tracking-wider text-rp-text-muted">
                 {tr('Danh sách câu hỏi bài luyện tập')}
               </h3>
-              <QuestionsEditor rows={data.questions ?? []} onChange={(value) => change('questions', value)} />
+              <QuestionsEditor rows={data.questions ?? []} onChange={(value) => change('questions', value)} passages={data.passages ?? []} />
             </section>
           )}
 
@@ -1074,6 +1225,38 @@ export function ContentForm({
                           options={skills}
                         />
                       </Field>
+                      <DynamicField definition={{ key: 'durationMinutes', label: 'Thời gian phần thi (phút)', kind: 'number' }}
+                        data={section} change={update} />
+                    </div>
+
+                    <DynamicField definition={{ key: 'instructions', label: 'Hướng dẫn phần thi', kind: 'textarea' }}
+                      data={section} change={update} />
+
+                    <div className="space-y-2 border-t border-rp-line/60 pt-3">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-rp-text-muted">
+                        {tr('Đoạn đọc và nghe')}
+                      </h4>
+                      <RepeaterRows rows={section.passages ?? []}
+                        onChange={(value) => update('passages', value)} name="Đoạn đọc/nghe"
+                        create={() => ({ passageCode: '', title: '' })} movable
+                        render={(passage, changePassage) => <div className="grid gap-3 sm:grid-cols-2">
+                          <DynamicField definition={{ key: 'passageCode', label: 'Mã đoạn đọc/nghe', kind: 'text', required: true }}
+                            data={passage} change={changePassage} />
+                          <DynamicField definition={{ key: 'title', label: 'Tiêu đề đoạn đọc/nghe', kind: 'text', required: true }}
+                            data={passage} change={changePassage} />
+                          <div className="sm:col-span-2">
+                            <DynamicField definition={{ key: 'passageText', label: 'Nội dung đoạn đọc', kind: 'textarea' }}
+                              data={passage} change={changePassage} />
+                          </div>
+                          <DynamicField definition={{ key: 'audioUrl', label: 'Đường dẫn âm thanh', kind: 'url' }}
+                            data={passage} change={changePassage} />
+                          <DynamicField definition={{ key: 'imageUrl', label: 'Đường dẫn hình ảnh', kind: 'url' }}
+                            data={passage} change={changePassage} />
+                          <div className="sm:col-span-2">
+                            <DynamicField definition={{ key: 'audioTranscript', label: 'Bản chép lời âm thanh', kind: 'textarea' }}
+                              data={passage} change={changePassage} />
+                          </div>
+                        </div>} />
                     </div>
 
                     <div className="space-y-2 border-t border-rp-line/60 pt-3">
@@ -1084,6 +1267,7 @@ export function ContentForm({
                         rows={section.questions ?? []}
                         onChange={(value) => update('questions', value)}
                         mock
+                        passages={section.passages ?? []}
                       />
                     </div>
                   </div>
@@ -1134,7 +1318,7 @@ export function ContentForm({
               loading={busySaving}
               disabled={busySaving}
             >
-              {submitActionLabel}
+              {submitLabel ? tr(submitLabel) : submitActionLabel}
             </Button>
           )}
           </div>

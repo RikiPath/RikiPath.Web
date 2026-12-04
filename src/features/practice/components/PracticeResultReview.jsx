@@ -13,7 +13,7 @@ export default function PracticeResultReview({
 
   const questionResults = Array.isArray(result.questionResults) ? result.questionResults : [];
   const weakAreas = Array.isArray(result.weakAreas) ? result.weakAreas : [];
-  const passingPercent = result.minimumPassingScorePercent ?? result.passingScorePercent ?? 70;
+  const passingPercent = result.minimumPassingScorePercent ?? result.passingScorePercent;
 
   return (
     <div className="space-y-3">
@@ -22,7 +22,9 @@ export default function PracticeResultReview({
         {tr('câu đúng')} ·{' '}
         {result.passed
           ? tr('Đã đạt yêu cầu.')
-          : trf('Chưa đạt mức {0}%. Bạn có thể xem giải thích và làm lại.', { 0: passingPercent })}
+          : passingPercent != null
+            ? trf('Chưa đạt mức {0}%. Bạn có thể xem giải thích và làm lại.', { 0: passingPercent })
+            : tr('Bạn có thể xem giải thích và làm lại.')}
       </Banner>
 
       {(weakAreas.length > 0 || result.nextRecommendation) && (
@@ -64,6 +66,7 @@ export default function PracticeResultReview({
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold text-rp-text">
                     {idx + 1}. {item.questionText}
+                    {Number(item.points) > 0 && <span className="ml-2 font-normal text-rp-text-muted">{item.earnedPoints ?? 0}/{item.points} {tr('điểm')}</span>}
                   </p>
                   <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
                     {item.isCorrect ? (

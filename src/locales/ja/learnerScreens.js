@@ -3,6 +3,20 @@
 // Vietnamese meanings of Japanese study items (kanji meanings, example-sentence translations) are learning content
 // and are intentionally NOT translated here.
 export const jaLearnerScreens = {
+  'Tìm bài theo chủ đề': 'テーマからレッスンを探す',
+  'Bài học này chưa có nội dung ở mục này.': 'このレッスンには、この項目の内容がまだありません。',
+  'Học theo chủ đề': 'テーマ別に学ぶ',
+  'LUYỆN GIAO TIẾP': 'コミュニケーション練習',
+  'Tìm chủ đề như du lịch, công việc hoặc đời sống để học bài liên quan cùng từ vựng, ngữ pháp và Kanji.': '旅行・仕事・日常生活などのテーマから、関連するレッスンと語彙・文法・漢字を学べます。',
+  'Chọn chủ đề': 'テーマを選ぶ',
+  'Tìm chủ đề học': '学習テーマを探す',
+  'Ví dụ: du lịch': '例：旅行',
+  'Chưa tìm thấy chủ đề': 'テーマが見つかりませんでした',
+  'Thử từ khóa khác hoặc xem lại sau khi nội dung được công bố.': '別のキーワードを試すか、教材の公開後にもう一度確認してください。',
+  'Chọn một chủ đề để bắt đầu': 'テーマを選んで始めましょう',
+  'Chủ đề chưa có bài học khả dụng': 'このテーマには利用できるレッスンがありません',
+  'Viết về chủ đề này': 'このテーマについて書く',
+  'Luyện đọc câu ví dụ': '例文を声に出して練習',
   'Xem thông tin đề': '試験の詳細を見る',
   'Bạn đã sẵn sàng nộp bài?': '解答を提出しますか？',
   'Tổng {0} câu · đã làm {1} · chưa làm {2} · đánh dấu {3}. Sau khi nộp, bạn không thể sửa bài.': '全{0}問 · 解答済み{1}問 · 未解答{2}問 · 見直し{3}問。提出後は変更できません。',

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { ArrowLeft, HelpCircle, Mic, RotateCcw, Square, Ticket } from 'lucide-react';
+import { ArrowLeft, BookOpenText, HelpCircle, Mic, RotateCcw, Square, Ticket } from 'lucide-react';
 import {
   Badge,
   Banner,
@@ -19,6 +19,7 @@ import { LearnerShell } from '@/layouts';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
 import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx';
+import PronunciationFeedback from '@/features/speaking/PronunciationFeedback.jsx';
 import { useSpeakingGrading } from '@/features/speaking/hooks/useSpeechToText.js';
 import { useLocale } from '@/locales/locale.js';
 
@@ -32,11 +33,12 @@ function formatTimer(totalSeconds) {
 
 export default function SpeakingPracticePage() {
   const { tr, trf } = useLocale();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const topicPractice = state?.topicPractice?.text ? state.topicPractice : null;
   const [showReading, setShowReading] = useState(false);
-  const [lessonIndex, setLessonIndex] = useState(0);
+  const [lessonIndex, setLessonIndex] = useState(topicPractice ? -1 : 0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const lesson = speakingLessons[lessonIndex] || speakingLessons[0];
+  const lesson = lessonIndex === -1 && topicPractice ? topicPractice : speakingLessons[lessonIndex] || speakingLessons[0];
 
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
@@ -58,6 +60,7 @@ export default function SpeakingPracticePage() {
     resetTranscript,
     audioFile,
     grading,
+    submissionId,
     gradeRecording,
   } = useSpeakingGrading();
 
@@ -109,6 +112,7 @@ export default function SpeakingPracticePage() {
     value: String(index),
     label: `${item.level} · ${tr(item.title)}`,
   }));
+  if (topicPractice) lessonOptions.unshift({ value: '-1', label: `${topicPractice.level} · ${topicPractice.title}` });
 
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Luyện nói')}>
@@ -126,6 +130,9 @@ export default function SpeakingPracticePage() {
           description={tr('Thu âm câu mẫu để nghe lại và nhận bản chép lời cùng nhận xét phát âm.')}
           actions={
             <ControlGroup>
+              <Button as={Link} to="/learning-topics/?practice=speaking" variant="secondary" size="md" icon={BookOpenText}>
+                {tr('Tìm bài theo chủ đề')}
+              </Button>
               <div className="min-w-[205px] max-w-full sm:w-[235px]">
                 <CustomSelect
                   size="md"
@@ -380,6 +387,12 @@ export default function SpeakingPracticePage() {
           </Card>
 
           <GradingFeedback grading={grading} skill={tr('nói')} />
+          <PronunciationFeedback assessment={grading?.pronunciation} audioFeedback={grading?.speakingAudioFeedback} />
+          {submissionId && (
+            <Link to={`/ai-scoring/?submissionId=${submissionId}`} className="rp-link text-sm font-semibold">
+              Xem bài đã lưu và nghe lại bản thu →
+            </Link>
+          )}
         </div>
       </PageContainer>
     </LearnerShell>
