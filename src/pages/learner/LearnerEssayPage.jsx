@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Image as ImageIcon, Maximize2, PanelLeftOpen, Plus, ScanText, Ticket } from 'lucide-react';
+import { BookOpenText, Check, Image as ImageIcon, Maximize2, PanelLeftOpen, Plus, ScanText, Ticket } from 'lucide-react';
 
 import { api } from '@/api/client.js';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
@@ -420,6 +420,9 @@ export default function LearnerEssayPage() {
           description={tr('Soạn bài trực tiếp hoặc quét chữ từ ảnh viết tay, lưu bản nháp và nhận chấm điểm AI.')}
           actions={
             <ControlGroup>
+              <Button as={Link} to="/learning-topics/?practice=writing" variant="secondary" size="md" icon={BookOpenText}>
+                {tr('Tìm bài theo chủ đề')}
+              </Button>
               {!temporaryAiAccess && writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI viết: {0}', { 0: writingQuota })}

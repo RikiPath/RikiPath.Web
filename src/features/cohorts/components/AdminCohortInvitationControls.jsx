@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { BookOpen, CalendarDays, CalendarPlus, FileArchive, Mail, UsersRound } from 'lucide-react';
 import {
   Badge, Banner, Button, Card, Checkbox, CustomSelect, DatePicker, Drawer, Field, Input,
   SakuraLoader, TimeInput, Textarea, confirmAction, notify,
 } from '@/components/ui';
 import { cancelCohortMentorInvitation, courseGet, createAdminCohort, getAdminCohortMentorCandidates,
-  uploadCohortPreparationZip,
-  getCohortMentorInvitations, inviteCohortMentor } from '@/features/cohorts/api/cohortApi.js';
-import { describeApiError } from '@/api/apiErrors.js';
-import { formatAttachmentSize } from '@/features/scheduling/utils/attachmentHelpers.js';
+  getCohortMentorInvitations, inviteCohortMentor, listLevelPreparationZips } from '@/features/cohorts/api/cohortApi.js';
+import { getAdminMentors, unwrapApiList } from '@/features/admin/api/adminApi.js';
 import { formatVnSlotWindow } from '@/utils/vnDateTime.js';
 import { formatDate } from '@/utils/dateTimeFormat.js';
 import { useLocale } from '@/locales/locale.js';
@@ -21,6 +21,7 @@ const invitationLabels = {
   Pending: 'Chờ Giáo viên phản hồi', Accepted: 'Đã nhận lớp', Declined: 'Đã từ chối',
   Cancelled: 'Đã hủy', ChangeRequested: 'Yêu cầu đổi lịch', Replaced: 'Đã thay thế',
 };
+const jlptRank = (code) => ({ N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 })[String(code || '').toUpperCase()] || 0;
 
 function makeSessions(firstDate, startTime, endTime, selectedDays, durationWeeks) {
   const weeks = Number(durationWeeks);
@@ -75,16 +76,13 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
   const [level, setLevel] = useState('');
   const [capacity, setCapacity] = useState('');
   const [price, setPrice] = useState('');
-  const [preparationZip, setPreparationZip] = useState(null);
-  const [preparationZipError, setPreparationZipError] = useState('');
-  const [createdCohortAwaitingZip, setCreatedCohortAwaitingZip] = useState(null);
-  const [zipInputKey, setZipInputKey] = useState(0);
   const [durationWeeks, setDurationWeeks] = useState('');
   const [firstDate, setFirstDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [selectedDays, setSelectedDays] = useState([]);
   const [candidates, setCandidates] = useState(null);
+  const [excludedMentors, setExcludedMentors] = useState([]);
   const [mentorId, setMentorId] = useState('');
   const [reassign, setReassign] = useState(null);
   const [reason, setReason] = useState('');
@@ -95,6 +93,13 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
   const [loadingOffers, setLoadingOffers] = useState(false);
   const createKeyRef = useRef(null);
   const reassignKeyRef = useRef(null);
+  const zipStatusQuery = useQuery({
+    queryKey: ['admin-level-preparation-zips'],
+    queryFn: listLevelPreparationZips,
+    enabled: standalone || createOpen,
+    staleTime: 30_000,
+  });
+  const hasLevelZip = zipStatusQuery.data?.some((item) => item.level === level && item.hasZip) === true;
 
   const sessions = useMemo(
     () => makeSessions(firstDate, startTime, endTime, selectedDays, durationWeeks),
@@ -103,7 +108,7 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
   const ready = name.trim().length >= 3 && level && Number.isInteger(Number(capacity))
     && Number(capacity) >= 1 && Number(capacity) <= 50 && Number.isInteger(Number(price))
     && Number(price) >= 1 && Number(price) <= 2147483647
-    && sessions.length === selectedDays.length * Number(durationWeeks) && mentorId;
+    && sessions.length === selectedDays.length * Number(durationWeeks) && mentorId && hasLevelZip;
   const selectedMentorName = candidates?.find((item) => String(item.mentorId) === String(mentorId))?.name;
   const latestOfferIds = useMemo(() => {
     const seen = new Set();
@@ -114,7 +119,7 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
     }).map((offer) => offer.id));
   }, [offers]);
 
-  const invalidateSelection = () => { setCandidates(null); setMentorId(''); createKeyRef.current = null; };
+  const invalidateSelection = () => { setCandidates(null); setExcludedMentors([]); setMentorId(''); createKeyRef.current = null; };
   const refreshOffers = async () => setOffers(await getCohortMentorInvitations());
 
   const loadLevels = useCallback(async () => {
@@ -149,45 +154,46 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
     if (!level || sessions.length === 0) return;
     setPending(true);
     setLoadError('');
+    setExcludedMentors([]);
     try {
-      const rows = await getAdminCohortMentorCandidates({ level, sessions });
+      const [candidateResult, mentorsResult] = await Promise.allSettled([
+        getAdminCohortMentorCandidates({ level, sessions }),
+        getAdminMentors(),
+      ]);
+      if (candidateResult.status === 'rejected') throw candidateResult.reason;
+      const rows = candidateResult.value;
       setCandidates(rows);
       setMentorId('');
+      const eligibleIds = new Set(rows.map((item) => Number(item.mentorId)));
+      const allMentors = mentorsResult.status === 'fulfilled' ? unwrapApiList(mentorsResult.value) : [];
+      setExcludedMentors(allMentors.filter((mentor) => mentor.isActive !== false && !eligibleIds.has(Number(mentor.id)))
+        .sort((a, b) => new Date(b.createdDate || 0) - new Date(a.createdDate || 0))
+        .map((mentor) => ({
+          ...mentor,
+          reason: mentor.verificationStatus !== 'Approved'
+            ? tr('Hồ sơ chưa được phê duyệt.')
+            : Math.max(jlptRank(mentor.jlptLevel), ...(mentor.teachingLevels || []).map(jlptRank)) < jlptRank(level)
+              ? trf('Chưa đủ cấp độ để dạy lớp {0}.', { 0: level })
+              : tr('Trùng lịch dạy hoặc thiếu thời gian nghỉ giữa các buổi.'),
+        })));
     } catch (error) { setLoadError(error.message); }
     finally { setPending(false); }
   };
 
   const submitCreate = async () => {
-    if (createdCohortAwaitingZip ? !preparationZip : !ready || !candidates) return;
+    if (!ready || !candidates) return;
     createKeyRef.current ||= crypto.randomUUID();
     setPending(true);
     let created = false;
     try {
-      const result = createdCohortAwaitingZip
-        ? { cohortId: createdCohortAwaitingZip }
-        : await createAdminCohort({ name: name.trim(), level, mentorId: Number(mentorId),
-          capacity: Number(capacity), price: Number(price), courseDurationWeeks: Number(durationWeeks),
-          sessions, idempotencyKey: createKeyRef.current });
-      if (preparationZip) {
-        try {
-          await uploadCohortPreparationZip(result.cohortId, preparationZip);
-        } catch (error) {
-          setCreatedCohortAwaitingZip(result.cohortId);
-          setPreparationZipError(describeApiError(error));
-          notify.warning(tr('Lớp đã tạo nhưng ZIP chưa tải lên Supabase.'), tr('Chọn lại ZIP và thử tải lên.'));
-          try { await onRefresh?.(); } catch { /* The cohort is already saved. */ }
-          return;
-        }
-      }
-      setCreatedCohortAwaitingZip(null);
-      setPreparationZip(null);
-      setPreparationZipError('');
-      setZipInputKey((value) => value + 1);
+      await createAdminCohort({ name: name.trim(), level, mentorId: Number(mentorId),
+        capacity: Number(capacity), price: Number(price), courseDurationWeeks: Number(durationWeeks),
+        sessions, idempotencyKey: createKeyRef.current });
       createKeyRef.current = null;
       setCreateOpen(false);
       setName('');
       invalidateSelection();
-      notify.success(tr(preparationZip ? 'Đã tạo lớp, gửi lời mời và tải ZIP lên Supabase.' : 'Đã tạo lớp và gửi lời mời cho Giáo viên.'));
+      notify.success(tr('Đã tạo lớp và gửi lời mời cho Giáo viên.'));
       created = true;
     } catch (error) { notify.apiError(error, tr('Chưa tạo được lớp học')); }
     finally { setPending(false); }
@@ -339,26 +345,35 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
               options={candidates.map((item) => ({ value: String(item.mentorId), label: item.name }))} />
           </Field>}
           {candidates?.length === 0 && <Banner tone="warning">{tr('Chưa có Giáo viên phù hợp với toàn bộ lịch học.')}</Banner>}
+          {excludedMentors.length > 0 && <div className="space-y-3 rounded-rp-input border border-rp-line bg-rp-bg-2 p-3 text-sm">
+            <p className="font-semibold text-rp-text">{trf('{0} Giáo viên chưa thể chọn', { 0: excludedMentors.length })}</p>
+            <ul className="space-y-1 text-rp-text-2">
+              {excludedMentors.slice(0, 8).map((mentor) => <li key={mentor.id}>
+                <span className="font-medium text-rp-text">{mentor.fullName || mentor.email}</span>: {mentor.reason}
+              </li>)}
+            </ul>
+            {excludedMentors.length > 8 && <p className="text-rp-text-muted">{trf('Còn {0} Giáo viên khác.', { 0: excludedMentors.length - 8 })}</p>}
+            <p className="text-rp-text-muted">{tr('Giáo viên mới cần nộp hồ sơ, được phê duyệt và có cấp độ giảng dạy phù hợp trước khi nhận lớp.')}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button as={Link} to="/admin/mentor-verifications/" size="sm" variant="outline">{tr('Xét duyệt hồ sơ')}</Button>
+              <Button as={Link} to="/admin/mentor-qualifications/" size="sm" variant="outline">{tr('Phân quyền JLPT')}</Button>
+            </div>
+          </div>}
         </section>
         <section className="space-y-3 border-t border-rp-line pt-6">
-          <CreateSectionHeading icon={FileArchive} title="Tài liệu chuẩn bị" description="Tải ZIP nội dung bài học để học viên tải về trước buổi học." step="04" />
-          {createdCohortAwaitingZip && <Banner tone="warning">
-            {trf('Lớp {0} đã được tạo. Hãy tải lại ZIP; hệ thống sẽ không tạo thêm lớp.', { 0: createdCohortAwaitingZip })}
+          <CreateSectionHeading icon={FileArchive} title="Tài liệu chuẩn bị" description="ZIP được tự động lấy theo cấp độ lớp học." step="04" />
+          <p className="text-sm text-rp-text-2">{level
+            ? trf('Lớp cấp {0} sẽ dùng ZIP tài liệu mới nhất của cấp độ này.', { 0: level })
+            : tr('Chọn cấp độ để hệ thống tự lấy ZIP tài liệu.')}</p>
+          {level && zipStatusQuery.isSuccess && !hasLevelZip && <Banner tone="warning">
+            {trf('Chưa có ZIP cho cấp {0}. Hãy tải lên trước khi tạo lớp.', { 0: level })}
           </Banner>}
-          <Field label={tr('Tệp ZIP tài liệu bài học')}>
-            <Input key={zipInputKey} type="file" accept=".zip,application/zip" onChange={(event) => {
-              const file = event.target.files?.[0] || null;
-              if (file && (!file.name.toLowerCase().endsWith('.zip') || file.size <= 0 || file.size > 25 * 1024 * 1024)) {
-                setPreparationZip(null);
-                setPreparationZipError(tr('Chọn tệp ZIP hợp lệ, dung lượng tối đa 25 MB.'));
-              } else {
-                setPreparationZip(file);
-                setPreparationZipError('');
-              }
-            }} />
-          </Field>
-          {preparationZip && <p className="text-xs text-rp-text-2">{preparationZip.name} · {formatAttachmentSize(preparationZip.size)}</p>}
-          {preparationZipError && <p role="alert" className="text-xs text-rp-danger">{preparationZipError}</p>}
+          {zipStatusQuery.isError && <Banner tone="danger">
+            {tr('Chưa kiểm tra được ZIP theo cấp độ. Hãy thử làm mới.')}
+          </Banner>}
+          <Button as={Link} to="/admin/level-preparation-zips/" size="sm" variant="outline">
+            {tr('Quản lý ZIP theo cấp độ')}
+          </Button>
           <p className="text-xs text-rp-text-muted">{tr('ZIP được lưu riêng tư trên Supabase. Học viên đã ghi danh sẽ nhận liên kết tải ngắn hạn.')}</p>
         </section>
       </div>
@@ -378,8 +393,8 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
             {createForm}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rp-line pt-5">
               <p className="text-xs text-rp-text-muted">{tr('Giáo viên sẽ nhận lời mời và quyết định có nhận lớp hay không.')}</p>
-              <Button onClick={submitCreate} loading={pending} disabled={pending || (createdCohortAwaitingZip ? !preparationZip : !ready)}>
-                {tr(createdCohortAwaitingZip ? 'Tải lại ZIP lên Supabase' : 'Tạo lớp và gửi lời mời')}
+              <Button onClick={submitCreate} loading={pending} disabled={pending || !ready}>
+                {tr('Tạo lớp và gửi lời mời')}
               </Button>
             </div>
           </Card>
@@ -410,8 +425,8 @@ export default function AdminCohortInvitationControls({ onRefresh, busy: parentB
         title={tr('Tạo lớp nhóm')} subtitle={tr('Chọn lịch học và Giáo viên phụ trách')} size="lg"
         footer={<>
           <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={pending}>{tr('Hủy')}</Button>
-           <Button onClick={submitCreate} disabled={pending || (createdCohortAwaitingZip ? !preparationZip : !ready)}>
-             {tr(createdCohortAwaitingZip ? 'Tải lại ZIP lên Supabase' : 'Tạo lớp và gửi lời mời')}
+           <Button onClick={submitCreate} disabled={pending || !ready}>
+             {tr('Tạo lớp và gửi lời mời')}
            </Button>
         </>}
       >

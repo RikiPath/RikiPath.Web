@@ -45,6 +45,40 @@ class RikiPathPcmCapture extends AudioWorkletProcessor {
 }
 registerProcessor('rikipath-pcm-capture', RikiPathPcmCapture);`;
 
+async function toAzureWav(recordedBlob) {
+  const context = new (window.AudioContext || window.webkitAudioContext)();
+  try {
+    const decoded = await context.decodeAudioData(await recordedBlob.arrayBuffer());
+    if (!decoded.duration || decoded.duration > 30) throw new Error('Bản thu âm tối đa 30 giây.');
+    const sampleCount = Math.ceil(decoded.duration * 16000);
+    const offline = new OfflineAudioContext(1, sampleCount, 16000);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const samples = (await offline.startRendering()).getChannelData(0);
+    const wav = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(wav);
+    const writeText = (offset, value) => {
+      for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i));
+    };
+    writeText(0, 'RIFF'); view.setUint32(4, wav.byteLength - 8, true);
+    writeText(8, 'WAVE'); writeText(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, 16000, true);
+    view.setUint32(28, 32000, true); view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true); writeText(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    samples.forEach((sample, index) => {
+      const clamped = Math.max(-1, Math.min(1, sample));
+      view.setInt16(44 + index * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    });
+    return new File([wav], 'speaking.wav', { type: 'audio/wav' });
+  } finally {
+    await context.close();
+  }
+}
+
 export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -189,13 +223,19 @@ export function useSpeakingGrading() {
   const [error, setError] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
   const [grading, setGrading] = useState(null);
+  const [submissionId, setSubmissionId] = useState(null);
   const gradingInProgress = useRef(false);
   const recording = useRef(null);
+  const recordingTimer = useRef(null);
   const mounted = useRef(true);
 
   const stopListening = useCallback(() => {
     const current = recording.current;
-    if (current?.state === 'recording') current.stop();
+    if (current?.state === 'recording') {
+      clearTimeout(recordingTimer.current);
+      setLoading(true);
+      current.stop();
+    }
   }, []);
 
   const startListening = useCallback(async () => {
@@ -205,6 +245,7 @@ export function useSpeakingGrading() {
     setTranscript('');
     setAudioFile(null);
     setGrading(null);
+    setSubmissionId(null);
     let stream;
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
@@ -221,19 +262,26 @@ export function useSpeakingGrading() {
       recorder.ondataavailable = event => {
         if (event.data.size) chunks.push(event.data);
       };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         stream.getTracks().forEach(track => track.stop());
+        clearTimeout(recordingTimer.current);
         recording.current = null;
         if (!mounted.current) return;
         setIsListening(false);
-        const mime = recorder.mimeType || 'audio/webm';
-        const extension = mime.includes('mp4') ? 'mp4' : 'webm';
-        const file = new File(chunks, `speaking.${extension}`, { type: mime });
-        if (file.size) setAudioFile(file);
-        else setError(translateText('Bản thu âm trống. Vui lòng thử lại.'));
+        try {
+          const captured = new Blob(chunks, { type: recorder.mimeType });
+          if (!captured.size) throw new Error('Bản thu âm trống. Vui lòng thử lại.');
+          const file = await toAzureWav(captured);
+          if (mounted.current) setAudioFile(file);
+        } catch (err) {
+          if (mounted.current) setError(describeMicrophoneError(err, 'Không thể chuyển bản thu sang WAV.'));
+        } finally {
+          if (mounted.current) setLoading(false);
+        }
       };
       recording.current = recorder;
       recorder.start();
+      recordingTimer.current = setTimeout(() => recorder.state === 'recording' && stopListening(), 29 * 1000);
       setIsListening(true);
     } catch (err) {
       recording.current = null;
@@ -242,9 +290,9 @@ export function useSpeakingGrading() {
     } finally {
       if (mounted.current) setLoading(false);
     }
-  }, []);
+  }, [stopListening]);
 
-  async function gradeRecording(topic, levelCode) {
+  async function gradeRecording(referenceText, levelCode) {
     if (!audioFile || gradingInProgress.current) return;
     gradingInProgress.current = true;
     setLoading(true);
@@ -253,13 +301,14 @@ export function useSpeakingGrading() {
     notify.loading(translateText('Đang tải bản ghi & chấm phát âm…'), '', { key: toastKey, maxWaitMs: 35000 });
     try {
       const levelId = await getPracticeLevelId(levelCode);
-      const result = await gradeSpeaking(audioFile, levelId, topic);
+      const result = await gradeSpeaking(audioFile, levelId, undefined, referenceText);
       if (!mounted.current) {
         notify.dismiss(toastKey);
         return;
       }
       setTranscript(result?.transcript ?? '');
       setGrading(result?.grading ?? null);
+      setSubmissionId(result?.submissionId ?? null);
       if (result?.grading) {
         notify.success(translateText('Đã có kết quả chấm bài nói.'), '', { key: toastKey, replace: true });
       } else {
@@ -281,6 +330,7 @@ export function useSpeakingGrading() {
     setTranscript('');
     setAudioFile(null);
     setGrading(null);
+    setSubmissionId(null);
     setError(null);
   }, []);
 
@@ -288,6 +338,7 @@ export function useSpeakingGrading() {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      clearTimeout(recordingTimer.current);
       const recorder = recording.current;
       if (recorder?.state === 'recording') {
         recorder.onstop = null;
@@ -299,5 +350,5 @@ export function useSpeakingGrading() {
   }, []);
 
   return { isListening, transcript, interimTranscript: '', fullText: transcript,
-    loading, error, audioFile, grading, gradeRecording, startListening, stopListening, resetTranscript };
+    loading, error, audioFile, grading, submissionId, gradeRecording, startListening, stopListening, resetTranscript };
 }

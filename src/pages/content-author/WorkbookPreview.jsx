@@ -91,7 +91,7 @@ function SheetGrid({ sheet, editing, changes, onCellChange }) {
   </>;
 }
 
-export default function WorkbookPreview({ workbook, changes, onCellChange, onApply, onDiscard, busy, applyError }) {
+export default function WorkbookPreview({ workbook, changes, onCellChange, onApply, onDiscard, busy, applyError, readOnly = false }) {
   const { tr, trf } = useLocale();
   const [activeSheet, setActiveSheet] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -101,11 +101,11 @@ export default function WorkbookPreview({ workbook, changes, onCellChange, onApp
     <header className="space-y-2 border-b border-rp-line p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="break-words font-semibold">{workbook.fileName}</h2>
-        {sheet && <button type="button" className={buttonClass} aria-pressed={editing} disabled={busy}
+        {sheet && !readOnly && <button type="button" className={buttonClass} aria-pressed={editing} disabled={busy}
           onClick={() => setEditing(value => !value)}>{editing ? tr('Xong chỉnh sửa') : tr('Chỉnh sửa ô')}</button>}
       </div>
-      {editing && <p className="text-sm text-slate-600">{tr('Chọn một ô để sửa. Dùng Shift + Enter để xuống dòng trong ô.')}</p>}
-      {changeCount > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
+      {editing && !readOnly && <p className="text-sm text-slate-600">{tr('Chọn một ô để sửa. Dùng Shift + Enter để xuống dòng trong ô.')}</p>}
+      {!readOnly && changeCount > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span role="status">{trf('{0} ô đã sửa', { 0: changeCount })}</span>
         <button type="button" disabled={busy} onClick={onApply}
           className="rounded-lg bg-rp-brand-strong px-3 py-1.5 font-semibold text-white disabled:opacity-50 rp-press">
@@ -130,7 +130,7 @@ export default function WorkbookPreview({ workbook, changes, onCellChange, onApp
         </div>
       )}
     </header>
-    {sheet ? <SheetGrid key={activeSheet + ':' + editing} sheet={sheet} editing={editing && !busy}
+    {sheet ? <SheetGrid key={activeSheet + ':' + editing} sheet={sheet} editing={editing && !readOnly && !busy}
       changes={changes} onCellChange={onCellChange} /> : (
         <div className="p-4">
           <EmptyState variant="compact" illustration="table" title={tr('Tệp chưa có trang tính để hiển thị.')} />

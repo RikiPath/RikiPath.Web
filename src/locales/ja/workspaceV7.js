@@ -1,5 +1,14 @@
 // V7 Overhaul — Japanese translations for upgraded UI primitives, Learner, Teacher & Shared screens.
 export const jaWorkspaceV7 = {
+  'Phát âm tiếng Nhật · Azure Speech': '日本語の発音 · Azure Speech',
+  'Điểm đo trực tiếp từ bản ghi của bạn khi đọc câu mẫu.': '例文を読んだ録音から直接測定した点数です。',
+  'Độ trôi chảy': '流暢さ',
+  'Đọc đủ câu': '全文の読み上げ',
+  'Điểm phát âm tổng': '発音の総合点',
+  'Từ nên luyện lại': '練習し直す語句',
+  'AI hướng dẫn phát âm': 'AIによる発音アドバイス',
+  'AI góp ý nhịp nói và ngữ điệu': 'AIによるリズムとイントネーションの助言',
+  'Azure đo phát âm; nhận xét ngữ điệu của AI chỉ mang tính gợi ý, không phải điểm chuẩn.': '発音点数はAzureの測定値です。AIのイントネーションへの助言は参考情報であり、正式な点数ではありません。',
   // Core UI & Pagination
   'T2': '月',
   'T3': '火',

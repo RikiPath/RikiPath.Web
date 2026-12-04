@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
-import { History, Ticket } from 'lucide-react';
+import { BookOpenText, History, Ticket } from 'lucide-react';
 import {
   Banner,
   Button,
@@ -27,12 +27,15 @@ const JLPT_ORDER = SUPPORTED_JLPT_LEVELS;
 
 export default function SentenceStudio() {
   const { tr, trf } = useLocale();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const initialParams = new URLSearchParams(search);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [selectedCode, setSelectedCode] = useState('N3');
-  const [topic, setTopic] = useState('');
+  const [selectedCode, setSelectedCode] = useState(
+    JLPT_ORDER.includes(initialParams.get('level')) ? initialParams.get('level') : 'N3',
+  );
+  const [topic, setTopic] = useState(initialParams.get('topic') ?? '');
   const [text, setText] = useState('');
   const [speechBusy, setSpeechBusy] = useState(false);
 
@@ -115,6 +118,9 @@ export default function SentenceStudio() {
           description={tr('Chọn cấp độ JLPT N5–N2, nhập đoạn văn tiếng Nhật để lưu bài và chấm gợi ý bằng AI.')}
           actions={
             <ControlGroup>
+              <Button as={Link} to="/learning-topics/?practice=writing" variant="secondary" size="md" icon={BookOpenText}>
+                {tr('Tìm bài theo chủ đề')}
+              </Button>
               {!temporaryAiAccess && writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI viết: {0}', { 0: writingQuota })}

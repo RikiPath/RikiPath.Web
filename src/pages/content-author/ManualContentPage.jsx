@@ -287,11 +287,15 @@ export function ManualContentWorkspace({
                     withRowId({
                       title: s.name,
                       certificateSectionCode: s.code,
+                      passages: [],
                       questions: [newQuestion()],
                     }),
                   )
                 : [withRowId(newMockSection())],
             }
+          : {}),
+        ...(type === 'PracticeExercise'
+          ? { scope: 'LessonQuickCheck', passages: [], questions: [{ ...newQuestion(), points: 1 }] }
           : {}),
       },
     });

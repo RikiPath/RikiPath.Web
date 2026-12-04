@@ -214,7 +214,19 @@ export default function LessonPractice() {
             <ol className="space-y-5">
               {(attempt.questions || []).map((question, index) => (
                 <li key={question.id} className="space-y-2.5">
+                  {question.passageCode && (attempt.questions || []).findIndex((item) => item.passageCode === question.passageCode) === index && (() => {
+                    const passage = (attempt.passages || []).find((item) => item.passageCode === question.passageCode);
+                    if (!passage) return null;
+                    return <div className="space-y-3 rounded-xl border border-rp-line bg-rp-bg-2/50 p-4">
+                      <h3 className="font-semibold text-rp-text">{passage.title}</h3>
+                      {passage.instructions && <p className="text-sm text-rp-text-muted">{passage.instructions}</p>}
+                      {passage.passageText && <p className="whitespace-pre-wrap text-sm leading-7 text-rp-text">{passage.passageText}</p>}
+                      {passage.imageUrl && <img src={passage.imageUrl} alt={passage.title} className="max-h-72 max-w-full rounded-lg object-contain" />}
+                      {passage.audioUrl && <audio controls src={passage.audioUrl} className="w-full" />}
+                    </div>;
+                  })()}
                   <p className="text-sm font-medium text-rp-text">{index + 1}. {question.questionText}</p>
+                  {Number(question.points) > 0 && <p className="text-xs text-rp-text-muted">{tr('Điểm')}: {question.points}</p>}
                   {question.options?.length > 0 ? (
                     <div className="space-y-2">
                       {question.options.map((option) => (
@@ -264,7 +276,7 @@ export default function LessonPractice() {
 
         {result && (
           <div className="space-y-4">
-            {(result.passed === true || (result.passed == null && Number(result.scorePercent) >= 70)) && (
+            {result.passed === true && (
               <CelebrationScene
                 variant="inline"
                 tier="lesson"

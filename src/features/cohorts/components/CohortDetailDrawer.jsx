@@ -748,7 +748,7 @@ export default function CohortDetailDrawer({
                 )}
               </div>
             )}
-            {isAdminMode && <AdminCohortPreparationZipPanel key={cohort.id} cohortId={cohort.id} status={cohort.status} />}
+            {isAdminMode && <AdminCohortPreparationZipPanel key={cohort.id} cohortId={cohort.id} level={cohort.level} />}
           </div>
         )}
       </Drawer>

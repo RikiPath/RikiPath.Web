@@ -17,6 +17,7 @@ import {
   Compass,
   CreditCard,
   FileCheck2,
+  FileArchive,
   FileQuestion,
   FolderUp,
   Gavel,
@@ -515,6 +516,7 @@ export const ROLE_NAV = {
         label: 'Lớp học & ghi danh',
         items: [
           { to: '/admin/cohorts/create', label: 'Tạo lịch & lớp học', icon: CalendarPlus, tone: 'sakura' },
+          { to: '/admin/level-preparation-zips', label: 'ZIP tài liệu theo cấp độ', icon: FileArchive, tone: 'sakura' },
           { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' }, counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COHORT_MENTOR_CHANGES },
           { to: '/admin/retake-support', label: 'Ghi danh & ôn lại JLPT', icon: RefreshCw, tone: 'sakura', alsoMatch: ['/admin/study-courses?section=enrollments'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_RETAKE_REQUESTS },
           { to: '/admin/mentor-template', label: 'Lịch cố định tuần', icon: Repeat, tone: 'sakura' },
@@ -542,6 +544,8 @@ export const ROLE_NAV = {
       {
         label: 'Quản lý nội dung',
         items: [
+          { to: '/admin/learning-content', label: 'Kho nội dung học tập', icon: Library, tone: 'sakura' },
+          { to: '/bulk-import?mode=legacy-excel', label: 'Nhập Excel', icon: FolderUp, tone: 'sakura' },
           { to: '/admin/content-review', label: 'Duyệt nội dung', icon: ShieldCheck, tone: 'sakura', alsoActive: ['/admin/approval-content'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_CONTENT_REVIEW },
         ],
       },

@@ -52,6 +52,7 @@ const MODEL_PATHS = [
   'OpenAI.contentModel',
   'OpenAI.reviewModel',
   'OpenAI.gradingModel',
+  'OpenAI.speakingAudioModel',
   'OpenAI.ocrModel',
   'OpenAI.transcriptionModel',
   'openRouter.model',
@@ -610,6 +611,7 @@ export default function AdminAiConfiguration() {
                 <SettingField label="Model nội dung" value={draft.settings.OpenAI.contentModel} error={validationErrors['OpenAI.contentModel']} onChange={(value) => updateSetting('OpenAI.contentModel', value)} />
                 <SettingField label="Model duyệt bài" value={draft.settings.OpenAI.reviewModel} error={validationErrors['OpenAI.reviewModel']} onChange={(value) => updateSetting('OpenAI.reviewModel', value)} />
                 <SettingField label="Model chấm bài" value={draft.settings.OpenAI.gradingModel} error={validationErrors['OpenAI.gradingModel']} onChange={(value) => updateSetting('OpenAI.gradingModel', value)} />
+                <SettingField label={tr('Model nghe và góp ý bài nói')} hint={tr('Model nhận âm thanh, ví dụ gpt-audio-1.5; dùng để góp ý ngữ điệu định tính.')} value={draft.settings.OpenAI.speakingAudioModel} error={validationErrors['OpenAI.speakingAudioModel']} onChange={(value) => updateSetting('OpenAI.speakingAudioModel', value)} />
                 <SettingField label="Model OCR" value={draft.settings.OpenAI.ocrModel} error={validationErrors['OpenAI.ocrModel']} onChange={(value) => updateSetting('OpenAI.ocrModel', value)} />
                 <SettingField label="Model phiên âm" value={draft.settings.OpenAI.transcriptionModel} error={validationErrors['OpenAI.transcriptionModel']} onChange={(value) => updateSetting('OpenAI.transcriptionModel', value)} />
                 <SettingField label="Timeout OpenAI (giây)" type="number" min={1} max={600} value={draft.settings.OpenAI.timeoutSeconds} error={validationErrors['OpenAI.timeoutSeconds']} onChange={(value) => updateSetting('OpenAI.timeoutSeconds', value)} />
