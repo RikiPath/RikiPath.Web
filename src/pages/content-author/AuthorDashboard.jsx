@@ -26,21 +26,19 @@ import {
   ContextualErrorState,
   CustomSelect,
   DataRefreshBoundary,
-  DataTable,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
   IconButton,
   Modal,
   OverlayCard,
-  PageContainer,
   RowActions,
   SakuraLoader,
   UnifiedToolbar,
   confirmAction,
   notify,
 } from '@/components/ui';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   ContentForm,
   ContentPreviewPanel,
@@ -454,7 +452,7 @@ export default function AuthorDashboard() {
 
   return (
     <ContentAuthorShell breadcrumb={tr('Nội dung của tôi')}>
-      <PageContainer as="div" data-page="author-dashboard" width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked={viewMode === 'flat'} page="author-dashboard">
         <h1 className="sr-only">{tr('Nội dung của tôi')}</h1>
 
         {mineQuery.isSuccess && needsRevisionCount > 0 && statusFilter !== 'ChangesRequested' && (
@@ -602,6 +600,7 @@ export default function AuthorDashboard() {
           query={mineQuery}
           hasData={items.length > 0}
           context="lesson"
+          fillHeight={viewMode === 'flat'}
           loadingLabel={tr('Đang tải danh sách nội dung của bạn…')}
           errorTitle={tr('Chưa tải được danh sách nội dung')}
           onRetry={() => mineQuery.refetch()}
@@ -625,13 +624,15 @@ export default function AuthorDashboard() {
               }
             />
           ) : viewMode === 'flat' ? (
-            <DataTable
+            <AdminDataTable
               columns={columns}
               rows={filteredItems}
               keyField="id"
               pageSize={15}
               itemLabel="mục"
-              stickyHeader
+              fillHeight
+              showTotal={false}
+              showPageJump={false}
               actionsHeader={tr('Thao tác')}
               onRowClick={(row) => openModalForItem(row, 'detail')}
               rowActions={renderRowActions}
@@ -920,7 +921,7 @@ export default function AuthorDashboard() {
           confirmLabel={tr('Xóa')}
           cancelLabel={tr('Giữ lại')}
         />
-      </PageContainer>
+      </AdminWorkspace>
     </ContentAuthorShell>
   );
 }

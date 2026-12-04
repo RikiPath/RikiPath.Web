@@ -225,7 +225,7 @@ function ActivePageEditorPane({
             />
 
             {checklistProgress.total > 0 && (
-              <Badge tone={checklistProgress.completed === checklistProgress.total ? 'success' : 'sakura'} size="sm">
+              <Badge tone={checklistProgress.completed === checklistProgress.total ? 'success' : 'neutral'} size="sm" icon={checklistProgress.completed === checklistProgress.total ? undefined : false}>
                 {checklistProgress.completed}/{checklistProgress.total}
               </Badge>
             )}

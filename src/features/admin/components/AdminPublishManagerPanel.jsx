@@ -234,7 +234,7 @@ export default function AdminPublishManagerPanel() {
             </Button>
             <Button
               type="button"
-              variant={confirmItem?.publish ? 'confirm' : 'danger'}
+              variant={confirmItem?.publish ? 'primary' : 'danger'}
               loading={toggleMut.isPending}
               onClick={() => toggleMut.mutate()}
             >

@@ -238,7 +238,7 @@ Orange performance tokens and the progress track are defined only in `src/styles
 
 | Rule | `CountBadge` / `SidebarBadge` / `HeaderIconBadge` | `Badge` / `StatusBadge` |
 |---|---|---|
-| **Purpose** | Numeric counters (unread notifications, active owned plans, pending review queue, due SRS) | Domain status, role, or JLPT level tag |
+| **Purpose** | Actionable numeric counters (unread notifications/messages, overdue or pending review queue, homework to complete, due SRS) — NEVER ordinary totals or active owned plans | Domain status, role, or JLPT level tag |
 | **Visual Style** | Solid `#D63F30` + crisp white text (`#FFFFFF`), NO white border on light UI; auto-inverts to white bg + strong text inside `[data-solid-surface]`; optical `Ox/Oy` centering via `.rp-count-badge` | Soft pastel fill + semantic dark text + matching hairline border + optional dot/icon |
 | **Zero (`0`) Policy** | Hidden (`return null`) for bell, calendar, and sidebar counters; optional `showZero` renders **neutral** (`--rp-count-badge-neutral-bg`) on filter tabs when appropriate | Always shows explicit semantic label (e.g. `Chưa bắt đầu`, `Không hoạt động`) |
 | **Animation** | Finite 2-beat attention pop (`rp-sidebar-badge[data-attention="pop"]`) ONLY on genuine realtime count increments; zero infinite pulsing | Static unless live session dot |

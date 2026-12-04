@@ -8,12 +8,13 @@ import {
   History,
   Info,
   Layers,
+  PlusCircle,
+  Ticket,
 } from 'lucide-react';
 
 import {
   Badge,
   Button,
-  CountBadge,
   EmptyState,
   ErrorState,
   IconButton,
@@ -22,9 +23,6 @@ import {
   RefreshingIndicator,
   Skeleton,
   Tooltip,
-  UnifiedToolbar,
-  CustomSelect,
-  cx,
   notify,
 } from '@/components/ui';
 import { IllustratedPageHeader } from '@/features/learner-ui';
@@ -40,18 +38,15 @@ import PurchaseHistoryModal from '@/features/checkout/components/PurchaseHistory
 import StudyCheckoutModal from '@/features/checkout/components/StudyCheckoutModal.jsx';
 import {
   CHECKOUT_PLAN_PARAM,
-  buildAiWalletItems,
-  buildUnifiedProductCatalog,
   computeRemainingDays,
   findGroupOfPlan,
   formatPlanDate,
   groupStudyPlans,
   isUnlimitedSubscription,
-  matchesDurationBucket,
   parsePlanIdParam,
+  resolveUnifiedAiWallet,
   summarizeSubscriptions,
 } from '@/features/checkout/planGroups.js';
-import { AI_CREDIT_ICON, PLAN_GROUP_ICONS } from '@/features/checkout/planIcons.js';
 
 const COMPARISON_ROWS = [
   {
@@ -59,49 +54,38 @@ const COMPARISON_ROWS = [
     free: 'Miễn phí vĩnh viễn',
     selfStudy: 'Miễn phí vĩnh viễn',
     aiPack: 'Miễn phí vĩnh viễn',
+    combo: 'Miễn phí vĩnh viễn',
   },
   {
     feature: 'Lộ trình chuẩn JLPT theo cấp độ',
     free: 'Miễn phí vĩnh viễn',
     selfStudy: 'Miễn phí vĩnh viễn',
     aiPack: 'Miễn phí vĩnh viễn',
+    combo: 'Miễn phí vĩnh viễn',
   },
   {
     feature: 'Toàn bộ Bài học JLPT, Nghe hiểu & Đọc hiểu chuyên sâu',
-    free: 'Cần Gói tự học',
-    selfStudy: 'Mở khóa toàn bộ',
-    aiPack: 'Theo gói tự học',
+    free: 'Chưa mở khóa',
+    selfStudy: 'Mở khóa theo gói',
+    aiPack: 'Không bao gồm',
+    combo: 'Mở khóa theo gói',
   },
   {
-    feature: 'Lượt chấm AI Nói/Viết & Lộ trình AI cá nhân hóa',
+    feature: 'Luyện nói, Luyện viết, Chấm bài & Tạo lộ trình AI',
     free: 'Theo lượt hiện có',
-    selfStudy: 'Tặng kèm theo gói',
-    aiPack: 'Bổ sung theo lượt',
+    selfStudy: 'Tặng kèm nếu Admin cấu hình',
+    aiPack: 'Dùng chung từ ví lượt AI',
+    combo: 'Kèm số lượt AI theo gói',
   },
 ];
-
-const SORT_OPTIONS = [
-  { value: 'default', label: 'Thứ tự mặc định' },
-  { value: 'popular', label: 'Phổ biến nhất' },
-  { value: 'price_asc', label: 'Giá: Thấp đến cao' },
-  { value: 'price_desc', label: 'Giá: Cao đến thấp' },
-];
-
-const SHORT_WALLET_LABELS = {
-  aiGradingUsesRemaining: 'Lượt chấm AI',
-  learningPathUsesRemaining: 'Lượt tạo lộ trình',
-  speakingUsesRemaining: 'Lượt luyện nói',
-  writingUsesRemaining: 'Lượt luyện viết',
-};
 
 function PlansCatalogSkeleton({ showAccount }) {
   return (
     <div className="space-y-4" aria-hidden="true">
-      {showAccount && <Skeleton className="h-[68px] w-full" rounded="rounded-rp-card" />}
-      <Skeleton className="h-[54px] w-full" rounded="rounded-rp-card" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[1, 2, 3, 4, 5, 6].map((n) => (
-          <Skeleton key={n} className="h-56 w-full" rounded="rounded-rp-card" />
+      {showAccount && <Skeleton className="h-[72px] w-full" rounded="rounded-rp-card" />}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {[1, 2, 3].map((n) => (
+          <Skeleton key={n} className="h-80 w-full" rounded="rounded-rp-card" />
         ))}
       </div>
     </div>
@@ -109,10 +93,20 @@ function PlansCatalogSkeleton({ showAccount }) {
 }
 
 /**
- * Compact Account Status + Inline AI Wallet Strip matching the single-bar executive layout.
+ * Simplified Account Status + Unified AI Wallet Strip (1 unified balance for new 3-group model,
+ * plus optional legacy scoped balance badge linking to Active Subscriptions for transparency).
  */
-function AccountStatusWalletBar({ access, summary, groups, mineQuery, onOpenActive, tr, trf }) {
-  const walletItems = useMemo(() => buildAiWalletItems(access, groups), [access, groups]);
+function AccountStatusWalletBar({
+  access,
+  summary,
+  mineQuery,
+  aiPackDefaultPlanId,
+  onOpenActive,
+  onTopUpAi,
+  tr,
+  trf,
+}) {
+  const wallet = useMemo(() => resolveUnifiedAiWallet(access), [access]);
   const activeOrders = summary.activeOrders;
   const upcomingOrders = summary.upcomingOrders;
   const primaryOrder = activeOrders[0] ?? null;
@@ -156,7 +150,7 @@ function AccountStatusWalletBar({ access, summary, groups, mineQuery, onOpenActi
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-rp-text-muted">{tr('Gói hiện tại')}</span>
+            <span className="text-[11px] font-semibold text-rp-text-muted">{tr('Gói đang sử dụng')}</span>
             <Badge tone={statusBadge.tone} size="sm" icon={false}>{statusBadge.label}</Badge>
           </div>
           <p className="mt-0.5 truncate text-[13.5px] font-bold text-rp-text">
@@ -193,7 +187,7 @@ function AccountStatusWalletBar({ access, summary, groups, mineQuery, onOpenActi
         </span>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-rp-text-muted">{tr('Gói hiện tại')}</span>
+            <span className="text-[11px] font-semibold text-rp-text-muted">{tr('Gói đang sử dụng')}</span>
             <Badge tone="info" size="sm" icon={false}>{tr('Chờ kích hoạt')}</Badge>
           </div>
           <p className="mt-0.5 text-[13.5px] font-bold text-rp-text">{upcomingOrders[0].planName}</p>
@@ -214,7 +208,7 @@ function AccountStatusWalletBar({ access, summary, groups, mineQuery, onOpenActi
         </span>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-rp-text-muted">{tr('Gói hiện tại')}</span>
+            <span className="text-[11px] font-semibold text-rp-text-muted">{tr('Gói đang sử dụng')}</span>
             <Badge tone="neutral" size="sm" icon={false}>{tr('Miễn phí cơ bản')}</Badge>
           </div>
           <p className="mt-0.5 text-[13px] font-semibold text-rp-text">{tr('Chưa kích hoạt gói trả phí')}</p>
@@ -228,55 +222,60 @@ function AccountStatusWalletBar({ access, summary, groups, mineQuery, onOpenActi
     <section
       aria-label={tr('Tài khoản và ví lượt AI')}
       data-testid="account-summary-bar"
-      className="flex flex-col gap-3 rounded-rp-card border border-rp-line bg-rp-surface px-3.5 py-2.5 shadow-rp-xs lg:flex-row lg:items-center lg:justify-between lg:gap-4 sm:px-4"
+      className="flex flex-col gap-3 rounded-rp-card border border-rp-line bg-rp-surface px-4 py-3 shadow-rp-xs lg:flex-row lg:items-center lg:justify-between lg:gap-5"
     >
-      <div className="min-w-0 lg:max-w-[40%] lg:shrink-0 lg:border-r lg:border-rp-line/80 lg:pr-5">
+      <div className="min-w-0 lg:max-w-[44%] lg:shrink-0 lg:border-r lg:border-rp-line/80 lg:pr-5">
         {statusContent}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-rp-line/70 pt-2.5 sm:flex-row sm:items-center sm:justify-between lg:border-t-0 lg:pt-0">
-        <span className="shrink-0 text-[11.5px] font-semibold text-rp-text-muted">
-          {tr('Ví lượt AI của bạn')}
-        </span>
-
-        {walletItems.length > 0 ? (
-          <div
-            data-testid="ai-wallet-strip"
-            className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-0 sm:divide-x sm:divide-rp-line/75"
+      <div
+        data-testid="ai-wallet-strip"
+        className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 border-t border-rp-line/70 pt-2.5 lg:border-t-0 lg:pt-0"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rp-brand-border/80 bg-rp-brand-tint text-rp-brand-strong"
           >
-            {walletItems.map((item, idx) => {
-              const Icon = PLAN_GROUP_ICONS[item.icon] ?? AI_CREDIT_ICON;
-              const shortLabel = SHORT_WALLET_LABELS[item.key] || item.label;
-              return (
-                <div
-                  key={item.key}
-                  className={cx(
-                    'flex items-center gap-2',
-                    idx > 0 && 'sm:pl-4',
-                    idx < walletItems.length - 1 && 'sm:pr-4',
-                  )}
+            <Ticket className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11.5px] font-semibold text-rp-text-muted">{tr('Lượt AI còn lại')}</p>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+              <p data-testid="unified-ai-balance" className="text-lg font-extrabold leading-6 tabular-nums text-rp-text">
+                {access ? trf('{0} lượt AI', { 0: wallet.unifiedRemaining }) : tr('Đang đồng bộ số dư lượt AI…')}
+              </p>
+              {wallet.legacyTotal > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenActive}
+                  className="rp-focus text-xs font-medium text-rp-text-muted underline decoration-rp-line-strong/80 underline-offset-2 transition-colors hover:text-rp-brand-strong"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border', item.accent.iconTile)}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[14px] font-extrabold leading-4 tabular-nums text-rp-text">
-                      {item.remaining}
-                    </p>
-                    <p className="truncate text-[11px] font-medium leading-4 text-rp-text-muted">
-                      {tr(shortLabel)}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+                  {trf('+{0} lượt từ gói cũ', { 0: wallet.legacyTotal })}
+                </button>
+              )}
+            </div>
           </div>
-        ) : (
-          <span className="text-xs text-rp-text-muted">{tr('Đang đồng bộ số dư lượt AI…')}</span>
-        )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {primaryOrder && (
+            <Button variant="ghost" size="sm" onClick={onOpenActive}>
+              {tr('Xem quyền lợi')}
+            </Button>
+          )}
+          {aiPackDefaultPlanId && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={PlusCircle}
+              onClick={() => onTopUpAi?.(aiPackDefaultPlanId)}
+              data-testid="wallet-topup-ai-btn"
+            >
+              {tr('Bổ sung lượt AI')}
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -289,14 +288,9 @@ export default function StudyPlans() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [selectedByGroup, setSelectedByGroup] = useState({});
-  const [selectedSection, setSelectedSection] = useState('all');
-  const [durationFilter, setDurationFilter] = useState('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [sortBy, setSortBy] = useState('default');
-
   // Strict single-modal orchestration: opening one modal closes all others so modals never stack.
   const [activeModal, setActiveModal] = useState(null); // null | 'active' | 'history' | 'comparison' | 'preview' | 'checkout'
-  const [previewTarget, setPreviewTarget] = useState(null); // { group, planId }
+  const [previewTarget, setPreviewTarget] = useState(null); // { groupKey, planId }
   const [checkoutPlan, setCheckoutPlan] = useState(null);
 
   const plansQuery = useQuery({
@@ -319,27 +313,10 @@ export default function StudyPlans() {
   const sellablePlanIds = useMemo(() => new Set(livePlanById.keys()), [livePlanById]);
   const subscriptionSummary = useMemo(() => summarizeSubscriptions(current), [current]);
 
-  const rawCatalog = useMemo(
-    () => buildUnifiedProductCatalog(groups, { search: searchTerm, sortBy, selectedSection, durationFilter }),
-    [groups, searchTerm, sortBy, selectedSection, durationFilter],
-  );
-  const activeTabExists = rawCatalog.tabs.some((tab) => tab.value === selectedSection);
-  const effectiveSelectedSection = activeTabExists ? selectedSection : 'all';
-  const durationExists = rawCatalog.durationOptions.some((opt) => opt.value === durationFilter);
-  const effectiveDurationFilter = durationExists ? durationFilter : 'ALL';
-
-  const catalog = useMemo(
-    () =>
-      effectiveSelectedSection === selectedSection && effectiveDurationFilter === durationFilter
-        ? rawCatalog
-        : buildUnifiedProductCatalog(groups, {
-          search: searchTerm,
-          sortBy,
-          selectedSection: effectiveSelectedSection,
-          durationFilter: effectiveDurationFilter,
-        }),
-    [rawCatalog, groups, searchTerm, sortBy, effectiveSelectedSection, selectedSection, effectiveDurationFilter, durationFilter],
-  );
+  const aiPackGroup = useMemo(() => groups.find((g) => g.kind === 'ai_pack') ?? null, [groups]);
+  const aiPackSelectedPlanId = aiPackGroup
+    ? (selectedByGroup[aiPackGroup.key] ?? aiPackGroup.defaultPlanId)
+    : null;
 
   function closeAllModals() {
     setActiveModal(null);
@@ -369,13 +346,6 @@ export default function StudyPlans() {
 
   function selectVariant(groupKey, planId) {
     setSelectedByGroup((prev) => (prev[groupKey] === planId ? prev : { ...prev, [groupKey]: planId }));
-  }
-
-  function resetCatalogFilters() {
-    setSelectedSection('all');
-    setDurationFilter('ALL');
-    setSearchTerm('');
-    setSortBy('default');
   }
 
   // Deep link `/plans?checkoutPlan=6`
@@ -419,27 +389,20 @@ export default function StudyPlans() {
   const isAuthenticated = Boolean(session?.accessToken && !session?.isPreview);
   const Shell = session?.accessToken ? LearnerShell : PublicShell;
 
-  const sortOptions = useMemo(() => SORT_OPTIONS.map((o) => ({ value: o.value, label: tr(o.label) })), [tr]);
-  const localizedDurationOptions = useMemo(
-    () => catalog.durationOptions.map((o) => ({ value: o.value, label: tr(o.label) })),
-    [catalog.durationOptions, tr],
-  );
-  const localizedTabs = useMemo(
-    () => catalog.tabs.map((tab) => ({ value: tab.value, label: tr(tab.label) })),
-    [catalog.tabs, tr],
-  );
-
-  const hasActiveFilters = effectiveSelectedSection !== 'all' || effectiveDurationFilter !== 'ALL' || Boolean(searchTerm.trim());
-  // Auto-surface keyword search as catalog grows (>= 8 product families) while keeping compact 6-card view clean.
-  const showCatalogSearch = groups.length >= 8 || Boolean(searchTerm.trim());
-
   const modalPlan = activeModal === 'checkout' && checkoutPlan ? (livePlanById.get(checkoutPlan.id) ?? checkoutPlan) : null;
   const previewGroup = previewTarget ? (groups.find((g) => g.key === previewTarget.groupKey) ?? null) : null;
   const previewPlan = previewGroup && previewTarget
     ? (previewGroup.variants.find((v) => v.id === previewTarget.planId) ?? previewGroup.variants[0])
     : null;
 
-  const activeOwnedCount = subscriptionSummary.activeOrders.length + subscriptionSummary.upcomingOrders.length;
+  const allDisplayedPopular = useMemo(() => {
+    if (groups.length <= 1) return false;
+    return groups.every((group) => {
+      const activeId = selectedByGroup[group.key] ?? group.defaultPlanId;
+      const selected = group.variants.find((v) => v.id === activeId) ?? group.variants[0];
+      return Boolean(selected?.isPopular);
+    });
+  }, [groups, selectedByGroup]);
 
   return (
     <Shell pathname={pathname} breadcrumb={tr('Gói học & quyền lợi')}>
@@ -448,7 +411,7 @@ export default function StudyPlans() {
           icon="ai"
           tone="sakura"
           title={tr('Gói học & quyền lợi học tập')}
-          description={tr('Khám phá các gói học phù hợp với mục tiêu của bạn.')}
+          description={tr('Chọn Gói tự học JLPT, Gói AI dùng chung hoặc Gói kết hợp toàn diện phù hợp với mục tiêu của bạn.')}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <RefreshingIndicator active={(plansQuery.isFetching || mineQuery.isFetching) && !plansQuery.isPending} />
@@ -485,15 +448,7 @@ export default function StudyPlans() {
                     onClick={() => openModal('active')}
                     data-testid="btn-active-subscriptions"
                   >
-                    <span>{tr('Gói đang sử dụng')}</span>
-                    {activeOwnedCount > 0 && (
-                      <CountBadge
-                        count={activeOwnedCount}
-                        size="sm"
-                        tone="danger"
-                        className="ml-0.5"
-                      />
-                    )}
+                    {tr('Gói đang sử dụng')}
                   </Button>
 
                   <Button
@@ -519,9 +474,10 @@ export default function StudyPlans() {
               <AccountStatusWalletBar
                 access={current}
                 summary={subscriptionSummary}
-                groups={groups}
                 mineQuery={mineQuery}
+                aiPackDefaultPlanId={aiPackSelectedPlanId}
                 onOpenActive={() => openModal('active')}
+                onTopUpAi={openCheckout}
                 tr={tr}
                 trf={trf}
               />
@@ -541,110 +497,35 @@ export default function StudyPlans() {
                 description={tr('Các gói học và lượt AI sẽ hiển thị tại đây ngay khi được mở bán.')}
               />
             ) : (
-              <>
-                <UnifiedToolbar
-                  ariaLabel={tr('Bộ lọc danh sách gói học')}
-                  tabs={{
-                    value: effectiveSelectedSection,
-                    onChange: setSelectedSection,
-                    items: localizedTabs,
-                    size: 'sm',
-                  }}
-                  search={
-                    showCatalogSearch
-                      ? {
-                        value: searchTerm,
-                        onChange: setSearchTerm,
-                        placeholder: tr('Tìm gói học, kỹ năng AI...'),
-                        size: 'md',
-                      }
-                      : undefined
-                  }
-                  filters={
-                    <div className="flex flex-wrap items-center gap-2">
-                      {localizedDurationOptions.length > 1 && (
-                        <CustomSelect
-                          value={effectiveDurationFilter}
-                          onChange={setDurationFilter}
-                          options={localizedDurationOptions}
-                          size="md"
-                          fitContent
-                          aria-label={tr('Thời hạn')}
-                        />
-                      )}
-                      <CustomSelect
-                        value={sortBy}
-                        onChange={setSortBy}
-                        options={sortOptions}
-                        size="md"
-                        fitContent
-                        aria-label={tr('Sắp xếp')}
-                      />
-                    </div>
-                  }
-                />
+              <div
+                data-testid="plans-product-grid"
+                className={
+                  groups.length <= 1
+                    ? 'grid grid-cols-1 gap-4 max-w-lg'
+                    : groups.length === 2
+                      ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+                      : 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3'
+                }
+              >
+                {groups.map((group) => {
+                  const activePlanId = selectedByGroup[group.key] ?? group.defaultPlanId;
 
-                {hasActiveFilters && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-rp-text-muted">
-                    <span>
-                      {trf('Đang hiển thị {0}/{1} nhóm gói học', {
-                        0: catalog.totalFilteredCount,
-                        1: catalog.totalCatalogCount,
-                      })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={resetCatalogFilters}
-                      className="rp-focus rp-underline font-semibold text-rp-brand-strong"
-                    >
-                      {tr('Đặt lại bộ lọc')}
-                    </button>
-                  </div>
-                )}
-
-                {catalog.items.length === 0 ? (
-                  <EmptyState
-                    illustration="search"
-                    title={tr('Không tìm thấy gói học phù hợp')}
-                    description={tr('Thử đổi nhóm sản phẩm, thời hạn hoặc xóa từ khóa tìm kiếm để xem tất cả gói đang mở bán.')}
-                    action={
-                      <Button variant="secondary" onClick={resetCatalogFilters}>
-                        {tr('Xem tất cả gói học')}
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <div
-                    data-testid="plans-product-grid"
-                    className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-                  >
-                    {catalog.items.map((group) => {
-                      const storedId = selectedByGroup[group.key];
-                      const storedPlan = group.variants.find((v) => v.id === storedId) ?? null;
-                      const matchingVariant = effectiveDurationFilter !== 'ALL'
-                        ? (storedPlan && matchesDurationBucket(storedPlan, effectiveDurationFilter)
-                          ? storedPlan
-                          : group.variants.find((v) => matchesDurationBucket(v, effectiveDurationFilter)))
-                        : storedPlan;
-                      const activePlanId = matchingVariant?.id ?? group.defaultPlanId;
-
-                      return (
-                        <PlanGroupCard
-                          key={group.key}
-                          group={group}
-                          selectedPlanId={activePlanId}
-                          onSelect={(planId) => selectVariant(group.key, planId)}
-                          onBuy={openCheckout}
-                          onViewBenefits={openBenefitsPreview}
-                          activePlanName={current?.planName}
-                          hasActiveSelfStudy={Boolean(current?.active)}
-                          activeCategories={subscriptionSummary.activeCategories}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </>
+                  return (
+                    <PlanGroupCard
+                      key={group.key}
+                      group={group}
+                      selectedPlanId={activePlanId}
+                      onSelect={(planId) => selectVariant(group.key, planId)}
+                      onBuy={openCheckout}
+                      onViewBenefits={openBenefitsPreview}
+                      activePlanName={current?.planName}
+                      hasActiveSelfStudy={Boolean(current?.active)}
+                      activeCategories={subscriptionSummary.activeCategories}
+                      showPopularBadge={!allDisplayedPopular}
+                    />
+                  );
+                })}
+              </div>
             )}
           </>
         )}
@@ -683,7 +564,7 @@ export default function StudyPlans() {
         variant="list"
         open={activeModal === 'comparison'}
         onClose={closeAllModals}
-        size="lg"
+        size="xl"
         title={tr('So sánh quyền lợi miễn phí & gói trả phí')}
         description={tr('Các công cụ nền tảng luôn miễn phí; gói học và lượt AI mở rộng phần nội dung chuyên sâu và AI.')}
         footer={
@@ -693,13 +574,14 @@ export default function StudyPlans() {
         }
       >
         <div className="overflow-x-auto rounded-2xl border border-rp-line">
-          <table className="w-full min-w-[540px] border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[640px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-rp-brand-border/80 bg-rp-table-head text-[12.5px] font-semibold text-rp-brand-strong">
                 <th scope="col" className="px-3.5 py-2.5 text-left align-middle">{tr('Tính năng')}</th>
                 <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Miễn phí')}</th>
-                <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói tự học')}</th>
+                <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói tự học JLPT')}</th>
                 <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói AI')}</th>
+                <th scope="col" className="px-3.5 py-2.5 text-center align-middle whitespace-nowrap">{tr('Gói kết hợp toàn diện')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/70">
@@ -709,6 +591,7 @@ export default function StudyPlans() {
                   <td className="px-3.5 py-2.5 text-center align-middle text-rp-text-2">{tr(row.free)}</td>
                   <td className="px-3.5 py-2.5 text-center align-middle font-medium text-rp-brand-strong">{tr(row.selfStudy)}</td>
                   <td className="px-3.5 py-2.5 text-center align-middle text-rp-text-2">{tr(row.aiPack)}</td>
+                  <td className="px-3.5 py-2.5 text-center align-middle font-medium text-rp-brand-strong">{tr(row.combo)}</td>
                 </tr>
               ))}
             </tbody>

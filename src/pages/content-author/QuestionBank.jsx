@@ -25,20 +25,18 @@ import {
   ContextualEmptyState,
   CustomSelect,
   DataRefreshBoundary,
-  DataTable,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
   Modal,
   OverlayCard,
-  PageContainer,
   RichQuestionText,
   RowActions,
   UnifiedToolbar,
   confirmAction,
   notify,
 } from '@/components/ui';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   exportQuestionBankFile,
   saveAndSubmitExamV2,
@@ -455,7 +453,7 @@ export default function QuestionBank() {
 
   return (
     <ContentAuthorShell breadcrumb={tr('Ngân hàng câu hỏi')}>
-      <PageContainer as="div" data-page="QuestionBank" width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked page="QuestionBank">
         <h1 className="sr-only">{tr('Ngân hàng câu hỏi')}</h1>
 
         <UnifiedToolbar
@@ -660,6 +658,7 @@ export default function QuestionBank() {
           query={bankQuery}
           hasData={rows.length > 0}
           context="lesson"
+          fillHeight
           loadingLabel={tr('Đang tải ngân hàng câu hỏi…')}
           errorTitle={tr('Chưa tải được ngân hàng câu hỏi')}
           onRetry={() => bankQuery.refetch()}
@@ -686,12 +685,14 @@ export default function QuestionBank() {
               }
             />
           ) : (
-            <DataTable
+            <AdminDataTable
               columns={columns}
               rows={rows}
               keyField="id"
               actionsHeader="Thao tác"
-              stickyHeader
+              fillHeight
+              showTotal={false}
+              showPageJump={false}
               page={page}
               pageSize={pageSize}
               total={totalCount}
@@ -728,7 +729,7 @@ export default function QuestionBank() {
             />
           )}
         </DataRefreshBoundary>
-      </PageContainer>
+      </AdminWorkspace>
 
       {/* Detail Modal (no Drawer) */}
       <Modal

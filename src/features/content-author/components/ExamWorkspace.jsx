@@ -35,7 +35,6 @@ import {
   ContextualErrorState,
   CustomSelect,
   DataRefreshBoundary,
-  DataTable,
   Field,
   FilterChip,
   FilterPopover,
@@ -44,7 +43,6 @@ import {
   Input,
   Modal,
   OverlayCard,
-  PageContainer,
   RichQuestionText,
   RowActions,
   SakuraLoader,
@@ -54,7 +52,7 @@ import {
   confirmAction,
   notify,
 } from '@/components/ui';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
 import { useAuthorSessionDraft } from '@/features/content-author/hooks/useAuthorSessionDraft.js';
 import {
@@ -886,7 +884,7 @@ export default function ExamWorkspace({
 
   return (
     <ContentAuthorShell breadcrumb={tr(pageTitle)}>
-      <PageContainer as="div" data-page={isPracticeMode ? 'PracticeSets' : 'ExamBuilder'} width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked page={isPracticeMode ? 'PracticeSets' : 'ExamBuilder'}>
         <h1 className="sr-only">{tr(pageTitle)}</h1>
 
         <UnifiedToolbar
@@ -1025,6 +1023,7 @@ export default function ExamWorkspace({
           query={examsQuery}
           hasData={modeFilteredRows.length > 0}
           context="mocktest"
+          fillHeight
           loadingLabel={tr(isPracticeMode ? 'Đang tải danh sách bộ đề…' : 'Đang tải danh sách đề thi…')}
           errorTitle={tr(isPracticeMode ? 'Chưa tải được danh sách bộ đề' : 'Chưa tải được danh sách đề thi')}
           onRetry={() => examsQuery.refetch()}
@@ -1052,7 +1051,7 @@ export default function ExamWorkspace({
               }
             />
           ) : (
-            <DataTable
+            <AdminDataTable
               columns={examColumns}
               rows={pagedRows}
               keyField="id"
@@ -1060,7 +1059,9 @@ export default function ExamWorkspace({
               pageSize={pageSize}
               total={filteredRows.length}
               itemLabel={isPracticeMode ? 'bộ đề' : 'đề thi'}
-              stickyHeader
+              fillHeight
+              showTotal={false}
+              showPageJump={false}
               actionsHeader={tr('Thao tác')}
               onPageChange={setPage}
               onPageSizeChange={(nextSize) => {
@@ -1141,7 +1142,7 @@ export default function ExamWorkspace({
             />
           )}
         </DataRefreshBoundary>
-      </PageContainer>
+      </AdminWorkspace>
 
       {/* Unified Detail / Editor / Subview Modal */}
       <Modal

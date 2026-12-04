@@ -331,7 +331,11 @@ export default function AdminDashboard() {
                         <p className="mt-0.5 truncate pl-3.5 text-[11px] text-rp-text-muted">{tr(item.hint)}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <CountBadge count={item.count} size="md" />
+                        <CountBadge
+                          count={item.count}
+                          size="md"
+                          ariaLabel={item.count > 0 ? trf('{0}: {1} mục cần xử lý', { 0: tr(item.label), 1: item.count }) : undefined}
+                        />
                         <ArrowRight className="h-3.5 w-3.5 text-rp-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-rp-brand-strong" />
                       </div>
                     </Link>

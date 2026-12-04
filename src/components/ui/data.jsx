@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -11,15 +11,16 @@ import {
   Upload,
 } from 'lucide-react';
 import Pagination from './Pagination.jsx';
-import { Button } from './core.jsx';
+import { Button, Skeleton } from './core.jsx';
 import { cx } from './cx.js';
 import { getColumnPriorityClass, normalizeDensity } from './layoutLogic.js';
 import { computeAdaptiveColumnPlan, isActionColumnKey } from './tableLayout.js';
 import { resolveEmptyIllustration } from './dataStateLogic.js';
 import { FEATURE_TONES, MAX_UPLOAD_BYTES, formatBytes, monthGrid, validateUploadFile } from './logic.js';
 import { EmptyState, ErrorState } from './states.jsx';
-import { Skeleton } from './core.jsx';
 import { useLocale, currentIntlTag } from '@/locales/locale.js';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /* ------------------------------------------------------------------ Feature icons */
 
@@ -192,6 +193,10 @@ export function DataTable({
   actionsCompact = true,
   paginationVariant = 'neutral',
   alwaysShowPagination = false,
+  showPageSize = true,
+  showTotal = true,
+  showFirstLast = true,
+  showPageJump = true,
   stickyHeader = false,
   fillHeight = false,
   scrollClassName,
@@ -215,6 +220,10 @@ export function DataTable({
   const [sizeCustomized, setSizeCustomized] = useState(false);
   const [adaptiveSize, setAdaptiveSize] = useState(0);
   const rootRef = useRef(null);
+  const headerWrapRef = useRef(null);
+  const headerScrollRef = useRef(null);
+  const headerTableRef = useRef(null);
+  const headerColGroupRef = useRef(null);
   const scrollRef = useRef(null);
   const tableRef = useRef(null);
   const [lastResetKey, setLastResetKey] = useState(resetPageKey);
@@ -248,13 +257,12 @@ export function DataTable({
     let frame = 0;
     const measure = () => {
       const sampleRows = Array.from(table.tBodies[0]?.rows || []).slice(0, 4);
-      const header = table.tHead;
-      if (sampleRows.length === 0 || !header) return;
+      const headerHeight = headerWrapRef.current?.getBoundingClientRect().height || table.tHead?.getBoundingClientRect().height || 0;
+      if (sampleRows.length === 0 || headerHeight <= 0) return;
       const parentRect = parent.getBoundingClientRect();
-      const available = Math.min(parentRect.height, window.innerHeight - parentRect.top - 16);
+      const available = Math.min(parentRect.height, window.innerHeight - parentRect.top - 24);
       const rowHeight = Math.max(...sampleRows.map((row) => row.getBoundingClientRect().height));
       if (available <= 0 || rowHeight <= 0) return;
-      const headerHeight = header.getBoundingClientRect().height;
       const pagerHeight = root.querySelector('[data-component="Pagination"]')?.getBoundingClientRect().height || 56;
       const withoutPager = Math.max(1, Math.floor((available - headerHeight - 2) / rowHeight));
       const withPager = Math.max(1, Math.floor((available - headerHeight - pagerHeight - 2) / rowHeight));
@@ -334,24 +342,126 @@ export function DataTable({
       : '';
   const usesTableScroll = Boolean(stickyHeader || scrollClassName || fillHeight);
 
-  // Sync measured thead height into --rp-table-head-h so the vertical scrollbar track always starts below the sticky header.
-  useEffect(() => {
+  // Split Header + Body keeps the vertical scrollbar strictly inside Body while matching
+  // Header right padding for any active Body scrollbar and keeping Header/Body columns 1:1.
+  useIsomorphicLayoutEffect(() => {
     if (!usesTableScroll) return undefined;
     const scroller = scrollRef.current;
-    const thead = tableRef.current?.tHead;
-    if (!scroller || !thead) return undefined;
+    const headerWrap = headerWrapRef.current;
+    const headerScroll = headerScrollRef.current;
+    const headerTable = headerTableRef.current;
+    const headerColGroup = headerColGroupRef.current;
+    const bodyTable = tableRef.current;
+    if (!scroller || !headerWrap || !headerScroll || !headerTable || !headerColGroup || !bodyTable) return undefined;
 
-    const syncHeadHeight = () => {
-      const h = Math.round(thead.getBoundingClientRect().height);
-      if (h > 0) scroller.style.setProperty('--rp-table-head-h', `${h}px`);
+    let frame = 0;
+    const syncColumns = () => {
+      const sbWidth = Math.max(0, scroller.offsetWidth - scroller.clientWidth);
+      headerWrap.style.paddingRight = sbWidth > 0 ? `${sbWidth}px` : '';
+
+      const bodyHeadCells = bodyTable.tHead?.rows?.[0]?.cells;
+      const headerHeadCells = headerTable.tHead?.rows?.[0]?.cells;
+      const headerCols = headerColGroup.children;
+      const bodyWidth = bodyTable.getBoundingClientRect().width;
+      if (bodyWidth > 0) {
+        headerTable.style.tableLayout = 'fixed';
+        headerTable.style.width = `${bodyWidth}px`;
+      }
+      if (bodyHeadCells && headerCols && bodyHeadCells.length === headerCols.length) {
+        for (let i = 0; i < bodyHeadCells.length; i += 1) {
+          const w = bodyHeadCells[i].getBoundingClientRect().width;
+          const px = w > 0 ? `${w}px` : '';
+          headerCols[i].style.width = px;
+          headerCols[i].style.minWidth = px;
+          headerCols[i].style.maxWidth = px;
+          const headCell = headerHeadCells?.[i];
+          if (headCell) {
+            headCell.style.width = px;
+            headCell.style.minWidth = px;
+            headCell.style.maxWidth = px;
+          }
+        }
+      }
+      headerScroll.scrollLeft = scroller.scrollLeft;
     };
-    syncHeadHeight();
 
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(syncHeadHeight);
-    ro.observe(thead);
-    return () => ro.disconnect();
-  }, [usesTableScroll, columns.length, resolvedDensity]);
+    const scheduleSync = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(syncColumns);
+    };
+
+    syncColumns();
+    let ro;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(scheduleSync);
+      ro.observe(scroller);
+      ro.observe(bodyTable);
+      if (rootRef.current) ro.observe(rootRef.current);
+    }
+    window.addEventListener('resize', scheduleSync);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', scheduleSync);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [usesTableScroll, columnPlans, resolvedDensity, visible.length, loading, error, sort]);
+
+  const renderHeaderCells = (interactive) => allColumns.map((col, index) => {
+    const plan = columnPlans[index];
+    const sortable = col.sortable !== false && !isActionColumnKey(col.key) && !serverPaged;
+    const dir = sort?.key === col.key ? sort.dir : null;
+    const rawHeader = col.header ?? col.label;
+    const headerContent = typeof rawHeader === 'function'
+      ? rawHeader({ visibleRows: visible, safePage, pageSize })
+      : typeof rawHeader === 'string'
+        ? tr(rawHeader)
+        : rawHeader;
+    const headerCellStyle = usesTableScroll && interactive && plan?.cellStyle
+      ? {
+          ...(plan.cellStyle.left !== undefined ? { left: plan.cellStyle.left } : {}),
+          ...(plan.cellStyle.right !== undefined ? { right: plan.cellStyle.right } : {}),
+        }
+      : plan?.cellStyle;
+
+    return (
+      <th
+        key={col.key}
+        scope={interactive ? 'col' : undefined}
+        aria-sort={interactive ? (dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined) : undefined}
+        style={headerCellStyle}
+        className={cx(
+          'bg-rp-table-head px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)] align-middle text-[13px] font-semibold text-rp-brand-strong',
+          !usesTableScroll && 'border-b border-rp-brand-border/80',
+          (plan?.nowrap || isActionColumnKey(col.key)) && 'whitespace-nowrap',
+          stickyHeader && !usesTableScroll && 'sticky top-0 z-10 shadow-[0_1px_0_var(--color-rp-brand-border)]',
+          plan?.stickyClasses?.th,
+          plan?.headerAlignmentClass,
+          edgeCellPadding(index),
+          getColumnPriorityClass(col.priority),
+          (!usesTableScroll || !interactive) && plan?.widthClass,
+          col.headerClassName,
+        )}
+      >
+        {sortable ? (
+          interactive ? (
+            <button type="button" onClick={() => toggleSort(col.key)} className={cx('rp-focus inline-flex items-center gap-1 whitespace-nowrap rounded hover:text-rp-brand-deep', col.headerButtonClassName)}>
+              {headerContent}
+              {dir === 'asc' ? <ArrowUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : dir === 'desc' ? <ArrowDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+            </button>
+          ) : (
+            <span className={cx('rp-table-sizing-cell inline-flex items-center gap-1 whitespace-nowrap', col.headerButtonClassName)}>
+              {headerContent}
+              {dir === 'asc' ? <ArrowUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : dir === 'desc' ? <ArrowDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+            </span>
+          )
+        ) : interactive ? (
+          headerContent
+        ) : (
+          <span className="rp-table-sizing-cell inline-block">{headerContent}</span>
+        )}
+      </th>
+    );
+  });
 
   const tableElement = (
     <div
@@ -360,18 +470,48 @@ export function DataTable({
       data-density={resolvedDensity}
       className={cx(
         'flex w-full max-w-full min-w-0 flex-col overflow-hidden rounded-rp-card border border-rp-line bg-rp-surface shadow-rp-card',
-        // Short lists stay compact; long lists are capped by the workspace and scroll inside.
-        fillHeight && 'min-h-0 max-h-full',
+        fillHeight && 'min-h-0 max-h-full rp-table-fill-card',
         className,
       )}
     >
+      {usesTableScroll && (
+        <div
+          ref={headerWrapRef}
+          data-table-part="header"
+          className="shrink-0 overflow-hidden border-b border-rp-brand-border/80 bg-rp-table-head"
+        >
+          <div ref={headerScrollRef} className="w-full overflow-hidden">
+            <table
+              ref={headerTableRef}
+              className={cx('w-full border-collapse rp-type-body', resolveAlignClass(align), minTableWidth)}
+            >
+              <colgroup ref={headerColGroupRef}>
+                {columnPlans.map((plan) => (
+                  <col
+                    key={plan.key}
+                    className={getColumnPriorityClass(plan.col?.priority)}
+                  />
+                ))}
+              </colgroup>
+              <thead className="bg-rp-table-head">
+                <tr>{renderHeaderCells(true)}</tr>
+              </thead>
+            </table>
+          </div>
+        </div>
+      )}
       <div
         ref={scrollRef}
-        style={usesTableScroll ? { '--rp-table-head-bg': 'var(--color-rp-table-head)' } : undefined}
+        data-table-part={usesTableScroll ? 'body' : undefined}
+        onScroll={usesTableScroll ? () => {
+          if (headerScrollRef.current && scrollRef.current) {
+            headerScrollRef.current.scrollLeft = scrollRef.current.scrollLeft;
+          }
+        } : undefined}
         className={cx(
-          stickyHeader || scrollClassName || fillHeight ? 'rp-table-scroll' : 'rp-scroll-x',
-          fillHeight && 'min-h-0',
-          fillHeight && !scrollClassName && 'max-h-[clamp(260px,68vh,740px)] lg:max-h-full',
+          usesTableScroll ? 'rp-table-body-scroll' : 'rp-scroll-x',
+          fillHeight && 'min-h-0 rp-table-fill-body',
+          fillHeight && !scrollClassName && 'max-h-[clamp(260px,68vh,740px)] rp-table-fill-body',
           stickyHeader && !fillHeight && !scrollClassName && 'max-h-[clamp(260px,62vh,640px)]',
           scrollClassName,
         )}
@@ -390,50 +530,11 @@ export function DataTable({
               />
             ))}
           </colgroup>
-          <thead className="bg-rp-table-head">
-            <tr>
-              {allColumns.map((col, index) => {
-                const plan = columnPlans[index];
-                const sortable = col.sortable !== false && !isActionColumnKey(col.key) && !serverPaged;
-                const dir = sort?.key === col.key ? sort.dir : null;
-                return (
-                  <th
-                    key={col.key}
-                    scope="col"
-                    aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
-                    style={plan?.cellStyle}
-                    className={cx(
-                      'border-b border-rp-brand-border/80 bg-rp-table-head px-[var(--rp-table-cell-x)] py-[var(--rp-table-cell-y)] align-middle text-[13px] font-semibold text-rp-brand-strong',
-                      (plan?.nowrap || isActionColumnKey(col.key)) && 'whitespace-nowrap',
-                      stickyHeader && 'sticky top-0 z-10 shadow-[0_1px_0_var(--color-rp-brand-border)]',
-                      plan?.stickyClasses?.th,
-                      plan?.headerAlignmentClass,
-                      edgeCellPadding(index),
-                      getColumnPriorityClass(col.priority),
-                      plan?.widthClass,
-                      col.headerClassName,
-                    )}
-                  >
-                    {(() => {
-                      const rawHeader = col.header ?? col.label;
-                      const headerContent = typeof rawHeader === 'function'
-                        ? rawHeader({ visibleRows: visible, safePage, pageSize })
-                        : typeof rawHeader === 'string'
-                          ? tr(rawHeader)
-                          : rawHeader;
-                      return sortable ? (
-                        <button type="button" onClick={() => toggleSort(col.key)} className={cx('rp-focus inline-flex items-center gap-1 whitespace-nowrap rounded hover:text-rp-brand-deep', col.headerButtonClassName)}>
-                          {headerContent}
-                          {dir === 'asc' ? <ArrowUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : dir === 'desc' ? <ArrowDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-50" />}
-                        </button>
-                      ) : (
-                        headerContent
-                      );
-                    })()}
-                  </th>
-                );
-              })}
-            </tr>
+          <thead
+            aria-hidden={usesTableScroll ? 'true' : undefined}
+            className={usesTableScroll ? 'rp-table-sizing-head' : 'bg-rp-table-head'}
+          >
+            <tr>{renderHeaderCells(!usesTableScroll)}</tr>
           </thead>
           <tbody>
             {loading &&
@@ -549,6 +650,10 @@ export function DataTable({
           totalItems={totalItems}
           itemLabel={itemLabel}
           variant={paginationVariant}
+          showPageSize={showPageSize}
+          showTotal={showTotal}
+          showFirstLast={showFirstLast}
+          showPageJump={showPageJump}
           className="shrink-0"
           onPageChange={(p) => {
             if (serverPaged) onPageChange(p);

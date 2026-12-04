@@ -29,81 +29,105 @@ export function featureDisplayName(feature) {
   return FEATURE_DISPLAY_NAMES[code] || feature.name || '';
 }
 
-export const PLAN_GROUP_ORDER = ['self_study', 'speaking', 'writing', 'ai_grading', 'learning_path', 'combo'];
+export const CANONICAL_PLAN_KINDS = ['self_study', 'ai_pack', 'combo'];
+export const LEGACY_AI_KINDS = new Set(['speaking', 'writing', 'ai_grading', 'learning_path']);
+export const PLAN_GROUP_ORDER = CANONICAL_PLAN_KINDS;
 
-export const SECTION_ORDER = ['self_study', 'ai_skills', 'ai_credits', 'combo'];
+export const SECTION_ORDER = CANONICAL_PLAN_KINDS;
 
 export const SECTION_META = {
   self_study: {
     key: 'self_study',
-    tabLabel: 'Gói tự học',
-    title: 'Gói tự học',
-    description: 'Mở khóa thư viện bài học JLPT, luyện nghe – đọc hiểu chuyên sâu và quyền lợi đi kèm.',
+    tabLabel: 'Gói tự học JLPT',
+    title: 'Gói tự học JLPT',
+    description: 'Mở khóa thư viện bài học JLPT và lộ trình tự học tiêu chuẩn theo thời hạn.',
   },
-  ai_skills: {
-    key: 'ai_skills',
-    tabLabel: 'Kỹ năng AI',
-    title: 'Luyện kỹ năng với AI',
-    description: 'Luyện phát âm, hội thoại và viết tiếng Nhật với nhận xét chi tiết theo từng lượt.',
-  },
-  ai_credits: {
-    key: 'ai_credits',
-    tabLabel: 'Lượt AI',
-    title: 'Lượt AI bổ sung',
-    description: 'Bổ sung nhanh lượt chấm AI hoặc lượt tạo lộ trình cá nhân hóa bất cứ khi nào cần.',
+  ai_pack: {
+    key: 'ai_pack',
+    tabLabel: 'Gói AI',
+    title: 'Gói AI',
+    description: 'Một ví lượt AI dùng chung cho luyện nói, luyện viết, chấm bài và tạo lộ trình cá nhân hóa.',
   },
   combo: {
     key: 'combo',
-    tabLabel: 'Gói kết hợp',
-    title: 'Gói kết hợp',
-    description: 'Kết hợp toàn bộ nội dung tự học cùng gói lượt luyện kỹ năng và chấm AI tiết kiệm.',
+    tabLabel: 'Gói kết hợp toàn diện',
+    title: 'Gói kết hợp toàn diện',
+    description: 'Kết hợp toàn bộ quyền lợi tự học JLPT cùng số lượt AI dùng chung.',
   },
 };
 
-export const PLAN_GROUP_META = {
+export const CANONICAL_GROUP_META = {
   self_study: {
     title: 'Gói tự học JLPT',
-    eyebrow: 'Gói tự học',
-    description: 'Mở khóa toàn bộ bài học JLPT, kèm lượt chấm AI theo thời hạn gói.',
+    eyebrow: 'Tự học JLPT',
+    description: 'Mở khóa thư viện bài học JLPT và nội dung tự học theo thời hạn gói.',
     icon: 'study',
     section: 'self_study',
   },
-  speaking: {
-    title: 'Luyện nói với AI',
-    eyebrow: 'Kỹ năng AI',
-    description: 'Luyện phát âm và hội thoại, nhận chấm điểm AI theo lượt.',
-    icon: 'speaking',
-    section: 'ai_skills',
-  },
-  writing: {
-    title: 'Luyện viết với AI',
-    eyebrow: 'Kỹ năng AI',
-    description: 'Luyện viết câu và đoạn văn, nhận nhận xét AI theo lượt.',
-    icon: 'writing',
-    section: 'ai_skills',
-  },
-  ai_grading: {
-    title: 'Lượt chấm AI nói/viết',
-    eyebrow: 'Lượt AI bổ sung',
-    description: 'Bổ sung lượt chấm bài nói hoặc viết bằng AI khi bạn cần.',
-    icon: 'credit',
-    section: 'ai_credits',
-  },
-  learning_path: {
-    title: 'Lượt tạo lộ trình AI',
-    eyebrow: 'Lượt AI bổ sung',
-    description: 'Thêm lượt để AI đề xuất lộ trình học cá nhân hóa.',
-    icon: 'path',
-    section: 'ai_credits',
+  ai_pack: {
+    title: 'Gói AI',
+    eyebrow: 'Trợ lý AI',
+    description: 'Dùng chung lượt AI cho luyện nói, luyện viết, chấm điểm và tạo lộ trình cá nhân hóa.',
+    icon: 'ai',
+    section: 'ai_pack',
   },
   combo: {
     title: 'Gói kết hợp toàn diện',
-    eyebrow: 'Gói kết hợp',
-    description: 'Kết hợp mở khóa thư viện bài học JLPT và lượt luyện kỹ năng AI.',
+    eyebrow: 'Toàn diện',
+    description: 'Kết hợp đầy đủ quyền lợi tự học JLPT và lượt sử dụng công cụ AI đi kèm.',
     icon: 'combo',
     section: 'combo',
   },
 };
+
+export const LEGACY_PLAN_GROUP_META = {
+  speaking: {
+    title: 'Luyện nói với AI',
+    eyebrow: 'Gói AI cũ',
+    description: 'Gói luyện nói AI trước đây (vẫn bảo toàn quyền lợi cho đơn đã mua).',
+    icon: 'speaking',
+    section: 'legacy',
+  },
+  writing: {
+    title: 'Luyện viết với AI',
+    eyebrow: 'Gói AI cũ',
+    description: 'Gói luyện viết AI trước đây (vẫn bảo toàn quyền lợi cho đơn đã mua).',
+    icon: 'writing',
+    section: 'legacy',
+  },
+  ai_grading: {
+    title: 'Lượt chấm AI nói/viết',
+    eyebrow: 'Gói AI cũ',
+    description: 'Gói lượt chấm AI trước đây (vẫn bảo toàn quyền lợi cho đơn đã mua).',
+    icon: 'credit',
+    section: 'legacy',
+  },
+  learning_path: {
+    title: 'Lượt tạo lộ trình AI',
+    eyebrow: 'Gói AI cũ',
+    description: 'Gói tạo lộ trình AI trước đây (vẫn bảo toàn quyền lợi cho đơn đã mua).',
+    icon: 'path',
+    section: 'legacy',
+  },
+};
+
+export const PLAN_GROUP_META = {
+  ...CANONICAL_GROUP_META,
+  ...LEGACY_PLAN_GROUP_META,
+};
+
+export function resolvePlanGroupMeta(kind) {
+  const normalized = String(kind || '').trim().toLowerCase();
+  return PLAN_GROUP_META[normalized] ?? null;
+}
+
+export function isAiPackKind(kind) {
+  return String(kind || '').trim().toLowerCase() === 'ai_pack';
+}
+
+export function isLegacyAiKind(kind) {
+  return LEGACY_AI_KINDS.has(String(kind || '').trim().toLowerCase());
+}
 
 /** Unified Soft Sakura accents across all product kinds (clean white card canvas, brand-consistent tokens). */
 export const SAKURA_PRODUCT_ACCENT = {
@@ -117,18 +141,19 @@ export const SAKURA_PRODUCT_ACCENT = {
 
 export const PRODUCT_ACCENTS = {
   self_study: SAKURA_PRODUCT_ACCENT,
+  ai_pack: SAKURA_PRODUCT_ACCENT,
+  combo: SAKURA_PRODUCT_ACCENT,
   speaking: SAKURA_PRODUCT_ACCENT,
   writing: SAKURA_PRODUCT_ACCENT,
   ai_grading: SAKURA_PRODUCT_ACCENT,
   learning_path: SAKURA_PRODUCT_ACCENT,
-  combo: SAKURA_PRODUCT_ACCENT,
 };
 
 export function productAccentOf(kind) {
   return PRODUCT_ACCENTS[planKind({ kind })] ?? SAKURA_PRODUCT_ACCENT;
 }
 
-const EXCLUDED_KINDS = new Set(['mentor', 'mentor_legacy']);
+const EXCLUDED_KINDS = new Set(['mentor', 'mentor_legacy', ...LEGACY_AI_KINDS]);
 
 export function planKind(plan) {
   return String(plan?.kind ?? plan?.planCategory ?? '').trim().toLowerCase() || 'other';
@@ -136,19 +161,21 @@ export function planKind(plan) {
 
 export function sectionOfKind(kind) {
   const normalized = String(kind || '').trim().toLowerCase();
-  if (PLAN_GROUP_META[normalized]?.section) return PLAN_GROUP_META[normalized].section;
-  if (normalized.includes('skill') || normalized.includes('speak') || normalized.includes('writ')) return 'ai_skills';
-  if (normalized.includes('credit') || normalized.includes('path')) return 'ai_credits';
-  if (normalized.includes('combo') || normalized.includes('bundle')) return 'combo';
-  return normalized || 'other';
+  return PLAN_GROUP_META[normalized]?.section || normalized || 'other';
 }
 
-/** Plans whose access is counted in uses rather than days. */
+/** Plans whose access is counted in uses rather than days, or AI packs configured by credit count. */
 export function isUsageBased(plan) {
-  return Number(plan?.durationDays || 0) <= 0;
+  return isAiPackKind(planKind(plan)) || Number(plan?.durationDays || 0) <= 0;
 }
 
 function compareVariants(a, b) {
+  if (isAiPackKind(planKind(a)) && isAiPackKind(planKind(b))) {
+    return (Number(a.aiUses) || 0) - (Number(b.aiUses) || 0)
+      || (Number(a.durationDays) || 0) - (Number(b.durationDays) || 0)
+      || (Number(a.price) || 0) - (Number(b.price) || 0)
+      || a.id - b.id;
+  }
   return (Number(a.durationDays) || 0) - (Number(b.durationDays) || 0)
     || (Number(a.aiUses) || 0) - (Number(b.aiUses) || 0)
     || (Number(a.price) || 0) - (Number(b.price) || 0)
@@ -156,32 +183,8 @@ function compareVariants(a, b) {
 }
 
 /**
- * Derive a clean family key so multiple duration variants of the same product stay on one card,
- * while distinct products created by Admin inside the same category render as separate cards.
- */
-function productFamilyName(plan) {
-  const raw = String(plan?.name || '').trim();
-  if (!raw) return `kind:${planKind(plan)}`;
-  // Strip trailing duration/uses variant suffixes like " - 1 tháng", " - 2 tuần", " - 10 lượt"
-  const match = raw.match(/^(.+?)\s*[-–—]\s*(?:\d+\s*(?:ngày|tuần|tháng|năm|lượt|buổi).*)$/i);
-  if (match && match[1].trim().length >= 3) {
-    return match[1].trim();
-  }
-  return raw;
-}
-
-function familySlug(text) {
-  return String(text || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '') || 'plan';
-}
-
-/**
- * Group live plans dynamically into Product Cards.
- * @returns {{ key: string, kind: string, sectionKey: string, meta: object|null, title: string|null, customTitle: boolean, variants: object[], defaultPlanId: number, sortOrder: number, minPrice: number, maxPrice: number, maxDurationDays: number, isPopular: boolean }[]}
+ * Group live sellable plans strictly into the 3 canonical product groups (`self_study`, `ai_pack`, `combo`),
+ * filtering out legacy AI/mentor categories so Learner sees at most 3 cards regardless of option naming.
  */
 export function groupStudyPlans(plans) {
   const byKind = new Map();
@@ -203,41 +206,27 @@ export function groupStudyPlans(plans) {
 
   const groups = [];
   for (const [kind, kindPlans] of [...byKind.entries()].sort(([a], [b]) => rankKind(a) - rankKind(b) || a.localeCompare(b))) {
-    const byFamily = new Map();
-    for (const plan of kindPlans) {
-      const fam = productFamilyName(plan);
-      const famKey = familySlug(fam);
-      if (!byFamily.has(famKey)) byFamily.set(famKey, { label: fam, plans: [] });
-      byFamily.get(famKey).plans.push(plan);
-    }
+    const variants = [...kindPlans].sort(compareVariants);
+    const meta = CANONICAL_GROUP_META[kind] ?? PLAN_GROUP_META[kind] ?? null;
+    const defaultPlanId = (variants.find((v) => v.isPopular) ?? variants[0]).id;
+    const prices = variants.map((v) => Number(v.price) || 0);
+    const durations = variants.map((v) => Number(v.durationDays) || 0);
+    const sortValues = variants.map((v) => Number(v.sortOrder) || 999);
 
-    const families = [...byFamily.entries()];
-    const hasMultipleProductsInKind = families.length > 1;
-    const meta = PLAN_GROUP_META[kind] ?? null;
-
-    families.forEach(([famKey, fam], famIdx) => {
-      const variants = [...fam.plans].sort(compareVariants);
-      const defaultPlanId = (variants.find((v) => v.isPopular) ?? variants[0]).id;
-      const prices = variants.map((v) => Number(v.price) || 0);
-      const durations = variants.map((v) => Number(v.durationDays) || 0);
-      const sortValues = variants.map((v) => Number(v.sortOrder) || 999);
-      const key = hasMultipleProductsInKind ? `${kind}::${famKey}` : kind;
-
-      groups.push({
-        key,
-        kind,
-        sectionKey: sectionOfKind(kind),
-        meta,
-        title: hasMultipleProductsInKind ? fam.label : (meta ? meta.title : fam.label),
-        customTitle: hasMultipleProductsInKind || !meta,
-        variants,
-        defaultPlanId,
-        sortOrder: Math.min(...sortValues, (rankKind(kind) + 1) * 100 + famIdx),
-        minPrice: Math.min(...prices),
-        maxPrice: Math.max(...prices),
-        maxDurationDays: Math.max(...durations),
-        isPopular: variants.some((v) => v.isPopular),
-      });
+    groups.push({
+      key: kind,
+      kind,
+      sectionKey: sectionOfKind(kind),
+      meta,
+      title: meta ? meta.title : (variants[0]?.name || kind),
+      customTitle: !meta,
+      variants,
+      defaultPlanId,
+      sortOrder: Math.min(...sortValues, (rankKind(kind) + 1) * 100),
+      minPrice: Math.min(...prices),
+      maxPrice: Math.max(...prices),
+      maxDurationDays: Math.max(...durations),
+      isPopular: variants.some((v) => v.isPopular),
     });
   }
 
@@ -438,12 +427,22 @@ export function findGroupOfPlan(groups, planId) {
   return groups.find((group) => group.variants.some((variant) => variant.id === planId)) ?? null;
 }
 
+export function durationLabelOnly(days, { tr, trf }) {
+  const num = Number(days) || 0;
+  if (num <= 0) return tr('Không giới hạn ngày');
+  if (num % 30 === 0) return trf('{0} tháng', { 0: num / 30 });
+  if (num % 7 === 0 && num < 30) return trf('{0} tuần', { 0: num / 7 });
+  return num === 1 ? tr('1 ngày') : trf('{0} ngày', { 0: num });
+}
+
 export function variantDurationLabel(plan, { tr, trf }) {
+  const kind = planKind(plan);
   const days = Number(plan?.durationDays) || 0;
-  if (days <= 0) return trf('{0} lượt', { 0: Math.max(1, Number(plan?.aiUses) || 1) });
-  if (days % 30 === 0) return trf('{0} tháng', { 0: days / 30 });
-  if (days % 7 === 0 && days < 30) return trf('{0} tuần', { 0: days / 7 });
-  return days === 1 ? tr('1 ngày') : trf('{0} ngày', { 0: days });
+  const uses = Math.max(0, Number(plan?.aiUses ?? plan?.aiGradingQuota) || 0);
+  if (isAiPackKind(kind) || days <= 0) {
+    return trf('{0} lượt AI', { 0: Math.max(1, uses || 1) });
+  }
+  return durationLabelOnly(days, { tr, trf });
 }
 
 export function variantLabels(variants, i18n) {
@@ -451,8 +450,11 @@ export function variantLabels(variants, i18n) {
   return variants.map((variant, index) => {
     const clashes = base.filter((label) => label === base[index]).length > 1;
     if (!clashes) return base[index];
-    return Number(variant.aiUses) > 0
-      ? i18n.trf('{0} · {1} lượt AI', { 0: base[index], 1: variant.aiUses })
+    if (isAiPackKind(planKind(variant)) && Number(variant.durationDays) > 0) {
+      return `${base[index]} · ${durationLabelOnly(variant.durationDays, i18n)}`;
+    }
+    return Number(variant.aiUses ?? variant.aiGradingQuota) > 0
+      ? i18n.trf('{0} · {1} lượt AI', { 0: base[index], 1: variant.aiUses ?? variant.aiGradingQuota })
       : `${base[index]} · #${variant.id}`;
   });
 }
@@ -515,7 +517,10 @@ export function summarizeSubscriptions(access, nowMs = Date.now()) {
     if (!p?.active) return false;
     if (String(p.paymentStatus || '').toLowerCase() !== 'paid') return false;
     // Credit-only orders with 0 remaining credits shouldn't show as active subscription cards
-    if (!p.endDate && Number(p.aiUsesRemaining || 0) <= 0 && (p.kind === 'ai_grading' || p.kind === 'learning_path')) return false;
+    const k = String(p.kind || '').toLowerCase();
+    if (!p.endDate && Number(p.aiUsesRemaining || 0) <= 0 && (k === 'ai_pack' || k === 'ai_grading' || k === 'learning_path')) {
+      return false;
+    }
     return true;
   });
 
@@ -554,116 +559,107 @@ export function summarizeSubscriptions(access, nowMs = Date.now()) {
   };
 }
 
-const KNOWN_WALLET_KEYS = [
-  {
-    key: 'aiGradingUsesRemaining',
-    kind: 'ai_grading',
-    label: 'Lượt chấm AI nói/viết',
-    unit: 'lượt chấm',
-    hint: 'Dùng chung cho chấm phát âm & bài viết AI',
-    icon: 'credit',
-  },
-  {
-    key: 'learningPathUsesRemaining',
-    kind: 'learning_path',
-    label: 'Lượt tạo lộ trình AI',
-    unit: 'lượt lộ trình',
-    hint: 'Cá nhân hóa lộ trình học theo cấp độ JLPT',
-    icon: 'path',
-  },
-  {
-    key: 'speakingUsesRemaining',
-    kind: 'speaking',
-    label: 'Lượt luyện nói riêng',
-    unit: 'lượt nói',
-    hint: 'Luyện hội thoại và phản xạ phát âm với AI',
-    icon: 'speaking',
-  },
-  {
-    key: 'writingUsesRemaining',
-    kind: 'writing',
-    label: 'Lượt luyện viết riêng',
-    unit: 'lượt viết',
-    hint: 'Sửa câu, ngữ pháp và bố cục bài viết',
-    icon: 'writing',
-  },
-];
-
 /**
- * Dynamically build AI Credit Wallet entries without losing separate balances or hardcoding a fixed ceiling.
+ * Unified AI Wallet resolver: exposes one unified `unifiedRemaining` balance for the 3-group model,
+ * separate legacy scoped balances (never mechanically converted), and per-feature available/cost metadata.
  */
-export function buildAiWalletItems(access, groups = []) {
-  if (!access) return [];
-  const groupByKind = new Map();
-  for (const g of groups) {
-    if (!groupByKind.has(g.kind)) groupByKind.set(g.kind, g);
+export function resolveUnifiedAiWallet(access) {
+  if (!access) {
+    return {
+      unifiedRemaining: 0,
+      legacyBalances: [],
+      legacyTotal: 0,
+      costs: { speaking: 1, writing: 1, learning_path: 1, mock_test_explanation: 1 },
+    };
   }
 
-  const purchases = Array.isArray(access.purchases) ? access.purchases : [];
-  const activeExpiryOfKind = (kind) => {
-    const match = purchases.find(
-      (p) => p?.active && String(p?.kind || '').toLowerCase() === kind && Number(p?.aiUsesRemaining || 0) > 0,
-    );
-    return match?.endDate ?? null;
+  const hasUnifiedField = Number.isFinite(Number(access.unifiedAiUsesRemaining));
+  const unifiedRemaining = hasUnifiedField
+    ? Math.max(0, Number(access.unifiedAiUsesRemaining))
+    : Math.max(0, Number(access.aiGradingUsesRemaining ?? 0));
+
+  let legacyBalances = [];
+  if (Array.isArray(access.legacyAiBalances)) {
+    legacyBalances = access.legacyAiBalances
+      .filter((item) => Number(item?.remaining ?? 0) > 0)
+      .map((item) => ({
+        category: String(item.category || '').toLowerCase(),
+        label: item.label || item.category || 'Gói AI cũ',
+        remaining: Math.max(0, Number(item.remaining ?? 0)),
+        earliestExpiryUtc: item.earliestExpiryUtc ?? null,
+      }));
+  } else {
+    const legacyFallbacks = [
+      { key: 'speakingUsesRemaining', category: 'speaking', label: 'Luyện nói AI (gói cũ)' },
+      { key: 'writingUsesRemaining', category: 'writing', label: 'Luyện viết AI (gói cũ)' },
+      { key: 'learningPathUsesRemaining', category: 'learning_path', label: 'Tạo lộ trình AI (gói cũ)' },
+    ];
+    for (const item of legacyFallbacks) {
+      const val = Math.max(0, Number(access[item.key] ?? 0));
+      if (val > 0) {
+        legacyBalances.push({
+          category: item.category,
+          label: item.label,
+          remaining: val,
+          earliestExpiryUtc: null,
+        });
+      }
+    }
+  }
+
+  const legacyTotal = legacyBalances.reduce((sum, b) => sum + b.remaining, 0);
+  const costs = {
+    speaking: Number(access.aiFeatureCosts?.speaking ?? 1) || 1,
+    writing: Number(access.aiFeatureCosts?.writing ?? 1) || 1,
+    learning_path: Number(access.aiFeatureCosts?.learning_path ?? 1) || 1,
+    mock_test_explanation: Number(access.aiFeatureCosts?.mock_test_explanation ?? 1) || 1,
   };
 
-  const seenKeys = new Set();
-  const items = [];
+  return {
+    unifiedRemaining,
+    legacyBalances,
+    legacyTotal,
+    costs,
+  };
+}
 
-  for (const spec of KNOWN_WALLET_KEYS) {
-    seenKeys.add(spec.key);
-    const remaining = Number(access[spec.key] ?? 0);
-    const matchingGroup = groupByKind.get(spec.kind);
-    items.push({
-      ...spec,
-      remaining,
-      expiresAt: activeExpiryOfKind(spec.kind),
-      topUpPlanId: matchingGroup?.defaultPlanId ?? null,
-      accent: productAccentOf(spec.kind),
-    });
+export function resolveFeatureAiQuota(access, featureCode, fallbackCreditKey = null) {
+  if (!access) return null;
+  const feature = Array.isArray(access.features)
+    ? access.features.find((f) => String(f?.code || '').toUpperCase() === featureCode)
+    : null;
+  const wallet = resolveUnifiedAiWallet(access);
+  if (feature) {
+    const remaining = Number.isFinite(Number(feature.creditsRemaining))
+      ? Math.max(0, Number(feature.creditsRemaining))
+      : wallet.unifiedRemaining;
+    const cost = Number(feature.creditCost) > 0
+      ? Number(feature.creditCost)
+      : (fallbackCreditKey ? wallet.costs[fallbackCreditKey] : 1);
+    return { remaining, cost, allowed: Boolean(feature.allowed) };
   }
+  const cost = fallbackCreditKey ? (wallet.costs[fallbackCreditKey] ?? 1) : 1;
+  return { remaining: wallet.unifiedRemaining, cost, allowed: wallet.unifiedRemaining >= cost };
+}
 
-  // Auto-discover any extra `*UsesRemaining` fields or `creditBalances` items returned by future Backend updates
-  if (Array.isArray(access.creditBalances)) {
-    for (const extra of access.creditBalances) {
-      if (!extra?.key || seenKeys.has(extra.key)) continue;
-      seenKeys.add(extra.key);
-      const k = String(extra.kind || 'ai_grading').toLowerCase();
-      items.push({
-        key: extra.key,
-        kind: k,
-        label: extra.label || extra.key,
-        unit: extra.unit || 'lượt',
-        hint: extra.description || '',
-        icon: 'credit',
-        remaining: Number(extra.remaining ?? 0),
-        expiresAt: extra.expiresAt ?? null,
-        topUpPlanId: groupByKind.get(k)?.defaultPlanId ?? null,
-        accent: productAccentOf(k),
-      });
-    }
-  } else {
-    for (const [field, val] of Object.entries(access)) {
-      if (!field.endsWith('UsesRemaining') || seenKeys.has(field)) continue;
-      if (field === 'mentorSessionsRemaining') continue;
-      seenKeys.add(field);
-      const count = Number(val ?? 0);
-      const rawName = field.replace(/UsesRemaining$/, '');
-      items.push({
-        key: field,
-        kind: rawName,
-        label: rawName,
-        unit: 'lượt',
-        hint: '',
-        icon: 'credit',
-        remaining: count,
-        expiresAt: activeExpiryOfKind(rawName),
-        topUpPlanId: groupByKind.get(rawName)?.defaultPlanId ?? null,
-        accent: productAccentOf(rawName),
-      });
-    }
-  }
-
+/**
+ * Legacy helper retained for backward-compatible callers; returns unified AI wallet entry plus optional legacy scoped entries.
+ */
+export function buildAiWalletItems(access) {
+  const wallet = resolveUnifiedAiWallet(access);
+  const items = [
+    {
+      key: 'unifiedAiUsesRemaining',
+      kind: 'ai_pack',
+      label: 'Lượt AI còn lại',
+      unit: 'lượt AI',
+      hint: 'Dùng chung cho luyện nói, luyện viết, chấm điểm và tạo lộ trình AI',
+      icon: 'ai',
+      remaining: wallet.unifiedRemaining,
+      expiresAt: null,
+      accent: productAccentOf('ai_pack'),
+    },
+  ];
   return items;
 }
 
@@ -726,7 +722,7 @@ export function purchaseValidityLines(order, { tr, trf }) {
 
   const kind = String(order?.kind || '').toLowerCase();
   const days = Number(order?.durationDays) || 0;
-  const isCreditOrder = days <= 0 || kind === 'ai_grading' || kind === 'learning_path';
+  const isCreditOrder = days <= 0 || kind === 'ai_pack' || kind === 'ai_grading' || kind === 'learning_path';
   const startRaw = order?.startDate || (isCreditOrder ? order?.purchasedAt : null);
   const startText = startRaw ? formatDate(startRaw, '') : '';
   const hasEnd = Boolean(order?.endDate);

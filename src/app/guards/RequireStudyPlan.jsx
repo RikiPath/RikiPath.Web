@@ -85,12 +85,14 @@ export default function RequireStudyPlan({ children, feature = 'active' }) {
               <Button variant="secondary" icon={RefreshCw} loading={subscriptionQuery.isFetching} onClick={() => subscriptionQuery.refetch()}>
                 {tr('Kiểm tra lại quyền')}
               </Button>
-              <Link
+              <Button
+                as={Link}
                 to="/app/"
-                className="rp-focus rp-press inline-flex h-10 items-center rounded-rp-input border border-rp-line bg-rp-surface px-4 text-sm font-semibold text-rp-text hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong hover:shadow-rp-xs"
+                variant="secondary"
+                size="md"
               >
                 {tr('Về bảng học tập')}
-              </Link>
+              </Button>
             </div>
           </Card>
         </div>
@@ -111,23 +113,27 @@ export default function RequireStudyPlan({ children, feature = 'active' }) {
               headingAs="h1"
             >
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <Link
+                <Button
+                  as={Link}
                   to="/plans/"
                   state={plansLinkState(path, featureLabel)}
-                  className="rp-focus rp-press rp-btn-primary group inline-flex h-10 items-center gap-2 rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white shadow-rp-brand hover:bg-rp-brand-strong"
+                  variant="primary"
+                  size="md"
+                  iconRight={ArrowRight}
                 >
                   {tr('Mua gói ngay')}
-                  <ArrowRight aria-hidden="true" className="rp-btn-arrow h-4 w-4" />
-                </Link>
+                </Button>
                 <Button variant="secondary" icon={RefreshCw} loading={subscriptionQuery.isFetching} onClick={() => subscriptionQuery.refetch()}>
                   {tr('Kiểm tra lại quyền')}
                 </Button>
-                <Link
+                <Button
+                  as={Link}
                   to="/app/"
-                  className="rp-focus rp-press inline-flex h-10 items-center rounded-rp-input border border-rp-line bg-rp-surface px-4 text-sm font-semibold text-rp-text hover:border-rp-brand-border hover:bg-rp-brand-tint hover:text-rp-brand-strong hover:shadow-rp-xs"
+                  variant="secondary"
+                  size="md"
                 >
                   {tr('Về bảng học tập')}
-                </Link>
+                </Button>
               </div>
 
               <div className="mt-6 border-t border-rp-line pt-4">

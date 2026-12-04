@@ -47,14 +47,27 @@ export async function getLatestLearningPath() {
   return response?.result ?? null;
 }
 
+/**
+ * AI generation can take minutes. The server owns a 10-minute budget
+ * (LearningPathController.GenerationBudget); the request must outlive it instead of failing
+ * after the default 20 s while the server keeps working. Progress comes from the status endpoint.
+ */
+export const LEARNING_PATH_GENERATION_TIMEOUT_MS = 11 * 60 * 1000;
+
 export async function generateLearningPath(options = {}) {
-  const response = await api.post('/LearningPath/generate', options, { timeout: 660000 });
+  const response = await api.post('/LearningPath/generate', options, { timeout: LEARNING_PATH_GENERATION_TIMEOUT_MS });
   return response?.result ?? response;
 }
 
 export async function previewLearningPath(options) {
-  const response = await api.post('/LearningPath/preview', options, { timeout: 660000 });
+  const response = await api.post('/LearningPath/preview', options, { timeout: LEARNING_PATH_GENERATION_TIMEOUT_MS });
   return response?.result ?? response;
+}
+
+/** Real server-side state of the latest generation: stage, accepted 30-day batches, outcome. */
+export async function getLearningPathGenerationStatus() {
+  const response = await api.get('/LearningPath/generation-status');
+  return response?.result ?? null;
 }
 
 export async function proposeLearningPath(options) {

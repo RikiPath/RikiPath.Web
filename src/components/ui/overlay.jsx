@@ -461,22 +461,18 @@ export function AlertDialog({
       : resolvedTone === 'success'
         ? CircleCheck
         : Info;
+  // `tone` is semantic: it colours only the icon. The action is always the Sakura primary, except destructive
+  // dialogs which use the shared Danger button (RIKIPATH_UI_GOVERNANCE — brand vs semantic colour).
   const iconCls = resolvedTone === 'danger'
     ? 'bg-rp-danger-bg text-rp-danger'
     : resolvedTone === 'warning'
-      ? 'bg-amber-50 text-amber-600'
+      ? 'bg-rp-warning-bg text-rp-warning'
       : resolvedTone === 'brand'
         ? 'bg-rp-brand-tint text-rp-brand-strong'
         : resolvedTone === 'info'
-          ? 'bg-sky-50 text-sky-600'
-          : 'bg-emerald-50 text-emerald-600';
-  const confirmVariant = resolvedTone === 'danger'
-    ? 'danger'
-    : resolvedTone === 'warning'
-      ? 'warning'
-      : resolvedTone === 'brand' || resolvedTone === 'info'
-        ? 'primary'
-        : 'confirm';
+          ? 'bg-rp-info-bg text-rp-info'
+          : 'bg-rp-success-bg text-rp-success';
+  const confirmVariant = resolvedTone === 'danger' ? 'danger' : 'primary';
   return (
     <Portal>
       <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
@@ -790,7 +786,7 @@ export function ActiveFilterBar({
     <div
       data-testid={testId}
       className={cx(
-        'flex flex-wrap items-center justify-between gap-2 rounded-rp-input border border-rp-line bg-rp-row-hover px-3.5 py-2 text-xs',
+        'flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-rp-input border border-rp-line bg-rp-row-hover px-3.5 py-2 text-xs',
         className,
       )}
     >
@@ -1435,7 +1431,8 @@ export function Tabs({
                 count={tab.count}
                 size="sm"
                 showZero={tab.showZero ?? false}
-                tone="danger"
+                tone={tab.countTone || 'danger'}
+                ariaLabel={tab.countAriaLabel}
               />
             )}
           </button>

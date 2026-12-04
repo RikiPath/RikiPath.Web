@@ -13,8 +13,8 @@ import {
   PLAN_GROUP_META,
   featureDisplayName,
   formatVnd,
+  isAiPackKind,
   isTrustedCheckoutUrl,
-  isUsageBased,
   planCommercialSnapshot,
   planKind,
   sameCommercialTerms,
@@ -48,10 +48,13 @@ export default function StudyCheckoutModal({ open = true, plan, onClose }) {
 
   const kind = planKind(plan);
   const meta = PLAN_GROUP_META[kind];
-  const usageBased = isUsageBased(plan);
+  const aiPack = isAiPackKind(kind);
+  const hasFixedDays = Number(plan.durationDays) > 0;
   const features = (Array.isArray(plan.features) ? plan.features : []).filter((f) => featureLabel(f));
-  const activation = usageBased
-    ? tr('Lượt AI được cộng vào tài khoản sau khi thanh toán thành công.')
+  const activation = aiPack
+    ? (hasFixedDays
+      ? trf('Lượt AI dùng chung được cộng vào tài khoản ngay sau khi thanh toán và có hiệu lực trong {0} ngày.', { 0: plan.durationDays })
+      : tr('Lượt AI dùng chung được cộng vào tài khoản ngay sau khi thanh toán thành công.'))
     : tr('Gói học sẽ được kích hoạt sau khi thanh toán thành công. Nếu bạn đang có gói cùng loại còn hạn, thời hạn mới được cộng nối tiếp.');
 
   async function handlePay() {
@@ -129,6 +132,7 @@ export default function StudyCheckoutModal({ open = true, plan, onClose }) {
 
   return (
     <Modal
+      variant="detail"
       open
       onClose={busy ? () => {} : onClose}
       dismissible={!busy}
@@ -163,13 +167,13 @@ export default function StudyCheckoutModal({ open = true, plan, onClose }) {
 
           <dl className="grid grid-cols-1 gap-2.5 text-sm min-[420px]:grid-cols-3" aria-label={tr('Thông số gói')}>
             <div className="rp-overlay-inset px-3 py-2.5">
-              <dt className="text-xs text-rp-text-muted">{tr('Thời hạn')}</dt>
+              <dt className="text-xs text-rp-text-muted">{tr('Lựa chọn mua')}</dt>
               <dd className="mt-0.5 font-bold text-rp-text">{variantDurationLabel(plan, { tr, trf })}</dd>
             </div>
             <div className="rp-overlay-inset px-3 py-2.5">
-              <dt className="text-xs text-rp-text-muted">{tr('Số ngày truy cập')}</dt>
+              <dt className="text-xs text-rp-text-muted">{aiPack ? tr('Thời hạn lượt AI') : tr('Số ngày truy cập')}</dt>
               <dd className="mt-0.5 font-bold text-rp-text">
-                {usageBased ? tr('Không giới hạn ngày') : trf('{0} ngày', { 0: plan.durationDays })}
+                {hasFixedDays ? trf('{0} ngày', { 0: plan.durationDays }) : tr('Không giới hạn ngày')}
               </dd>
             </div>
             <div className="rp-overlay-inset px-3 py-2.5">

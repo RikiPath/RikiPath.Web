@@ -16,7 +16,7 @@ import {
   Ticket,
   X,
 } from 'lucide-react';
-import { useFocusTrap } from '@/components/ui';
+import { Button, IconButton, useFocusTrap } from '@/components/ui';
 import { cx } from '@/components/ui/cx.js';
 import { useLocale } from '@/locales/locale.js';
 import './learningMoments.css';
@@ -219,14 +219,15 @@ export default function PremiumUnlockDialog({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={tr('Đóng')}
-          className="rp-focus absolute right-3.5 top-3.5 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white/85 transition-colors hover:bg-white/20 hover:text-white"
-        >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </button>
+        <div className="absolute right-3.5 top-3.5 z-10">
+          <IconButton
+            label={tr('Đóng')}
+            icon={X}
+            size="lg"
+            onClick={onClose}
+            className="bg-white/10 text-white/85 hover:bg-white/20 hover:text-white"
+          />
+        </div>
         {!skipped && !settled && (
           <button
             type="button"
@@ -326,22 +327,14 @@ export default function PremiumUnlockDialog({
           )}
 
           <div className="rp-mh-rise" style={{ '--d': `${ctaAt}ms` }}>
-            <button
-              type="button"
-              onClick={onCta}
-              className="rp-focus rp-pu-cta mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-rp-brand-pressed px-4 py-2.5 text-[16px] font-extrabold text-white shadow-[0_4px_0_#9E3350,0_14px_24px_-14px_rgba(158,51,80,0.8)] hover:bg-rp-brand-strong"
-              style={{ '--shine-d': `${ctaAt + 300}ms` }}
-            >
-              <span>{ctaLabel}</span>
-              <ArrowRight aria-hidden="true" className="h-4.5 w-4.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onSecondary || onClose}
-              className="rp-focus mx-auto mt-2 block rounded-full px-5 py-2 text-[14.5px] font-bold text-rp-text-muted transition-[background-color,color] duration-200 hover:bg-rp-muted hover:text-rp-text"
-            >
-              {secondaryLabel || tr('Để sau')}
-            </button>
+            <Button variant="primary" size="lg" iconRight={ArrowRight} onClick={onCta} className="mt-5 w-full">
+              {ctaLabel}
+            </Button>
+            <div className="mt-2 flex justify-center">
+              <Button variant="ghost" size="md" onClick={onSecondary || onClose}>
+                {secondaryLabel || tr('Để sau')}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

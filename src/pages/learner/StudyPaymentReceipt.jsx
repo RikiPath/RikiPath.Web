@@ -152,12 +152,12 @@ export default function StudyPaymentReceipt() {
         description={tr('Trang biên lai chỉ hiển thị giao dịch do hệ thống tạo. Bạn có thể xem gói tự học hoặc lớp học nhóm của mình.')}
         action={
           <>
-            <Link to="/plans/" className="rp-focus inline-flex h-10 items-center rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white rp-press">
+            <Button as={Link} to="/plans/" variant="primary" size="md">
               {tr('Gói tự học')}
-            </Link>
-            <Link to="/my-courses/" className="rp-focus inline-flex h-10 items-center rounded-rp-input border border-rp-line bg-rp-surface px-4 text-sm font-semibold text-rp-text">
+            </Button>
+            <Button as={Link} to="/my-courses/" variant="secondary" size="md">
               {tr('Lớp học nhóm')}
-            </Link>
+            </Button>
           </>
         }
       />
@@ -240,12 +240,14 @@ export default function StudyPaymentReceipt() {
           </Banner>
         ) : null}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Link
+          <Button
+            as={Link}
             to={paid ? '/app/' : '/plans/'}
-            className="rp-focus inline-flex h-10 items-center rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white shadow-rp-brand hover:bg-rp-brand-strong rp-press"
+            variant="primary"
+            size="md"
           >
             {paid ? tr('Bắt đầu học') : tr('Về gói tự học')}
-          </Link>
+          </Button>
           {pending && (
             <Button variant="secondary" icon={RefreshCw} onClick={handleManualRecheck} loading={query.isFetching}>
               {tr('Kiểm tra lại')}

@@ -14,6 +14,7 @@ import {
 import { LearnerShell } from '@/layouts';
 import { FeatureLink } from '@/features/entitlements/components/StudyUnlock.jsx';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import { useLocale } from '@/locales/locale.js';
 import { useWorkspaceCalendar } from '@/features/calendar/hooks/useWorkspaceCalendar.js';
 import { displayCourseTitle } from '@/features/calendar/utils/calendarEventsModel.js';
@@ -395,6 +396,8 @@ export default function HomeLearner({ data = null }) {
 
   const roadmapAccess = useLearningPathAccess({ enabled: authenticated });
   const studyAccess = useStudyAccess();
+  const studyAccessData = studyAccess.data;
+  const roadmapCreditInfo = resolveFeatureAiQuota(studyAccessData, 'AI_LEARNING_PATH', 'learning_path');
   const feed = useLearnerAnalyticsFeed(authenticated);
 
   const targetLevel = ['N5', 'N4', 'N3', 'N2'].includes(data?.targetLevel) ? data.targetLevel : null;
@@ -469,7 +472,7 @@ export default function HomeLearner({ data = null }) {
     completedLessons: completedLessons ?? 0,
     dueCards: dueCards ?? 0,
     roadmapAccess,
-    studyAccess,
+    studyAccess: studyAccessData,
   });
 
   const streakObject = useMemo(
@@ -541,28 +544,35 @@ export default function HomeLearner({ data = null }) {
 
                   <div className="mt-4 flex flex-wrap items-center gap-2.5">
                     {setupLoading ? null : primaryFlow.stage === 'active-roadmap' && !primaryFlow.nextDay?.lessons?.[0]?.lessonId ? (
-                      <Link
+                      <Button
+                        as={Link}
                         to={primaryFlow.to}
-                        className="rp-focus rp-press rp-btn-primary group inline-flex h-10 items-center gap-2 rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white shadow-rp-brand hover:bg-rp-brand-strong"
+                        variant="primary"
+                        size="md"
+                        icon={Route}
+                        iconRight={ArrowRight}
                       >
-                        <Route aria-hidden="true" className="h-4 w-4" />
                         {tr(primaryFlow.ctaLabel)}
-                        <ArrowRight aria-hidden="true" className="rp-btn-arrow h-4 w-4" />
-                      </Link>
+                      </Button>
                     ) : primaryFlow.stage === 'continue-lessons' ? (
-                      <FeatureLink
+                      <Button
+                        as={FeatureLink}
                         to={primaryFlow.to}
                         label="Bài học"
                         showLock={false}
-                        className="rp-focus rp-press rp-btn-primary group inline-flex h-10 items-center gap-2 rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white shadow-rp-brand hover:bg-rp-brand-strong"
+                        variant="primary"
+                        size="md"
+                        iconRight={ArrowRight}
                       >
                         {tr(primaryFlow.ctaLabel)}
-                        <ArrowRight aria-hidden="true" className="rp-btn-arrow h-4 w-4" />
-                      </FeatureLink>
+                      </Button>
                     ) : (
-                      <Link
+                      <Button
+                        as={Link}
                         to={primaryFlow.to}
-                        className="rp-focus rp-press rp-btn-primary group inline-flex h-10 items-center gap-2 rounded-rp-input bg-rp-brand-pressed px-4 text-sm font-semibold text-white shadow-rp-brand hover:bg-rp-brand-strong"
+                        variant="primary"
+                        size="md"
+                        iconRight={ArrowRight}
                       >
                         {primaryFlow.stage === 'ready-for-ai' ? (
                           <Sparkles aria-hidden="true" className="h-4 w-4" />
@@ -574,8 +584,7 @@ export default function HomeLearner({ data = null }) {
                           <Target aria-hidden="true" className="h-4 w-4" />
                         )}
                         {tr(primaryFlow.ctaLabel)}
-                        <ArrowRight aria-hidden="true" className="rp-btn-arrow h-4 w-4" />
-                      </Link>
+                      </Button>
                     )}
 
                     {!setupLoading && primaryFlow.secondaryTo && (
@@ -666,7 +675,7 @@ export default function HomeLearner({ data = null }) {
           <LearningJourneyMap
             targetLevel={targetLevel}
             roadmapAccess={roadmapAccess}
-            hasAiCredit={Number(studyAccess?.learningPathUsesRemaining ?? 1) !== 0}
+            hasAiCredit={roadmapCreditInfo ? roadmapCreditInfo.remaining >= roadmapCreditInfo.cost : true}
           />
         )}
 

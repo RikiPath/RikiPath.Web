@@ -3,8 +3,8 @@ import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { currentIntlTag } from '@/locales/locale.js';
 
 /**
- * Accent palettes per celebration family (Sakura Design System; streak keeps its own orange dialog).
- * `from`/`to` drive the CTA gradient and badge, `edge` the 3D button edge, `halo` the top glow, `soft` chips/rings.
+ * Accent palettes per celebration family (hero decoration only; the streak dialog has its own flame art).
+ * Decoration only: `from`/`to`/`edge` paint the hero badge, `halo`/`soft` its glow and ring. Never CTA colours — actions use the shared Sakura `Button`.
  */
 export const CELEBRATION_ACCENTS = {
   sakura: { from: '#F27A9B', to: '#CC4B6B', edge: '#A83A57', halo: '#FFE4EC', soft: '#FFF0F4', text: '#B53D5C' },

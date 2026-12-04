@@ -22,6 +22,7 @@ const RING_TRACK = {
 
 /**
  * Accessible SVG radial progress indicator paired with ARIA progressbar semantics.
+ * `valueClassName` sizes the centre percentage (defaults to `text-xs` for compact rings).
  */
 export default function RingProgress({
   value = 0,
@@ -32,6 +33,7 @@ export default function RingProgress({
   label,
   sublabel,
   className,
+  valueClassName = 'text-xs',
 }) {
   const safeMax = Number(max) > 0 ? Number(max) : 100;
   const pct = Math.max(0, Math.min(100, Math.round((Number(value || 0) / safeMax) * 100)));
@@ -74,7 +76,7 @@ export default function RingProgress({
         />
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
-        <span className="text-xs font-extrabold tabular-nums text-rp-text">{pct}%</span>
+        <span className={cx('font-extrabold tabular-nums text-rp-text', valueClassName)}>{pct}%</span>
         {sublabel && <span className="mt-0.5 text-[9.5px] font-semibold text-rp-text-muted">{sublabel}</span>}
       </div>
     </div>

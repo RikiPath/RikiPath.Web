@@ -381,4 +381,8 @@ export const jaWorkspace = {
   'Danh sách lớp giảng dạy': '担当クラス一覧',
   'Chất lượng & hỗ trợ': '品質・サポート',
   'Cấu hình hệ thống': 'システム設定',
+  'Mở trợ lý học tập cáo Sakura Riki ({0} thẻ đến hạn ôn tập)': '桜リキ学習アシスタントを開く（復習期限 {0}枚）',
+  '{0} thông báo chưa đọc': '未読の通知 {0}件',
+  '{0} thông báo cần xử lý': '要対応の通知 {0}件',
+  '{0} mục hỗ trợ cần xử lý': '要対応のサポート {0}件',
 };

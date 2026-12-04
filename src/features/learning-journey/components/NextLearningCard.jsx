@@ -1,100 +1,74 @@
-import { Link } from 'react-router-dom';
-import { ArrowRight, Award, BookOpen, Clock, History, Sparkles } from 'lucide-react';
-import { Badge, Button, ProgressBar, cx } from '@/components/ui';
+import { Award, BookOpen, CalendarDays } from 'lucide-react';
+import { ProgressBar, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
-import { skillNameLabel } from '../journeyModel.js';
+
+const STEP_ICON = { checkpoint: Award, day: CalendarDays, lesson: BookOpen };
 
 /**
- * "Hôm nay nên học gì?" — the single next step recommended by the Backend, the current stage progress
- * and real SRS due cards (hidden when there are none). No synthetic numbers.
+ * "Hôm nay nên học gì?" — shared by the Standard and the AI roadmap overview.
+ * One recommended step (title, meta line, reason, stage progress) and the caller's actions, left-aligned
+ * with the step text (full width on mobile). No synthetic numbers.
+ *
+ * @param {{ kind?: 'lesson'|'checkpoint'|'day', title: string, meta?: string[], reason?: string } | null} step
+ * @param {{ label: string, completed: number, total: number, valueLabel: string } | null} progress
  */
 export default function NextLearningCard({
-  nextStep,
-  stageTitle,
-  stageProgress,
-  srsDueCount = 0,
-  reason,
-  requiresPlan = false,
+  step,
+  emptyMessage,
+  progress,
+  actions,
   className,
 }) {
-  const { tr, trf } = useLocale();
-  const dueCount = Number(srsDueCount) || 0;
+  const { tr } = useLocale();
+  const StepIcon = STEP_ICON[step?.kind] || BookOpen;
+  const hasProgress = Boolean(progress && progress.total > 0);
+  // Actions sit in the content column next to the (shortened) stage progress; full width on mobile.
+  const actionGroup = actions ? (
+    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">
+      {actions}
+    </div>
+  ) : null;
 
   return (
     <section
       aria-labelledby="journey-next-title"
-      className={cx('rounded-rp-card border border-rp-brand-border/80 bg-white p-4 shadow-rp-xs', className)}
+      className={cx('rounded-rp-card border border-rp-brand-border/80 bg-rp-surface p-4 shadow-rp-xs sm:p-5', className)}
     >
-      <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-rp-brand-strong">
-        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-        {tr('Bước tiếp theo')}
-      </p>
-      <h2 id="journey-next-title" className="mt-1 text-[16px] font-bold text-rp-text">{tr('Hôm nay nên học gì?')}</h2>
+      <h2 id="journey-next-title" className="text-[16px] font-bold text-rp-text">{tr('Hôm nay nên học gì?')}</h2>
 
-      {nextStep ? (
-        <div className="mt-3 rounded-xl border border-rp-line bg-rp-bg-2 p-3">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rp-brand-tint text-rp-brand-strong">
-              {nextStep.kind === 'checkpoint' ? <Award className="h-4 w-4" aria-hidden="true" /> : <BookOpen className="h-4 w-4" aria-hidden="true" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-semibold leading-snug text-rp-text">{tr(nextStep.title)}</p>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-rp-text-muted">
-                {nextStep.skillName && <span>{tr(skillNameLabel(nextStep.skillName))}</span>}
-                {nextStep.minutes > 0 && (
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                    {trf('{0} phút', { 0: nextStep.minutes })}
-                  </span>
+      {step ? (
+        <div className="mt-3 flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rp-brand-tint text-rp-brand-strong">
+            <StepIcon className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold leading-snug text-rp-text">{step.title}</p>
+            {step.meta?.filter(Boolean).length > 0 && (
+              <p className="mt-0.5 text-[12.5px] text-rp-text-muted">{step.meta.filter(Boolean).join(' · ')}</p>
+            )}
+            {step.reason && <p className="mt-2 text-[13px] leading-5 text-rp-text-2">{step.reason}</p>}
+            {(hasProgress || actionGroup) && (
+              <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
+                {hasProgress && (
+                  <div className="w-full space-y-1.5 sm:w-auto sm:min-w-48 sm:max-w-xs sm:flex-1">
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="font-medium text-rp-text-2">{progress.label}</span>
+                      <span className="shrink-0 tabular-nums text-rp-text-muted">{progress.valueLabel}</span>
+                    </div>
+                    <ProgressBar value={progress.completed} max={progress.total} size="sm" label={progress.label} />
+                  </div>
                 )}
-                {nextStep.questionCount > 0 && <span>{trf('{0} câu hỏi', { 0: nextStep.questionCount })}</span>}
-              </p>
-            </div>
+                {actionGroup}
+              </div>
+            )}
           </div>
-          {reason && <p className="mt-2 text-[12px] leading-5 text-rp-text-2">{tr(reason)}</p>}
         </div>
       ) : (
-        <p className="mt-3 text-[13px] leading-6 text-rp-text-2">
-          {tr('Bạn đã hoàn thành các bài đang mở. Hãy xem lại chặng hoặc ôn tập để củng cố kiến thức.')}
-        </p>
+        <>
+          {emptyMessage && <p className="mt-3 text-[13px] leading-6 text-rp-text-2">{emptyMessage}</p>}
+          {actionGroup && <div className="mt-4">{actionGroup}</div>}
+        </>
       )}
-
-      {stageTitle && stageProgress && stageProgress.total > 0 && (
-        <div className="mt-3 space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-[12px]">
-            <span className="min-w-0 truncate font-medium text-rp-text-2" title={stageTitle}>{tr(stageTitle)}</span>
-            <span className="shrink-0 tabular-nums text-rp-text-muted">
-              {trf('{0}/{1} bài', { 0: stageProgress.completed, 1: stageProgress.total })}
-            </span>
-          </div>
-          <ProgressBar value={stageProgress.completed} max={stageProgress.total} size="sm" label={tr('Tiến độ chặng')} />
-        </div>
-      )}
-
-      {dueCount > 0 && (
-        <Link
-          to="/daily-srs/due/"
-          className="rp-focus mt-3 flex items-center justify-between gap-2 rounded-xl border border-rp-line px-3 py-2 text-[12.5px] hover:border-rp-brand-border hover:bg-rp-brand-tint"
-        >
-          <span className="inline-flex items-center gap-2 text-rp-text-2">
-            <History className="h-4 w-4 text-rp-brand-strong" aria-hidden="true" />
-            {tr('Ôn tập SRS')}
-          </span>
-          <Badge tone="brand" size="sm" icon={false}>{trf('{0} thẻ đến hạn', { 0: dueCount })}</Badge>
-        </Link>
-      )}
-
-      <div className="mt-4">
-        {requiresPlan ? (
-          <Button as={Link} to="/plans/" variant="primary" size="md" className="w-full">
-            {tr('Mua gói ngay')}
-          </Button>
-        ) : nextStep?.to ? (
-          <Button as={Link} to={nextStep.to} variant="primary" size="md" className="w-full" iconRight={ArrowRight}>
-            {tr(nextStep.ctaLabel || 'Tiếp tục học')}
-          </Button>
-        ) : null}
-      </div>
     </section>
   );
 }

@@ -1,23 +1,45 @@
 /**
- * Admin "Gói học & bảng giá" view-model — pure helpers, no React.
+ * Admin "Gói học & Lượt AI" view-model — pure helpers, no React.
  *
- * Grouping uses the same key as the Learner catalog (`planGroups.js`): the Backend plan category
- * (self_study · speaking · writing · ai_grading · learning_path). Each variant keeps its own plan id;
- * nothing here merges plans or derives prices.
+ * Canonical 3-group model: `self_study` (Gói tự học JLPT), `ai_pack` (Gói AI), `combo` (Gói kết hợp toàn diện).
+ * Legacy AI categories (`speaking`, `writing`, `ai_grading`, `learning_path`) remain separated for order history,
+ * active legacy entitlements, and Admin archive inspection (no longer offered in the new catalog).
  */
-import { PLAN_GROUP_META, PLAN_GROUP_ORDER, featureDisplayName, formatVnd, variantDurationLabel } from '@/features/checkout/planGroups.js';
+import {
+  CANONICAL_GROUP_META,
+  CANONICAL_PLAN_KINDS,
+  LEGACY_AI_KINDS,
+  LEGACY_PLAN_GROUP_META,
+  PLAN_GROUP_META,
+  featureDisplayName,
+  formatVnd,
+  isAiPackKind,
+  isLegacyAiKind,
+  variantDurationLabel,
+} from '@/features/checkout/planGroups.js';
 
-export { featureDisplayName };
+export { featureDisplayName, isAiPackKind, isLegacyAiKind };
 
-/** Plan groups an Admin can create variants in (same categories the Backend sells). */
+/** Canonical 3 product groups Admin can create/manage in the unified model. */
 export const PLAN_CATEGORY_OPTIONS = [
-  { value: 'self_study', label: 'Gói tự học', creditOnly: false },
-  { value: 'speaking', label: 'Luyện nói AI', creditOnly: false },
-  { value: 'writing', label: 'Luyện viết AI', creditOnly: false },
-  { value: 'ai_grading', label: 'Lượt chấm AI', creditOnly: true },
-  { value: 'learning_path', label: 'Lượt lộ trình AI', creditOnly: true },
-  { value: 'combo', label: 'Gói kết hợp', creditOnly: false },
+  { value: 'self_study', label: 'Gói tự học JLPT', mode: 'self_study' },
+  { value: 'ai_pack', label: 'Gói AI', mode: 'ai_pack' },
+  { value: 'combo', label: 'Gói kết hợp toàn diện', mode: 'combo' },
 ];
+
+export const LEGACY_CATEGORY_LABELS = {
+  speaking: 'Luyện nói với AI',
+  writing: 'Luyện viết với AI',
+  ai_grading: 'Lượt chấm AI nói/viết',
+  learning_path: 'Lượt tạo lộ trình AI',
+};
+
+const PLAN_CATEGORY_LABELS = {
+  self_study: 'Gói tự học JLPT',
+  ai_pack: 'Gói AI',
+  combo: 'Gói kết hợp toàn diện',
+  ...LEGACY_CATEGORY_LABELS,
+};
 
 /** Admin DTO → the plan shape the Learner catalog helpers/cards use. */
 export function toCatalogPlan(plan, featuresById = null) {
@@ -37,42 +59,77 @@ export function toCatalogPlan(plan, featuresById = null) {
   };
 }
 
-function compareVariants(a, b) {
+function compareAdminVariants(a, b) {
+  const kindA = String(a?.planCategory || '').toLowerCase();
+  const kindB = String(b?.planCategory || '').toLowerCase();
+  if (kindA === 'ai_pack' && kindB === 'ai_pack') {
+    return (Number(a.aiGradingQuota) || 0) - (Number(b.aiGradingQuota) || 0)
+      || (Number(a.durationDays) || 0) - (Number(b.durationDays) || 0)
+      || (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0)
+      || a.id - b.id;
+  }
   return (Number(a.durationDays) || 0) - (Number(b.durationDays) || 0)
     || (Number(a.aiGradingQuota) || 0) - (Number(b.aiGradingQuota) || 0)
     || (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0)
     || a.id - b.id;
 }
 
-/** Admin plans grouped by category, with sale and price summaries per group. */
-export function groupAdminPlans(plans) {
+/**
+ * Group canonical plans strictly into the 3 sellable categories (`self_study`, `ai_pack`, `combo`).
+ * Optionally keeps all 3 canonical cards visible (`includeEmptyCanonical`) when unfiltered so Admin can add options
+ * to an empty group like `Gói AI` right from the workspace.
+ */
+export function groupAdminPlans(plans, { includeEmptyCanonical = false, categoryFilter = 'ALL' } = {}) {
   const byKind = new Map();
+  for (const kind of CANONICAL_PLAN_KINDS) {
+    byKind.set(kind, []);
+  }
+
   for (const plan of Array.isArray(plans) ? plans : []) {
-    const kind = String(plan?.planCategory || 'other');
-    if (kind === 'mentor_legacy') continue;
+    const kind = String(plan?.planCategory || 'self_study').trim().toLowerCase();
+    if (kind === 'mentor_legacy' || LEGACY_AI_KINDS.has(kind)) continue;
     if (!byKind.has(kind)) byKind.set(kind, []);
     byKind.get(kind).push(plan);
   }
-  const rank = (kind) => {
-    const index = PLAN_GROUP_ORDER.indexOf(kind);
-    return index < 0 ? PLAN_GROUP_ORDER.length : index;
-  };
+
   return [...byKind.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .filter(([kind, list]) => {
+      if (categoryFilter && categoryFilter !== 'ALL' && kind !== categoryFilter) return false;
+      if (includeEmptyCanonical && CANONICAL_PLAN_KINDS.includes(kind)) return true;
+      return list.length > 0;
+    })
     .map(([kind, list]) => {
-      const variants = [...list].sort(compareVariants);
+      const variants = [...list].sort(compareAdminVariants);
       const selling = variants.filter((v) => v.isActive);
       const prices = selling.map((v) => Number(v.price) || 0);
       return {
         key: kind,
         kind,
-        meta: PLAN_GROUP_META[kind] ?? null,
+        meta: CANONICAL_GROUP_META[kind] ?? PLAN_GROUP_META[kind] ?? null,
         variants,
         sellingCount: selling.length,
         minPrice: prices.length ? Math.min(...prices) : null,
         maxPrice: prices.length ? Math.max(...prices) : null,
       };
     });
+}
+
+/** Extract legacy AI plans (`speaking`, `writing`, `ai_grading`, `learning_path`) for read/archive management. */
+export function extractLegacyAdminPlans(plans) {
+  return (Array.isArray(plans) ? plans : [])
+    .filter((p) => LEGACY_AI_KINDS.has(String(p?.planCategory || '').trim().toLowerCase()))
+    .sort((a, b) => String(a.planCategory).localeCompare(String(b.planCategory)) || a.id - b.id);
+}
+
+/** Group non-legacy Admin features into clear business categories ("Quyền lợi tự học" vs "Công cụ AI"). */
+export function groupFeaturesForAdminForm(features) {
+  const selfStudy = [];
+  const ai = [];
+  for (const feat of Array.isArray(features) ? features : []) {
+    if (String(feat?.category || '').toLowerCase() === 'ai_services') ai.push(feat);
+    else selfStudy.push(feat);
+  }
+  return { selfStudy, ai };
 }
 
 export function priceRangeLabel(group) {
@@ -84,6 +141,10 @@ export function priceRangeLabel(group) {
 
 export function adminVariantLabel(plan, i18n) {
   return variantDurationLabel(toCatalogPlan(plan), i18n);
+}
+
+export function legacyGroupMeta(kind) {
+  return LEGACY_PLAN_GROUP_META[String(kind || '').toLowerCase()] ?? null;
 }
 
 /* ------------------------------------------------------------------ feature policy wording */
@@ -163,10 +224,7 @@ function flattenNav(items, groupLabel, out) {
 }
 
 /**
- * Groups feature policies under the Learner sidebar groups they appear in (same order as the Learner sees them),
- * so an Admin finds "Ôn tập SRS" under "Góc học tập của tôi", lessons under "Lộ trình học JLPT", etc.
- * Matching uses each feature's own route prefixes against the sidebar destinations — nothing is hard-coded per feature.
- * @returns {{ label: string, features: object[] }[]}
+ * Groups feature policies under the Learner sidebar groups they appear in (same order as the Learner sees them).
  */
 export function groupFeaturesByLearnerSidebar(features, learnerNav) {
   const entries = [];
@@ -227,19 +285,9 @@ function sameValue(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
-const PLAN_CATEGORY_LABELS = {
-  self_study: 'Gói tự học',
-  speaking: 'Luyện nói AI',
-  writing: 'Luyện viết AI',
-  ai_grading: 'Lượt chấm AI',
-  learning_path: 'Lượt lộ trình AI',
-  combo: 'Gói kết hợp',
-};
-
 /**
  * Human-readable audit entry. Only fields present in the stored before/after snapshots are compared —
  * nothing is invented when a snapshot is missing.
- * @returns {{ subject: string, kind: 'plan'|'feature'|'other', sentence: string, sentenceArgs?: object, changes: {label: string, from: string, to: string}[] }}
  */
 export function describeAuditLog(log, { tr, trf, featureNamesById, planNamesById } = {}) {
   const before = parseJson(log?.beforeJson);
@@ -350,5 +398,5 @@ export function describeAuditLog(log, { tr, trf, featureNamesById, planNamesById
     return { subject: name, kind: 'feature', sentence, sentenceArgs: { 0: name }, changes };
   }
 
-  return { subject: trf('Bản ghi #{0}', { 0: log?.entityId ?? '' }), kind: 'other', sentence: 'Quản trị viên đã cập nhật cấu hình.', changes };
+  return { subject: log?.entityType || '', kind: 'other', sentence: log?.action || '', changes: [] };
 }

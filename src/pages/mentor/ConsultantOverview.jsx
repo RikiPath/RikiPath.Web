@@ -283,19 +283,25 @@ export default function ConsultantOverview() {
                       {next.learners.length > 0 && <p className="mt-1 text-sm text-rp-text-muted">{trf('Học viên: {0}', { 0: next.learners.join(', ') })}</p>}
                       <div className="mt-3 flex flex-wrap gap-2">
                         {next.isLive && next.roomId && (
-                          <Link
+                          <Button
+                            as={Link}
                             to={next.cohortId ? `/mentor-study-courses/${next.cohortId}/` : '/mentor-study-courses/'}
-                            className="rp-focus inline-flex h-9 items-center gap-1.5 rounded-rp-input bg-emerald-600 px-3.5 text-[13px] font-semibold text-white hover:bg-emerald-700 rp-press"
+                            variant="primary"
+                            size="sm"
+                            icon={Video}
                           >
-                            <Video className="h-4 w-4" />{' '}{tr('Chuẩn bị và vào buổi học')}
-                          </Link>
+                            {tr('Chuẩn bị và vào buổi học')}
+                          </Button>
                         )}
-                        <Link
+                        <Button
+                          as={Link}
                           to={next.cohortId ? `/mentor-study-courses/${next.cohortId}/` : '/mentor-study-courses/'}
-                          className="rp-focus inline-flex h-9 items-center gap-1.5 rounded-rp-input bg-rp-brand-pressed px-3.5 text-[13px] font-semibold text-white hover:bg-rp-brand-strong rp-press"
+                          variant={next.isLive && next.roomId ? 'secondary' : 'primary'}
+                          size="sm"
+                          iconRight={ArrowRight}
                         >
-                          {tr('Mở lớp phụ trách')}{' '}<ArrowRight aria-hidden="true" className="h-4 w-4" />
-                        </Link>
+                          {tr('Mở lớp phụ trách')}
+                        </Button>
                       </div>
                     </div>
                   )}

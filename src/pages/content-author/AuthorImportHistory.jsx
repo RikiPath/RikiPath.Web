@@ -32,19 +32,17 @@ import {
   ContextualEmptyState,
   ContextualErrorState,
   DataRefreshBoundary,
-  DataTable,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
   Modal,
-  PageContainer,
   RowActions,
   SakuraLoader,
   UnifiedToolbar,
   confirmAction,
   notify,
 } from '@/components/ui';
-import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   formatContentTypeLabel,
   formatDisplayTitle,
@@ -223,7 +221,7 @@ function BatchContents({ batchId, batch, userId, onBack }) {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <UnifiedToolbar
         ariaLabel={batchTitle}
         left={
@@ -308,6 +306,7 @@ function BatchContents({ batchId, batch, userId, onBack }) {
         query={items}
         hasData={(items.data || []).length > 0}
         context="data"
+        fillHeight
         errorTitle={tr('Không tải được các mục trong lô nhập liệu')}
       >
         {visibleItems.length === 0 ? (
@@ -319,11 +318,13 @@ function BatchContents({ batchId, batch, userId, onBack }) {
             action={(items.data || []).length > 0 ? <Button variant="outline" size="sm" onClick={resetFilters}>{tr('Xóa bộ lọc')}</Button> : null}
           />
         ) : (
-          <DataTable
+          <AdminDataTable
             columns={columns}
             rows={visibleItems}
             keyField="id"
-            stickyHeader
+            fillHeight
+            showTotal={false}
+            showPageJump={false}
             actionsHeader={tr('Thao tác')}
             onRowClick={(item) => openItemModal(item, 'detail')}
             rowActions={(item) => {
@@ -597,7 +598,7 @@ export default function AuthorImportHistory() {
 
   return (
     <ContentAuthorShell pathname="/bulk-import/?view=history" breadcrumb={tr('Lịch sử nhập liệu')}>
-      <PageContainer as="div" data-page="author-import-history" width="default" className="space-y-4">
+      <AdminWorkspace viewportLocked page="author-import-history">
         <h1 className="sr-only">{tr('Lịch sử nhập liệu')}</h1>
 
         {batchId ? (
@@ -647,6 +648,7 @@ export default function AuthorImportHistory() {
               query={history}
               hasData={allBatches.length > 0}
               context="data"
+              fillHeight
               loadingLabel={tr('Đang tải lịch sử nhập liệu…')}
               errorTitle={tr('Chưa tải được lịch sử nhập liệu')}
             >
@@ -667,11 +669,13 @@ export default function AuthorImportHistory() {
                   }
                 />
               ) : (
-                <DataTable
+                <AdminDataTable
                   columns={batchColumns}
                   rows={filteredBatches}
                   keyField="batchId"
-                  stickyHeader
+                  fillHeight
+                  showTotal={false}
+                  showPageJump={false}
                   actionsHeader={tr('Thao tác')}
                   onRowClick={(batch) => openBatch(batch.batchId)}
                   rowActions={(batch) => (
@@ -691,7 +695,7 @@ export default function AuthorImportHistory() {
             </DataRefreshBoundary>
           </>
         )}
-      </PageContainer>
+      </AdminWorkspace>
     </ContentAuthorShell>
   );
 }

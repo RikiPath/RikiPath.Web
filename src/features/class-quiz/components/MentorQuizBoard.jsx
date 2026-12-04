@@ -151,7 +151,6 @@ export default function MentorQuizBoard({ quizzes = [], showCohortColumn = false
         options={FILTERS.map((f) => ({
           value: f,
           label: f === 'all' ? tr('Tất cả') : tr(QUIZ_LIST_STATUS_META[f].label),
-          count: f === 'all' ? undefined : quizzes.filter((q) => q.status === f).length || undefined,
         }))}
       />
       <DataTable

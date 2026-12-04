@@ -24,6 +24,7 @@ import Icon from '@/components/ui/Icon.jsx';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
 import { confirmAction, notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import { getPracticeLevelId } from '@/features/practice/api/practiceGradingApi.js';
 import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx';
 import {
@@ -94,9 +95,9 @@ export default function LearnerEssayPage() {
   const subscription = studyAccess.data;
   // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
   const temporaryAiAccess = studyAccess.featureByCode?.AI_WRITING?.accessSource === 'TEST_FREE';
-  const writingQuota = subscription
-    ? (Number(subscription.writingUsesRemaining ?? 0) + Number(subscription.aiGradingUsesRemaining ?? 0))
-    : null;
+  const writingQuotaInfo = resolveFeatureAiQuota(subscription, 'AI_WRITING', 'writing');
+  const writingQuota = writingQuotaInfo ? writingQuotaInfo.remaining : null;
+  const writingCost = writingQuotaInfo ? writingQuotaInfo.cost : 1;
 
   const lesson = writingLessons.find((item) => item.level === lessonLevel);
   const busy = Boolean(operation) || speechBusy;
@@ -422,7 +423,7 @@ export default function LearnerEssayPage() {
             <ControlGroup>
               {!temporaryAiAccess && writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
-                  {trf('Lượt AI viết: {0}', { 0: writingQuota })}
+                  {trf('Lượt AI còn lại: {0}', { 0: writingQuota })}
                 </CounterPill>
               )}
               <Button
@@ -468,11 +469,11 @@ export default function LearnerEssayPage() {
                 state={{ from: { pathname }, requiredFeatureLabel: tr('Luyện viết AI') }}
                 className="rp-link text-xs font-semibold"
               >
-                {tr('Mua gói ngay')}
+                {tr('Bổ sung lượt AI')}
               </Link>
             }
           >
-            {tr('Bạn đã hết lượt chấm viết & quét chữ AI. Bạn vẫn có thể viết và lưu bản nháp bình thường.')}
+            {tr('Bạn không đủ lượt AI để thực hiện thao tác này. Bạn vẫn có thể viết và lưu bản nháp bình thường.')}
           </Banner>
         )}
 
@@ -708,7 +709,7 @@ export default function LearnerEssayPage() {
                       disabled={busy || !text.trim()}
                       loading={operation === 'grade'}
                     >
-                      {operation === 'grade' ? tr('Đang chấm bài…') : tr('Chấm bài bằng AI · 1 lượt')}
+                      {operation === 'grade' ? tr('Đang chấm bài…') : trf('Chấm bài viết · {0} lượt AI', { 0: writingCost })}
                     </Button>
                   </div>
                 </div>

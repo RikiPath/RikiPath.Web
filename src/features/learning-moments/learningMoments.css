@@ -209,16 +209,6 @@
 .rp-pu-row-lock { opacity: 0; animation: rp-pu-row-lock calc(240ms + 200ms) ease-in var(--d) both; }
 @keyframes rp-pu-row-lock { 0% { opacity: 1; transform: scale(1); } 55% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.4) translateY(-4px); } }
 
-/* CTA: rises in, then a single shine. Pressed state is a small scale (≤ 0.98). */
-.rp-pu-cta { position: relative; overflow: hidden; transition: transform 140ms ease, box-shadow 200ms ease, filter 200ms ease; }
-.rp-pu-cta:hover { transform: translateY(-1px); filter: brightness(1.04); }
-.rp-pu-cta:active { transform: translateY(1px) scale(0.98); }
-.rp-pu-cta::after {
-  content: ''; position: absolute; inset: 0; width: 35%; opacity: 0; pointer-events: none;
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0) 100%);
-  animation: rp-pu-sweep 900ms ease-in-out var(--shine-d, 2250ms) backwards;
-}
-
 /* Skip + reduced motion: drop every animation; base styles already show the final, readable state. */
 .rp-pu[data-skip='true'] *,
 .rp-pu[data-skip='true'] *::after,
