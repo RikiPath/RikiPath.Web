@@ -28,6 +28,7 @@ import {
 } from '@/features/cohorts/api/cohortApi.js';
 import OccupancyProgressBar from '@/features/cohorts/components/OccupancyProgressBar.jsx';
 import CohortHeaderFacts from './CohortHeaderFacts.jsx';
+import AdminCohortPreparationZipPanel from './AdminCohortPreparationZipPanel.jsx';
 import CohortPreparationMaterialsReadonlyList from './CohortPreparationMaterialsReadonlyList.jsx';
 import {
   cohortWeeksOf,
@@ -753,6 +754,13 @@ export default function CohortDetailDrawer({
                   </div>
                 )}
               </div>
+            )}
+            {isAdminMode && (
+              <AdminCohortPreparationZipPanel
+                key={`level-zip-${cohort.id}`}
+                cohortId={cohort.id}
+                level={cohort.level}
+              />
             )}
             <CohortPreparationMaterialsReadonlyList
               key={`prep-materials-${cohort.id}`}
