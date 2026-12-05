@@ -5,7 +5,6 @@ import {
   BookOpen,
   BookOpenCheck,
   BookOpenText,
-  CalendarCheck,
   CalendarClock,
   CalendarPlus,
   CalendarDays,
@@ -328,22 +327,12 @@ export const ROLE_NAV = {
           },
           { to: '/mentor-grading', label: 'Chấm bài luyện tập', icon: ListChecks, tone: 'mock' },
           {
-            id: 'mentor-teaching-schedule',
             to: '/work-schedule',
-            label: 'Lịch giảng dạy',
+            label: 'Lịch làm việc',
             icon: CalendarDays,
             tone: 'calendar',
-            defaultOpen: true,
-            children: [
-              {
-                to: '/work-schedule',
-                label: 'Lịch làm việc',
-                icon: CalendarCheck,
-                tone: 'calendar',
-                alsoActive: ['/mentor/schedule', '/mentor/bookings'],
-                keywords: ['lịch tuần', 'buổi dạy', 'đã xếp lớp', 'đã hoàn thành'],
-              },
-            ],
+            alsoActive: ['/mentor/schedule'],
+            keywords: ['lịch tuần', 'buổi dạy', 'đã xếp lớp', 'đã hoàn thành', 'lịch giảng dạy'],
           },
         ],
       },
@@ -515,17 +504,16 @@ export const ROLE_NAV = {
       {
         label: 'Lớp học & ghi danh',
         items: [
-          { to: '/admin/cohorts/create', label: 'Tạo lịch & lớp học', icon: CalendarPlus, tone: 'sakura' },
+          { to: '/admin/cohorts/create', label: 'Phân công lớp học', icon: CalendarPlus, tone: 'sakura' },
           { to: '/admin/level-preparation-zips', label: 'ZIP tài liệu theo cấp độ', icon: FileArchive, tone: 'sakura' },
-          { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' }, counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COHORT_MENTOR_CHANGES },
+          { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' } },
           { to: '/admin/retake-support', label: 'Ghi danh & ôn lại JLPT', icon: RefreshCw, tone: 'sakura', alsoMatch: ['/admin/study-courses?section=enrollments'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_RETAKE_REQUESTS },
-          { to: '/admin/mentor-template', label: 'Lịch cố định tuần', icon: Repeat, tone: 'sakura' },
         ],
       },
       {
         label: 'Lịch dạy & điều phối',
         items: [
-          { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', alsoMatch: ['/admin/slot-review?tab=cancel', '/admin/slot-review?tab=change'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
+          { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
         ],
       },
       {
