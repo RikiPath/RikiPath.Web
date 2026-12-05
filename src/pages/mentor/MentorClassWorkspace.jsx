@@ -55,7 +55,6 @@ import {
   AdminDataTable,
   AdminIconAction,
   AdminRowActions,
-  AdminStatusBadge,
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import { getSession } from '@/app/auth/session.js';
 import { publishAttendanceSignal, subscribeAttendanceSignals } from '@/features/cohorts/utils/attendanceSync.js';
@@ -349,6 +348,7 @@ export default function MentorClassWorkspace() {
       if (!c.cohortId) continue;
       const cid = Number(c.cohortId);
       const cohortObj = cohortById.get(cid) || null;
+      if ((cohortObj?.status || c.cohortStatus) === 'Draft') continue;
       const existing = byId.get(cid) || {
         cohortId: cid,
         cohortObj,
@@ -386,6 +386,7 @@ export default function MentorClassWorkspace() {
     }
 
     for (const ch of cohorts) {
+      if (!ch || ch.status === 'Draft') continue;
       const cid = Number(ch.id);
       const isMine = courseCohortIds.has(cid) || (sessionUserId && String(ch.mentorId) === String(sessionUserId));
       if (!isMine || byId.has(cid)) continue;
@@ -1279,19 +1280,17 @@ export default function MentorClassWorkspace() {
       minWidth: '112px',
       maxWidth: '160px',
       sortValue: (row) => {
-        const isUnopened = row.status === 'Draft'
-          || isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
+        const isUnopened = isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
           || (!row.isWorkspaceOpen && row.lifecycle?.id !== 'Cancelled' && row.lifecycle?.id !== 'Completed');
         return isUnopened ? -1 : Number(row.progress.completedSessions || 0);
       },
       render: (row) => {
-        const isUnopened = row.status === 'Draft'
-          || isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
+        const isUnopened = isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
           || (!row.isWorkspaceOpen && row.lifecycle?.id !== 'Cancelled' && row.lifecycle?.id !== 'Completed');
         if (isUnopened) {
           return (
             <span className="whitespace-nowrap text-[12.5px] font-medium text-rp-text-muted">
-              {tr('Chưa mở lớp')}
+              {tr('Chưa khai giảng')}
             </span>
           );
         }
@@ -1313,13 +1312,8 @@ export default function MentorClassWorkspace() {
       flexWeight: 1.25,
       minWidth: '140px',
       maxWidth: '200px',
-      sortValue: (row) => (row.status === 'Draft' ? 'Chờ mở lớp' : row.lifecycle?.label || ''),
-      render: (row) => {
-        if (row.status === 'Draft') {
-          return <AdminStatusBadge tone="neutral" label={tr('Chờ mở lớp')} />;
-        }
-        return <ClassStatusBadge lifecycle={row.lifecycle} context="management" />;
-      },
+      sortValue: (row) => row.lifecycle?.label || '',
+      render: (row) => <ClassStatusBadge lifecycle={row.lifecycle} context="management" />,
     },
   ];
 

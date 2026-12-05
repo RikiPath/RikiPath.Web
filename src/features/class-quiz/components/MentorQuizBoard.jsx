@@ -26,7 +26,13 @@ import QuizResultView from './QuizResultView.jsx';
 const FILTERS = ['all', 'Open', 'Closed'];
 
 /** Mentor/Admin quiz list (auto-graded: no grading queue, no "Chấm bài"), detail drawer and per-learner result. */
-export default function MentorQuizBoard({ quizzes = [], showCohortColumn = false, focusQuizId = null }) {
+export default function MentorQuizBoard({
+  quizzes = [],
+  showCohortColumn = false,
+  focusQuizId = null,
+  toolbarLeft = null,
+  toolbarRight = null,
+}) {
   const { tr, trf } = useLocale();
   const [filter, setFilter] = useState('all');
   const [openQuizId, setOpenQuizId] = useState(focusQuizId ? Number(focusQuizId) : null);
@@ -143,16 +149,22 @@ export default function MentorQuizBoard({ quizzes = [], showCohortColumn = false
 
   return (
     <div className="space-y-3">
-      <SegmentedControl
-        size="sm"
-        value={filter}
-        onChange={setFilter}
-        label={tr('Lọc trạng thái bài kiểm tra')}
-        options={FILTERS.map((f) => ({
-          value: f,
-          label: f === 'all' ? tr('Tất cả') : tr(QUIZ_LIST_STATUS_META[f].label),
-        }))}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {toolbarLeft}
+        <div className="flex flex-wrap items-center gap-2.5 sm:ml-auto">
+          <SegmentedControl
+            size="md"
+            value={filter}
+            onChange={setFilter}
+            label={tr('Lọc trạng thái bài kiểm tra')}
+            options={FILTERS.map((f) => ({
+              value: f,
+              label: f === 'all' ? tr('Tất cả') : tr(QUIZ_LIST_STATUS_META[f].label),
+            }))}
+          />
+          {toolbarRight}
+        </div>
+      </div>
       <DataTable
         columns={columns}
         rows={rows}

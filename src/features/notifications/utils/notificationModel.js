@@ -472,12 +472,17 @@ export function resolveNotificationNavigation(item, currentRole = null) {
     };
   }
 
-  // Canonicalize Admin Mentor Schedules deep link (strip legacy tab=proposals since legacy tabs were removed)
+  // Canonicalize Admin Mentor Schedules deep link to cohort assignment
   const [rawPath, rawQuery = ''] = resolved.split('?');
-  const normalizedPath = rawPath.endsWith('/') ? rawPath : `${rawPath}/`;
+  let normalizedPath = rawPath.endsWith('/') ? rawPath : `${rawPath}/`;
   const params = new URLSearchParams(rawQuery);
-  if (normalizedPath === '/admin/mentor-schedules/' && params.get('tab') === 'proposals') {
+  if (normalizedPath === '/admin/mentor-schedules/' || normalizedPath === '/admin/mentor-template/') {
+    normalizedPath = '/admin/cohorts/create/';
     params.delete('tab');
+  } else if (normalizedPath === '/admin/slot-review/') {
+    normalizedPath = '/admin/schedule-requests/';
+  } else if (normalizedPath === '/mentor-shift-schedule/' || normalizedPath === '/mentor-availability/') {
+    normalizedPath = '/work-schedule/';
   }
 
   // Normalize query string cleanly

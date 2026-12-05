@@ -751,4 +751,8 @@ export const jaMentor = {
   'Mở lại danh sách điểm danh': '出欠リストを再度開く',
   'Hủy kết thúc buổi học': '授業の終了をキャンセル',
   'Điểm danh đã hoàn tất và buổi học đã kết thúc. Kết quả đã được chốt.': '出欠の記録が完了し、授業が終了しました。結果は確定済みです。',
+  'Buổi học xuất hiện sau khi bạn nhận lời mời dạy lớp và lớp bắt đầu tuyển sinh.': '担当招待を受諾し、クラスの募集が開始されると授業予定が表示されます。',
+  'Xem và phản hồi lời mời phân công lớp học': 'クラス担当の招待を確認して回答します',
+  'Mở phân công lớp học': 'クラス割り当てを開く',
+  'Tài khoản quản trị viên vui lòng xem và điều phối phân công lớp học tại khu vực Phân công lớp học.': '管理者アカウントでは、クラス割り当て画面からクラスの確認と調整を行ってください。',
 };

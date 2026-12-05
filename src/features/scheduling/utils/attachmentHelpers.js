@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, Image as ImageIcon } from 'lucide-react';
+import { FileArchive, FileAudio, FileSpreadsheet, FileText, Image as ImageIcon, Presentation } from 'lucide-react';
 
 export const MAX_PROPOSAL_ATTACHMENTS = 5;
 export const MAX_PROPOSAL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -17,10 +17,16 @@ const MIME_BY_EXTENSION = Object.freeze({
   '.gif': 'image/gif',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.xls': 'application/vnd.ms-excel',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.csv': 'text/csv; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.zip': 'application/zip',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
 });
 
 export function formatAttachmentSize(sizeBytes) {
@@ -122,6 +128,48 @@ export function getAttachmentFormatInfo(name = '', contentType = '', storedFileN
       kind: ext === '.doc' ? 'unsupported' : 'docx',
       canDirectBlobPreview: false,
       canStructuredPreview: ext === '.docx',
+    };
+  }
+
+  if (['.pptx', '.ppt'].includes(ext) || mime.includes('presentationml') || mime === 'application/vnd.ms-powerpoint') {
+    return {
+      ext,
+      badgeLabel: extBadge || 'PPTX',
+      Icon: Presentation,
+      iconClass: 'text-orange-600',
+      iconBgClass: 'bg-orange-50 border-orange-200',
+      badgeClass: 'border-orange-200 bg-orange-50 text-orange-700',
+      kind: 'unsupported',
+      canDirectBlobPreview: false,
+      canStructuredPreview: false,
+    };
+  }
+
+  if (ext === '.zip' || mime === 'application/zip' || mime === 'application/x-zip-compressed') {
+    return {
+      ext: ext || '.zip',
+      badgeLabel: 'ZIP',
+      Icon: FileArchive,
+      iconClass: 'text-rp-brand-strong',
+      iconBgClass: 'bg-rp-brand-tint border-rp-brand-border',
+      badgeClass: 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong',
+      kind: 'unsupported',
+      canDirectBlobPreview: false,
+      canStructuredPreview: false,
+    };
+  }
+
+  if (['.mp3', '.wav', '.m4a', '.ogg', '.webm'].includes(ext) || mime.startsWith('audio/')) {
+    return {
+      ext,
+      badgeLabel: extBadge || 'AUDIO',
+      Icon: FileAudio,
+      iconClass: 'text-purple-600',
+      iconBgClass: 'bg-purple-50 border-purple-200',
+      badgeClass: 'border-purple-200 bg-purple-50 text-purple-700',
+      kind: 'unsupported',
+      canDirectBlobPreview: false,
+      canStructuredPreview: false,
     };
   }
 

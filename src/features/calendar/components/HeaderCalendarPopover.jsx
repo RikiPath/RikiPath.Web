@@ -326,7 +326,6 @@ function CalendarPopoverBody({
     srsState,
     srsDueCount,
     adminCohortRequests,
-    adminPendingSlots = [],
     pendingScheduleChanges,
     mentorPendingGrading = [],
     partialErrors,
@@ -370,7 +369,7 @@ function CalendarPopoverBody({
     : roleKey === 'Mentor'
       ? '/work-schedule'
       : roleKey === 'Admin'
-        ? '/admin/mentor-schedules'
+        ? '/admin/cohorts/create'
         : '/author-dashboard';
 
   const openCalendarSession = (event) => {
@@ -387,7 +386,6 @@ function CalendarPopoverBody({
 
   const quickSessions = [...liveSessions, ...upcomingSessions.filter((ev) => !liveSessions.some((live) => live.id === ev.id))];
   const adminQuickActions = [
-    { count: adminPendingSlots.length, label: 'Khung giờ Giáo viên chờ duyệt', href: '/admin/mentor-schedules' },
     { count: adminCohortRequests.length, label: 'Yêu cầu dời buổi lớp', href: '/admin/study-courses?section=requests' },
     { count: pendingScheduleChanges.length, label: 'Yêu cầu đổi lịch học viên', href: '/admin/study-courses?section=requests' },
   ].filter((item) => item.count > 0);
@@ -687,7 +685,7 @@ function CalendarPopoverBody({
           </Link>
         ) : roleKey === 'Admin' && pendingScheduleChanges.length > 0 ? (
           <Link
-            to="/admin/slot-review"
+            to="/admin/schedule-requests"
             onClick={onClose}
             className="min-w-0 truncate text-xs font-semibold text-rp-text-2 hover:text-rp-brand-strong"
           >
@@ -725,7 +723,7 @@ export default function HeaderCalendarPopover({ roleKey }) {
   const todayCount = calendar.summary.todayActionCount ?? calendar.summary.todayEvents.length;
   const hasLive = (roleKey === 'Learner' || roleKey === 'Mentor') && calendar.summary.liveSessions.length > 0;
   const badgeCount = roleKey === 'Admin'
-    ? (calendar.adminPendingSlots?.length || 0) + (calendar.adminCohortRequests?.length || 0) + (calendar.pendingScheduleChanges?.length || 0)
+    ? (calendar.adminCohortRequests?.length || 0) + (calendar.pendingScheduleChanges?.length || 0)
     : roleKey === 'ContentAuthor'
       ? 0
       : (hasLive ? Math.max(todayCount, calendar.summary.liveSessions.length) : todayCount);

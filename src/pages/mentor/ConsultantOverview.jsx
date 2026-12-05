@@ -33,7 +33,7 @@ const QUICK_ACTIONS = [
   { to: '/mentor-homework/', label: 'Bài tập & chấm điểm', note: 'Giao bài, xem bài nộp, chấm điểm', feature: 'writing' },
   { to: '/mentor-grading/', label: 'Chấm bài luyện tập', note: 'Đánh giá nhanh bài viết & nói JLPT', feature: 'mock' },
   { to: '/work-schedule/', label: 'Lịch làm việc', note: 'Buổi dạy sắp diễn ra & đã hoàn thành', feature: 'calendar' },
-  { to: '/mentor-shift-schedule/', label: 'Đăng ký khung giờ', note: 'Đăng ký khung giờ mẫu & mở tuyển sinh', feature: 'calendar' },
+  { to: '/mentor/cohort-invitations/', label: 'Lời mời dạy lớp', note: 'Xem và phản hồi lời mời phân công lớp học', feature: 'mentor' },
   { to: '/mentor-attendance-kpi/', label: 'Điểm danh & KPI', note: 'Chỉ số giảng dạy thực tế', feature: 'reading' },
   { to: '/mentor-reviews/', label: 'Đánh giá học viên', note: 'Phản hồi từ học viên lớp nhóm', feature: 'grammar' },
   { to: '/mentor-disputes/', label: 'Khiếu nại & hỗ trợ', note: 'Theo dõi và phản hồi yêu cầu từ học viên', feature: 'neutral' },
@@ -264,8 +264,8 @@ export default function ConsultantOverview() {
                       variant="compact"
                       illustration="calendar"
                       title={tr('Chưa có buổi dạy sắp tới')}
-                      description={tr('Buổi học xuất hiện khi lớp nhóm của bạn được công bố và có học viên ghi danh.')}
-                      action={<Link to="/mentor-shift-schedule/" className="rp-focus rp-link text-sm font-semibold">{tr('Đăng ký khung giờ')}</Link>}
+                      description={tr('Buổi học xuất hiện sau khi bạn nhận lời mời dạy lớp và lớp bắt đầu tuyển sinh.')}
+                      action={<Link to="/mentor/cohort-invitations/" className="rp-focus rp-link text-sm font-semibold">{tr('Xem lời mời dạy lớp')}</Link>}
                     />
                   ) : (
                     <div className="rounded-rp-input border border-rp-line bg-white p-4">

@@ -25,6 +25,7 @@ import {
   Button,
   Card,
   ContextualErrorState,
+  CustomSelect,
   DrawerBody,
   DrawerFooter,
   DrawerHeader,
@@ -46,7 +47,7 @@ import {
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import { notify } from '@/components/ui/feedbackStore.js';
 import { useLocale } from '@/locales/locale.js';
-import { formatVnDateTime } from '@/utils/vnDateTime.js';
+import { formatDateTime24 } from '@/features/cohorts/utils/cohortAssignmentModel.js';
 
 const TUITION_FIELD_BY_CODE = {
   N5: 'tuitionPerSessionN5',
@@ -125,7 +126,7 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
   if (!draft) return { hasErrors: true, bySection: {}, tuitionErrors: {} };
 
   const maxLearnersInvalid = !isStrictIntInRange(draft.maxLearners, 1, 50);
-  const sessionMinutesInvalid = !isStrictIntInRange(draft.sessionMinutes, 30, 240);
+  const sessionMinutesInvalid = ![90, 120].includes(Number(draft.sessionMinutes));
 
   const restMinutesInvalid = !isStrictIntInRange(draft.restMinutes, 0, 120);
 
@@ -216,14 +217,14 @@ function SectionFields({
     ? 'grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2'
     : 'grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3';
 
-  const intField = (key, label, { min, max, step = 1, unit, width = 'w-[132px]', invalid, error }) => (
+  const intField = (key, label, { min, max, step = 1, unit, invalid, error }) => (
     <Field key={key} label={tr(label)} error={invalid ? tr(error) : undefined}>
       <NumberInput
+        fullWidth
         min={min}
         max={max}
         step={step}
         unit={unit}
-        className={width}
         invalid={invalid}
         value={draft[key]}
         onChange={(val) => onFieldChange(key, val)}
@@ -233,9 +234,26 @@ function SectionFields({
 
   if (sectionKey === 'structure') {
     return (
-      <div className={gridCls}>
-        {intField('maxLearners', 'Sĩ số tối đa', { min: 1, max: 50, unit: 'học viên', width: 'w-[144px]', invalid: validation.maxLearnersInvalid, error: 'Số nguyên từ 1 đến 50.' })}
-        {intField('sessionMinutes', 'Thời lượng mỗi buổi', { min: 30, max: 240, step: 5, unit: 'phút', invalid: validation.sessionMinutesInvalid, error: 'Từ 30 đến 240 phút.' })}
+      <div className="space-y-3">
+        <div className={gridCls}>
+          {intField('maxLearners', 'Sĩ số tối đa', { min: 1, max: 50, unit: 'học viên', invalid: validation.maxLearnersInvalid, error: 'Số nguyên từ 1 đến 50.' })}
+          <Field
+            label={tr('Thời lượng mặc định mỗi buổi')}
+            error={validation.sessionMinutesInvalid ? tr('Chỉ hỗ trợ 90 phút hoặc 120 phút.') : undefined}
+          >
+            <CustomSelect
+              value={String(draft.sessionMinutes ?? 90)}
+              onChange={(val) => onFieldChange('sessionMinutes', Number(val))}
+              options={[
+                { value: '90', label: tr('90 phút') },
+                { value: '120', label: tr('120 phút') },
+              ]}
+            />
+          </Field>
+        </div>
+        <p className="m-0 text-[12px] text-rp-text-muted">
+          {tr('Hệ thống hỗ trợ chuẩn thời lượng 90 phút và 120 phút khi tạo lớp học nhóm.')}
+        </p>
       </div>
     );
   }
@@ -253,11 +271,11 @@ function SectionFields({
               error={validation.tuitionErrors[fieldKey] || undefined}
             >
               <NumberInput
+                fullWidth
                 min={1000}
                 max={50000000}
                 step={1000}
                 unit="đ"
-                className="w-[164px]"
                 invalid={Boolean(validation.tuitionErrors[fieldKey])}
                 value={draft[fieldKey]}
                 onChange={(val) => onFieldChange(fieldKey, val)}
@@ -300,12 +318,12 @@ function SectionFields({
     const pctField = (key, label, invalid) => (
       <Field key={key} label={tr(label)} error={invalid ? tr('Lớn hơn 0% và không quá 100%.') : undefined}>
         <NumberInput
+          fullWidth
           min={1}
           max={100}
           step={1}
           integerOnly={false}
           unit="%"
-          className="w-[132px]"
           invalid={invalid}
           disabled={!draft.retakeSupportEnabled}
           value={draft[key]}
@@ -733,8 +751,8 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       compact: true,
       sortValue: (row) => row.createdAtUtc || '',
       render: (row) => (
-        <span className="whitespace-nowrap text-[13px] font-medium text-rp-text-2">
-          {formatVnDateTime(row.createdAtUtc, '—')}
+        <span className="whitespace-nowrap text-[13px] font-medium tabular-nums text-rp-text-2">
+          {formatDateTime24(row.createdAtUtc, '—')}
         </span>
       ),
     },
@@ -755,8 +773,8 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       compact: true,
       sortValue: (row) => row.lastAppliedAtUtc || '',
       render: (row) => (
-        <span className="whitespace-nowrap text-[13px] text-rp-text-2">
-          {row.lastAppliedAtUtc ? formatVnDateTime(row.lastAppliedAtUtc, '—') : tr('Chưa áp dụng')}
+        <span className="whitespace-nowrap text-[13px] tabular-nums text-rp-text-2">
+          {row.lastAppliedAtUtc ? formatDateTime24(row.lastAppliedAtUtc, '—') : tr('Chưa áp dụng')}
         </span>
       ),
     },
@@ -932,7 +950,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
             </div>
 
             <p className="m-0 text-xs text-rp-text-muted">
-              {tr('Học phí trọn khóa được tính cố định từ đơn giá cấp độ và tổng số buổi khi lớp được phê duyệt; không ảnh hưởng các lớp đã tuyển sinh hoặc giao dịch đã tạo.')}
+              {tr('Học phí trọn khóa được tính cố định từ đơn giá cấp độ và tổng số buổi khi lớp được tạo; không ảnh hưởng các lớp đã tuyển sinh hoặc giao dịch đã tạo.')}
             </p>
           </Card>
         )}
@@ -948,7 +966,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
           loading={createVersion.isPending}
           tone="success"
           title={tr('Xác nhận cập nhật học phí lớp học nhóm?')}
-          description={trf('Sẽ ban hành phiên bản mới v{0} với đơn giá học phí vừa chỉnh sửa và áp dụng ngay cho các lớp phê duyệt từ thời điểm lưu.', { 0: latestLiveVersion + 1 })}
+          description={trf('Sẽ ban hành phiên bản mới v{0} với đơn giá học phí vừa chỉnh sửa và áp dụng ngay cho các lớp tạo mới từ thời điểm lưu.', { 0: latestLiveVersion + 1 })}
           confirmLabel={tr('Lưu & áp dụng ngay')}
           cancelLabel={tr('Hủy')}
         />
@@ -962,7 +980,8 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       sectionKey: 'structure',
       rows: [
         { label: tr('Sĩ số tối đa'), value: trf('{0} học viên', { 0: viewedPolicy.maxLearners }) },
-        { label: tr('Thời lượng mỗi buổi'), value: trf('{0} phút', { 0: viewedPolicy.sessionMinutes }) },
+        { label: tr('Thời lượng cho phép'), value: tr('90 phút, 120 phút') },
+        { label: tr('Thời lượng mặc định'), value: trf('{0} phút', { 0: viewedPolicy.sessionMinutes }) },
       ],
     },
     {
@@ -1077,15 +1096,15 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
         </div>
       )}
 
-      {/* Six policy groups A–F, natural card height (no stretched blanks) */}
+      {/* Six policy groups A–F, balanced row heights */}
       {viewedPolicy && (
-        <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => {
             return (
               <Card
                 key={card.sectionKey}
                 padded={false}
-                className="flex flex-col overflow-hidden"
+                className="flex h-full flex-col overflow-hidden"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-rp-brand-border/80 bg-rp-table-head px-3.5 py-2">
                   <SectionHeading code={card.code} title={card.title} />
@@ -1167,7 +1186,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
           variant="form"
           open={Boolean(sectionEditor)}
           onClose={closeSectionModal}
-          size={sectionEditor.sectionKey === 'tuition' ? 'lg' : 'md'}
+          size="lg"
           title={trf('Chỉnh sửa {0}', { 0: tr(sectionEditorMeta.title) })}
           titleBadge={
             <Badge tone={sectionEditor.basePolicy.isActive ? 'success' : 'neutral'} size="sm" icon={false}>
@@ -1292,7 +1311,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
               ) : (
                 <span className="text-xs font-medium text-rp-text-muted">
                   {drawerState?.basePolicy?.isActive
-                    ? tr('Phiên bản đang áp dụng; thay đổi có hiệu lực cho đề xuất và lớp mới.')
+                    ? tr('Phiên bản đang áp dụng; thay đổi có hiệu lực cho các lớp học mới.')
                     : tr('Chỉ cập nhật phiên bản này, không thay đổi chính sách đang áp dụng.')}
                 </span>
               )}
@@ -1373,7 +1392,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
         loading={activateVersion.isPending}
         tone="success"
         title={trf('Áp dụng phiên bản v{0} cho toàn hệ thống?', { 0: activateTarget?.version })}
-        description={tr('Hệ thống sẽ chuyển sang sử dụng phiên bản này cho các đề xuất và lớp mới; không làm thay đổi cấu hình của các lớp đã mở.')}
+        description={tr('Hệ thống sẽ chuyển sang sử dụng phiên bản này cho các lớp học mới; không làm thay đổi cấu hình của các lớp đã mở.')}
         confirmLabel={tr('Áp dụng phiên bản')}
         cancelLabel={tr('Hủy')}
       />

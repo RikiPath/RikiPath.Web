@@ -138,7 +138,11 @@ export function Modal(props) {
                     {titleBadge}
                   </div>
                 )}
-                {description && <p id={descId} className="mt-0.5 text-[13px] leading-5 text-rp-text-muted">{tr(description)}</p>}
+                {description && (
+                  <p id={descId} className="mt-0.5 text-[13px] leading-5 text-rp-text-muted">
+                    {typeof description === 'string' ? tr(description) : description}
+                  </p>
+                )}
               </div>
               {dismissible && (
                 <button type="button" onClick={handleClose} aria-label={tr('Đóng')} className="rp-focus -mr-1 inline-flex h-8 w-8 shrink-0 self-center items-center justify-center rounded-full text-rp-text-muted transition-colors hover:bg-[var(--rp-popup-hover)] hover:text-rp-brand-strong">

@@ -571,7 +571,7 @@ export default function LearnerMyCoursesPage() {
                   .sort((a, b) => (parseUtcDate(a.scheduledAt)?.getTime() ?? 0) - (parseUtcDate(b.scheduledAt)?.getTime() ?? 0));
                 const isPreEnrollmentClose = confirmed && isPreEnrollmentCloseLifecycle(lifecycle.id);
                 const isRecruiting = lifecycle.displayId === 'Recruiting' || lifecycle.displayId === 'Full';
-                const showCourseProgress = lifecycle.displayId === 'Open' || lifecycle.displayId === 'Completed';
+                const showCourseProgress = ['Open', 'Upcoming', 'Teaching', 'Completed'].includes(lifecycle.displayId);
                 const canOpenWorkspace = confirmed && !isPreEnrollmentClose && lifecycle.id !== 'Cancelled' && course.cohortIsWorkspaceOpen !== false;
                 const rawProgress = computeClassProgress(sessions, course.totalSessions || validSessions.length);
                 const totalSessionsCount = rawProgress.totalSessions || course.totalSessions || validSessions.length || 0;

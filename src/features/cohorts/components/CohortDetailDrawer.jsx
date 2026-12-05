@@ -16,6 +16,7 @@ import {
   Button,
   ContextualEmptyState,
   Drawer,
+  Modal,
   ProgressBar,
   UserAvatar,
   useAttachmentPreview,
@@ -28,6 +29,7 @@ import {
 import OccupancyProgressBar from '@/features/cohorts/components/OccupancyProgressBar.jsx';
 import CohortHeaderFacts from './CohortHeaderFacts.jsx';
 import AdminCohortPreparationZipPanel from './AdminCohortPreparationZipPanel.jsx';
+import CohortPreparationMaterialsReadonlyList from './CohortPreparationMaterialsReadonlyList.jsx';
 import {
   cohortWeeksOf,
   frequencyLabelOf,
@@ -68,6 +70,7 @@ const SESSION_TONE_META = Object.freeze({
  */
 export default function CohortDetailDrawer({
   mode = 'mentor',
+  presentation = 'drawer',
   cohort = null,
   lifecycle: lifecycleProp = null,
   confirmedCourses: confirmedCoursesProp = null,
@@ -204,10 +207,8 @@ export default function CohortDetailDrawer({
   const attachments = (cohort?.attachments || []).filter((a) => a && a.name);
   const hasObjectiveOrAttachments = Boolean(objective || attachments.length > 0);
 
-  const statusTone = cohort?.status === 'Draft'
-    ? 'neutral'
-    : (lifecycle?.tone || 'neutral');
-  const statusLabel = cohort?.status === 'Draft' ? tr('Chờ mở lớp') : tr(lifecycle?.label || '');
+  const statusTone = lifecycle?.tone || 'neutral';
+  const statusLabel = tr(lifecycle?.label || '');
 
   const canCancelRecruiting = Boolean(
     isMentorMode
@@ -227,7 +228,16 @@ export default function CohortDetailDrawer({
   };
 
   const renderFooter = () => {
-    if (!isMentorMode || !cohort) return undefined;
+    if (!cohort) return undefined;
+    if (!isMentorMode) {
+      return (
+        <div className="flex w-full items-center justify-end gap-2">
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={handleCloseDrawer}>
+            {tr('Đóng')}
+          </Button>
+        </div>
+      );
+    }
     return (
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-xs text-rp-text-muted">
@@ -276,40 +286,25 @@ export default function CohortDetailDrawer({
     );
   };
 
-  return (
-    <>
-      <Drawer
-        open={Boolean(cohort)}
-        onClose={handleCloseDrawer}
-        surface="clean"
-        title={cohort ? cohort.name : ''}
-        titleBadge={
-          cohort ? (
-            <>
-              {statusLabel && <AdminStatusBadge tone={statusTone} label={statusLabel} />}
-            </>
-          ) : null
-        }
-        description={
-          cohort
-            ? <CohortHeaderFacts mentorName={cohort.mentorName} levelCode={levelCode} />
-            : undefined
-        }
-        width="w-[min(720px,100vw)]"
-        footer={renderFooter()}
-      >
-        {cohort && (
+  const headerBadge = cohort && statusLabel ? (
+    <AdminStatusBadge tone={statusTone} label={statusLabel} />
+  ) : null;
+  const headerDescription = cohort
+    ? <CohortHeaderFacts mentorName={cohort.mentorName} mentorAvatarUrl={cohort.mentorAvatarUrl} levelCode={levelCode} />
+    : undefined;
+
+  const bodyContent = cohort && (
           <div className="@container space-y-5">
             {/* A. Thông tin tổng quan */}
             {isAdminMode ? (
-              <div className={`grid auto-rows-fr grid-cols-1 gap-3.5 @[360px]:grid-cols-2 ${pendingHoldCount > 0 ? '@[640px]:grid-cols-4' : '@[540px]:grid-cols-3'}`}>
+              <div className={`grid auto-rows-fr grid-cols-1 gap-3.5 @[360px]:grid-cols-2 ${pendingHoldCount > 0 ? '@[680px]:grid-cols-4' : '@[540px]:grid-cols-3'}`}>
                 <div className="rp-drawer-elevated-card flex h-full min-w-0 flex-col p-4">
                   <div className="flex items-center gap-1.5 text-[12px] font-medium text-rp-text-muted">
                     <Users className="h-3.5 w-3.5 shrink-0 text-rp-brand" aria-hidden="true" />
                     <span>{tr('Đã ghi danh')}</span>
                   </div>
                   <div className="mt-2">
-                    <div className="text-[19px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)]">
+                    <div className="whitespace-nowrap text-[18px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)] sm:text-[19px]">
                       {confirmedCount}/{capacity || '—'}
                     </div>
                     <OccupancyProgressBar
@@ -331,7 +326,7 @@ export default function CohortDetailDrawer({
                     <span>{tr('Đang giữ chỗ')}</span>
                   </div>
                   <div className="mt-2">
-                    <div className="text-[19px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)]">
+                    <div className="whitespace-nowrap text-[18px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)] sm:text-[19px]">
                       {pendingHoldCount}
                     </div>
                     <div className="mt-1 text-[12px] leading-4 text-rp-text-muted">
@@ -363,13 +358,19 @@ export default function CohortDetailDrawer({
                       </>
                     ) : (
                       <>
-                        <div className="text-[19px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)]">
+                        <div className="whitespace-nowrap text-[18px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)] sm:text-[19px]">
                           {progress.completedSessions}/{progress.totalSessions || 0} {tr('buổi')}
                         </div>
                         {progress.totalSessions > 0 && <ProgressBar
                           value={progress.completedSessions}
                           max={progress.totalSessions}
-                          tone={lifecycle?.displayId === 'Completed' ? 'success' : 'brand'}
+                          tone={
+                            lifecycle?.displayId === 'Completed'
+                              ? 'success'
+                              : lifecycle?.displayId === 'Cancelled'
+                                ? 'danger'
+                                : 'brand'
+                          }
                           size="sm"
                           className="mt-2"
                           label={tr('Tiến trình học')}
@@ -385,7 +386,7 @@ export default function CohortDetailDrawer({
                     <span>{tr('Học phí đã thu')}</span>
                   </div>
                   <div className="mt-2">
-                    <div className="text-[19px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)]">
+                    <div className="whitespace-nowrap text-[18px] font-bold leading-6 tracking-[-0.015em] tabular-nums text-[color:var(--rp-drawer-title)] sm:text-[19px]">
                       {fmtCollectedVnd(cohort.totalCollectedAmount)}
                     </div>
                   </div>
@@ -475,7 +476,13 @@ export default function CohortDetailDrawer({
                     </span>
                   </p>
                   <ProgressBar value={progress.completedSessions} max={progress.totalSessions}
-                    tone={lifecycle?.displayId === 'Completed' ? 'success' : 'brand'}
+                    tone={
+                      lifecycle?.displayId === 'Completed'
+                        ? 'success'
+                        : lifecycle?.displayId === 'Cancelled'
+                          ? 'danger'
+                          : 'brand'
+                    }
                     size="sm" label={tr('Tiến trình học')} />
                 </div>
               )}
@@ -568,7 +575,7 @@ export default function CohortDetailDrawer({
               projected={isPreLock}
               showStatusBadges={!isPreLock}
               initialVisibleCount={6}
-              columns="responsive-3"
+              columns={presentation === 'drawer' ? 'responsive-2' : 'responsive-3'}
               resetKey={`cohort-drawer-${mode}-${cohort.id}`}
             />
 
@@ -748,10 +755,53 @@ export default function CohortDetailDrawer({
                 )}
               </div>
             )}
-            {isAdminMode && <AdminCohortPreparationZipPanel key={cohort.id} cohortId={cohort.id} level={cohort.level} />}
+            {isAdminMode && (
+              <AdminCohortPreparationZipPanel
+                key={`level-zip-${cohort.id}`}
+                cohortId={cohort.id}
+                level={cohort.level}
+              />
+            )}
+            <CohortPreparationMaterialsReadonlyList
+              key={`prep-materials-${cohort.id}`}
+              cohortId={cohort.id}
+              variant="drawer-card"
+              title="Tài liệu chuẩn bị trước buổi học"
+              showWhenEmpty={isAdminMode}
+              enabled={Boolean(cohort?.id)}
+            />
           </div>
-        )}
-      </Drawer>
+  );
+
+  return (
+    <>
+      {presentation === 'modal' ? (
+        <Modal
+          open={Boolean(cohort)}
+          onClose={handleCloseDrawer}
+          variant="detail"
+          size="xl"
+          title={cohort ? cohort.name : ''}
+          titleBadge={headerBadge}
+          description={headerDescription}
+          footer={renderFooter()}
+        >
+          {bodyContent}
+        </Modal>
+      ) : (
+        <Drawer
+          open={Boolean(cohort)}
+          onClose={handleCloseDrawer}
+          surface="clean"
+          title={cohort ? cohort.name : ''}
+          titleBadge={headerBadge}
+          description={headerDescription}
+          width="w-[min(780px,100vw)]"
+          footer={renderFooter()}
+        >
+          {bodyContent}
+        </Drawer>
+      )}
 
       <AttachmentPreviewModal
         open={attachmentPreview.modalOpen}
