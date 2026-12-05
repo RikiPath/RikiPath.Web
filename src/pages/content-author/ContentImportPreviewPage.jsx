@@ -9,7 +9,6 @@ import { workbookEditKey } from '@/features/content-author/utils/workbookModel.j
 
 import { ContentAuthorShell } from '@/layouts';
 import { Banner, Button, CustomSelect, EmptyState, IconActionButton, Modal, PageContainer, RichQuestionText, SakuraLoader, UnifiedToolbar } from '@/components/ui';
-import UnifiedMultiFormatImportPanel from '@/features/content-author/components/UnifiedMultiFormatImportPanel.jsx';
 import ZipExcelImportPanel from '@/features/content-author/components/ZipExcelImportPanel.jsx';
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -668,8 +667,8 @@ function ContentImportPreviewPage() {
     const [confirmResult, setConfirmResult] = useState(null);
     const [confirmError, setConfirmError] = useState('');
     const requestedMode = routeParams.get('mode');
-    const importMode = ['unified', 'zip-excel', 'legacy-excel'].includes(requestedMode)
-        ? requestedMode : 'unified';
+    const importMode = ['zip-excel', 'legacy-excel'].includes(requestedMode)
+        ? requestedMode : 'zip-excel';
     const setImportMode = (mode) => {
         const next = new URLSearchParams(routeParams);
         next.set('mode', mode);
@@ -889,7 +888,6 @@ function ContentImportPreviewPage() {
                     value: importMode,
                     onChange: setImportMode,
                     tabs: [
-                        { value: 'unified', label: tr('Nhập đa định dạng') },
                         { value: 'zip-excel', label: tr('ZIP Excel + MP3 + ảnh') },
                         { value: 'legacy-excel', label: tr('Nhập bảng tính giáo trình') },
                     ],
@@ -909,11 +907,7 @@ function ContentImportPreviewPage() {
             <div hidden={importMode !== 'zip-excel'}>
                 <ZipExcelImportPanel active={importMode === 'zip-excel'} />
             </div>
-            {importMode === 'zip-excel' ? null : importMode === 'unified' ? (
-                <UnifiedMultiFormatImportPanel
-                    onConfirmed={() => refreshAuthorContent(null)}
-                />
-            ) : (
+            {importMode === 'zip-excel' ? null : (
             <>
             {(!entityType || entityType === 'MockTest') && <ListeningAudioUpload />}
             <ContentImageUpload />

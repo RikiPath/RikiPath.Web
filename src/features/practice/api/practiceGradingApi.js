@@ -24,6 +24,7 @@ export async function gradeSpeaking(audioFile, certificateLevelId, topic, refere
   if (referenceText?.trim()) form.append('referenceText', referenceText.trim());
   const response = await api.post('/Speech/grade', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 180000,
   });
   return response.result;
 }

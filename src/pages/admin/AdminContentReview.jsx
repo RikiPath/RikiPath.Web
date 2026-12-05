@@ -84,7 +84,8 @@ const RAW_DUMP_EXCLUDED_FIELDS = ['lessonTitle', 'questions', 'sections'];
 
 const ACTION_META = {
   New: { label: 'Mới', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
-  Modified: { label: 'Chỉnh sửa', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+  Modified: { label: 'Cập nhật', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+  Updated: { label: 'Cập nhật', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
   Unchanged: { label: 'Không thay đổi', bg: 'bg-slate-50', text: 'text-slate-500', border: 'border-slate-200' },
   Error: { label: 'Đã có', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' },
   Pending: { label: 'Chờ duyệt', bg: 'bg-rp-warning-bg', text: 'text-rp-warning', border: 'border-rp-warning-line' },

@@ -6,6 +6,55 @@ import { useLocale } from '@/locales/locale.js';
 const rowsPerPage = 40;
 const columnsPerPage = 12;
 const buttonClass = 'rounded-lg border border-rp-line px-3 py-1.5 text-sm font-semibold text-rp-brand-strong disabled:opacity-45';
+const IMAGE_EXTENSIONS = new Set(['.avif', '.bmp', '.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
+const AUDIO_EXTENSIONS = new Set(['.aac', '.m4a', '.mp3', '.ogg', '.opus', '.wav']);
+
+function resolveCellMedia(value) {
+  if (typeof value !== 'string') return null;
+  const rawUrl = value.trim();
+  if (!/^https?:\/\/\S+$/i.test(rawUrl)) return null;
+
+  try {
+    const url = new URL(rawUrl);
+    const extension = url.pathname.match(/\.[^.]+$/)?.[0]?.toLowerCase();
+    if (IMAGE_EXTENSIONS.has(extension)) return { type: 'image', url: url.href };
+    if (AUDIO_EXTENSIONS.has(extension)) return { type: 'audio', url: url.href };
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function formatAudioDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  const totalSeconds = Math.floor(seconds);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const remainingSeconds = totalSeconds % 60;
+  const paddedMinutes = String(minutes).padStart(2, '0');
+  const paddedSeconds = String(remainingSeconds).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${paddedMinutes}:${paddedSeconds}`
+    : `${minutes}:${paddedSeconds}`;
+}
+
+function AudioCellPreview({ url, label }) {
+  const { trf } = useLocale();
+  const [duration, setDuration] = useState('');
+
+  return <div className="mt-2">
+    <audio
+      controls
+      preload="metadata"
+      src={url}
+      aria-label={trf('Nghe lại {0}', { 0: label })}
+      onLoadedMetadata={(event) => setDuration(formatAudioDuration(event.currentTarget.duration))}
+      className="block h-10 w-full"
+    />
+    {duration && <p className="mt-1 whitespace-nowrap text-xs text-rp-text-muted">{trf('Thời lượng: {0}', { 0: duration })}</p>}
+  </div>;
+}
 
 function PageControls({ label, page, total, change }) {
   const { tr } = useLocale();
@@ -21,7 +70,7 @@ function PageControls({ label, page, total, change }) {
 
 
 function SheetGrid({ sheet, editing, changes, onCellChange }) {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   const [rowPage, setRowPage] = useState(0);
   const [columnPage, setColumnPage] = useState(0);
   const [activeCell, setActiveCell] = useState(null);
@@ -59,7 +108,11 @@ function SheetGrid({ sheet, editing, changes, onCellChange }) {
               const value = change?.value ?? row.cells[column.index] ?? '';
               const label = 'Ô ' + column.label + row.number;
               const formula = row.formulaColumns?.includes(column.index);
-              return <td key={column.index} className={'max-w-72 min-w-28 whitespace-pre-wrap break-words border-b border-r border-rp-line px-3 py-2 align-top ' + (change ? 'bg-amber-50' : '')}>
+              const media = activeCell === key ? null : resolveCellMedia(value);
+              const mediaCellSize = media?.type === 'audio'
+                ? 'min-w-[32rem] max-w-[36rem]'
+                : 'max-w-72 min-w-28';
+              return <td key={column.index} className={mediaCellSize + ' whitespace-pre-wrap break-words border-b border-r border-rp-line px-3 py-2 align-top ' + (change ? 'bg-amber-50' : '')}>
                 {editing && !formula ? (activeCell === key ? (
                   <textarea aria-label={label} autoFocus rows={3} maxLength={32767}
                     className="w-full min-w-24 resize-y rounded border border-rp-brand-strong bg-white p-1"
@@ -76,7 +129,15 @@ function SheetGrid({ sheet, editing, changes, onCellChange }) {
                     }} />
                 ) : <button type="button" aria-label={'Sửa ' + label.toLowerCase()}
                   className="block min-h-6 w-full whitespace-pre-wrap break-words rounded text-left hover:bg-rp-brand-soft"
-                  onClick={() => setActiveCell(key)}>{value || <span className="text-slate-400">—</span>}</button>) : value}
+                  onClick={() => setActiveCell(key)}>{media ? null : (value || <span className="text-slate-400">—</span>)}</button>) : (media ? null : value)}
+                {media?.type === 'image' && <img
+                  src={media.url}
+                  alt={trf('Ảnh trong ô {0}', { 0: label })}
+                  loading="lazy"
+                  decoding="async"
+                  className="mt-2 block max-h-40 max-w-56 rounded-lg border border-rp-line object-contain"
+                />}
+                {media?.type === 'audio' && <AudioCellPreview url={media.url} label={label} />}
                 {editing && formula && <span className="ml-1 text-xs text-slate-500">{tr('Công thức')}</span>}
               </td>;
             })}

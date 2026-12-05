@@ -1,6 +1,12 @@
 {
   "trailingSlash": true,
   "rewrites": [
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|kuromoji-dict/).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/kuromoji-dict/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+    }
   ]
 }
