@@ -7,8 +7,6 @@ import {
   ChartNoAxesCombined,
   ClipboardCheck,
   ClipboardList,
-  Download,
-  FileArchive,
   HelpCircle,
   Info,
   LayoutDashboard,
@@ -22,8 +20,8 @@ import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
   courseGet,
   getCourseCompletionSummary,
-  getCohortPreparationZip,
 } from '@/features/cohorts/api/cohortApi';
+import CohortPreparationMaterialsReadonlyList from '@/features/cohorts/components/CohortPreparationMaterialsReadonlyList.jsx';
 import { useLearnerCohortWorkspace } from '@/features/cohorts/hooks/useLearnerCohortWorkspace.js';
 import { isConfirmedCourseAccess } from '@/features/cohorts/utils/completionHelpers';
 import { resolveLearnerSessionReminder } from '@/features/cohorts/utils/learnerSessionReminder.js';
@@ -32,6 +30,7 @@ import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge
 import AttendanceStatusBadge from '@/features/cohorts/components/AttendanceStatusBadge.jsx';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel';
+import { submissionStatusOf } from '@/features/homework/utils/homeworkModel.js';
 import CohortMentorReviewSection from '@/features/cohorts/components/CohortMentorReviewSection.jsx';
 import TeacherFeedbackCard from '@/features/cohorts/components/TeacherFeedbackCard.jsx';
 import RetakeSupportPanel, { RetakeSupportToggle } from '@/features/cohorts/components/RetakeSupportPanel.jsx';
@@ -51,7 +50,6 @@ import { formatDate, formatTimeRange } from '@/utils/dateTimeFormat.js';
 import { formatVnDateTime, parseUtcDate } from '@/utils/vnDateTime.js';
 import { useNow } from '@/hooks/useNow.js';
 import { useLocale } from '@/locales/locale.js';
-import { describeApiError } from '@/api/apiErrors.js';
 import {
   BackButton,
   Badge,
@@ -179,29 +177,6 @@ export default function CohortWorkspacePage() {
     staleTime: 60_000,
     retry: false,
   });
-
-  const [preparationDownloading, setPreparationDownloading] = useState(false);
-  const [preparationError, setPreparationError] = useState('');
-  const preparationZipQuery = useQuery({
-    queryKey: ['cohort-preparation-zip', current?.cohortId, uid],
-    queryFn: () => getCohortPreparationZip(current.cohortId),
-    enabled: canAccessPreparationZip,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const downloadPreparationZip = async () => {
-    if (!canAccessPreparationZip || preparationDownloading) return;
-    setPreparationDownloading(true);
-    setPreparationError('');
-    try {
-      const file = await getCohortPreparationZip(current.cohortId);
-      window.location.assign(file.downloadUrl);
-    } catch (error) {
-      setPreparationError(describeApiError(error));
-    } finally {
-      setPreparationDownloading(false);
-    }
-  };
 
   const wrappedAction = async (fn, message, opts) => {
     const res = await runAction(fn, message, opts);
@@ -357,7 +332,7 @@ export default function CohortWorkspacePage() {
     [current, sessions, lifecycle.id, sessionMinutes, nowMs],
   );
 
-  const pendingHwCount = classHomeworks.filter((h) => h.status !== 'Graded' && h.status !== 'Submitted' && !h.submission).length;
+  const pendingHwCount = classHomeworks.filter((h) => submissionStatusOf(h, nowMs) === 'notSubmitted').length;
   const tabsWithCounts = useMemo(
     () =>
       SECTIONS.map((s) => ({
@@ -537,31 +512,13 @@ export default function CohortWorkspacePage() {
 
                 {/* Right Column (~33%): Natural-height overview cards */}
                 <div className="min-w-0 space-y-4 lg:col-span-4">
-                  {canAccessPreparationZip && preparationZipQuery.data && <Card className="space-y-3 p-4 sm:p-5">
-                    <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
-                      <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-                      <span>{tr('Tài liệu chuẩn bị trước buổi học')}</span>
-                    </h2>
-                    <p className="text-xs leading-5 text-rp-text-2">{tr('Tải ZIP nội dung bài học để xem trước và chuẩn bị cho lớp.')}</p>
-                    <Button variant="outline" size="sm" icon={Download} loading={preparationDownloading}
-                      onClick={() => void downloadPreparationZip()}>
-                      {tr('Tải ZIP tài liệu')}
-                    </Button>
-                    {preparationError && <p role="alert" className="text-xs text-rp-danger">{preparationError}</p>}
-                  </Card>}
-                  {canAccessPreparationZip && preparationZipQuery.isError && preparationZipQuery.error?.status === 404 &&
-                    <Card className="space-y-2 p-4 sm:p-5">
-                      <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
-                        <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-                        <span>{tr('Tài liệu chuẩn bị trước buổi học')}</span>
-                      </h2>
-                      <p className="text-xs leading-5 text-rp-text-2">{tr('Lớp chưa có ZIP tài liệu chuẩn bị.')}</p>
-                    </Card>}
-                  {canAccessPreparationZip && preparationZipQuery.isError && preparationZipQuery.error?.status !== 404 &&
-                    <Card className="space-y-2 p-4 sm:p-5">
-                      <p role="alert" className="text-xs text-rp-danger">{describeApiError(preparationZipQuery.error)}</p>
-                      <Button variant="secondary" size="sm" onClick={() => preparationZipQuery.refetch()}>{tr('Thử lại')}</Button>
-                    </Card>}
+                  <CohortPreparationMaterialsReadonlyList
+                    cohortId={current?.cohortId}
+                    variant="card"
+                    title="Tài liệu chuẩn bị trước buổi học"
+                    emptyText="Lớp chưa có tài liệu chuẩn bị."
+                    enabled={canAccessPreparationZip}
+                  />
                   {/* Card 1: Tiến trình khóa học */}
                   <Card className="space-y-3 p-4 sm:p-5">
                     <div className="flex items-center justify-between gap-2">

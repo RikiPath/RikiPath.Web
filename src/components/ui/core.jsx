@@ -2337,6 +2337,7 @@ export const TimeInput = forwardRef(function TimeInput(
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [menuStyle, setMenuStyle] = useState(null);
+  const [listMaxHeight, setListMaxHeight] = useState(196);
 
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -2386,19 +2387,39 @@ export const TimeInput = forwardRef(function TimeInput(
   const updateMenuPosition = useMemo(() => () => {
     if (!triggerRef.current || typeof window === 'undefined') return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const flip = spaceBelow < 310 && spaceAbove > spaceBelow;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const margin = 12;
+    const gap = 6;
+    const chromeHeight = 124;
+    const idealHeight = 320;
+    const spaceBelow = Math.max(0, vh - rect.bottom);
+    const spaceAbove = Math.max(0, rect.top);
+    const flip = spaceBelow < idealHeight && spaceAbove > spaceBelow;
+    const rawRoom = (flip ? spaceAbove : spaceBelow) - margin - gap;
+    const minMenuHeight = 168;
+    const menuMaxHeight = rawRoom >= minMenuHeight
+      ? Math.min(idealHeight, Math.max(minMenuHeight, vh - margin * 2), rawRoom)
+      : Math.min(idealHeight, Math.max(150, vh - margin * 2));
+    const nextListHeight = Math.max(72, Math.min(196, Math.floor(menuMaxHeight - chromeHeight)));
     const width = Math.max(256, Math.min(284, rect.width > 256 ? rect.width : 264));
     const left = align === 'end'
-      ? Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
-      : Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      ? Math.max(margin, Math.min(rect.right - width, vw - width - margin))
+      : Math.max(margin, Math.min(rect.left, vw - width - margin));
+    const verticalPos = rawRoom >= minMenuHeight
+      ? (flip
+        ? { bottom: Math.max(margin, Math.min(vh - margin - minMenuHeight, vh - rect.top + gap)) }
+        : { top: Math.max(margin, Math.min(vh - margin - minMenuHeight, rect.bottom + gap)) })
+      : (flip ? { top: margin } : { bottom: margin });
+
+    setListMaxHeight(nextListHeight);
     setMenuStyle({
       position: 'fixed',
       left,
       width,
-      maxWidth: 'calc(100vw - 24px)',
-      ...(flip ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+      maxWidth: `calc(100vw - ${margin * 2}px)`,
+      maxHeight: menuMaxHeight,
+      ...verticalPos,
       zIndex: 200,
     });
   }, [align]);
@@ -2440,7 +2461,10 @@ export const TimeInput = forwardRef(function TimeInput(
         triggerRef.current?.focus();
       }
     };
-    const onReposition = () => updateMenuPosition();
+    const onReposition = (e) => {
+      if (e?.type === 'scroll' && menuRef.current?.contains(e.target)) return;
+      updateMenuPosition();
+    };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onEscapeCapture, true);
     window.addEventListener('resize', onReposition);
@@ -2501,7 +2525,7 @@ export const TimeInput = forwardRef(function TimeInput(
           <div className="border-b border-[#EAE3E4] bg-rp-surface px-2 py-1.5 text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-rp-text-muted">
             {tr('Giờ')}
           </div>
-          <div ref={hourListRef} className="max-h-[196px] space-y-0.5 overflow-y-auto p-1.5">
+          <div ref={hourListRef} style={{ maxHeight: listMaxHeight }} className="space-y-0.5 overflow-y-auto p-1.5">
             {CLOCK_HOURS.map((hh) => {
               const active = hh === selectedHour;
               const hourValid = minuteOptions.some((mm) => isClockInBounds(`${hh}:${mm}`, minClock, maxClock));
@@ -2532,7 +2556,7 @@ export const TimeInput = forwardRef(function TimeInput(
           <div className="border-b border-[#EAE3E4] bg-rp-surface px-2 py-1.5 text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-rp-text-muted">
             {tr('Phút')}
           </div>
-          <div ref={minuteListRef} className="max-h-[196px] space-y-0.5 overflow-y-auto p-1.5">
+          <div ref={minuteListRef} style={{ maxHeight: listMaxHeight }} className="space-y-0.5 overflow-y-auto p-1.5">
             {minuteOptions.map((mm) => {
               const active = mm === selectedMinute;
               const targetHour = selectedHour || '00';

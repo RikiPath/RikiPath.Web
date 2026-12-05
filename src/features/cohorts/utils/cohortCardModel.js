@@ -316,7 +316,7 @@ export function cohortDiscoveryStatusOf(cohort, { conflictCourseName = '', nowMs
   if (isOfficiallyFull) {
     return {
       key: 'Full',
-      label: 'Lớp đã đủ sĩ số',
+      label: 'Đã đủ sĩ số',
       tone: 'warning',
       actionKind: 'full',
       actionLabel: 'Đã đủ sĩ số',
@@ -376,7 +376,7 @@ export function cohortDiscoveryStatusOf(cohort, { conflictCourseName = '', nowMs
   if (cohort?.enrollmentOpen === true || seatsAvailable > 0) {
     return {
       key: 'Open',
-      label: 'Lớp đang tuyển sinh',
+      label: 'Đang tuyển sinh',
       tone: 'info',
       actionKind: 'enroll',
       actionLabel: cohort?.hasApprovedEntitlement ? 'Ghi danh bằng quyền học' : 'Đăng ký lớp',

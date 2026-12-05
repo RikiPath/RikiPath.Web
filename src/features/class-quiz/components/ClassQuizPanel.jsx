@@ -19,6 +19,7 @@ export default function ClassQuizPanel({
   learners = [],
   canAssign = true,
   dense = false,
+  topLeft = null,
   focusAssignmentId = null,
   focusQuizId = null,
 }) {
@@ -34,12 +35,19 @@ export default function ClassQuizPanel({
   const classCompleted = items.some((q) => q.classCompleted);
   const showAssign = role === 'Mentor' && Boolean(cohortId) && canAssign && !classCompleted;
   const multiClass = new Set(items.map((q) => q.cohortId)).size > 1 || !cohortId;
+  const assignButton = showAssign ? (
+    <Button variant="primary" size="md" icon={Plus} onClick={() => setComposerOpen(true)}>
+      {tr('Giao bài kiểm tra')}
+    </Button>
+  ) : null;
+  const showMentorBoard = !query.isLoading && !query.isError && items.length > 0 && !isLearner;
 
   return (
     <div className="space-y-3">
-      {showAssign && (
-        <div className="flex justify-end">
-          <Button variant="primary" size="sm" icon={Plus} onClick={() => setComposerOpen(true)}>{tr('Giao bài kiểm tra')}</Button>
+      {!showMentorBoard && (topLeft || assignButton) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {topLeft}
+          {assignButton && <div className="sm:ml-auto">{assignButton}</div>}
         </div>
       )}
       {query.isLoading ? (
@@ -57,7 +65,13 @@ export default function ClassQuizPanel({
       ) : isLearner ? (
         <LearnerQuizList items={items} showCohortName={multiClass} dense={dense} focusAssignmentId={focusAssignmentId} />
       ) : (
-        <MentorQuizBoard quizzes={items} showCohortColumn={multiClass} focusQuizId={focusQuizId} />
+        <MentorQuizBoard
+          quizzes={items}
+          showCohortColumn={multiClass}
+          focusQuizId={focusQuizId}
+          toolbarLeft={topLeft}
+          toolbarRight={assignButton}
+        />
       )}
       {showAssign && (
         <QuizComposerModal open={composerOpen} onClose={() => setComposerOpen(false)} cohortId={cohortId} cohortName={cohortName} learners={learners} />

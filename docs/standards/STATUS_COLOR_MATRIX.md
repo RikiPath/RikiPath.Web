@@ -31,27 +31,30 @@ Never merge or conflate these distinct fields:
 
 ### 2.2 Class Lifecycle (`teachingLifecycleModel.js` & `ClassStatusBadge.jsx`)
 
-**Decision 2026-11-29 supersedes the previous Upcoming/Teaching/Closed class-badge rules.**
-`resolveClassStatusPresentation` is the single business-state presentation source. Role-specific badge
+**Decision 2026-12-04 supersedes the previous `Chờ mở lớp` / `Lớp đang mở` class-badge rules.**
+`resolveClassStatusPresentation` is the single business-state presentation source for confirmed operational classes. Role-specific badge
 visibility is owned by `resolveContextualClassBadge`; hiding a badge never changes lifecycle or access.
-Priority: verified Backend completion → workspace open → recruitment full → recruiting.
-Use `isWorkspaceOpen`, or actual `enrollmentClosedAtUtc` with confirmed enrollment when the workspace flag is absent.
-Never infer this presentation from planned dates, the device clock, attendance or session progress.
-Internal lifecycle phase IDs remain available for existing operations, but filters use `displayId`.
+Pending, declined, or cancelled teacher assignment offers (`Status == "Draft"`) are managed exclusively in
+Admin `/admin/cohorts/create/` and Mentor `/mentor/cohort-invitations/` (`INVITATION_STATUS_META`), never in operational class lists.
+When a Mentor accepts an invitation, the class transitions directly to `Published` (`Đang tuyển sinh`).
+Operational class priority: `Completed` → `Cancelled` → `Upcoming` / `Teaching` (open workspace before vs. after first session starts) → `Full` → `Recruiting`.
 
 | Lifecycle ID | Label (VI) | `StatusBadge` Tone (Current Code) | Context Rules |
 |---|---|---|---|
-| `Recruiting` | `Lớp đang tuyển sinh` | `info` | Management & Discovery (`teachingLifecycleModel`, `cohortCardModel`: `Available` / `Open -> info`). |
-| `Full` | `Lớp đã đủ sĩ số` | `warning` | Recruitment phase reached `capacity`; still pre-open until enrollment closes. |
-| `Open` | `Lớp đang mở` | `brand` | Open workspace, including before the first session and during teaching. Full capacity never overrides this state. |
-| `Completed` | `Lớp đã hoàn thành` | `success` | Verified Backend course completion. |
+| `Recruiting` | `Đang tuyển sinh` | `info` | Management & Discovery (`teachingLifecycleModel`, `cohortCardModel`). |
+| `Full` | `Đã đủ sĩ số` | `warning` | Recruitment phase reached `capacity`; still pre-start until enrollment closes. |
+| `Upcoming` | `Sắp khai giảng` | `warning` | Open workspace with confirmed enrollment before the first valid session starts. |
+| `Teaching` | `Đang giảng dạy` | `brand` | Open workspace once teaching has started (live session, completed session, or first session started). |
+| `Completed` | `Đã hoàn thành` | `success` | Verified Backend course completion. |
+| `Cancelled` | `Đã hủy lớp` | `danger` | Confirmed class cancelled (`Status == "Cancelled"`). |
 
-**Role-based simplification (latest decision, supersedes the earlier all-role badge rule):**
+**Role-based visibility:**
 
-| Context | Recruiting / Full | Open | Completed |
-|---|---|---|---|
-| Mentor/Admin management tables, drawers, filters and dashboards | Separate Recruiting/info and Full/warning | Open/brand | Completed/success |
-| Learner enrolled class card (`learner-enrolled`) | Both show `Lớp đang tuyển sinh` / info | No class badge or placeholder | `Lớp đã hoàn thành` / success |
+| Context | Recruiting / Full | Upcoming / Teaching | Completed | Cancelled |
+|---|---|---|---|---|
+| Mentor/Admin management tables, drawers, filters and dashboards | Separate Recruiting/info and Full/warning | Separate Upcoming/warning and Teaching/brand | Completed/success | Cancelled/danger |
+| Learner discovery cards (`cohortCardModel`) | `Đang tuyển sinh`/info and `Đã đủ sĩ số`/warning | — | — | — |
+| Learner enrolled class card (`learner-enrolled`) | `Đang tuyển sinh`/info (`Recruiting` & `Full`) | No class badge (keep `Recruiting`/`Upcoming`/`Teaching` pill omitted) | `Đã hoàn thành`/success | `Đã hủy lớp`/danger |
 
 Learner `/my-courses/`: before workspace opening, show neutral `Đang chờ chốt lớp` left and `Xem chi tiết`
 right; hide course progress. Once open, show actual teaching progress and `Mở không gian lớp`, with no
@@ -60,8 +63,7 @@ the workspace. Completed cards keep `Mở không gian lớp` for review and use 
 teaching completion never implies homework completion or full learner attendance. Preserve current
 white surfaces, shadows and responsive card sizing. Payment/hold badges remain a separate domain.
 
-Cancelled, Draft, Transferred and closed-but-unready records are internal/history cases, not a fifth ordinary
-class status. Preserve their records and workflows; do not map them into the four statuses or a gray fallback.
+`Draft` and `Transferred` records are excluded from operational class tables/drawers/filters (`resolveClassStatusPresentation` returns `null`).
 Do not show a class badge in the Mentor/Learner workspace header. Management drawers retain the class badge.
 
 Group class session status (decision 2026-11-29, supersedes the former `Sắp diễn ra` / `Đang diễn ra` pair) is

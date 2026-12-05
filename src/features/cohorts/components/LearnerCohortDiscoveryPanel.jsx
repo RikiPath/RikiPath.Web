@@ -46,7 +46,7 @@ const WEEKDAYS = [
 
 const DISCOVERY_STATUS_OPTIONS = [
   { value: 'ALL', label: 'Tất cả' },
-  { value: 'RECRUITING', label: 'Lớp đang tuyển sinh', dotClass: 'bg-rp-info' },
+  { value: 'RECRUITING', label: 'Đang tuyển sinh', dotClass: 'bg-rp-info' },
   { value: 'FULL', label: 'Đã đủ sĩ số', dotClass: 'bg-[#D97706]' },
 ];
 

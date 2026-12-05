@@ -14,6 +14,7 @@ import {
   Field,
   Modal,
   NumberInput,
+  OverlayCard,
   SakuraLoader,
   Textarea,
   notify,
@@ -22,8 +23,8 @@ import AdminPageHeader from '@/features/admin/components/AdminPageHeader.jsx';
 import { AdminIconAction, AdminToolbar, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import { deleteKpiPolicy, getKpiPolicyHistory, mentorKpiKeys, publishKpiPolicy } from '@/features/mentor-kpi/mentorKpiApi.js';
 import { businessMonth, formatPercent, formatRating } from '@/features/mentor-kpi/mentorKpiModel.js';
+import { formatDateTime24 } from '@/features/cohorts/utils/cohortAssignmentModel.js';
 import { useLocale } from '@/locales/locale.js';
-import { formatVnDateTime } from '@/utils/vnDateTime.js';
 
 const GROUPS = {
   teaching: { code: 'A', title: 'Chấm công giảng dạy', fields: ['minimumPresencePercent', 'teachingCompletionTargetPercent'] },
@@ -100,59 +101,93 @@ function PolicyEditor({ open, onClose, base, groupKey, latestVersion }) {
     onError: (err) => { setConfirming(false); notify.apiError(err, tr('Chưa ban hành được chính sách')); },
   });
   const restoreDefaults = () => setDraft((d) => ({ ...d, ...Object.fromEntries(fields.map((k) => [k, base[k]])) }));
+  const visibleGroups = groupKey ? [[groupKey, GROUPS[groupKey]]] : Object.entries(GROUPS);
   return (
     <>
       <Modal
         open={open}
         onClose={() => !publish.isPending && onClose()}
-        size="md"
+        size={groupKey ? 'lg' : 'xl'}
         variant="form"
         title={groupKey ? trf('Chỉnh sửa {0}', { 0: tr(GROUPS[groupKey].title) }) : tr('Ban hành chính sách chấm công & KPI')}
         description={trf('Dựa trên phiên bản v{0}. Phiên bản mới có hiệu lực từ đầu tháng được chọn.', { 0: base.version })}
         footer={(
-          <>
-            <Button variant="ghost" onClick={restoreDefaults} disabled={publish.isPending}>{tr('Khôi phục giá trị hiện tại')}</Button>
-            <Button variant="secondary" onClick={onClose} disabled={publish.isPending}>{tr('Hủy')}</Button>
-            <Button variant="primary" disabled={invalid || publish.isPending} onClick={() => setConfirming(true)}>{tr('Ban hành')}</Button>
-          </>
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <Button variant="ghost" onClick={restoreDefaults} disabled={publish.isPending}>
+              {tr('Khôi phục giá trị hiện tại')}
+            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={onClose} disabled={publish.isPending}>{tr('Hủy')}</Button>
+              <Button variant="primary" disabled={invalid || publish.isPending} onClick={() => setConfirming(true)}>
+                {tr('Ban hành')}
+              </Button>
+            </div>
+          </div>
         )}
       >
         <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {fields.map((key) => {
-              const m = FIELD_META[key];
-              const bad = fieldInvalid(key, draft[key]);
-              return (
-                <Field key={key} label={tr(m.label)} error={bad ? trf('Giá trị từ {0} đến {1}.', { 0: m.kind === 'percent' ? '>0' : m.min, 1: m.max }) : undefined}>
-                  <NumberInput
-                    min={m.min}
-                    max={m.max}
-                    step={m.kind === 'rating' ? 0.1 : 1}
-                    integerOnly={!m.decimal}
-                    unit={m.unit}
-                    className="w-[150px]"
-                    invalid={bad}
-                    value={draft[key]}
-                    onChange={(val) => setDraft((d) => ({ ...d, [key]: val }))}
-                  />
-                </Field>
-              );
-            })}
-          </div>
-          {(groupKey === 'rating' || !groupKey) && (
-            <p className="m-0 text-[12px] text-rp-text-muted">{tr('Đánh giá tích cực là đánh giá 4–5 sao. Mọi ngưỡng được xét theo “từ ngưỡng trở lên” (≥).')}</p>
-          )}
-          {(groupKey === 'teaching' || !groupKey) && (
-            <p className="m-0 text-[12px] text-rp-text-muted">{tr('Buổi học hoàn thành khi Giáo viên và ít nhất một học viên đã vào phòng được ghi nhận đủ thời lượng theo lịch; các buổi khác cần đạt tỷ lệ hiện diện tối thiểu.')}</p>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={tr('Có hiệu lực từ')}>
-              <CustomSelect value={effective} onChange={setEffective} options={months.map((v) => ({ value: v, label: trf('Tháng {0}', { 0: monthLabel(v) }) }))} />
-            </Field>
-            <Field label={tr('Ghi chú')} hint={tr('Không bắt buộc')}>
-              <Textarea rows={1} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-            </Field>
-          </div>
+          {visibleGroups.map(([gKey, group]) => (
+            <OverlayCard key={gKey} padding="md" className="space-y-3.5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-5.5 min-w-[22px] items-center justify-center rounded-md border border-rp-brand-border/80 bg-rp-brand-tint/60 px-1.5 text-[11px] font-bold text-rp-brand-strong">
+                  {group.code}
+                </span>
+                <h4 className="m-0 text-[13.5px] font-bold text-rp-brand-strong">{tr(group.title)}</h4>
+              </div>
+
+              <div className={group.fields.length === 3 ? 'grid grid-cols-1 gap-4 sm:grid-cols-3' : 'grid grid-cols-1 gap-4 sm:grid-cols-2'}>
+                {group.fields.map((key) => {
+                  const m = FIELD_META[key];
+                  const bad = fieldInvalid(key, draft[key]);
+                  return (
+                    <Field
+                      key={key}
+                      label={tr(m.label)}
+                      error={bad ? trf('Giá trị từ {0} đến {1}.', { 0: m.kind === 'percent' ? '>0' : m.min, 1: m.max }) : undefined}
+                    >
+                      <NumberInput
+                        fullWidth
+                        min={m.min}
+                        max={m.max}
+                        step={m.kind === 'rating' ? 0.1 : 1}
+                        integerOnly={!m.decimal}
+                        unit={m.unit}
+                        invalid={bad}
+                        value={draft[key]}
+                        onChange={(val) => setDraft((d) => ({ ...d, [key]: val }))}
+                      />
+                    </Field>
+                  );
+                })}
+              </div>
+
+              {gKey === 'teaching' && (
+                <p className="m-0 rounded-xl border border-rp-brand-border/50 bg-rp-brand-tint/35 px-3 py-2 text-[12px] leading-relaxed text-rp-text-2">
+                  {tr('Buổi học hoàn thành khi Giáo viên và ít nhất một học viên đã vào phòng được ghi nhận đủ thời lượng theo lịch; các buổi khác cần đạt tỷ lệ hiện diện tối thiểu.')}
+                </p>
+              )}
+              {gKey === 'rating' && (
+                <p className="m-0 rounded-xl border border-rp-brand-border/50 bg-rp-brand-tint/35 px-3 py-2 text-[12px] leading-relaxed text-rp-text-2">
+                  {tr('Đánh giá tích cực là đánh giá 4–5 sao. Mọi ngưỡng được xét theo “từ ngưỡng trở lên” (≥).')}
+                </p>
+              )}
+            </OverlayCard>
+          ))}
+
+          <OverlayCard padding="md">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label={tr('Có hiệu lực từ')}>
+                <CustomSelect
+                  value={effective}
+                  onChange={setEffective}
+                  options={months.map((v) => ({ value: v, label: trf('Tháng {0}', { 0: monthLabel(v) }) }))}
+                />
+              </Field>
+              <Field label={tr('Ghi chú')} hint={tr('Không bắt buộc')}>
+                <Textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+            </div>
+          </OverlayCard>
         </div>
       </Modal>
       <AlertDialog
@@ -216,9 +251,9 @@ export default function AdminKpiPolicies() {
           <Card className="p-8"><SakuraLoader variant="section" context="data" label={tr('Đang tải chính sách…')} delay={160} /></Card>
         ) : (
           <>
-            <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+            <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
               {Object.entries(GROUPS).map(([key, g]) => (
-                <Card key={key} padded={false} className="flex flex-col overflow-hidden">
+                <Card key={key} padded={false} className="flex h-full flex-col overflow-hidden">
                   <div className="flex items-center justify-between gap-2 border-b border-rp-brand-border/80 bg-rp-table-head px-3.5 py-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-flex h-5.5 min-w-[22px] items-center justify-center rounded-md border border-rp-brand-border/80 bg-white px-1.5 text-[11px] font-bold text-rp-brand-strong">{g.code}</span>
@@ -263,7 +298,7 @@ export default function AdminKpiPolicies() {
                   { key: 'version', header: tr('Phiên bản'), render: (r) => <span className="font-semibold">v{r.version}</span>, sortValue: (r) => r.version },
                   { key: 'effective', header: tr('Hiệu lực từ'), render: (r) => trf('Tháng {0}', { 0: monthLabel(r.effectiveFromMonth) }), sortValue: (r) => r.effectiveFromMonth },
                   { key: 'by', header: tr('Người ban hành'), render: (r) => r.createdByAdminName || tr('Hệ thống'), sortable: false },
-                  { key: 'at', header: tr('Ngày ban hành'), render: (r) => <span className="tabular-nums">{formatVnDateTime(r.createdAtUtc)}</span>, sortValue: (r) => r.createdAtUtc },
+                  { key: 'at', header: tr('Ngày ban hành'), render: (r) => <span className="tabular-nums">{formatDateTime24(r.createdAtUtc, '—')}</span>, sortValue: (r) => r.createdAtUtc },
                   { key: 'status', header: tr('Trạng thái'), sortable: false, render: (r) => { const s = statusOf(r); return <Badge tone={s.tone} size="sm">{tr(s.label)}</Badge>; } },
                   {
                     key: 'actions', header: '', sortable: false,

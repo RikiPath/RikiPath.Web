@@ -42,15 +42,178 @@ export const getCohortMentorInvitations = async (cohortId) =>
   (await api.get(`${root}/cohort-mentor-invitations`, { params: cohortId ? { cohortId } : undefined })).result || [];
 export const getAdminCohortMentorCandidates = async (body) =>
   (await api.post(`${root}/cohorts/mentor-candidates`, body)).result || [];
-export const createAdminCohort = async (body) =>
-  (await api.post(`${root}/cohorts`, body)).result;
+export const createAdminCohort = async (body, preparationZip) => {
+  if (!preparationZip) {
+    return (await api.post(`${root}/cohorts`, body)).result;
+  }
+  const form = new FormData();
+  form.append('payload', JSON.stringify(body));
+  form.append('preparationZip', preparationZip);
+  return (await api.post(`${root}/cohorts`, form, multipartConfig())).result;
+};
 export const uploadCohortPreparationZip = async (cohortId, file) => {
   const form = new FormData();
   form.append('file', file);
-  return (await api.put(`${root}/cohorts/${cohortId}/preparation-zip`, form, multipartConfig())).result;
+  return (await api.put(`${root}/cohorts/${cohortId}/preparation-zip`, form, {
+    ...multipartConfig(),
+    timeout: 10 * 60_000,
+  })).result;
 };
 export const getCohortPreparationZip = async (cohortId) =>
   (await api.get(`${root}/cohorts/${cohortId}/preparation-zip`)).result;
+export const downloadCohortPreparationZip = async (cohortId, fallbackFileName = '') => {
+  const info = await getCohortPreparationZip(cohortId);
+  const fileName = info?.fileName || fallbackFileName || `Tai-lieu-chuan-bi-lop-${cohortId}.zip`;
+  const url = String(info?.downloadUrl || '');
+  if (!url) throw new Error('Không tìm thấy liên kết tải tài liệu chuẩn bị.');
+  if (url.startsWith('/')) {
+    const blob = await api.get(`${root}/cohorts/${cohortId}/preparation-zip/download`, {
+      responseType: 'blob',
+      timeout: 10 * 60_000,
+    });
+    downloadBlobFile(blob, fileName, 'application/zip');
+    return info;
+  }
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  return info;
+};
+
+export const getCohortPreparationMaterials = async (cohortId) =>
+  (await api.get(`${root}/cohorts/${cohortId}/preparation-materials`)).result;
+
+export const discardCohortPreparationDraft = async (draftToken) =>
+  (await api.delete(`${root}/cohorts/preparation-materials/drafts`, {
+    params: { token: draftToken },
+  })).result;
+
+export const deleteCohortPreparationMaterial = async (cohortId, materialKey) =>
+  (await api.delete(`${root}/cohorts/${cohortId}/preparation-materials/${encodeURIComponent(materialKey)}`)).result;
+
+export const downloadCohortPreparationMaterial = async (cohortId, materialKey, fallbackFileName = '', contentType = '') => {
+  const blob = await api.get(
+    `${root}/cohorts/${cohortId}/preparation-materials/${encodeURIComponent(materialKey)}/download`,
+    {
+      responseType: 'blob',
+      timeout: 10 * 60_000,
+    },
+  );
+  downloadBlobFile(blob, fallbackFileName || `tai-lieu-${cohortId}`, contentType || undefined);
+};
+
+export async function uploadCohortPreparationFileChunked(
+  file,
+  {
+    cohortId = null,
+    replaceFileKey = null,
+    replaceLegacy = false,
+    resumeUploadId = null,
+    onSessionReady = null,
+    onProgress = null,
+    signal = null,
+  } = {},
+) {
+  const isCohort = cohortId != null;
+  const initUrl = isCohort
+    ? `${root}/cohorts/${cohortId}/preparation-materials/init`
+    : `${root}/cohorts/preparation-materials/drafts/init`;
+
+  let uploadId = resumeUploadId || null;
+  let chunkSizeBytes = 4 * 1024 * 1024;
+  let totalChunks = Math.max(1, Math.ceil(file.size / chunkSizeBytes));
+  let uploadedIndices = new Set();
+
+  if (uploadId) {
+    try {
+      const statusUrl = isCohort
+        ? `${root}/cohorts/${cohortId}/preparation-materials/uploads/${uploadId}`
+        : `${root}/cohorts/preparation-materials/drafts/${uploadId}`;
+      const status = (await api.get(statusUrl, { signal })).result;
+      if (status?.uploadId && Number(status.sizeBytes) === Number(file.size)) {
+        chunkSizeBytes = Number(status.chunkSizeBytes) || chunkSizeBytes;
+        totalChunks = Number(status.totalChunks) || totalChunks;
+        uploadedIndices = new Set(status.uploadedChunkIndices || []);
+      } else {
+        uploadId = null;
+      }
+    } catch {
+      uploadId = null;
+    }
+  }
+
+  if (!uploadId) {
+    const init = (await api.post(
+      initUrl,
+      { fileName: file.name, sizeBytes: file.size },
+      { timeout: 60_000, signal },
+    )).result;
+    uploadId = init.uploadId;
+    chunkSizeBytes = Number(init.chunkSizeBytes) || chunkSizeBytes;
+    totalChunks = Number(init.totalChunks) || totalChunks;
+    onSessionReady?.({ uploadId, chunkSizeBytes, totalChunks });
+  }
+
+  let alreadyUploadedBytes = 0;
+  for (const idx of uploadedIndices) {
+    const start = idx * chunkSizeBytes;
+    const end = Math.min(file.size, start + chunkSizeBytes);
+    alreadyUploadedBytes += Math.max(0, end - start);
+  }
+  onProgress?.(Math.min(99, Math.round((alreadyUploadedBytes / Math.max(1, file.size)) * 100)));
+
+  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+    if (uploadedIndices.has(chunkIndex)) continue;
+    const start = chunkIndex * chunkSizeBytes;
+    const end = Math.min(file.size, start + chunkSizeBytes);
+    const slice = file.slice(start, end);
+    const chunkSize = slice.size;
+
+    const chunkUrl = isCohort
+      ? `${root}/cohorts/${cohortId}/preparation-materials/uploads/${uploadId}/chunks/${chunkIndex}`
+      : `${root}/cohorts/preparation-materials/drafts/${uploadId}/chunks/${chunkIndex}`;
+
+    await api.put(chunkUrl, slice, {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      transformRequest: [(data) => data],
+      timeout: 120_000,
+      signal,
+      onUploadProgress: (evt) => {
+        const chunkLoaded = Math.min(chunkSize, Number(evt?.loaded || 0));
+        const totalLoaded = alreadyUploadedBytes + chunkLoaded;
+        const pct = Math.min(98, Math.round((totalLoaded / Math.max(1, file.size)) * 100));
+        onProgress?.(pct);
+      },
+    });
+    alreadyUploadedBytes += chunkSize;
+    onProgress?.(Math.min(98, Math.round((alreadyUploadedBytes / Math.max(1, file.size)) * 100)));
+  }
+
+  onProgress?.(99);
+  const completeUrl = isCohort
+    ? `${root}/cohorts/${cohortId}/preparation-materials/uploads/${uploadId}/complete`
+    : `${root}/cohorts/preparation-materials/drafts/${uploadId}/complete`;
+  const params = isCohort
+    ? {
+        ...(replaceFileKey ? { replaceFileKey } : {}),
+        ...(replaceLegacy ? { replaceLegacy: true } : {}),
+      }
+    : undefined;
+
+  const result = (await api.post(completeUrl, null, {
+    params,
+    timeout: 10 * 60_000,
+    signal,
+  })).result;
+
+  onProgress?.(100);
+  return result;
+}
 export const listLevelPreparationZips = async () =>
   (await api.get('/admin/level-preparation-zips')).result || [];
 export const getLevelPreparationZip = async (level) =>

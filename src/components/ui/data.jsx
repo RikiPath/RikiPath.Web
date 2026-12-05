@@ -5,8 +5,12 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  FileArchive,
+  FileAudio,
+  FileSpreadsheet,
   FileText,
   Image as ImageIcon,
+  Presentation,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -48,6 +52,27 @@ export function FeatureIcon({ feature = 'neutral', icon, size = 'md', interactiv
 
 /* ------------------------------------------------------------------ FileUpload */
 
+function resolveUploadFileIcon(file) {
+  const mime = (file?.type || '').toLowerCase();
+  const name = (file?.name || '').toLowerCase();
+  if (mime.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp', '.gif'].some((ext) => name.endsWith(ext))) {
+    return <ImageIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-tone-reading" />;
+  }
+  if (name.endsWith('.zip') || mime.includes('zip')) {
+    return <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand-strong" />;
+  }
+  if (['.xlsx', '.xls', '.csv'].some((ext) => name.endsWith(ext)) || mime.includes('spreadsheet') || mime.includes('excel')) {
+    return <FileSpreadsheet aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />;
+  }
+  if (['.pptx', '.ppt'].some((ext) => name.endsWith(ext)) || mime.includes('presentation') || mime.includes('powerpoint')) {
+    return <Presentation aria-hidden="true" className="h-4 w-4 shrink-0 text-orange-600" />;
+  }
+  if (['.mp3', '.wav', '.m4a', '.ogg'].some((ext) => name.endsWith(ext)) || mime.startsWith('audio/')) {
+    return <FileAudio aria-hidden="true" className="h-4 w-4 shrink-0 text-purple-600" />;
+  }
+  return <FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-tone-mock" />;
+}
+
 export function FileUpload({
   label = 'Tải tệp lên',
   hint,
@@ -56,14 +81,20 @@ export function FileUpload({
   multiple = false,
   files = [],
   onChange,
+  onFilesAdded = null,
+  onValidationError = null,
+  hideFileList = false,
+  inputRef: externalInputRef = null,
   disabled = false,
   error,
-  // Backward-compatible: `compact` renders a single-row drop zone for dense forms (default stays the tall zone).
+  // Backward-compatible: `compact` renders a single-row zone; `replaceLabel` swaps a single compact selection into one compact row.
   compact = false,
+  replaceLabel = null,
   onPaste,
 }) {
   const { trf, tr } = useLocale();
-  const inputRef = useRef(null);
+  const internalInputRef = useRef(null);
+  const inputRef = externalInputRef || internalInputRef;
   const id = useId();
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState('');
@@ -72,71 +103,137 @@ export function FileUpload({
     const incoming = [...(list || [])];
     if (!incoming.length) return;
     const problems = incoming.map((f) => validateUploadFile(f, { maxBytes, accept })).filter(Boolean);
-    setLocalError(problems[0] || '');
+    const firstProblem = problems[0] || '';
+    setLocalError(firstProblem);
+    onValidationError?.(firstProblem);
     const valid = incoming.filter((f) => !validateUploadFile(f, { maxBytes, accept }));
     if (!valid.length) return;
+    onFilesAdded?.(valid);
     onChange?.(multiple ? [...files, ...valid] : valid.slice(0, 1));
   }
 
   const shownError = error || localError;
+  const singleCompactMode = Boolean(!hideFileList && compact && !multiple && replaceLabel && files.length > 0);
+  const activeSingleFile = singleCompactMode ? files[0] : null;
+
   return (
     <div>
-      <label
-        htmlFor={id}
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (!disabled) setDragging(true);
+      <input
+        ref={inputRef}
+        id={id}
+        type="file"
+        className="sr-only"
+        accept={Array.isArray(accept) ? (accept.join(',') || undefined) : (accept || undefined)}
+        multiple={multiple}
+        disabled={disabled}
+        onChange={(e) => {
+          take(e.target.files);
+          e.target.value = '';
         }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          if (!disabled) take(e.dataTransfer.files);
-        }}
-        onPaste={onPaste}
-        className={cx(
-          compact
-            ? 'flex cursor-pointer items-center gap-3 rounded-rp-card border-2 border-dashed px-3.5 py-2.5 text-left transition-colors'
-            : 'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-rp-card border-2 border-dashed px-4 py-6 text-center transition-colors',
-          dragging ? 'border-rp-brand bg-rp-brand-tint' : shownError ? 'border-rp-danger-line bg-rp-danger-bg/40' : 'border-rp-line bg-rp-bg-2 hover:border-rp-brand-border',
-          disabled && 'cursor-not-allowed opacity-60',
-        )}
-      >
-        <span className={cx('flex shrink-0 items-center justify-center rounded-xl bg-rp-surface text-rp-brand shadow-rp-xs', compact ? 'h-8 w-8' : 'h-10 w-10')}>
-          <Upload aria-hidden="true" className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
-        </span>
-        <span className={compact ? 'min-w-0 flex-1' : 'contents'}>
-          <span className={cx('font-semibold text-rp-text', compact ? 'block text-[13px]' : 'text-sm')}>{tr(label)}</span>
-          <span className={cx('text-xs text-rp-text-muted', compact && 'block')}>
-            {hint || trf('Kéo thả hoặc bấm để chọn · tối đa {0}', { 0: formatBytes(maxBytes) })}
-          </span>
-        </span>
-        <input
-          ref={inputRef}
-          id={id}
-          type="file"
-          className="sr-only"
-          accept={Array.isArray(accept) ? (accept.join(',') || undefined) : (accept || undefined)}
-          multiple={multiple}
-          disabled={disabled}
-          onChange={(e) => {
-            take(e.target.files);
-            e.target.value = '';
+      />
+      {singleCompactMode ? (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!disabled) setDragging(true);
           }}
-        />
-      </label>
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (!disabled) take(e.dataTransfer.files);
+          }}
+          className={cx(
+            'flex items-center gap-2.5 rounded-rp-input border px-3 py-2 transition-colors',
+            dragging
+              ? 'border-rp-brand bg-rp-brand-tint'
+              : shownError
+                ? 'border-rp-danger-line bg-rp-danger-bg/30'
+                : 'border-rp-brand-border/70 bg-rp-surface',
+            disabled && 'cursor-not-allowed opacity-60',
+          )}
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rp-brand-tint">
+            {resolveUploadFileIcon(activeSingleFile)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-rp-text" title={activeSingleFile.name}>
+              {activeSingleFile.name}
+            </p>
+            <p className="text-xs tabular-nums text-rp-text-muted">{formatBytes(activeSingleFile.size)}</p>
+          </div>
+          {!disabled && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => inputRef.current?.click()}
+              >
+                {tr(replaceLabel)}
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLocalError('');
+                  onChange?.([]);
+                }}
+                aria-label={trf('Bỏ tệp {0}', { 0: activeSingleFile.name })}
+                className="rp-focus rounded-full p-1 text-rp-text-muted hover:bg-rp-danger-bg hover:text-rp-danger"
+              >
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <label
+          htmlFor={id}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!disabled) setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (!disabled) take(e.dataTransfer.files);
+          }}
+          onPaste={onPaste}
+          className={cx(
+            compact
+              ? 'flex cursor-pointer items-center gap-3 rounded-rp-card border-2 border-dashed px-3.5 py-2.5 text-left transition-colors'
+              : 'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-rp-card border-2 border-dashed px-4 py-6 text-center transition-colors',
+            dragging ? 'border-rp-brand bg-rp-brand-tint' : shownError ? 'border-rp-danger-line bg-rp-danger-bg/40' : 'border-rp-line bg-rp-bg-2 hover:border-rp-brand-border',
+            disabled && 'cursor-not-allowed opacity-60',
+          )}
+        >
+          <span className={cx('flex shrink-0 items-center justify-center rounded-xl bg-rp-surface text-rp-brand shadow-rp-xs', compact ? 'h-8 w-8' : 'h-10 w-10')}>
+            <Upload aria-hidden="true" className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
+          </span>
+          <span className={compact ? 'min-w-0 flex-1' : 'contents'}>
+            <span className={cx('font-semibold text-rp-text', compact ? 'block text-[13px]' : 'text-sm')}>{tr(label)}</span>
+            <span className={cx('text-xs text-rp-text-muted', compact && 'block')}>
+              {hint || trf('Kéo thả hoặc bấm để chọn · tối đa {0}', { 0: formatBytes(maxBytes) })}
+            </span>
+          </span>
+        </label>
+      )}
       {shownError && <p role="alert" className="mt-1.5 text-xs font-medium text-rp-danger">{shownError}</p>}
-      {files.length > 0 && (
+      {!hideFileList && !singleCompactMode && files.length > 0 && (
         <ul className="mt-3 space-y-2">
           {files.map((file, index) => (
             <li key={`${file.name}-${index}`} className="flex items-center gap-3 rounded-rp-input border border-rp-line bg-rp-surface px-3 py-2">
-              {(file.type || '').startsWith('image/') ? <ImageIcon aria-hidden="true" className="h-4 w-4 text-tone-reading" /> : <FileText aria-hidden="true" className="h-4 w-4 text-tone-mock" />}
-              <span className="min-w-0 flex-1 truncate text-sm text-rp-text">{file.name}</span>
+              {resolveUploadFileIcon(file)}
+              <span className="min-w-0 flex-1 truncate text-sm text-rp-text" title={file.name}>{file.name}</span>
               <span className="text-xs tabular-nums text-rp-text-muted">{formatBytes(file.size)}</span>
               {!disabled && (
                 <button
                   type="button"
-                  onClick={() => onChange?.(files.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    setLocalError('');
+                    onChange?.(files.filter((_, i) => i !== index));
+                  }}
                   aria-label={trf('Bỏ tệp {0}', { 0: file.name })}
                   className="rp-focus rounded-full p-1 text-rp-text-muted hover:bg-rp-danger-bg hover:text-rp-danger"
                 >
@@ -356,6 +453,26 @@ export function DataTable({
 
     let frame = 0;
     const syncColumns = () => {
+      if (!scrollClassName) {
+        const isCssLocked = Boolean(
+          fillHeight
+          && typeof window !== 'undefined'
+          && window.innerWidth >= 1024
+          && window.innerHeight >= 540
+          && rootRef.current?.closest('.rp-workspace-viewport-locked'),
+        );
+        if (isCssLocked) {
+          if (scroller.style.maxHeight) scroller.style.maxHeight = '';
+        } else if (typeof window !== 'undefined') {
+          const scrollerTop = Math.max(0, scroller.getBoundingClientRect().top);
+          const pagerHeight = rootRef.current?.querySelector('[data-component="Pagination"]')?.getBoundingClientRect().height || 0;
+          const borderAllowance = 2;
+          const dynamicMax = Math.max(240, Math.floor(window.innerHeight - scrollerTop - pagerHeight - borderAllowance - 24));
+          const nextMax = `${dynamicMax}px`;
+          if (scroller.style.maxHeight !== nextMax) scroller.style.maxHeight = nextMax;
+        }
+      }
+
       const sbWidth = Math.max(0, scroller.offsetWidth - scroller.clientWidth);
       headerWrap.style.paddingRight = sbWidth > 0 ? `${sbWidth}px` : '';
 
@@ -397,6 +514,7 @@ export function DataTable({
       ro.observe(scroller);
       ro.observe(bodyTable);
       if (rootRef.current) ro.observe(rootRef.current);
+      if (rootRef.current?.parentElement) ro.observe(rootRef.current.parentElement);
     }
     window.addEventListener('resize', scheduleSync);
     return () => {
@@ -404,7 +522,7 @@ export function DataTable({
       window.removeEventListener('resize', scheduleSync);
       window.cancelAnimationFrame(frame);
     };
-  }, [usesTableScroll, columnPlans, resolvedDensity, visible.length, loading, error, sort]);
+  }, [usesTableScroll, scrollClassName, fillHeight, columnPlans, resolvedDensity, visible.length, totalItems, totalPages, loading, error, sort]);
 
   const renderHeaderCells = (interactive) => allColumns.map((col, index) => {
     const plan = columnPlans[index];
@@ -511,8 +629,6 @@ export function DataTable({
         className={cx(
           usesTableScroll ? 'rp-table-body-scroll' : 'rp-scroll-x',
           fillHeight && 'min-h-0 rp-table-fill-body',
-          fillHeight && !scrollClassName && 'max-h-[clamp(260px,68vh,740px)] rp-table-fill-body',
-          stickyHeader && !fillHeight && !scrollClassName && 'max-h-[clamp(260px,62vh,640px)]',
           scrollClassName,
         )}
       >

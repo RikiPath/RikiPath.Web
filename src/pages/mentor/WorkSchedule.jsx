@@ -521,12 +521,12 @@ export default function WorkSchedule() {
             tone="info"
             title={tr('Trang này dành riêng cho lịch dạy cá nhân của Giáo viên')}
             actions={(
-              <Button as={Link} to="/admin/mentor-schedules/" variant="primary" size="sm">
-                {tr('Mở điều phối lịch dạy Giáo viên')}
+              <Button as={Link} to="/admin/cohorts/create/" variant="primary" size="sm">
+                {tr('Mở phân công lớp học')}
               </Button>
             )}
           >
-            {tr('Tài khoản quản trị viên vui lòng xem và điều phối lịch giảng dạy tại khu vực Quản trị đội ngũ Giáo viên.')}
+            {tr('Tài khoản quản trị viên vui lòng xem và điều phối phân công lớp học tại khu vực Phân công lớp học.')}
           </Banner>
         </div>
       </Shell>
@@ -627,18 +627,6 @@ export default function WorkSchedule() {
               agendaSortSmart={sortBy === 'smart'}
               agendaPreserveOrder
               agendaShowAllDates
-              headerTopRight={(
-                <Button
-                  as={Link}
-                  to="/mentor-shift-schedule/"
-                  variant="primary"
-                  size="sm"
-                  icon={CalendarDays}
-                  className="!h-9 rounded-xl px-3.5 text-[12.5px]"
-                >
-                  {tr('Đăng ký khung giờ')}
-                </Button>
-              )}
               toolbarExtra={toolbarFilterControls}
               belowToolbar={activeFilterBar}
               emptyTitle={

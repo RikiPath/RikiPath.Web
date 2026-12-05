@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { FileArchive, X } from 'lucide-react';
 import {
   Button,
   ContextualEmptyState,
   CustomSelect,
   SearchInput,
+  UserAvatar,
 } from '@/components/ui';
 import {
   AdminDataTable,
   AdminIconAction,
   AdminRowActions,
-  AdminStatusBadge,
   AdminToolbar,
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import { cohortWeeksOf, schedulePatternText } from '@/features/cohorts/utils/cohortCardModel.js';
 import AdminLearnerProfileModal from './AdminLearnerProfileModal.jsx';
 import CohortDetailDrawer from './CohortDetailDrawer.jsx';
+import CohortPreparationMaterialsModal from './CohortPreparationMaterialsModal.jsx';
 import { EnrollmentCapacityCell } from './OccupancyProgressBar.jsx';
 import ClassStatusBadge from './ClassStatusBadge.jsx';
-import AdminCohortInvitationControls from './AdminCohortInvitationControls.jsx';
 import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
@@ -177,6 +177,7 @@ export default function AdminCohortConsolePanel({
   const [levelFilter, setLevelFilter] = useState('ALL');
   const [mentorFilter, setMentorFilter] = useState('ALL');
   const [detailCohortId, setDetailCohortId] = useState(null);
+  const [materialsCohort, setMaterialsCohort] = useState(null);
   const [selectedLearnerCourse, setSelectedLearnerCourse] = useState(null);
   const [appliedInitialCohortId, setAppliedInitialCohortId] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -221,7 +222,9 @@ export default function AdminCohortConsolePanel({
   }, [courses, nowMs, onRefresh]);
 
   const enrichedCohorts = useMemo(
-    () => cohorts.map((c) => enrichCohortRow(c, courses, nowMs)),
+    () => cohorts
+      .filter((c) => c && c.status !== 'Draft')
+      .map((c) => enrichCohortRow(c, courses, nowMs)),
     [cohorts, courses, nowMs],
   );
 
@@ -292,9 +295,9 @@ export default function AdminCohortConsolePanel({
       key: 'name',
       header: tr('Lớp học'),
       alignment: 'left',
-      preferredWidth: '22%',
-      minWidth: '185px',
-      maxWidth: '290px',
+      preferredWidth: '24%',
+      minWidth: '210px',
+      maxWidth: '320px',
       truncate: 2,
       sortValue: (row) => row.name || '',
       render: (row) => (
@@ -328,18 +331,21 @@ export default function AdminCohortConsolePanel({
       key: 'mentorName',
       header: tr('Giáo viên'),
       alignment: 'left',
-      flexWeight: 1.35,
-      minWidth: '136px',
-      maxWidth: '220px',
+      flexWeight: 1.4,
+      minWidth: '160px',
+      maxWidth: '235px',
       truncate: true,
       sortValue: (row) => row.mentorName || '',
       render: (row) => (
-        <span
-          className="block truncate text-sm font-medium text-rp-text-2"
-          title={row.mentorName || tr('Giáo viên')}
-        >
-          {row.mentorName || tr('Giáo viên')}
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <UserAvatar src={row.mentorAvatarUrl || undefined} name={row.mentorName} size={26} />
+          <span
+            className="min-w-0 truncate text-sm font-medium text-rp-text-2"
+            title={row.mentorName || tr('Giáo viên')}
+          >
+            {row.mentorName || tr('Giáo viên')}
+          </span>
+        </div>
       ),
     },
     {
@@ -347,9 +353,9 @@ export default function AdminCohortConsolePanel({
       header: tr('Thời gian học'),
       alignment: 'left',
       compact: true,
-      flexWeight: 1.45,
-      minWidth: '175px',
-      maxWidth: '235px',
+      flexWeight: 1.5,
+      minWidth: '185px',
+      maxWidth: '240px',
       sortValue: (row) => parseUtcDate(row.startsAt)?.getTime() ?? 0,
       render: (row) => {
         const totalSessions = Number(row.progress?.totalSessions || row.totalSessions || 0);
@@ -401,8 +407,7 @@ export default function AdminCohortConsolePanel({
       minWidth: '108px',
       maxWidth: '150px',
       sortValue: (row) => {
-        const isUnopened = row.status === 'Draft'
-          || isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
+        const isUnopened = isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
           || (typeof row.isWorkspaceOpen === 'boolean'
             && !row.isWorkspaceOpen
             && row.lifecycle?.id !== 'Cancelled'
@@ -410,8 +415,7 @@ export default function AdminCohortConsolePanel({
         return isUnopened ? -1 : Number(row.progress.completedSessions || 0);
       },
       render: (row) => {
-        const isUnopened = row.status === 'Draft'
-          || isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
+        const isUnopened = isPreEnrollmentCloseLifecycle(row.lifecycle?.id)
           || (typeof row.isWorkspaceOpen === 'boolean'
             && !row.isWorkspaceOpen
             && row.lifecycle?.id !== 'Cancelled'
@@ -419,7 +423,7 @@ export default function AdminCohortConsolePanel({
         if (isUnopened) {
           return (
             <span className="whitespace-nowrap text-[12.5px] font-medium text-rp-text-muted">
-              {tr('Chưa mở lớp')}
+              {tr('Chưa khai giảng')}
             </span>
           );
         }
@@ -453,16 +457,11 @@ export default function AdminCohortConsolePanel({
       header: tr('Trạng thái'),
       alignment: 'center',
       compact: true,
-      flexWeight: 1.15,
-      minWidth: '132px',
-      maxWidth: '185px',
-      sortValue: (row) => (row.status === 'Draft' ? 'Chờ mở lớp' : row.lifecycle?.label || ''),
-      render: (row) => {
-        if (row.status === 'Draft') {
-          return <AdminStatusBadge tone="neutral" label={tr('Chờ mở lớp')} />;
-        }
-        return row.lifecycle.label ? <ClassStatusBadge lifecycle={row.lifecycle} /> : '—';
-      },
+      flexWeight: 1.2,
+      minWidth: '140px',
+      maxWidth: '190px',
+      sortValue: (row) => row.lifecycle?.label || '',
+      render: (row) => (row.lifecycle?.label ? <ClassStatusBadge lifecycle={row.lifecycle} /> : '—'),
     },
   ];
 
@@ -503,7 +502,7 @@ export default function AdminCohortConsolePanel({
                 onClear={() => setCohortSearch('')}
                 placeholder="Tìm lớp, cấp độ, Giáo viên…"
                 aria-label={tr('Tìm lớp học')}
-                className="w-full sm:w-[245px]"
+                className="w-full sm:min-w-[260px] sm:flex-1 sm:max-w-[360px]"
               />
 
               <CustomSelect
@@ -543,8 +542,7 @@ export default function AdminCohortConsolePanel({
               {hasFilters && (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="h-9"
+                  size="md"
                   icon={X}
                   onClick={resetFilters}
                 >
@@ -553,7 +551,6 @@ export default function AdminCohortConsolePanel({
               )}
             </>
           )}
-          <AdminCohortInvitationControls onRefresh={onRefresh} busy={busy} />
         </AdminToolbar>
       )}
 
@@ -565,7 +562,7 @@ export default function AdminCohortConsolePanel({
           description={
             hasAnyCohorts && hasFilters
               ? tr('Thử thay đổi bộ lọc cấp độ, giáo viên, trạng thái hoặc xóa từ khóa tìm kiếm.')
-              : tr('Tạo lớp nhóm và gửi lịch học cho Giáo viên xác nhận.')
+              : tr('Các lớp học nhóm sau khi tạo và phân công Giáo viên sẽ hiển thị tại đây.')
           }
           action={
             hasAnyCohorts && hasFilters ? (
@@ -585,7 +582,7 @@ export default function AdminCohortConsolePanel({
           rows={filteredCohorts}
           rowKey={(r) => r.id}
           itemLabel="lớp học"
-          minTableWidth="min-w-[820px]"
+          minTableWidth="min-w-[840px]"
           fillHeight={fillHeight}
           rowActions={(row) => (
             <AdminRowActions>
@@ -595,14 +592,23 @@ export default function AdminCohortConsolePanel({
                 tooltip="Xem chi tiết lớp"
                 onClick={() => setDetailCohortId(row.id)}
               />
+              {row.status !== 'Cancelled' && row.status !== 'Completed' && (
+                <AdminIconAction
+                  icon={FileArchive}
+                  tone="neutral"
+                  tooltip="Quản lý tài liệu chuẩn bị"
+                  onClick={() => setMaterialsCohort(row)}
+                />
+              )}
             </AdminRowActions>
           )}
         />
       )}
 
-      {/* Read-only Class & Enrollment Monitoring Drawer (synchronized with Mentor) */}
+      {/* Read-only Right-Side Class & Enrollment Monitoring Drawer (synchronized with Mentor) */}
       <CohortDetailDrawer
         mode="admin"
+        presentation="drawer"
         cohort={detailCohort}
         nowMs={nowMs}
         onClose={() => {
@@ -610,6 +616,14 @@ export default function AdminCohortConsolePanel({
           setSelectedLearnerCourse(null);
         }}
         onSelectLearner={(course) => setSelectedLearnerCourse(course)}
+      />
+
+      <CohortPreparationMaterialsModal
+        open={Boolean(materialsCohort)}
+        onClose={() => setMaterialsCohort(null)}
+        cohortId={materialsCohort?.id}
+        cohortName={materialsCohort?.name}
+        level={materialsCohort?.level}
       />
 
       <AdminLearnerProfileModal

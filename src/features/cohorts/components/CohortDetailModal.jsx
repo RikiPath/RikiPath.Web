@@ -381,7 +381,7 @@ export default function CohortDetailModal({
         size="xl"
         title={cohort.name}
         titleBadge={headerBadge}
-        description={<CohortHeaderFacts mentorName={cohort.mentorName} levelCode={levelCode} />}
+        description={<CohortHeaderFacts mentorName={cohort.mentorName} mentorAvatarUrl={cohort.mentorAvatarUrl} levelCode={levelCode} />}
         footer={renderFooter()}
       >
         <div className="flex flex-col gap-5">

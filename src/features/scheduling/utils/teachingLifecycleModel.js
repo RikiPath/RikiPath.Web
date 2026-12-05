@@ -8,10 +8,12 @@ import { parseUtcDate } from '@/utils/vnDateTime.js';
  * without leaking payment/database technical states (`Active`/`Ready`) into UI status pills.
  */
 export const CLASS_LIFECYCLE_STATUSES = Object.freeze([
-  { id: 'Recruiting', label: 'Lớp đang tuyển sinh', tone: 'info', dotClass: 'bg-rp-info' },
-  { id: 'Full', label: 'Lớp đã đủ sĩ số', tone: 'warning', dotClass: 'bg-rp-warning' },
-  { id: 'Open', label: 'Lớp đang mở', tone: 'brand', dotClass: 'bg-rp-brand' },
-  { id: 'Completed', label: 'Lớp đã hoàn thành', tone: 'success', dotClass: 'bg-rp-success' },
+  { id: 'Recruiting', label: 'Đang tuyển sinh', tone: 'info', dotClass: 'bg-rp-info' },
+  { id: 'Full', label: 'Đã đủ sĩ số', tone: 'warning', dotClass: 'bg-rp-warning' },
+  { id: 'Upcoming', label: 'Sắp khai giảng', tone: 'warning', dotClass: 'bg-rp-warning' },
+  { id: 'Teaching', label: 'Đang giảng dạy', tone: 'brand', dotClass: 'bg-rp-brand' },
+  { id: 'Completed', label: 'Đã hoàn thành', tone: 'success', dotClass: 'bg-rp-success' },
+  { id: 'Cancelled', label: 'Đã hủy lớp', tone: 'danger', dotClass: 'bg-rp-danger' },
 ]);
 
 const CLASS_DISPLAY_META_BY_ID = Object.freeze(
@@ -20,10 +22,8 @@ const CLASS_DISPLAY_META_BY_ID = Object.freeze(
 const CLASS_META_BY_ID = Object.freeze(
   {
     ...CLASS_DISPLAY_META_BY_ID,
-    Closed: { id: 'Closed', label: '', tone: 'neutral' },
-    Upcoming: { ...CLASS_DISPLAY_META_BY_ID.Open, id: 'Upcoming' },
-    Teaching: { ...CLASS_DISPLAY_META_BY_ID.Open, id: 'Teaching' },
-    Cancelled: { id: 'Cancelled', label: '', tone: 'danger' },
+    Closed: { id: 'Closed', label: '', tone: 'neutral', dotClass: 'bg-rp-text-muted' },
+    Open: { ...CLASS_DISPLAY_META_BY_ID.Teaching, id: 'Open' },
   }
 );
 
@@ -31,14 +31,39 @@ const CLASS_META_BY_ID = Object.freeze(
 export function resolveClassStatusPresentation({
   cohortStatus = '', confirmedEnrolledCount, enrolledCount = 0, capacity, maxLearners,
   enrollmentClosedAtUtc, isWorkspaceOpen, isEnrollmentWindowOpen,
+  totalSessions = 0, sessions = [], startsAt = null, nowMs = Date.now(),
 } = {}) {
   const status = String(cohortStatus).trim();
   if (status === 'Completed') return CLASS_META_BY_ID.Completed;
-  if (['Cancelled', 'Draft', 'Transferred'].includes(status)) return null;
+  if (status === 'Cancelled') return CLASS_META_BY_ID.Cancelled;
+  if (['Draft', 'Transferred'].includes(status)) return null;
   const count = Math.max(0, Number(confirmedEnrolledCount ?? enrolledCount) || 0);
   if (isWorkspaceOpen === true || (
     isWorkspaceOpen !== false && Boolean(enrollmentClosedAtUtc) && count > 0
-  )) return CLASS_META_BY_ID.Open;
+  )) {
+    const progress = computeClassProgress(sessions, totalSessions);
+    const list = Array.isArray(sessions) ? sessions : [];
+    const validSessions = list.filter(
+      (s) => s && !LIFECYCLE_CANCELLED_SESSION_STATUSES.has(String(s.status || '').trim()),
+    );
+    const hasLiveSession = validSessions.some(
+      (s) => s.lifecycleStatus != null
+        ? s.lifecycleStatus === 'InProgress'
+        : (s.isSessionLive === true || Boolean(s.sessionStartedAtUtc)),
+    );
+    const validStartTimes = validSessions
+      .map((s) => parseUtcDate(s.scheduledAt || s.startTime)?.getTime())
+      .filter((ms) => Number.isFinite(ms))
+      .sort((a, b) => a - b);
+    const fallbackStartMs = startsAt ? (parseUtcDate(startsAt)?.getTime() ?? NaN) : NaN;
+    const firstValidStartMs = validStartTimes.length > 0
+      ? validStartTimes[0]
+      : (list.length === 0 ? fallbackStartMs : NaN);
+    const teachingStarted = progress.completedSessions > 0
+      || hasLiveSession
+      || (!validSessions.some((s) => s.lifecycleStatus != null) && Number.isFinite(firstValidStartMs) && firstValidStartMs <= nowMs);
+    return teachingStarted ? CLASS_META_BY_ID.Teaching : CLASS_META_BY_ID.Upcoming;
+  }
   // Closed without a ready workspace is an internal reconciliation state, not recruiting/open.
   if (enrollmentClosedAtUtc || isEnrollmentWindowOpen === false) return null;
   if (isEnrollmentWindowOpen !== true && !['Published', 'Recruiting', 'Full'].includes(status)) return null;
@@ -91,7 +116,7 @@ export function resolveContextualClassBadge(lifecycle, { context = 'management' 
   if (!lifecycle) return null;
   const id = Object.prototype.hasOwnProperty.call(lifecycle, 'displayId') ? lifecycle.displayId : lifecycle.id;
   if (context === 'learner-enrolled') {
-    if (id === 'Open') return null;
+    if (id === 'Open' || id === 'Upcoming' || id === 'Teaching') return null;
     if (id === 'Full') return CLASS_DISPLAY_META_BY_ID.Recruiting;
   }
   return CLASS_LIFECYCLE_STATUSES.find((status) => status.id === id) || null;

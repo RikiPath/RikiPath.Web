@@ -62,7 +62,7 @@ function normalizeKey(key) {
 function defaultSemanticProfile(col, { isAction, isLeadingUtility, isPrimaryAnchor, isTrailingContent }) {
   if (isAction) {
     return {
-      minWidth: '104px',
+      minWidth: '112px',
       maxWidth: undefined,
       preferredWidth: '1%',
       flexWeight: 0,

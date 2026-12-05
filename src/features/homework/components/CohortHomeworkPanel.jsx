@@ -89,13 +89,13 @@ export default function CohortHomeworkPanel({
   const showAssign = isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign);
   const assignButton = showAssign ? (
     canAssign ? (
-      <Button variant="primary" size="sm" icon={Plus} disabled={busy} onClick={() => setCreateOpen(true)}>
+      <Button variant="primary" size="md" icon={Plus} disabled={busy} onClick={() => setCreateOpen(true)}>
         {tr('Giao bài tập')}
       </Button>
     ) : (
       <Tooltip content={tr(assignBlockedReason || 'Bạn có thể giao bài tập khi lớp chính thức mở.')}>
         <span className="inline-flex">
-          <Button variant="primary" size="sm" icon={Plus} disabled>{tr('Giao bài tập')}</Button>
+          <Button variant="primary" size="md" icon={Plus} disabled>{tr('Giao bài tập')}</Button>
         </span>
       </Tooltip>
     )
@@ -103,7 +103,7 @@ export default function CohortHomeworkPanel({
 
   const kindTabs = (
     <SegmentedControl
-      size="sm"
+      size="md"
       value={kind}
       onChange={setKind}
       label={tr('Loại bài')}
@@ -114,7 +114,6 @@ export default function CohortHomeworkPanel({
   if (kind === 'quiz') {
     return (
       <div className="space-y-3">
-        {kindTabs}
         <ClassQuizPanel
           role={role}
           cohortId={cohortId}
@@ -122,6 +121,7 @@ export default function CohortHomeworkPanel({
           learners={activeLearners}
           canAssign={canAssign && !isClassCompleted}
           dense={dense}
+          topLeft={kindTabs}
           focusAssignmentId={searchParams.get('quizAssignmentId')}
           focusQuizId={searchParams.get('quizId')}
         />
@@ -131,8 +131,17 @@ export default function CohortHomeworkPanel({
 
   return (
     <div className="space-y-3">
-      {kindTabs}
-      {renderToolbar ? renderToolbar(assignButton) : assignButton && <div className="flex justify-end">{assignButton}</div>}
+      {renderToolbar ? (
+        <>
+          {kindTabs}
+          {renderToolbar(assignButton)}
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {kindTabs}
+          {assignButton && <div className="sm:ml-auto">{assignButton}</div>}
+        </div>
+      )}
 
       {isMentor && !canAssign && !hideDisabledAssign && Boolean(cohortId) && items.length > 0 && (
         <Banner tone="info" title={tr(assignBlockedTitle || 'Chưa thể giao bài tập')}>
