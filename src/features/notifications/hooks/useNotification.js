@@ -149,6 +149,9 @@ export function useMarkAsReadMutation() {
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
+            if (shared?.connection?.state !== signalR.HubConnectionState.Connected) {
+                queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+            }
         },
     });
 }
@@ -185,6 +188,9 @@ export function useMarkAsUnreadMutation() {
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
+            if (shared?.connection?.state !== signalR.HubConnectionState.Connected) {
+                queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+            }
         },
     });
 }
@@ -209,6 +215,9 @@ export function useMarkAllAsReadMutation() {
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
+            if (shared?.connection?.state !== signalR.HubConnectionState.Connected) {
+                queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+            }
         },
     });
 }

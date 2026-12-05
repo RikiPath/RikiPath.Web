@@ -2029,13 +2029,13 @@ aside[data-collapsed='true'] .rp-sidebar-scroll::-webkit-scrollbar { display: no
   }
 
   .rp-table-fill-card {
-    flex: 1 1 0%;
+    flex: 0 1 auto;
     min-height: 0;
     max-height: 100%;
   }
 
   .rp-table-fill-body {
-    flex: 1 1 0%;
+    flex: 0 1 auto;
     min-height: 0;
     max-height: none;
   }

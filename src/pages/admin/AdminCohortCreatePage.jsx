@@ -2,15 +2,17 @@ import { CalendarPlus } from 'lucide-react';
 import { AdminShell } from '@/layouts';
 import AdminPageHeader from '@/features/admin/components/AdminPageHeader.jsx';
 import { AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
-import AdminCohortInvitationControls from '@/features/cohorts/components/AdminCohortInvitationControls.jsx';
+import AdminCohortAssignmentWorkspace from '@/features/cohorts/components/AdminCohortAssignmentWorkspace.jsx';
 import { useLocale } from '@/locales/locale.js';
 
 export default function AdminCohortCreatePage() {
   const { tr } = useLocale();
-  return <AdminShell breadcrumb={tr('Tạo lịch & lớp học')}>
-    <AdminWorkspace>
-      <AdminPageHeader icon={CalendarPlus} title="Tạo lịch & lớp học" />
-      <AdminCohortInvitationControls standalone />
-    </AdminWorkspace>
-  </AdminShell>;
+  return (
+    <AdminShell breadcrumb={tr('Phân công lớp học')}>
+      <AdminWorkspace viewportLocked>
+        <AdminPageHeader icon={CalendarPlus} title="Phân công lớp học" />
+        <AdminCohortAssignmentWorkspace />
+      </AdminWorkspace>
+    </AdminShell>
+  );
 }

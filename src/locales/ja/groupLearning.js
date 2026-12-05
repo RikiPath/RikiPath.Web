@@ -1051,6 +1051,7 @@ export const jaGroupLearning = {
   '+{0} giữ chỗ': '確保席 +{0}',
   'Đã ghi danh: {0}/{1} học viên': '登録済み：{0}/{1}名',
   'Chờ mở lớp': '開講待ち',
+  'Đã hủy lớp': 'クラス中止',
   'Không có lớp học nào khớp bộ lọc': '条件に一致するクラスはありません',
   'Chưa có lớp học nào': 'クラスはまだありません',
   'Thử thay đổi bộ lọc cấp độ, giáo viên, trạng thái hoặc xóa từ khóa tìm kiếm.': 'レベル、教師、状態の絞り込みを変えるか、検索キーワードを消してください。',

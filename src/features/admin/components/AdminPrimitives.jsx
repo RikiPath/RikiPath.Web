@@ -176,14 +176,13 @@ export function AdminDataTable({
   paginationVariant = 'admin',
   ...props
 }) {
-  const resolvedScrollClass = scrollClassName ?? (fillHeight ? 'max-h-[clamp(260px,68vh,740px)] rp-table-fill-body' : 'max-h-[clamp(260px,58vh,620px)]');
   return (
     <DataTable
       actionsHeader={actionsHeader}
       alwaysShowPagination={alwaysShowPagination}
       stickyHeader={stickyHeader}
       fillHeight={fillHeight}
-      scrollClassName={resolvedScrollClass}
+      scrollClassName={scrollClassName}
       density={density}
       paginationVariant={paginationVariant}
       {...props}
