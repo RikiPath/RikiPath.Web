@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { ArrowLeft, BookOpenText, HelpCircle, Mic, RotateCcw, Square, Ticket } from 'lucide-react';
+import { ArrowLeft, BookOpenText, Download, HelpCircle, Mic, RotateCcw, Square, Ticket } from 'lucide-react';
 import {
-  Badge,
   Banner,
   Button,
   Card,
   CustomSelect,
   PageContainer,
   Popover,
-  Collapsible,
+  Textarea,
 } from '@/components/ui';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
 import Icon from '@/components/ui/Icon.jsx';
@@ -21,6 +20,7 @@ import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx';
 import PronunciationFeedback from '@/features/speaking/PronunciationFeedback.jsx';
 import { useSpeakingGrading } from '@/features/speaking/hooks/useSpeechToText.js';
+import { japaneseToRomaji } from '@/features/speaking/utils/japaneseRomaji.js';
 import { useLocale } from '@/locales/locale.js';
 
 import { speakingLessons } from './productionPracticeLessons.js';
@@ -35,9 +35,13 @@ export default function SpeakingPracticePage() {
   const { tr, trf } = useLocale();
   const { pathname, state } = useLocation();
   const topicPractice = state?.topicPractice?.text ? state.topicPractice : null;
-  const [showReading, setShowReading] = useState(false);
   const [lessonIndex, setLessonIndex] = useState(topicPractice ? -1 : 0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [practiceText, setPracticeText] = useState((topicPractice || speakingLessons[0]).text);
+  const [romaji, setRomaji] = useState('');
+  const [romajiSource, setRomajiSource] = useState('');
+  const [romajiLoading, setRomajiLoading] = useState(false);
+  const [romajiError, setRomajiError] = useState(false);
   const lesson = lessonIndex === -1 && topicPractice ? topicPractice : speakingLessons[lessonIndex] || speakingLessons[0];
 
   const studyAccess = useStudyAccess();
@@ -51,18 +55,38 @@ export default function SpeakingPracticePage() {
   const {
     isListening,
     transcript,
-    interimTranscript,
-    fullText,
+    transcriptionLoading,
+    transcriptionError,
     loading,
     error,
     startListening,
     stopListening,
     resetTranscript,
     audioFile,
+    transcribeRecording,
     grading,
     submissionId,
     gradeRecording,
   } = useSpeakingGrading();
+
+  useEffect(() => {
+    let active = true;
+    if (!practiceText.trim()) return () => { active = false; };
+    const timer = setTimeout(async () => {
+      setRomajiSource(practiceText);
+      setRomajiError(false);
+      setRomajiLoading(true);
+      try {
+        const converted = await japaneseToRomaji(practiceText);
+        if (active) setRomaji(converted);
+      } catch {
+        if (active) setRomajiError(true);
+      } finally {
+        if (active) setRomajiLoading(false);
+      }
+    }, 350);
+    return () => { active = false; clearTimeout(timer); };
+  }, [practiceText]);
 
   useEffect(() => {
     if (!isListening) return undefined;
@@ -85,7 +109,6 @@ export default function SpeakingPracticePage() {
     if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
   }, [audioPreviewUrl]);
 
-  const hasText = Boolean(fullText || transcript || interimTranscript);
   const isQuotaError = Boolean(
     error &&
       typeof error === 'object' &&
@@ -110,9 +133,9 @@ export default function SpeakingPracticePage() {
 
   const lessonOptions = speakingLessons.map((item, index) => ({
     value: String(index),
-    label: `${item.level} · ${tr(item.title)}`,
+    label: tr(item.title),
   }));
-  if (topicPractice) lessonOptions.unshift({ value: '-1', label: `${topicPractice.level} · ${topicPractice.title}` });
+  if (topicPractice) lessonOptions.unshift({ value: '-1', label: topicPractice.title });
 
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Luyện nói')}>
@@ -125,9 +148,8 @@ export default function SpeakingPracticePage() {
           icon="speaking"
           tone="mint"
           className="mb-4"
-          eyebrow="JLPT N5 – N2"
           title={tr('Luyện nói tiếng Nhật')}
-          description={tr('Thu âm câu mẫu để nghe lại và nhận bản chép lời cùng nhận xét phát âm.')}
+          description={tr('Dán đoạn tiếng Nhật, xem Romaji, thu âm rồi nghe lại, nhận bản chép lời và góp ý phát âm.')}
           actions={
             <ControlGroup>
               <Button as={Link} to="/learning-topics/?practice=speaking" variant="secondary" size="md" icon={BookOpenText}>
@@ -141,8 +163,9 @@ export default function SpeakingPracticePage() {
                   disabled={loading || isListening}
                   onChange={(next) => {
                     resetTranscript();
-                    setShowReading(false);
                     setLessonIndex(Number(next));
+                    const selected = Number(next) === -1 ? topicPractice : speakingLessons[Number(next)];
+                    setPracticeText(selected?.text || '');
                   }}
                   options={lessonOptions}
                 />
@@ -171,9 +194,9 @@ export default function SpeakingPracticePage() {
                 <div className="w-72 space-y-3 p-1 text-xs">
                   <p className="font-semibold text-rp-text">{tr('Cách luyện hiệu quả')}</p>
                   <ol className="space-y-2 text-rp-text-2">
-                    <li>1. {tr('Đọc câu mẫu và mở cách đọc kana nếu cần.')}</li>
+                    <li>1. {tr('Dán đoạn tiếng Nhật bạn muốn luyện và xem cách đọc Romaji.')}</li>
                     <li>2. {tr('Bấm Bắt đầu nói và đọc trọn câu ở tốc độ tự nhiên.')}</li>
-                    <li>3. {tr('Nghe lại bản thu âm rồi chọn Chấm bài bằng AI.')}</li>
+                    <li>3. {tr('Nghe lại, tải bản ghi, xem lời AWS hoặc chọn Chấm bài bằng AI.')}</li>
                   </ol>
                   <p className="border-t border-rp-line pt-2 text-rp-text-muted">
                     {tr('Luyện trong không gian yên tĩnh để hệ thống nhận dạng chính xác hơn.')}
@@ -209,39 +232,33 @@ export default function SpeakingPracticePage() {
                 <Icon name="record_voice_over" className="text-[19px] text-rp-brand-strong" />
                 {tr('Đọc theo câu mẫu')}
               </h2>
-              <Badge tone="neutral" size="sm" icon={false}>
-                {lesson.level}
-              </Badge>
             </div>
 
             <div className="px-5 py-6 sm:px-6">
-              <p className="text-xs font-medium text-rp-text-muted">{tr('Câu cần đọc')}</p>
-              <p
+              <Textarea
+                id="speaking-practice-text"
+                label={tr('Đoạn tiếng Nhật cần đọc')}
                 lang="ja"
-                className="mt-3 break-words font-['Noto_Sans_JP',sans-serif] text-2xl font-medium leading-[1.8] tracking-wide text-rp-text sm:text-[28px]"
-              >
-                {lesson.text}
+                rows={3}
+                maxLength={500}
+                value={practiceText}
+                disabled={isListening || loading || Boolean(audioFile)}
+                onChange={(event) => setPracticeText(event.target.value)}
+                placeholder={tr('Dán hoặc nhập đoạn tiếng Nhật bạn muốn luyện đọc…')}
+                aria-describedby="speaking-practice-text-help"
+              />
+              <p id="speaking-practice-text-help" className="mt-2 text-xs text-rp-text-muted">
+                {tr('Tối đa 500 ký tự; bản ghi tối đa 30 giây. Xóa bản ghi để sửa đoạn đọc.')}
               </p>
-              <p className="mt-2.5 text-sm leading-6 text-rp-text-muted">{tr(lesson.meaning)}</p>
-
-              <button
-                type="button"
-                aria-expanded={showReading}
-                aria-controls="sentence-reading"
-                onClick={() => setShowReading((current) => !current)}
-                className="rp-focus mt-3 inline-flex items-center gap-1 rounded text-xs font-medium text-rp-brand-strong hover:text-rp-brand-deep"
-              >
-                {showReading ? tr('Ẩn cách đọc') : tr('Hiện cách đọc')}
-                <Icon name="expand_more" className="rp-disclosure-chevron text-[17px]" />
-              </button>
-
-              <Collapsible open={showReading} id="sentence-reading" innerClassName="pt-3">
-                <div className="rounded-xl border border-rp-line bg-white px-4 py-3">
-                  <p lang="ja" className="font-['Noto_Sans_JP',sans-serif] text-sm leading-7 text-rp-brand-strong">
-                    {lesson.reading}
-                  </p>
-                </div>
-              </Collapsible>
+              {practiceText === lesson.text && (
+                <p className="mt-3 text-sm text-rp-text-muted">{tr(lesson.meaning)}</p>
+              )}
+              <div className="mt-4 rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3" aria-live="polite">
+                <p className="text-xs font-semibold text-rp-text-muted">Romaji</p>
+                <p lang="ja-Latn" className="mt-1 whitespace-pre-wrap break-words text-base leading-7 text-rp-brand-strong">
+                  {!practiceText.trim() ? '—' : romajiSource !== practiceText || romajiLoading ? tr('Đang chuyển sang Romaji…') : romajiError ? tr('Chưa chuyển được Romaji. Hãy thử nhập lại đoạn văn.') : romaji || '—'}
+                </p>
+              </div>
             </div>
 
             <div className="border-y border-rp-line bg-white px-5 py-4 sm:px-6">
@@ -278,7 +295,7 @@ export default function SpeakingPracticePage() {
                   type="button"
                   variant={isListening ? 'danger' : 'primary'}
                   onClick={handleToggleListening}
-                  disabled={loading && !isListening}
+                  disabled={(loading && !isListening) || (!isListening && (!/[぀-ヿ㐀-鿿]/u.test(practiceText) || practiceText.length > 500))}
                   loading={loading && !isListening}
                   aria-pressed={isListening}
                   icon={isListening ? Square : Mic}
@@ -293,45 +310,35 @@ export default function SpeakingPracticePage() {
                 <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3">
                   <p className="mb-1.5 text-xs font-medium text-rp-text-muted">{tr('Nghe lại bản thu âm')}</p>
                   <audio controls src={audioPreviewUrl} className="h-9 w-full" />
+                  <Button as="a" href={audioPreviewUrl} download="rikipath-speaking.wav" variant="secondary" size="sm" icon={Download} className="mt-3">
+                    {tr('Tải bản ghi WAV')}
+                  </Button>
                 </div>
               )}
 
               <div>
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-rp-text">{tr('Bản chép lời nhận dạng')}</h3>
-                  {isListening && (
-                    <Badge tone="brand" size="sm" icon={false}>
-                      {tr('Đang nghe')}
-                    </Badge>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-rp-text">{tr('Bản chép lời từ AWS')}</h3>
+                  {audioFile && (
+                    <Button type="button" variant="secondary" size="sm" onClick={transcribeRecording} disabled={transcriptionLoading || loading} loading={transcriptionLoading}>
+                      {transcriptionLoading ? tr('AWS đang nhận dạng…') : tr('Chuyển bản ghi thành chữ')}
+                    </Button>
                   )}
                 </div>
-
-                <div
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="min-h-[84px] rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3"
-                >
-                  {hasText ? (
-                    <p lang="ja" className="whitespace-pre-wrap break-words font-['Noto_Sans_JP',sans-serif] text-lg leading-8 text-rp-text">
-                      <span>{transcript}</span>
-                      {interimTranscript && (
-                        <span className="text-rp-brand-strong">
-                          {transcript ? ' ' : ''}
-                          {interimTranscript}
-                        </span>
-                      )}
-                      {!transcript && !interimTranscript && fullText}
-                    </p>
+                <div aria-live="polite" className="min-h-[84px] rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3">
+                  {transcript ? (
+                    <p lang="ja" className="whitespace-pre-wrap break-words font-['Noto_Sans_JP',sans-serif] text-lg leading-8 text-rp-text">{transcript}</p>
                   ) : (
                     <p className="text-xs leading-6 text-rp-text-muted">
-                      {isListening
-                        ? tr('Hãy đọc câu mẫu rồi nhấn Dừng nói.')
-                        : audioFile
-                          ? tr('Đã thu âm xong. Bấm Chấm bài bằng AI để nhận bản chép lời và góp ý phát âm.')
-                          : tr('Nhấn “Bắt đầu nói” để thu âm câu luyện của bạn.')}
+                      {audioFile ? tr('Bấm chuyển bản ghi thành chữ để so sánh với đoạn gốc và nghe lại chỗ cần sửa.') : tr('Bản chép lời sẽ có sau khi bạn thu âm và yêu cầu AWS nhận dạng.')}
                     </p>
                   )}
                 </div>
+                {transcriptionError && (
+                  <Banner tone="danger" className="mt-3">
+                    {typeof transcriptionError === 'string' ? transcriptionError : formatApiError(transcriptionError, tr('AWS chưa nhận dạng được bản ghi.'))}
+                  </Banner>
+                )}
               </div>
 
               {errorMessage && (
@@ -364,7 +371,7 @@ export default function SpeakingPracticePage() {
                     variant="secondary"
                     size="md"
                     onClick={resetTranscript}
-                    disabled={loading || isListening || (!hasText && !audioFile && !grading)}
+                    disabled={loading || isListening || transcriptionLoading || (!audioFile && !grading)}
                     icon={RotateCcw}
                   >
                     {tr('Xóa và luyện lại')}
@@ -375,8 +382,8 @@ export default function SpeakingPracticePage() {
                       type="button"
                       variant="primary"
                       size="md"
-                      disabled={loading || isListening}
-                      onClick={() => gradeRecording(lesson.text, lesson.level)}
+                      disabled={loading || isListening || !/[぀-ヿ㐀-鿿]/u.test(practiceText)}
+                      onClick={() => gradeRecording(practiceText, lesson.level)}
                     >
                       {loading ? tr('Đang chấm…') : trf('Chấm bài nói · {0} lượt AI', { 0: speakingCost })}
                     </Button>

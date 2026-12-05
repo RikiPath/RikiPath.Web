@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getPracticeLevelId, gradeSpeaking } from '@/features/practice/api/practiceGradingApi.js';
-import { createSpeechStreamingSession } from '@/features/speaking/api/speechApi.js';
+import { cleanSpeakingAudio, createSpeechStreamingSession, transcribeSpeakingAudio } from '@/features/speaking/api/speechApi.js';
 import { encodeAudioEvent, decodeEventStream, Pcm16Resampler, TranscribeTranscript } from '@/features/speaking/utils/transcribeEventStream.js';
 import { notify } from '@/components/ui/feedbackStore.js';
 import { translateText } from '@/locales/locale.js';
@@ -22,6 +22,9 @@ function describeMicrophoneError(err, fallback = 'Không thể bắt đầu thu 
   }
   return err?.message || translateText(fallback);
 }
+
+const NO_SPEECH_MESSAGE = 'Chúng tôi không thể nhận dạng được giọng nói của bạn.';
+const hasJapaneseScript = (text) => /[぀-ヿ㐀-鿿]/u.test(text);
 
 const workletSource = `
 class RikiPathPcmCapture extends AudioWorkletProcessor {
@@ -91,7 +94,7 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
 
   const releaseAudio = useCallback((session) => {
     session.node?.disconnect(); session.source?.disconnect();
-    session.stream?.getTracks().forEach(track => track.stop());
+    if (session.ownsStream) session.stream?.getTracks().forEach(track => track.stop());
     if (session.context && session.context.state !== 'closed') void session.context.close().catch(() => {});
     clearTimeout(session.maxTimer);
   }, []);
@@ -126,24 +129,40 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
       session.drainTimer = setTimeout(() => close(session), 5000);
     });
     if (generation.current === session.generation) {
-      callback.current?.(finalized.current);
+      const recognized = session.lastDisplay?.startsWith(finalized.current)
+        ? session.lastDisplay : finalized.current;
       setInterimTranscript(''); setLoading(false);
+      if (!hasJapaneseScript(recognized || '')) {
+        console.warn('Amazon Transcribe returned no Japanese text', {
+          receivedTranscriptEvents: session.receivedTranscriptEvents || 0,
+          audioChunksSent: session.audioChunksSent || 0,
+        });
+        finalized.current = '';
+        setTranscript('');
+        setError(translateText(NO_SPEECH_MESSAGE));
+        return '';
+      }
+      finalized.current = recognized;
+      setTranscript(recognized);
+      callback.current?.(recognized);
+      return recognized;
     }
+    return '';
   }, [releaseAudio, close]);
 
-  const startListening = useCallback(async () => {
-    if (active.current) return;
+  const startListening = useCallback(async (providedStream = null) => {
+    if (active.current) return false;
     const current = ++generation.current;
-    const session = { generation: current, prefix: finalized.current, results: new TranscribeTranscript(), stopping: false };
+    const session = { generation: current, prefix: finalized.current, results: new TranscribeTranscript(), stopping: false, ownsStream: !providedStream, lastDisplay: '' };
     active.current = session; setLoading(true); setError(null);
     try {
       if (language !== 'ja-JP') throw new Error('Phiên này chỉ hỗ trợ nhận dạng tiếng Nhật.');
       if (!window.isSecureContext) throw new Error('Micro bị chặn vì trang chưa dùng kết nối bảo mật (HTTPS). Hãy mở RikiPath bằng địa chỉ HTTPS rồi thử lại.');
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw new Error('Trình duyệt này không thu được âm thanh cho bài luyện nói.');
-      session.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-      if (generation.current !== current || active.current !== session) { close(session); return; }
+      session.stream = providedStream ?? await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      if (generation.current !== current || active.current !== session) { close(session); return false; }
       const config = await createSpeechStreamingSession();
-      if (generation.current !== current || active.current !== session) { close(session); return; }
+      if (generation.current !== current || active.current !== session) { close(session); return false; }
       if (config.provider !== 'AmazonTranscribe' || config.language !== language || config.mediaEncoding !== 'pcm' || config.sampleRate !== 16000) throw new Error('Cấu hình nhận dạng từ máy chủ không tương thích.');
       const endpoint = new URL(config.webSocketUrl);
       if (endpoint.protocol !== 'wss:' || !/^transcribestreaming\.[a-z0-9-]+\.amazonaws\.com$/.test(endpoint.hostname)) throw new Error('Địa chỉ nhận dạng không hợp lệ.');
@@ -155,10 +174,12 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
           for (const message of decodeEventStream(event.data)) {
             if (message.headers[':message-type'] === 'exception') throw new Error('Dịch vụ nhận dạng giọng nói đã từ chối phiên này. Hãy thử lại.');
             if (message.headers[':event-type'] !== 'TranscriptEvent') continue;
+            session.receivedTranscriptEvents = (session.receivedTranscriptEvents || 0) + 1;
             const next = session.results.apply(message.payload);
             const full = [session.prefix, next.transcript].filter(Boolean).join(' ');
+            session.lastDisplay = [full, next.interimTranscript].filter(Boolean).join(' ');
             finalized.current = full; setTranscript(full); setInterimTranscript(next.interimTranscript);
-            callback.current?.([full, next.interimTranscript].filter(Boolean).join(' '));
+            if (hasJapaneseScript(session.lastDisplay)) callback.current?.(session.lastDisplay);
           }
         } catch (err) { setError(err.message); close(session); setIsListening(false); setLoading(false); }
       };
@@ -166,7 +187,7 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
         const wasActive = active.current === session, expected = session.stopping;
         close(session);
         if (wasActive) {
-          callback.current?.(finalized.current);
+          if (hasJapaneseScript(finalized.current)) callback.current?.(finalized.current);
           setIsListening(false); setLoading(false); setInterimTranscript('');
           if (!expected) setError('Kết nối nhận dạng đã ngắt. Bạn có thể nói tiếp bằng phiên mới.');
         }
@@ -184,7 +205,7 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
       await session.context.resume();
       const moduleUrl = URL.createObjectURL(new Blob([workletSource], { type: 'application/javascript' }));
       try { await session.context.audioWorklet.addModule(moduleUrl); } finally { URL.revokeObjectURL(moduleUrl); }
-      if (active.current !== session) return;
+      if (active.current !== session) return false;
       const resampler = new Pcm16Resampler(session.context.sampleRate, config.sampleRate);
       session.source = session.context.createMediaStreamSource(session.stream);
       session.node = new AudioWorkletNode(session.context, 'rikipath-pcm-capture', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
@@ -193,17 +214,23 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
         if (session.inputEnded || socket.readyState !== WebSocket.OPEN) return;
         if (socket.bufferedAmount > 1024 * 1024) { setError('Mạng không theo kịp âm thanh. Hãy thử lại.'); close(session); setIsListening(false); setLoading(false); return; }
         const pcm = resampler.encode(event.data);
-        if (pcm.length) socket.send(encodeAudioEvent(pcm));
+        if (pcm.length) {
+          session.audioChunksSent = (session.audioChunksSent || 0) + 1;
+          socket.send(encodeAudioEvent(pcm));
+        }
       };
       session.source.connect(session.node); session.node.connect(session.context.destination);
       session.maxTimer = setTimeout(() => { void stopListening(); }, 5 * 60 * 1000);
       setIsListening(true);
+      return true;
     } catch (err) {
       close(session);
       if (generation.current === current) {
         setError(describeMicrophoneError(err, 'Không thể bắt đầu nhận dạng.'));
         setIsListening(false);
       }
+      if (providedStream) throw err;
+      return false;
     } finally { if (generation.current === current) setLoading(false); }
   }, [language, close, stopListening]);
 
@@ -219,6 +246,8 @@ export function useSpeakingGrading() {
   const queryClient = useQueryClient();
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
+  const [transcriptionLoading, setTranscriptionLoading] = useState(false);
+  const [transcriptionError, setTranscriptionError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
@@ -228,6 +257,7 @@ export function useSpeakingGrading() {
   const recording = useRef(null);
   const recordingTimer = useRef(null);
   const mounted = useRef(true);
+  const generation = useRef(0);
 
   const stopListening = useCallback(() => {
     const current = recording.current;
@@ -240,9 +270,11 @@ export function useSpeakingGrading() {
 
   const startListening = useCallback(async () => {
     if (recording.current) return;
+    generation.current += 1;
     setLoading(true);
     setError(null);
     setTranscript('');
+    setTranscriptionError(null);
     setAudioFile(null);
     setGrading(null);
     setSubmissionId(null);
@@ -250,7 +282,9 @@ export function useSpeakingGrading() {
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
         throw new Error(translateText('Trình duyệt chưa hỗ trợ thu âm.'));
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      } });
       if (!mounted.current) {
         stream.getTracks().forEach(track => track.stop());
         return;
@@ -259,24 +293,27 @@ export function useSpeakingGrading() {
       if (!mimeType) throw new Error(translateText('Trình duyệt chưa hỗ trợ định dạng thu âm của hệ thống.'));
       const recorder = new MediaRecorder(stream, { mimeType });
       const chunks = [];
-      recorder.ondataavailable = event => {
-        if (event.data.size) chunks.push(event.data);
-      };
+      const currentGeneration = generation.current;
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onstop = async () => {
         stream.getTracks().forEach(track => track.stop());
         clearTimeout(recordingTimer.current);
         recording.current = null;
-        if (!mounted.current) return;
+        if (!mounted.current || generation.current !== currentGeneration) return;
         setIsListening(false);
         try {
           const captured = new Blob(chunks, { type: recorder.mimeType });
           if (!captured.size) throw new Error('Bản thu âm trống. Vui lòng thử lại.');
-          const file = await toAzureWav(captured);
-          if (mounted.current) setAudioFile(file);
+          const wav = await toAzureWav(captured);
+          let replayFile = wav;
+          try { replayFile = await cleanSpeakingAudio(wav); }
+          catch { /* Keep the original recording available when cleaning fails. */ }
+          if (mounted.current && generation.current === currentGeneration) setAudioFile(replayFile);
         } catch (err) {
-          if (mounted.current) setError(describeMicrophoneError(err, 'Không thể chuyển bản thu sang WAV.'));
+          if (mounted.current && generation.current === currentGeneration)
+            setError(describeMicrophoneError(err, 'Không thể chuyển bản thu sang WAV.'));
         } finally {
-          if (mounted.current) setLoading(false);
+          if (mounted.current && generation.current === currentGeneration) setLoading(false);
         }
       };
       recording.current = recorder;
@@ -292,8 +329,31 @@ export function useSpeakingGrading() {
     }
   }, [stopListening]);
 
+  async function transcribeRecording() {
+    if (!audioFile || transcriptionLoading) return;
+    const currentGeneration = generation.current;
+    setTranscriptionLoading(true);
+    setTranscriptionError(null);
+    try {
+      const result = await transcribeSpeakingAudio(audioFile);
+      if (!mounted.current || generation.current !== currentGeneration) return;
+      const recognized = result?.text?.trim() || '';
+      if (!hasJapaneseScript(recognized)) {
+        setTranscript('');
+        setTranscriptionError(translateText(NO_SPEECH_MESSAGE));
+      } else {
+        setTranscript(recognized);
+      }
+    } catch (err) {
+      if (mounted.current && generation.current === currentGeneration) setTranscriptionError(err);
+    } finally {
+      if (mounted.current && generation.current === currentGeneration) setTranscriptionLoading(false);
+    }
+  }
+
   async function gradeRecording(referenceText, levelCode) {
-    if (!audioFile || gradingInProgress.current) return;
+    if (!audioFile || !hasJapaneseScript(referenceText) || gradingInProgress.current) return;
+    const currentGeneration = generation.current;
     gradingInProgress.current = true;
     setLoading(true);
     setError(null);
@@ -302,11 +362,10 @@ export function useSpeakingGrading() {
     try {
       const levelId = await getPracticeLevelId(levelCode);
       const result = await gradeSpeaking(audioFile, levelId, undefined, referenceText);
-      if (!mounted.current) {
+      if (!mounted.current || generation.current !== currentGeneration) {
         notify.dismiss(toastKey);
         return;
       }
-      setTranscript(result?.transcript ?? '');
       setGrading(result?.grading ?? null);
       setSubmissionId(result?.submissionId ?? null);
       if (result?.grading) {
@@ -317,17 +376,20 @@ export function useSpeakingGrading() {
         notify.warning(translateText('Chưa chấm được bài nói'), note, { key: toastKey, replace: true });
       }
     } catch (err) {
-      if (mounted.current) setError(err);
+      if (mounted.current && generation.current === currentGeneration) setError(err);
       notify.apiError(err, translateText('Chưa chấm được bài nói'), { key: toastKey, replace: true });
     } finally {
       gradingInProgress.current = false;
-      if (mounted.current) setLoading(false);
+      if (mounted.current && generation.current === currentGeneration) setLoading(false);
       void queryClient.invalidateQueries({ queryKey: ['study-subscription'] });
     }
   }
 
   const resetTranscript = useCallback(() => {
+    generation.current += 1;
     setTranscript('');
+    setTranscriptionError(null);
+    setTranscriptionLoading(false);
     setAudioFile(null);
     setGrading(null);
     setSubmissionId(null);
@@ -338,6 +400,7 @@ export function useSpeakingGrading() {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      generation.current += 1;
       clearTimeout(recordingTimer.current);
       const recorder = recording.current;
       if (recorder?.state === 'recording') {
@@ -349,6 +412,7 @@ export function useSpeakingGrading() {
     };
   }, []);
 
-  return { isListening, transcript, interimTranscript: '', fullText: transcript,
-    loading, error, audioFile, grading, submissionId, gradeRecording, startListening, stopListening, resetTranscript };
+  return { isListening, transcript, transcriptionLoading, transcriptionError,
+    loading, error, audioFile, grading, submissionId,
+    gradeRecording, transcribeRecording, startListening, stopListening, resetTranscript };
 }

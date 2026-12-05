@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Badge, EmptyState, Tooltip, cx } from '@/components/ui';
 import {
   COMPARE_SERIES_COLORS,
@@ -61,8 +61,8 @@ function buildRadarFrame(axes) {
   const maxY = Math.max(...axes.map((a) => a.y * RADIUS));
   const hasBottomSpoke = axes.some((a) => a.y > 0.9);
   const sidePad = 100;
-  const topPad = 36;
-  const bottomPad = hasBottomSpoke ? 34 : 30;
+  const topPad = 48;
+  const bottomPad = hasBottomSpoke ? 56 : 48;
   const vbX = -(maxAbsX + sidePad);
   const vbW = (maxAbsX + sidePad) * 2;
   const vbY = minY - topPad;
@@ -74,7 +74,7 @@ function polygonString(points) {
   return points.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }
 
-function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeCode, onHoverAxis }) {
+function ScoreSeries({ axes, scores, color, fillId, isBaseline, animate = false, activeCode, onHoverAxis }) {
   const marks = axes.map((axis) => {
     const score = scores?.[axis.code];
     const pct = skillPercentNumber(score);
@@ -94,8 +94,7 @@ function ScoreSeries({ axes, scores, color, isBaseline, animate = false, activeC
       {activeMarks.length >= 3 ? (
         <polygon
           points={polygonString(activeMarks)}
-          fill={color}
-          fillOpacity={isBaseline ? '0.14' : '0.20'}
+          fill={`url(#${fillId})`}
           strokeDasharray={isBaseline ? '6 3.5' : undefined}
         />
       ) : (
@@ -176,7 +175,7 @@ function resolveSkillRowStatus(scores = []) {
 
 function ChartLegend({ lines, tr }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs font-semibold text-rp-text-2">
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-full border border-rp-line bg-rp-bg-2/70 px-3 py-1.5 text-xs font-semibold text-rp-text-2">
       {lines.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-2">
           <span
@@ -382,6 +381,7 @@ export default function ExamSkillRadar({
   tableOnly = false,
 }) {
   const { tr, trf } = useLocale();
+  const gradientPrefix = useId().replace(/:/g, '');
   const [hoveredCode, setHoveredCode] = useState(null);
 
   // Compare: baseline green vs compared Sakura. Single result with several levels: clearly distinct colours per level
@@ -449,58 +449,105 @@ export default function ExamSkillRadar({
           <figure
             data-testid="comparison-radar-chart"
             className={cx(
-              'relative mx-auto flex h-full min-h-0 w-full flex-col items-center justify-center gap-2.5 rounded-rp-card border border-rp-line bg-rp-bg-2/50 px-3 pt-3 pb-3 text-rp-text',
+              'relative mx-auto flex h-full min-h-0 w-full flex-col items-center justify-center gap-2.5 rounded-rp-card border border-rp-line bg-rp-surface px-3 pt-3 pb-3 text-rp-text shadow-rp-xs',
               !chartOnly && 'min-h-[340px]',
             )}
           >
             <div className="flex min-h-0 w-full flex-1 items-center justify-center">
               <svg
                 viewBox={radarFrame.viewBox}
-                aria-hidden="true"
+                role="group"
+                aria-label={tr('Biểu đồ Radar năng lực theo kỹ năng')}
                 className={cx(
                   'block w-full max-w-full overflow-visible select-none',
                   chartOnly ? 'h-full max-h-full' : 'h-auto max-h-[360px]',
                 )}
               >
+                <defs>
+                  {lines.map((item, index) => (
+                    <linearGradient key={item.label} id={`${gradientPrefix}-${index}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={item.color} stopOpacity={item.isBaseline ? '0.20' : '0.30'} />
+                      <stop offset="100%" stopColor={item.color} stopOpacity={item.isBaseline ? '0.03' : '0.07'} />
+                    </linearGradient>
+                  ))}
+                </defs>
                 {TICKS.map((tick) => (
                   <polygon
                     key={tick}
                     points={polygonString(axes.map((axis) => radarPoint(axis, tick)))}
-                    fill="none"
-                    stroke={tick === 100 ? 'var(--color-rp-line-strong, #DEC9CE)' : 'var(--color-rp-line, #EAE3E4)'}
-                    strokeWidth={tick === 100 ? 1.6 : 1}
+                    fill={tick === 100 ? 'var(--color-rp-brand-tint)' : 'none'}
+                    fillOpacity={tick === 100 ? '0.36' : undefined}
+                    stroke={tick === 100 ? 'var(--color-rp-line-strong)' : 'var(--color-rp-line)'}
+                    strokeWidth={tick === 100 ? 1.7 : 1}
+                    strokeDasharray={tick === 100 ? undefined : '3 4'}
                   />
                 ))}
+                <circle cx={CENTER.x} cy={CENTER.y} r="2.5" fill="var(--color-rp-line-strong)" />
                 {axes.map((axis) => {
                   const end = radarPoint(axis, 100);
                   const labelPos = axisLabelPlacement(axis);
                   const isHovered = hoveredCode === axis.code;
+                  const singleScore = lines.length === 1 ? lines[0].scores?.[axis.code] : null;
                   return (
                     <g
                       key={axis.code}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`${tr(axis.label)}: ${lines.map((item) => `${tr(item.label)} ${isValidSkillScore(item.scores?.[axis.code]) ? formatSkillPercent(item.scores[axis.code]) : tr('Chưa đánh giá')}`).join(', ')}`}
                       className="cursor-pointer"
                       onMouseEnter={() => setHoveredCode(axis.code)}
                       onMouseLeave={() => setHoveredCode(null)}
+                      onFocus={() => setHoveredCode(axis.code)}
+                      onBlur={() => setHoveredCode(null)}
+                      onClick={() => setHoveredCode(axis.code)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setHoveredCode(axis.code);
+                        }
+                      }}
                     >
                       <line
                         x1={CENTER.x}
                         y1={CENTER.y}
                         x2={end.x}
                         y2={end.y}
-                        stroke={isHovered ? '#CC4B6B' : 'var(--color-rp-line-strong, #DEC9CE)'}
-                        strokeWidth={isHovered ? 1.75 : 1}
+                        stroke={isHovered ? 'var(--color-rp-brand-pressed)' : 'var(--color-rp-line-strong)'}
+                        strokeWidth={isHovered ? 2 : 1}
                       />
                       <text
                         x={labelPos.x}
                         y={labelPos.y}
-                        fill={isHovered ? 'var(--color-rp-brand-strong, #B53D5C)' : 'var(--color-rp-text, #2D282A)'}
+                        fill={isHovered ? 'var(--color-rp-brand-strong)' : 'var(--color-rp-text)'}
                         fontSize="13"
                         fontWeight="700"
                         textAnchor={labelPos.anchor}
                         dominantBaseline={labelPos.baseline}
+                        paintOrder="stroke"
+                        stroke={CHART_SURFACE}
+                        strokeWidth="4"
+                        strokeLinejoin="round"
                       >
                         {tr(axis.label)}
                       </text>
+                      {singleScore && isValidSkillScore(singleScore) && (
+                        <text
+                          x={labelPos.x}
+                          y={axis.y < -0.9 ? labelPos.y - 17 : labelPos.y + 17}
+                          fill={lines[0].color}
+                          fontSize="11"
+                          fontWeight="700"
+                          textAnchor={labelPos.anchor}
+                          dominantBaseline={labelPos.baseline}
+                          paintOrder="stroke"
+                          stroke={CHART_SURFACE}
+                          strokeWidth="4"
+                          strokeLinejoin="round"
+                          className="tabular-nums"
+                        >
+                          {formatSkillPercent(singleScore)}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
@@ -528,12 +575,13 @@ export default function ExamSkillRadar({
                     </text>
                   );
                 })}
-                {lines.map((item) => (
+                {lines.map((item, index) => (
                   <ScoreSeries
                     key={item.label}
                     axes={axes}
                     scores={item.scores}
                     color={item.color}
+                    fillId={`${gradientPrefix}-${index}`}
                     isBaseline={item.isBaseline}
                     animate={animate}
                     activeCode={hoveredCode}

@@ -11,7 +11,10 @@ export default defineConfig(({ mode }) => {
   root: appRoot,
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      kuromoji: fileURLToPath(new URL('./node_modules/kuromoji/build/kuromoji-rikipath.js', import.meta.url)),
+    },
     dedupe: ['react', 'react-dom'],
   },
   // Pre-bundle deps that only lazy routes import, so the first visit to /kanji-writing does not
