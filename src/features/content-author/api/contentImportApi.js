@@ -124,7 +124,7 @@ export async function getAuthorImportBatch(batchId) {
 }
 
 export async function submitAuthorImportBatch(batchId) {
-  const response = await api.post('/content-author/manual/import-batches/' + batchId + '/submit');
+  const response = await api.post('/content-author/manual/import-batches/' + batchId + '/submit', null, { timeout: 120000 });
   return response.result;
 }
 
