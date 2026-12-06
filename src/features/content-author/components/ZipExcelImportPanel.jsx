@@ -399,6 +399,31 @@ export default function ZipExcelImportPanel({ active = true }) {
           <Badge tone="warning" size="sm" icon={false}>{trf('{0} đã gửi hoặc lưu nháp', { 0: pendingCount })}</Badge>
           <Badge tone="danger" size="sm" icon={false}>{trf('{0} lỗi hoặc trùng trong ZIP', { 0: blockedCount })}</Badge>
         </div>
+        {review?.topics?.length > 0 && <section className="space-y-2" aria-label={tr('Chủ đề')}>
+          <h4 className="m-0 text-sm font-bold text-rp-text">{tr('Chủ đề')} · {review.topics.length}</h4>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {review.topics.map((topic) => {
+              const tone = topic.decision === 'New' ? 'success'
+                : topic.decision === 'Modified' || topic.decision === 'Pending' || topic.decision === 'Draft' ? 'warning'
+                  : topic.decision === 'Invalid' ? 'danger' : 'neutral';
+              const label = topic.decision === 'New' ? tr('Mới')
+                : topic.decision === 'Modified' ? tr('Cập nhật')
+                  : topic.decision === 'Pending' ? tr('Đang chờ duyệt')
+                    : topic.decision === 'Draft' ? tr('Đã lưu nháp')
+                      : topic.decision === 'Invalid' ? tr('Cần sửa') : tr('Không thay đổi');
+              return <div key={`${topic.title}:${topic.certificateLevelCode ?? ''}`} className="rounded-lg border border-rp-line bg-white p-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-rp-text">{topic.title}</strong>
+                  {topic.certificateLevelCode && <span className="text-rp-text-2">{topic.certificateLevelCode}</span>}
+                  <Badge tone={tone} size="sm" icon={false}>{label}</Badge>
+                </div>
+                {topic.decision === 'Modified' && <p className="mt-2 text-rp-text-2">{topic.existingDescription || '—'} → {topic.description}</p>}
+                {topic.decision !== 'Modified' && topic.description && <p className="mt-2 text-rp-text-2">{topic.description}</p>}
+                <p className="mt-1 text-rp-text-2">{tr(topic.message)}</p>
+              </div>;
+            })}
+          </div>
+        </section>}
         {confirmableCount > 0 && !submitted && <Banner tone="info">
           {tr('Đã kiểm tra nội dung. Các mục hợp lệ chưa được gửi cho Quản trị viên.')}
         </Banner>}

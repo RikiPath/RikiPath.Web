@@ -11,16 +11,15 @@ import {
   notify,
 } from '@/components/ui';
 import {
-  downloadCohortPreparationMaterial,
-  getCohortPreparationMaterials,
+  downloadCohortPreparationZip,
+  getCohortPreparationZip,
 } from '@/features/cohorts/api/cohortApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import { formatAttachmentSize } from '@/features/scheduling/utils/attachmentHelpers.js';
 import { useLocale } from '@/locales/locale.js';
 
 /**
- * Read-only Cohort Preparation Materials list shared across Admin Detail Modal,
- * Mentor Class Detail, Mentor Invitation Detail, and Learner Class Workspace.
+ * Read-only preparation ZIP shared across class and invitation details.
  */
 export default function CohortPreparationMaterialsReadonlyList({
   cohortId,
@@ -33,29 +32,30 @@ export default function CohortPreparationMaterialsReadonlyList({
   const { tr, trf } = useLocale();
   const [downloadingKey, setDownloadingKey] = useState(null);
 
-  const materialsQuery = useQuery({
-    queryKey: ['cohort-preparation-materials', cohortId],
-    queryFn: () => getCohortPreparationMaterials(cohortId),
+  const zipQuery = useQuery({
+    queryKey: ['cohort-preparation-zip', cohortId],
+    queryFn: () => getCohortPreparationZip(cohortId),
     enabled: Boolean(enabled && cohortId),
     staleTime: 60_000,
     retry: false,
   });
 
-  const items = Array.isArray(materialsQuery.data?.items) ? materialsQuery.data.items : [];
-  const totalCount = Number(materialsQuery.data?.totalCount ?? items.length);
-  const totalSizeBytes = Number(materialsQuery.data?.totalSizeBytes ?? 0);
+  const zipItem = zipQuery.data?.downloadUrl ? {
+    fileName: zipQuery.data.fileName || `Tai-lieu-chuan-bi-lop-${cohortId}.zip`,
+    contentType: 'application/zip',
+    sizeBytes: Number(zipQuery.data.sizeBytes || 0),
+  } : null;
 
   if (!enabled || !cohortId) return null;
-  if (!showWhenEmpty && !materialsQuery.isPending && !materialsQuery.isError && items.length === 0) {
+  if (!showWhenEmpty && !zipQuery.isPending && (!zipQuery.isError || zipQuery.error?.status === 404) && !zipItem) {
     return null;
   }
 
-  const handleDownload = async (item) => {
-    const key = item.isLegacy ? 'legacy' : String(item.fileKey);
-    if (!key || downloadingKey) return;
-    setDownloadingKey(key);
+  const handleDownload = async () => {
+    if (!zipItem || downloadingKey) return;
+    setDownloadingKey('zip');
     try {
-      await downloadCohortPreparationMaterial(cohortId, key, item.fileName, item.contentType);
+      await downloadCohortPreparationZip(cohortId, zipItem.fileName);
     } catch (err) {
       notify.apiError(err, tr('Chưa tải được tệp tài liệu'));
     } finally {
@@ -63,11 +63,8 @@ export default function CohortPreparationMaterialsReadonlyList({
     }
   };
 
-  const summaryText = totalCount > 0
-    ? trf('{0} tệp · {1}', {
-        0: totalCount,
-        1: formatAttachmentSize(totalSizeBytes) || '—',
-      })
+  const summaryText = zipItem
+    ? trf('{0} tệp · {1}', { 0: 1, 1: zipItem.sizeBytes > 0 ? formatAttachmentSize(zipItem.sizeBytes) : '—' })
     : null;
 
   const innerContent = (
@@ -92,45 +89,34 @@ export default function CohortPreparationMaterialsReadonlyList({
         </div>
       )}
 
-      {materialsQuery.isPending && (
-        <p className="text-xs text-rp-text-muted">{tr('Đang tải danh sách tài liệu chuẩn bị…')}</p>
+      {zipQuery.isPending && (
+        <p className="text-xs text-rp-text-muted">{tr('Đang tải ZIP tài liệu chuẩn bị…')}</p>
       )}
 
-      {materialsQuery.isError && materialsQuery.error?.status !== 404 && (
-        <Banner
-          tone="danger"
-          actions={(
-            <Button size="xs" variant="outline" onClick={() => materialsQuery.refetch()}>
-              {tr('Thử lại')}
-            </Button>
-          )}
-        >
-          {describeApiError(materialsQuery.error).message || tr('Chưa kiểm tra được danh sách tài liệu của lớp.')}
+      {zipQuery.isError && zipQuery.error?.status !== 404 && (
+        <Banner tone="danger" actions={(
+          <Button size="xs" variant="outline" onClick={() => zipQuery.refetch()}>{tr('Thử lại')}</Button>
+        )}>
+          {describeApiError(zipQuery.error).message || tr('Chưa kiểm tra được ZIP tài liệu của lớp.')}
         </Banner>
       )}
 
-      {!materialsQuery.isPending && (!materialsQuery.isError || materialsQuery.error?.status === 404) && items.length === 0 && (
+      {!zipQuery.isPending && (!zipQuery.isError || zipQuery.error?.status === 404) && !zipItem && (
         <p className="rounded-rp-input border border-dashed border-rp-line bg-rp-bg-2/60 px-3.5 py-2.5 text-xs text-rp-text-muted">
           {tr(emptyText)}
         </p>
       )}
 
-      {items.length > 0 && (
+      {zipItem && (
         <div className="rp-neutral-scroll max-h-[240px] space-y-2 overflow-y-auto pr-1">
-          {items.map((item) => {
-            const key = item.isLegacy ? 'legacy' : String(item.fileKey);
-            return (
-              <AttachmentItemRow
-                key={key}
-                name={item.fileName}
-                contentType={item.contentType}
-                sizeBytes={item.sizeBytes}
-                downloading={downloadingKey === key}
-                disabled={Boolean(downloadingKey)}
-                onDownload={() => void handleDownload(item)}
-              />
-            );
-          })}
+          <AttachmentItemRow
+            name={zipItem.fileName}
+            contentType={zipItem.contentType}
+            sizeBytes={zipItem.sizeBytes}
+            downloading={Boolean(downloadingKey)}
+            disabled={Boolean(downloadingKey)}
+            onDownload={() => void handleDownload()}
+          />
         </div>
       )}
     </>
