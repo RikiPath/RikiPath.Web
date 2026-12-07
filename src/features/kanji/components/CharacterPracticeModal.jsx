@@ -8,7 +8,6 @@ import {
   Lightbulb,
   PenLine,
   RotateCcw,
-  ShieldCheck,
   TriangleAlert,
   Volume2,
 } from 'lucide-react';
@@ -16,27 +15,21 @@ import StrokeOrderViewer from './StrokeOrderViewer.jsx';
 import KanaAudioButton from './KanaAudioButton.jsx';
 import KanjiWritingCanvas from './KanjiWritingCanvas.jsx';
 import { hasKanaStrokeData, loadKanaCharData } from '@/features/kanji/utils/kanaCharData.js';
-import { computeWritingScore } from '@/features/kanji/utils/kanjiLibrary.js';
 import {
   Badge,
   Banner,
   Button,
   Modal,
   ProgressBar,
-  SakuraLoader,
   SegmentedControl,
   cx,
 } from '@/components/ui';
-import { currentIntlTag, useLocale } from '@/locales/locale.js';
+import { useLocale } from '@/locales/locale.js';
 
 const MODE_OPTIONS = [
   { value: 'guide', label: 'Hướng dẫn' },
   { value: 'practice', label: 'Luyện viết' },
-  { value: 'test', label: 'Kiểm tra' },
 ];
-
-const TEST_PASS_MIN_SCORE = 70;
-const TEST_MAX_MISTAKES = 3;
 
 function useSquareCanvasSize(ref, { min = 240, max = 296 } = {}) {
   const [size, setSize] = useState(max);
@@ -75,8 +68,8 @@ function speakJapaneseItem({ audioUrl, character, kunYomi, onYomi }) {
 /**
  * Shared Character Practice Modal across Hiragana, Katakana, and Kanji:
  * - `guide`: StrokeOrderViewer (animated stroke order + numbered start markers + replay + individual stroke)
- * - `practice`: HanziWriter guided quiz (outline toggle, hint, restart, progress persistence)
- * - `test`: HanziWriter strict free-write assessment (no outline, shape/order/direction evaluation)
+ * - `practice`: HanziWriter guided stroke practice (outline toggle, hint, restart)
+ * Stroke practice is free and unlimited: nothing is scored or saved.
  */
 export default function CharacterPracticeModal({
   open,
@@ -90,19 +83,16 @@ export default function CharacterPracticeModal({
   hasNext = false,
   onPrev,
   onNext,
-  onSubmitPractice,
-  submitting = false,
-  lastResult = null,
-  saveError = null,
 }) {
-  const { tr, trf, locale } = useLocale();
+  const { tr, trf } = useLocale();
   const isKana = script === 'hiragana' || script === 'katakana';
   const boxRef = useRef(null);
   const writerRef = useRef(null);
   const size = useSquareCanvasSize(boxRef);
 
   const [internalMode, setInternalMode] = useState(initialMode);
-  const activeMode = controlledMode || internalMode;
+  const requestedMode = controlledMode || internalMode;
+  const activeMode = requestedMode === 'guide' ? 'guide' : 'practice';
   const setActiveMode = (next) => {
     if (onModeChange) onModeChange(next);
     else setInternalMode(next);
@@ -113,7 +103,7 @@ export default function CharacterPracticeModal({
   const [resolvedStrokeCount, setResolvedStrokeCount] = useState(item?.strokeCount || 1);
   const [charDataError, setCharDataError] = useState(false);
   const [progress, setProgress] = useState({ done: 0, mistakes: 0, event: null });
-  const [completion, setCompletion] = useState(null); // { mistakes, score, passed, mode, saving }
+  const [completion, setCompletion] = useState(null); // { mistakes }
 
   const character = item?.character || '';
   const totalStrokes = Math.max(1, resolvedStrokeCount || item?.strokeCount || 1);
@@ -152,7 +142,6 @@ export default function CharacterPracticeModal({
 
   if (!item) return null;
 
-  const isTestMode = activeMode === 'test';
   const subtitle = isKana
     ? `${script === 'katakana' ? 'Katakana' : 'Hiragana'} · / ${item.romaji || character} /`
     : [item.sinoVietnamese, item.meaning].filter(Boolean).join(' · ') || tr('Hán tự Kanji');
@@ -165,62 +154,24 @@ export default function CharacterPracticeModal({
 
   const triggerHint = () => {
     const writer = writerRef.current;
-    if (!writer || completion || isTestMode || charDataError) return;
+    if (!writer || completion || charDataError) return;
     writer.highlightStroke(progress.done);
   };
 
-  const handleWritingComplete = async (mistakes) => {
-    const { score } = computeWritingScore(mistakes, totalStrokes);
-    const passed = !isTestMode || (score >= TEST_PASS_MIN_SCORE && mistakes <= TEST_MAX_MISTAKES);
-    const practiceMode = isTestMode ? 'free' : 'guided';
-
-    setCompletion({
-      mistakes,
-      score,
-      passed,
-      mode: practiceMode,
-      saving: Boolean(passed && onSubmitPractice),
-    });
-
-    if (passed && onSubmitPractice) {
-      try {
-        await onSubmitPractice({ item, totalMistakes: mistakes, score, practiceMode });
-      } finally {
-        setCompletion((prev) => (prev ? { ...prev, saving: false } : prev));
-      }
-    }
+  const handleWritingComplete = (mistakes) => {
+    setCompletion({ mistakes });
   };
 
   const event = progress.event;
   let feedback;
   if (completion) {
-    if (isTestMode && !completion.passed) {
-      feedback = {
-        tone: 'warn',
-        icon: TriangleAlert,
-        text: trf('Chưa đạt yêu cầu kiểm tra ({0}/100 điểm, {1} lần sai). Hãy viết lại đúng thứ tự và hướng nét.', {
-          0: completion.score,
-          1: completion.mistakes,
-        }),
-      };
-    } else if (isTestMode) {
-      feedback = {
-        tone: 'success',
-        icon: ShieldCheck,
-        text: trf('Đạt kiểm tra tự viết ({0}/100 điểm, {1} lỗi)!', {
-          0: completion.score,
-          1: completion.mistakes,
-        }),
-      };
-    } else {
-      feedback = {
-        tone: 'success',
-        icon: CheckCircle2,
-        text: completion.mistakes === 0
-          ? tr('Hoàn thành luyện viết, không sai nét nào!')
-          : trf('Hoàn thành luyện viết với {0} lần chưa đúng.', { 0: completion.mistakes }),
-      };
-    }
+    feedback = {
+      tone: 'success',
+      icon: CheckCircle2,
+      text: completion.mistakes === 0
+        ? tr('Hoàn thành luyện viết, không sai nét nào!')
+        : trf('Hoàn thành luyện viết với {0} lần chưa đúng.', { 0: completion.mistakes }),
+    };
   } else if (event?.type === 'mistake') {
     feedback = {
       tone: 'warn',
@@ -237,13 +188,10 @@ export default function CharacterPracticeModal({
     feedback = {
       tone: 'idle',
       icon: PenLine,
-      text: isTestMode
-        ? trf('Tự viết không mẫu — Nét {0}/{1}', { 0: Math.min(progress.done + 1, totalStrokes), 1: totalStrokes })
-        : trf('Nét {0}/{1}', { 0: Math.min(progress.done + 1, totalStrokes), 1: totalStrokes }),
+      text: trf('Nét {0}/{1}', { 0: Math.min(progress.done + 1, totalStrokes), 1: totalStrokes }),
     };
   }
 
-  const nextReview = lastResult?.nextReviewDate ? new Date(lastResult.nextReviewDate) : null;
   const FeedbackIcon = feedback.icon;
 
   return (
@@ -337,22 +285,14 @@ export default function CharacterPracticeModal({
               <KanjiWritingCanvas
                 key={`${character}-${activeMode}-${attempt}-${size}`}
                 character={character}
-                isNew={Boolean(item.isNew)}
                 charDataLoader={isKana ? loadKanaCharData : undefined}
-                mode={isTestMode ? 'free' : 'guided'}
+                mode="guided"
                 showCharacter={false}
-                outline={isTestMode ? false : outline}
+                outline={outline}
                 size={size}
                 guides
-                quizOptions={
-                  isTestMode
-                    ? { showHintAfterMisses: 3, leniency: 1.0 }
-                    : { showHintAfterMisses: 2, leniency: 1.15 }
-                }
-                ariaLabel={trf('Khung {0} chữ {1}', {
-                  0: isTestMode ? 'kiểm tra tự viết' : 'luyện viết',
-                  1: character,
-                })}
+                quizOptions={{ showHintAfterMisses: 2, leniency: 1.15 }}
+                ariaLabel={trf('Khung {0} chữ {1}', { 0: 'luyện viết', 1: character })}
                 className="mx-auto shadow-rp-xs"
                 onLoadCharDataSuccess={(data) => {
                   setCharDataError(false);
@@ -388,7 +328,7 @@ export default function CharacterPracticeModal({
               <ProgressBar
                 value={progress.done}
                 max={totalStrokes}
-                tone={completion ? (completion.passed ? 'success' : 'warning') : 'brand'}
+                tone={completion ? 'success' : 'brand'}
                 size="sm"
                 label={tr('Tiến độ các nét')}
               />
@@ -397,30 +337,26 @@ export default function CharacterPracticeModal({
             {/* Controls & live assessment panel */}
             <div className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                {!isTestMode && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setOutline((v) => !v)}
-                      aria-pressed={outline}
-                      icon={outline ? EyeOff : Eye}
-                    >
-                      {outline ? tr('Ẩn mẫu') : tr('Hiện mẫu')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={Boolean(completion)}
-                      onClick={triggerHint}
-                      icon={Lightbulb}
-                    >
-                      {tr('Gợi ý')}
-                    </Button>
-                  </>
-                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setOutline((v) => !v)}
+                  aria-pressed={outline}
+                  icon={outline ? EyeOff : Eye}
+                >
+                  {outline ? tr('Ẩn mẫu') : tr('Hiện mẫu')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={Boolean(completion)}
+                  onClick={triggerHint}
+                  icon={Lightbulb}
+                >
+                  {tr('Gợi ý')}
+                </Button>
 
                 <Button
                   type="button"
@@ -448,9 +384,7 @@ export default function CharacterPracticeModal({
               </div>
 
               <p className="text-xs leading-5 text-rp-text-muted">
-                {isTestMode
-                  ? tr('Chế độ kiểm tra ẩn nét mẫu và đánh giá theo hình dạng, thứ tự và hướng nét chuẩn (đạt từ 70/100 điểm, tối đa 3 lỗi).')
-                  : tr('Viết theo nét mẫu trên khung. Bạn có thể ẩn/hiện mẫu hoặc dùng gợi ý nét tiếp theo khi cần.')}
+                {tr('Viết theo nét mẫu trên khung. Bạn có thể ẩn/hiện mẫu hoặc dùng gợi ý nét tiếp theo khi cần.')}
               </p>
 
               <div
@@ -469,43 +403,11 @@ export default function CharacterPracticeModal({
               </div>
 
               {completion && (
-                <div className="space-y-3 rounded-rp-input border border-rp-line bg-rp-surface-subtle px-4 py-3 text-[13px] text-rp-text-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-rp-text">
-                      {trf('Điểm đánh giá: {0}/100', { 0: completion.score })}
-                    </span>
-                    <span className="text-xs text-rp-text-muted">
-                      {trf('Số lỗi: {0}', { 0: completion.mistakes })}
-                    </span>
-                  </div>
-
-                  {(completion.saving || submitting) && (
-                    <SakuraLoader variant="inline" size={16} context="writing" label={tr('Đang lưu kết quả…')} />
-                  )}
-
-                  {!(completion.saving || submitting) && completion.passed && !saveError && nextReview && !Number.isNaN(nextReview.getTime()) && (
-                    <p className="text-xs font-medium text-rp-success">
-                      {trf('Đã đồng bộ tiến độ. Lần ôn kế: {0}', {
-                        0: nextReview.toLocaleDateString(currentIntlTag(locale)),
-                      })}
-                    </p>
-                  )}
-
-                  {!(completion.saving || submitting) && saveError && (
-                    <p role="alert" className="text-xs text-rp-danger">
-                      {typeof saveError === 'string' ? saveError : tr('Chưa đồng bộ được tiến độ lên máy chủ.')}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="rounded-rp-input border border-rp-line bg-rp-surface-subtle px-4 py-3 text-[13px] text-rp-text-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" variant="secondary" size="sm" onClick={restartWriting} icon={RotateCcw}>
-                      {isTestMode && !completion.passed ? tr('Kiểm tra lại') : tr('Luyện lại')}
+                      {tr('Luyện lại')}
                     </Button>
-                    {!isTestMode && (
-                      <Button type="button" variant="soft" size="sm" onClick={() => setActiveMode('test')} icon={ShieldCheck}>
-                        {tr('Thử kiểm tra không mẫu')}
-                      </Button>
-                    )}
                     {hasNext && (
                       <Button type="button" variant="primary" size="sm" onClick={onNext} iconRight={ArrowRight}>
                         {tr('Chữ tiếp theo')}

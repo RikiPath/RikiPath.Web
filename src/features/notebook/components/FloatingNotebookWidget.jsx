@@ -312,7 +312,7 @@ export default function FloatingNotebookWidget() {
               highlights={currentHighlights}
               onCompose={startCompose}
               onOpenPage={openPage}
-              onOpenFull={() => openInFullNotebook(null)}
+              onOpenFull={(pageId = null) => openInFullNotebook(pageId)}
             />
           )}
           {view.name === 'compose' && (
@@ -402,7 +402,7 @@ function PageRow({ page, onOpen }) {
       <button
         type="button"
         onClick={() => onOpen(page.id)}
-        className="rp-focus rp-card-hover group flex w-full items-start gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
+        className="rp-focus rp-card-hover group flex w-full min-w-0 items-start gap-3 overflow-hidden rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
       >
         <FilePenLine aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
         <span className="min-w-0 flex-1">
@@ -415,6 +415,36 @@ function PageRow({ page, onOpen }) {
             {(page.savedItemCount ?? 0) > 0 ? ` · ${trf('{0} mục đã lưu', { 0: page.savedItemCount })}` : ''}
           </span>
           {page.excerpt && <span className="rp-jp mt-0.5 block truncate text-[12px] text-rp-text-2">{page.excerpt}</span>}
+        </span>
+        <ArrowRight aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rp-text-muted transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none" />
+      </button>
+    </li>
+  );
+}
+
+/** One saved item (vocabulary, Kanji, grammar or manual note). Opens its page in the mini view when it belongs to one. */
+function SavedItemRow({ item, onOpenPage, onOpenFull }) {
+  const { tr } = useLocale();
+  const term = item.term || item.word || '';
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => (item.notebookPageId ? onOpenPage(item.notebookPageId) : onOpenFull())}
+        className="rp-focus rp-card-hover group flex w-full min-w-0 items-start gap-3 overflow-hidden rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
+      >
+        <Bookmark aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
+            {term && <span lang="ja" className="rp-jp min-w-0 max-w-full shrink truncate text-[13.5px] font-semibold text-rp-text">{term}</span>}
+            {item.reading && item.reading !== term && (
+              <span lang="ja" className="rp-jp min-w-0 flex-1 truncate text-[11.5px] text-rp-text-muted">{item.reading}</span>
+            )}
+          </span>
+          {item.meaning && <span className="block truncate text-[12px] text-rp-text-2">{item.meaning}</span>}
+          <span className="block truncate text-[11.5px] text-rp-text-muted">
+            {item.notebookPageTitle || tr('Sổ tay cá nhân')}
+          </span>
         </span>
         <ArrowRight aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rp-text-muted transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none" />
       </button>
@@ -437,12 +467,15 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
   const tabs = [
     { id: 'recent', label: tr('Gần đây') },
     { id: 'favorites', label: tr('Yêu thích') },
+    { id: 'saved', label: tr('Đã lưu') },
     ...(highlights.length > 0 ? [{ id: 'highlights', label: tr('Highlight') }] : []),
   ];
   const tab = tabs.some((t) => t.id === activeTab) ? activeTab : 'recent';
   const treeLoading = nb.treeQuery?.isPending;
   const treeError = nb.treeQuery?.isError ? nb.treeQuery.error : null;
   const listPages = tab === 'favorites' ? favoritePages : recentPages;
+  const savedItems = nb.allEntries || [];
+  const savedTotal = nb.stats?.totalSavedItems ?? savedItems.length;
 
   return (
     <>
@@ -463,7 +496,7 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         {searching ? (
-          <MiniSearchResults query={searchQuery} onOpenPage={onOpenPage} />
+          <MiniSearchResults query={searchQuery} onOpenPage={onOpenPage} onOpenFull={onOpenFull} />
         ) : (
           <div className="space-y-3">
             <Tabs variant="pill" tone="segmented" size="sm" fullWidth label={tr('Sổ tay nhanh')} value={tab} onChange={onTab} tabs={tabs} />
@@ -476,6 +509,14 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
                 error={treeError}
                 title={tr('Chưa tải được Sổ tay cá nhân')}
                 onRetry={() => nb.treeQuery.refetch()}
+              />
+            ) : tab === 'saved' ? (
+              <MiniSavedItems
+                nb={nb}
+                items={savedItems}
+                total={savedTotal}
+                onOpenPage={onOpenPage}
+                onOpenFull={onOpenFull}
               />
             ) : tab === 'highlights' ? (
               <ul className="space-y-2">
@@ -504,7 +545,7 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
       </div>
 
       <footer className="shrink-0 border-t border-rp-line px-4 py-3">
-        <Button type="button" variant="secondary" size="md" iconRight={ExternalLink} className="w-full" onClick={onOpenFull}>
+        <Button type="button" variant="secondary" size="md" iconRight={ExternalLink} className="w-full" onClick={() => onOpenFull()}>
           {tr('Mở Sổ tay đầy đủ')}
         </Button>
       </footer>
@@ -512,7 +553,49 @@ function MiniHome({ nb, search, onSearch, activeTab, onTab, recentPages, favorit
   );
 }
 
-function MiniSearchResults({ query, onOpenPage }) {
+function MiniSavedItems({ nb, items, total, onOpenPage, onOpenFull }) {
+  const { tr, trf } = useLocale();
+  if (nb.loadingEntries) return <SkeletonText lines={4} />;
+  if (nb.entriesError) {
+    return (
+      <ContextualErrorState
+        variant="inline"
+        compact
+        error={nb.entriesError}
+        title={tr('Chưa tải được mục đã lưu')}
+        onRetry={() => nb.recentSavedItemsQuery?.refetch()}
+      />
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        variant="inline"
+        size="sm"
+        illustration="flashcard"
+        title={tr('Chưa có mục đã lưu nào')}
+        description={tr('Thêm mục mới ngay trong trang ghi chú hoặc bôi đen văn bản khi đang học.')}
+        className="w-full border border-dashed border-rp-line"
+      />
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-2">
+        {items.map((it) => (
+          <SavedItemRow key={it.noteEntryId} item={it} onOpenPage={onOpenPage} onOpenFull={onOpenFull} />
+        ))}
+      </ul>
+      {total > items.length && (
+        <p className="px-1 text-center text-[11.5px] text-rp-text-muted">
+          {trf('Đang hiện {0}/{1} mục gần nhất · mở Sổ tay đầy đủ để xem tất cả.', { 0: items.length, 1: total })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MiniSearchResults({ query, onOpenPage, onOpenFull }) {
   const { tr } = useLocale();
   if (query.isPending) return <SkeletonText lines={4} />;
   if (query.isError) {
@@ -547,20 +630,7 @@ function MiniSearchResults({ query, onOpenPage }) {
           <h3 className="text-[11.5px] font-bold uppercase tracking-wide text-rp-text-muted">{tr('Mục đã lưu')}</h3>
           <ul className="space-y-2">
             {items.map((it) => (
-              <li key={it.noteEntryId || it.id}>
-                <button
-                  type="button"
-                  onClick={() => onOpenPage(it.notebookPageId)}
-                  className="rp-focus rp-card-hover flex w-full items-start gap-3 rounded-xl border border-rp-line bg-rp-surface px-3 py-2.5 text-left"
-                >
-                  <Bookmark aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-brand-pressed" />
-                  <span className="min-w-0 flex-1">
-                    <span className="rp-jp block truncate text-[13.5px] font-semibold text-rp-text">{it.word || it.term}</span>
-                    <span className="block truncate text-[12px] text-rp-text-2">{it.meaning}</span>
-                    {it.notebookPageTitle && <span className="block truncate text-[11.5px] text-rp-text-muted">{it.notebookPageTitle}</span>}
-                  </span>
-                </button>
-              </li>
+              <SavedItemRow key={it.noteEntryId || it.id} item={it} onOpenPage={onOpenPage} onOpenFull={onOpenFull} />
             ))}
           </ul>
         </section>

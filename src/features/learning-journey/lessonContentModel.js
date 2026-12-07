@@ -26,10 +26,24 @@ export function chunkItems(items, size) {
   return Array.from({ length: count }, (_, i) => list.slice(i * per, (i + 1) * per)).filter((chunk) => chunk.length > 0);
 }
 
+const SUMMARY_MAX_CHARS = 320;
+
+/**
+ * True when the lesson body is only a short text blurb ("20 từ vựng N4 diễn tả…") that merely summarises the
+ * vocabulary / Kanji / grammar items. Such a lesson starts straight on its first knowledge page instead.
+ */
+export function isSummaryOnlyBody(detail) {
+  if (!detail || detail.audioUrl || detail.videoUrl || detail.attachmentUrl) return false;
+  const hasKnowledge = ['vocab', 'kanji', 'grammar'].some((part) => (detail[LEARN_PARTS[part].key] ?? []).length > 0);
+  if (!hasKnowledge) return false;
+  const text = String(detail.content ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.length <= SUMMARY_MAX_CHARS;
+}
+
 export function buildLearnPages(detail) {
   if (!detail) return [];
   const pages = [];
-  if (hasLessonBody(detail)) pages.push({ id: 'content', part: 'content', chunk: 0, chunkCount: 1, items: [] });
+  if (hasLessonBody(detail) && !isSummaryOnlyBody(detail)) pages.push({ id: 'content', part: 'content', chunk: 0, chunkCount: 1, items: [] });
   for (const part of ['vocab', 'kanji', 'grammar']) {
     const meta = LEARN_PARTS[part];
     const chunks = chunkItems(detail[meta.key], meta.size);

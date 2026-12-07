@@ -574,7 +574,6 @@ export const jaWorkspaceV7 = {
   'Đã giữ nguyên lộ trình hiện tại.': '現在のロードマップをそのまま保持しました。',
   'Không hủy được bản xem trước': 'プレビューを取り消せませんでした',
   'Chưa bắt đầu được chặng học': '学習ステップを開始できませんでした',
-  'Chưa ghi nhận hoàn thành ngày học': '学習日の完了を記録できませんでした',
   'Đang kiểm tra lộ trình AI của bạn': 'AIロードマップを確認中',
   'Lộ trình cá nhân hóa AI': 'AIパーソナライズロードマップ',
   'RikiPath đang chuẩn bị lộ trình dành riêng cho bạn…': 'RikiPathがあなた専用のロードマップを作成しています…',

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookmarkPlus, Check, ChevronDown, FileText, PenLine } from 'lucide-react';
-import { Badge, Button, Collapsible, cx } from '@/components/ui';
+import { ChevronDown, FileText, PenLine } from 'lucide-react';
+import { Badge, Collapsible, cx } from '@/components/ui';
 import HighlightableText from '@/features/notebook/components/HighlightableText.jsx';
 import { useLocale } from '@/locales/locale.js';
 import { itemKey } from '../lessonContentModel.js';
@@ -97,7 +97,7 @@ function KanjiCard({ item, lessonId, source }) {
   );
 }
 
-function GrammarCard({ item, lessonId, source, bookmarkState, onBookmark }) {
+function GrammarCard({ item, lessonId, source }) {
   const { tr } = useLocale();
   const id = `lesson-${lessonId}-grammar-${item.grammarPatternId}`;
   const showTitle = item.title && item.title !== item.structure;
@@ -121,18 +121,6 @@ function GrammarCard({ item, lessonId, source, bookmarkState, onBookmark }) {
         </div>
       )}
       <ExampleBlock example={item.exampleSentence} translation={item.exampleSentenceMeaning} idPrefix={id} source={source} />
-      {item.grammarPatternId && onBookmark && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mt-2"
-          icon={bookmarkState === 'saved' ? Check : BookmarkPlus}
-          disabled={bookmarkState === 'saving' || bookmarkState === 'saved'}
-          onClick={() => onBookmark(item.grammarPatternId, itemKey('grammar', item))}
-        >
-          {bookmarkState === 'saved' ? tr('Đã đưa vào ôn SRS') : bookmarkState === 'saving' ? tr('Đang lưu…') : tr('Đưa ngữ pháp vào ôn SRS')}
-        </Button>
-      )}
     </li>
   );
 }
@@ -194,7 +182,7 @@ function LessonBody({ detail, skillName, source, videoProps }) {
 }
 
 /** Renders one study page of the Lesson Player with the variant matching its knowledge type. */
-export default function LessonKnowledgeSections({ page, detail, skillName, bookmarkStates = {}, onBookmarkGrammar, videoProps }) {
+export default function LessonKnowledgeSections({ page, detail, skillName, videoProps }) {
   const { tr } = useLocale();
   if (!page || !detail) return null;
   const source = detail.title ? tr(detail.title) : tr('Bài học');
@@ -208,16 +196,7 @@ export default function LessonKnowledgeSections({ page, detail, skillName, bookm
         const key = itemKey(page.part, item);
         if (page.part === 'vocab') return <VocabularyCard key={key} item={item} lessonId={detail.lessonId} source={source} />;
         if (page.part === 'kanji') return <KanjiCard key={key} item={item} lessonId={detail.lessonId} source={source} />;
-        return (
-          <GrammarCard
-            key={key}
-            item={item}
-            lessonId={detail.lessonId}
-            source={source}
-            bookmarkState={bookmarkStates[key]}
-            onBookmark={onBookmarkGrammar}
-          />
-        );
+        return <GrammarCard key={key} item={item} lessonId={detail.lessonId} source={source} />;
       })}
     </ul>
   );

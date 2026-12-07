@@ -23,13 +23,11 @@ function buildFilterSnapshot(script, params) {
   if (script === 'kanji') {
     return {
       level: params.get('level') || 'ALL',
-      status: params.get('status') || 'all',
       q: params.get('q') || '',
       page: Math.max(1, Number(params.get('page')) || 1),
     };
   }
   return {
-    scope: params.get('scope') === 'due' ? 'due' : 'all',
     q: params.get('q') || '',
   };
 }
@@ -37,12 +35,10 @@ function buildFilterSnapshot(script, params) {
 function applySnapshotToParams(nextParams, script, snap) {
   if (script === 'kanji') {
     if (snap?.level && snap.level !== 'ALL') nextParams.set('level', snap.level);
-    if (snap?.status && snap.status !== 'all') nextParams.set('status', snap.status);
     if (snap?.q) nextParams.set('q', snap.q);
     if (snap?.page > 1) nextParams.set('page', String(snap.page));
-  } else {
-    if (snap?.scope === 'due') nextParams.set('scope', 'due');
-    if (snap?.q) nextParams.set('q', snap.q);
+  } else if (snap?.q) {
+    nextParams.set('q', snap.q);
   }
 }
 
@@ -55,11 +51,9 @@ export default function KanjiWritingPracticePage() {
   const selectedChar = searchParams.get('char') || '';
 
   // Script-scoped filter values stored in URL query params (browser Back/Forward friendly).
-  const kanaScope = isKana && searchParams.get('scope') === 'due' ? 'due' : 'all';
   const kanaKeyword = isKana ? (searchParams.get('q') || '') : '';
   const kanjiKeyword = !isKana ? (searchParams.get('q') || '') : '';
   const kanjiLevel = !isKana ? (searchParams.get('level') || 'ALL') : 'ALL';
-  const kanjiStatus = !isKana ? (searchParams.get('status') || 'all') : 'all';
   const kanjiPage = !isKana ? Math.max(1, Number(searchParams.get('page')) || 1) : 1;
 
   // Preserve per-script filters & scroll positions when entering detail or jumping scripts via Handwriting Search.
@@ -73,7 +67,7 @@ export default function KanjiWritingPracticePage() {
   const [practiceModal, setPracticeModal] = useState({ open: false, script: null, mode: 'guide' });
 
   const kanaType = script === 'katakana' ? 'Katakana' : script === 'hiragana' ? 'Hiragana' : null;
-  const kana = useKanaWritingPractice(kanaType, kanaScope);
+  const kana = useKanaWritingPractice(kanaType);
 
   // Lazy-enable Kanji catalog on Hiragana/Katakana ONLY when user switches Handwriting Search into Kanji.
   const kanjiLibrary = useKanjiLibrary({
@@ -133,12 +127,6 @@ export default function KanjiWritingPracticePage() {
       audioUrl: apiRow?.audioUrl || null,
       kanaCharacterId: apiRow?.kanaCharacterId ?? null,
       strokeCount: apiRow?.strokeCount ?? null,
-      isNew: apiRow ? Boolean(apiRow.isNew) : true,
-      practiced: Boolean(
-        kana.practicedLocal?.has(char) ||
-        apiRow?.practiced ||
-        (apiRow && apiRow.isNew === false),
-      ),
     };
   };
 
@@ -148,12 +136,6 @@ export default function KanjiWritingPracticePage() {
   const kanaNavList = useMemo(() => {
     if (!isKana) return [];
     const q = kanaKeyword.trim().toLowerCase();
-    if (kanaScope === 'due') {
-      const list = (kana.queue || [])
-        .filter((row) => !q || row.character.includes(q) || String(row.romaji || '').toLowerCase().includes(q))
-        .map((row) => row.character);
-      return list;
-    }
     if (q) {
       return getAllKanaVariants(script)
         .filter((entry) => entry.character.includes(q) || String(entry.romaji || '').toLowerCase().includes(q))
@@ -164,7 +146,7 @@ export default function KanjiWritingPracticePage() {
       return getAllKanaVariants(script).map((entry) => entry.character);
     }
     return getGojuonRows(script).flatMap((row) => row.cells.filter(Boolean).map((cell) => cell.character));
-  }, [isKana, script, kanaScope, kanaKeyword, kana.queue, selectedChar]);
+  }, [isKana, script, kanaKeyword, selectedChar]);
 
   const filteredKanjiList = useMemo(
     () => (
@@ -173,10 +155,9 @@ export default function KanjiWritingPracticePage() {
         : filterKanjiCatalog(kanjiLibrary.items, {
             keyword: kanjiKeyword,
             level: kanjiLevel,
-            status: kanjiStatus,
           })
     ),
-    [isKana, kanjiLibrary.items, kanjiKeyword, kanjiLevel, kanjiStatus],
+    [isKana, kanjiLibrary.items, kanjiKeyword, kanjiLevel],
   );
 
   const activeKanjiItem = useMemo(() => {
@@ -201,8 +182,6 @@ export default function KanjiWritingPracticePage() {
   };
 
   const clearCharacterSelection = () => {
-    kana.clearFeedback?.();
-    kanjiLibrary.clearFeedback?.();
     updateParams((next) => {
       next.delete('char');
     });
@@ -235,8 +214,6 @@ export default function KanjiWritingPracticePage() {
   };
 
   const openPracticeModal = (targetScript, mode = 'guide') => {
-    if (targetScript === 'kanji') kanjiLibrary.clearFeedback?.();
-    else kana.clearFeedback?.();
     setPracticeModal({ open: true, script: targetScript, mode });
   };
 
@@ -255,16 +232,7 @@ export default function KanjiWritingPracticePage() {
     if (practiceIdx < 0) return;
     const nextChar = practiceNavChars[practiceIdx + delta];
     if (!nextChar) return;
-    kana.clearFeedback?.();
-    kanjiLibrary.clearFeedback?.();
     selectCharacter(nextChar, { replace: true });
-  };
-
-  const handlePracticeSubmit = async ({ item, totalMistakes, score, practiceMode }) => {
-    if (isPracticeKana) {
-      return kana.submitResult({ item, totalMistakes });
-    }
-    return kanjiLibrary.submitResult({ item, totalMistakes, score, practiceMode });
   };
 
   return (
@@ -285,16 +253,7 @@ export default function KanjiWritingPracticePage() {
             <KanaLibraryView
               script={script}
               kana={kana}
-              scope={kanaScope}
               keyword={kanaKeyword}
-              onScopeChange={(val) => {
-                updateParams((next) => {
-                  next.set('type', script);
-                  if (val === 'due') next.set('scope', 'due');
-                  else next.delete('scope');
-                  next.delete('char');
-                });
-              }}
               onKeywordChange={(val) => {
                 updateParams((next) => {
                   next.set('type', script);
@@ -305,7 +264,6 @@ export default function KanjiWritingPracticePage() {
               onResetFilters={() => {
                 updateParams((next) => {
                   next.set('type', script);
-                  next.delete('scope');
                   next.delete('q');
                 });
               }}
@@ -318,7 +276,6 @@ export default function KanjiWritingPracticePage() {
             library={kanjiLibrary}
             keyword={kanjiKeyword}
             levelFilter={kanjiLevel}
-            statusFilter={kanjiStatus}
             page={kanjiPage}
             selectedChar={selectedChar}
             onKeywordChange={(val) => {
@@ -337,14 +294,6 @@ export default function KanjiWritingPracticePage() {
                 next.delete('page');
               });
             }}
-            onStatusChange={(val) => {
-              updateParams((next) => {
-                next.set('type', 'kanji');
-                if (val && val !== 'all') next.set('status', val);
-                else next.delete('status');
-                next.delete('page');
-              });
-            }}
             onPageChange={(nextPage) => {
               updateParams((next) => {
                 next.set('type', 'kanji');
@@ -357,7 +306,6 @@ export default function KanjiWritingPracticePage() {
                 next.set('type', 'kanji');
                 next.delete('q');
                 next.delete('level');
-                next.delete('status');
                 next.delete('page');
               });
             }}
@@ -389,10 +337,6 @@ export default function KanjiWritingPracticePage() {
         hasNext={practiceHasNext}
         onPrev={() => handlePracticeStep(-1)}
         onNext={() => handlePracticeStep(1)}
-        onSubmitPractice={handlePracticeSubmit}
-        submitting={isPracticeKana ? false : kanjiLibrary.submitting}
-        lastResult={isPracticeKana ? kana.lastResult : kanjiLibrary.lastResult}
-        saveError={isPracticeKana ? kana.saveError : kanjiLibrary.saveError}
       />
     </LearnerShell>
   );

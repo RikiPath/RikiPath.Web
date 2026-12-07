@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CheckCircle2, PenTool } from 'lucide-react';
+import { PenTool } from 'lucide-react';
 import KanaAudioButton from './KanaAudioButton.jsx';
 import { GOJUON_COLUMNS, getAllKanaVariants, getGojuonRows } from './kanaFamilies.js';
 import {
@@ -8,30 +8,21 @@ import {
   EmptyState,
   SakuraLoader,
   SearchInput,
-  SegmentedControl,
   cx,
 } from '@/components/ui';
 import { IllustratedPageHeader } from '@/features/learner-ui';
 import { useLocale } from '@/locales/locale.js';
 
-function KanaTile({ item, practiced, onSelect, compact = false }) {
-  const { trf, tr } = useLocale();
+function KanaTile({ item, onSelect, compact = false }) {
+  const { trf } = useLocale();
 
   return (
     <div
       className={cx(
-        'group relative flex flex-col items-center justify-between rounded-rp-card border bg-rp-surface text-center shadow-rp-xs transition-all hover:border-rp-brand-border hover:bg-rp-row-hover',
-        practiced ? 'border-rp-success-line bg-rp-success-bg/35' : 'border-rp-line',
+        'group relative flex flex-col items-center justify-between rounded-rp-card border border-rp-line bg-rp-surface text-center shadow-rp-xs transition-all hover:border-rp-brand-border hover:bg-rp-row-hover',
         compact ? 'p-1.5 sm:p-2.5' : 'p-2.5 sm:p-3',
       )}
     >
-      {practiced && (
-        <CheckCircle2
-          aria-label={tr('Đã luyện')}
-          className="pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-rp-success sm:right-2 sm:top-2 sm:h-4 sm:w-4"
-        />
-      )}
-
       <button
         type="button"
         onClick={() => onSelect(item)}
@@ -64,15 +55,14 @@ function KanaTile({ item, practiced, onSelect, compact = false }) {
 
 /**
  * Unified Hiragana / Katakana library view preserving the authentic 5-column Gojūon layout
- * (keeping empty spacer cells in Y/W/N rows), shared single-row toolbar, search (including
- * dakuten/handakuten), and Handwriting Search entry point.
+ * (keeping empty spacer cells in Y/W/N rows). Search (including dakuten/handakuten) and the
+ * Handwriting Search entry point sit in the page header row. Stroke practice is free and
+ * unlimited, so the full table is always shown and nothing tracks practiced characters.
  */
 export default function KanaLibraryView({
   script,
   kana,
-  scope,
   keyword,
-  onScopeChange,
   onKeywordChange,
   onResetFilters,
   onSelectChar,
@@ -94,44 +84,31 @@ export default function KanaLibraryView({
   const enrichKana = useMemo(
     () => (base) => {
       const apiRow = queueByChar.get(base.character);
-      const practiced = Boolean(
-        kana.practicedLocal?.has(base.character) ||
-        apiRow?.practiced ||
-        (apiRow && apiRow.isNew === false),
-      );
       return {
         character: base.character,
         romaji: apiRow?.romaji || base.romaji,
         audioUrl: apiRow?.audioUrl || null,
         kanaCharacterId: apiRow?.kanaCharacterId ?? null,
         strokeCount: apiRow?.strokeCount ?? null,
-        isNew: apiRow ? Boolean(apiRow.isNew) : true,
-        practiced,
       };
     },
-    [queueByChar, kana.practicedLocal],
+    [queueByChar],
   );
 
   const gojuonRows = useMemo(() => getGojuonRows(script), [script]);
 
   const filteredFlatItems = useMemo(() => {
-    if (scope === 'due' && !normalizedQuery) {
-      return (kana.queue || []).map((row) => enrichKana(row));
-    }
-    const pool = scope === 'due'
-      ? (kana.queue || []).map((row) => enrichKana(row))
-      : getAllKanaVariants(script).map((entry) => enrichKana(entry));
+    if (!normalizedQuery) return [];
+    return getAllKanaVariants(script)
+      .map((entry) => enrichKana(entry))
+      .filter(
+        (item) =>
+          item.character.includes(normalizedQuery) ||
+          String(item.romaji || '').toLowerCase().includes(normalizedQuery),
+      );
+  }, [normalizedQuery, script, enrichKana]);
 
-    if (!normalizedQuery) return pool;
-    return pool.filter(
-      (item) =>
-        item.character.includes(normalizedQuery) ||
-        String(item.romaji || '').toLowerCase().includes(normalizedQuery),
-    );
-  }, [scope, normalizedQuery, kana.queue, script, enrichKana]);
-
-  const showCanonicalGrid = scope === 'all' && !normalizedQuery;
-  const hasFilters = scope !== 'all' || Boolean(normalizedQuery);
+  const showCanonicalGrid = !normalizedQuery;
 
   return (
     <div className="space-y-4">
@@ -146,25 +123,8 @@ export default function KanaLibraryView({
             ? tr('Tra cứu bảng 5 cột Gojūon, nghe phát âm, xem nét viết và tìm kiếm bằng nét vẽ cho Katakana.')
             : tr('Tra cứu bảng 5 cột Gojūon, nghe phát âm, xem nét viết và tìm kiếm bằng nét vẽ cho Hiragana.')
         }
-      />
-
-      {/* Unified single-row toolbar matching Kanji Library */}
-      <div className="rounded-rp-card border border-rp-line bg-rp-surface px-3.5 py-3 shadow-rp-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <SegmentedControl
-              size="md"
-              label={tr('Phạm vi luyện tập')}
-              value={scope}
-              onChange={onScopeChange}
-              options={[
-                { value: 'all', label: 'Cả bảng' },
-                { value: 'due', label: 'Cần ôn' },
-              ]}
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial sm:justify-end">
+        actions={
+          <>
             <SearchInput
               size="md"
               value={keyword}
@@ -183,14 +143,9 @@ export default function KanaLibraryView({
             >
               {tr('Tìm bằng nét vẽ')}
             </Button>
-            {hasFilters && (
-              <Button type="button" variant="ghost" size="md" onClick={onResetFilters}>
-                {tr('Xóa bộ lọc')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {kana.loading && !kana.queue.length && (
         <div className="flex min-h-[38vh] items-center justify-center">
@@ -214,12 +169,8 @@ export default function KanaLibraryView({
         <EmptyState
           variant="card"
           illustration="kanji"
-          title={scope === 'due' ? tr('Chưa có chữ cần ôn.') : tr('Không tìm thấy chữ Kana phù hợp.')}
-          description={
-            scope === 'due'
-              ? tr('Bạn có thể chuyển sang Cả bảng để tra cứu hoặc luyện viết bất kỳ chữ nào.')
-              : tr('Hãy thử nhập Romaji khác (ví dụ: ka, ga, shi, pa) hoặc xóa bộ lọc.')
-          }
+          title={tr('Không tìm thấy chữ Kana phù hợp.')}
+          description={tr('Hãy thử nhập Romaji khác (ví dụ: ka, ga, shi, pa) hoặc xóa bộ lọc.')}
           className="mx-auto w-full max-w-xl"
           action={
             <Button type="button" variant="soft" size="md" onClick={onResetFilters}>
@@ -260,7 +211,6 @@ export default function KanaLibraryView({
                     <KanaTile
                       key={cell.character}
                       item={enriched}
-                      practiced={enriched.practiced}
                       compact
                       onSelect={onSelectChar}
                     />
@@ -278,7 +228,6 @@ export default function KanaLibraryView({
             <KanaTile
               key={item.character}
               item={item}
-              practiced={item.practiced}
               onSelect={onSelectChar}
             />
           ))}

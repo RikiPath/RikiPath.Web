@@ -74,7 +74,7 @@ export default function RoadmapStageDetail() {
 
   const breadcrumb = tr('Chi tiết chặng');
   const backLink = (
-    <BackButton fallbackTo="/roadmap/" label="Về lộ trình của tôi" restoreListKey="/roadmap" variant="ghost" />
+    <BackButton fallbackTo="/roadmap/" label="Về lộ trình của tôi" restoreListKey="/roadmap" variant="link" />
   );
 
   let body;

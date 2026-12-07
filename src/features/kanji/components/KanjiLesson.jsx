@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { CheckCircle2, PenTool } from 'lucide-react';
+import { PenTool } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanjiDetailStudio from './KanjiDetailStudio.jsx';
 import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
@@ -8,14 +7,12 @@ import {
   Badge,
   Button,
   ContextualErrorState,
-  CustomSelect,
   EmptyState,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
   Tabs,
-  cx,
 } from '@/components/ui';
 import { IllustratedPageHeader, filterSupportedJlptLevels } from '@/features/learner-ui';
 import { useLocale } from '@/locales/locale.js';
@@ -24,19 +21,19 @@ const PAGE_SIZE = 24;
 
 /**
  * Unified Kanji Library & Detail workspace:
- * - Library: Full-width responsive grid, single-row toolbar (JLPT filter, status filter, search, Handwriting Search).
+ * - Library: Full-width responsive grid. Search + Handwriting Search sit in the page header row; the JLPT
+ *   filter shares a row with the result count. Stroke practice is free and unlimited, so nothing tracks
+ *   practiced or mastered characters.
  * - Detail: Single white Main Content Card matching Page Header width (fixed split-pane and mobile drawer removed).
  */
 export default function KanjiLesson({
   library,
   keyword = '',
   levelFilter = 'ALL',
-  statusFilter = 'all',
   page = 1,
   selectedChar = '',
   onKeywordChange,
   onLevelChange,
-  onStatusChange,
   onPageChange,
   onResetFilters,
   onSelectChar,
@@ -48,8 +45,8 @@ export default function KanjiLesson({
   const { items, summary, signedIn, loading, fetching, error, reload } = library;
 
   const filteredItems = useMemo(
-    () => filterKanjiCatalog(items, { keyword, level: levelFilter, status: statusFilter }),
-    [items, keyword, levelFilter, statusFilter],
+    () => filterKanjiCatalog(items, { keyword, level: levelFilter }),
+    [items, keyword, levelFilter],
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
@@ -74,7 +71,7 @@ export default function KanjiLesson({
   const hasPrev = detailIndex > 0;
   const hasNext = detailIndex >= 0 && detailIndex < detailNavList.length - 1;
 
-  const hasFilters = Boolean(keyword.trim()) || levelFilter !== 'ALL' || statusFilter !== 'all';
+  const hasFilters = Boolean(keyword.trim()) || levelFilter !== 'ALL';
 
   const jlptTabs = useMemo(
     () => [
@@ -85,16 +82,6 @@ export default function KanjiLesson({
       })),
     ],
     [summary.levels],
-  );
-
-  const statusOptions = useMemo(
-    () => [
-      { value: 'all', label: 'Tất cả' },
-      { value: 'practiced', label: 'Đã luyện' },
-      { value: 'unpracticed', label: 'Chưa luyện' },
-      ...(summary.dueCount > 0 ? [{ value: 'due', label: 'Cần ôn viết' }] : []),
-    ],
-    [summary.dueCount],
   );
 
   // Detail mode when `?char=...` is active in URL
@@ -179,6 +166,28 @@ export default function KanjiLesson({
         eyebrow={tr('Thư viện tiếng Nhật')}
         title={tr('Hán tự Kanji')}
         description={tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ ví dụ và luyện viết Hán tự JLPT N5–N2.')}
+        actions={
+          <>
+            <SearchInput
+              size="md"
+              value={keyword}
+              onChange={(e) => onKeywordChange(e.target.value)}
+              onClear={() => onKeywordChange('')}
+              placeholder="Tìm Kanji, Hán Việt, nghĩa…"
+              aria-label={tr('Tìm kiếm chữ Kanji')}
+              className="w-full sm:w-[220px]"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              icon={PenTool}
+              onClick={onOpenHandwritingSearch}
+            >
+              {tr('Tìm bằng nét vẽ')}
+            </Button>
+          </>
+        }
       />
 
       {loading && !items.length && (
@@ -210,63 +219,25 @@ export default function KanjiLesson({
 
       {!loading && items.length > 0 && (
         <div className="space-y-4">
-          {/* Unified single-row toolbar */}
-          <div className="rounded-rp-card border border-rp-line bg-rp-surface px-3.5 py-3 shadow-rp-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Tabs
-                  variant="pill"
-                  size="md"
-                  label={tr('Lọc cấp độ JLPT')}
-                  value={levelFilter}
-                  onChange={onLevelChange}
-                  tabs={jlptTabs}
-                />
-                <CustomSelect
-                  size="md"
-                  fitContent
-                  aria-label={tr('Trạng thái luyện tập')}
-                  value={statusFilter}
-                  onChange={(val) => onStatusChange(String(val))}
-                  options={statusOptions}
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial sm:justify-end">
-                <SearchInput
-                  size="md"
-                  value={keyword}
-                  onChange={(e) => onKeywordChange(e.target.value)}
-                  onClear={() => onKeywordChange('')}
-                  placeholder="Tìm Kanji, Hán Việt, nghĩa…"
-                  aria-label={tr('Tìm kiếm chữ Kanji')}
-                  className="w-full sm:w-[220px]"
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  icon={PenTool}
-                  onClick={onOpenHandwritingSearch}
-                >
-                  {tr('Tìm bằng nét vẽ')}
+          {/* JLPT level filter + result count share one compact row */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <Tabs
+              variant="pill"
+              size="md"
+              label={tr('Lọc cấp độ JLPT')}
+              value={levelFilter}
+              onChange={onLevelChange}
+              tabs={jlptTabs}
+            />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-rp-text-muted">
+              <RefreshingIndicator active={fetching && !loading} delay={60} />
+              <span>{trf('Hiển thị {0} / {1} chữ Kanji', { 0: filteredItems.length, 1: summary.total })}</span>
+              {hasFilters && (
+                <Button type="button" variant="ghost" size="sm" onClick={onResetFilters}>
+                  {tr('Xóa bộ lọc')}
                 </Button>
-                {hasFilters && (
-                  <Button type="button" variant="ghost" size="md" onClick={onResetFilters}>
-                    {tr('Xóa bộ lọc')}
-                  </Button>
-                )}
-              </div>
+              )}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-rp-text-muted">
-            <span>
-              {trf('Hiển thị {0} / {1} chữ Kanji', { 0: filteredItems.length, 1: summary.total })}
-              {' · '}
-              {trf('Đã luyện {0}/{1}', { 0: summary.practiced, 1: summary.total })}
-            </span>
-            <RefreshingIndicator active={fetching && !loading} delay={60} />
           </div>
 
           {filteredItems.length === 0 ? (
@@ -276,22 +247,15 @@ export default function KanjiLesson({
                 illustration="search"
                 className="mx-auto w-full max-w-xl"
                 title={
-                  levelFilter !== 'ALL' && !keyword.trim() && statusFilter === 'all'
+                  levelFilter !== 'ALL' && !keyword.trim()
                     ? trf('Chưa có chữ Kanji {0} trong thư viện', { 0: levelFilter })
                     : tr('Không tìm thấy chữ Kanji phù hợp.')
                 }
                 description={tr('Hãy thử từ khóa khác hoặc chuyển về Tất cả để duyệt toàn bộ thư viện.')}
                 action={
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Button variant="soft" size="sm" onClick={onResetFilters}>
-                      {tr('Xem tất cả Kanji')}
-                    </Button>
-                    {statusFilter === 'due' && (
-                      <Button as={Link} to="/daily-srs/" variant="secondary" size="sm">
-                        {tr('Ôn tập SRS')}
-                      </Button>
-                    )}
-                  </div>
+                  <Button variant="soft" size="sm" onClick={onResetFilters}>
+                    {tr('Xem tất cả Kanji')}
+                  </Button>
                 }
               />
             </div>
@@ -305,12 +269,7 @@ export default function KanjiLesson({
                       key={row.kanjiId}
                       type="button"
                       onClick={() => onSelectChar(row.character)}
-                      className={cx(
-                        'rp-focus group flex flex-col justify-between rounded-rp-card border p-3.5 text-left shadow-rp-xs transition-all hover:border-rp-brand-border hover:bg-rp-row-hover',
-                        row.mastered
-                          ? 'border-rp-success-line bg-rp-success-bg/45'
-                          : 'border-rp-line bg-rp-surface',
-                      )}
+                      className="rp-focus group flex flex-col justify-between rounded-rp-card border border-rp-line bg-rp-surface p-3.5 text-left shadow-rp-xs transition-all hover:border-rp-brand-border hover:bg-rp-row-hover"
                     >
                       <div className="flex w-full items-center justify-between gap-1">
                         {primaryLevel ? (
@@ -320,18 +279,6 @@ export default function KanjiLesson({
                         ) : (
                           <span />
                         )}
-                        {row.mastered ? (
-                          <CheckCircle2
-                            aria-label={tr('Đã thành thạo')}
-                            className="h-4 w-4 shrink-0 text-rp-success"
-                          />
-                        ) : row.writingScore != null ? (
-                          <span className="text-[11px] font-semibold tabular-nums text-rp-brand-strong">
-                            {row.writingScore}%
-                          </span>
-                        ) : row.isDueForWriting ? (
-                          <span className="h-2 w-2 rounded-full bg-rp-warning" title={tr('Cần ôn viết')} />
-                        ) : null}
                       </div>
 
                       <div className="my-3 text-center">

@@ -14,9 +14,7 @@ import {
 } from '@/features/learning-path/api/learningPathApi.js';
 import { recordLessonInteraction } from '@/features/srs/api/reviewApi.js';
 import { invalidateSrsAndCalendarCaches } from '@/features/srs/utils/srsCacheSync.js';
-import LessonSrsSuggestionsModal from '@/features/srs/components/LessonSrsSuggestionsModal.jsx';
 import ReviewVocabularyPrompt from '@/features/srs/components/ReviewVocabularyPrompt.jsx';
-import { bookmarkGrammar } from '@/features/notebook/api/notebookApi.js';
 import PracticeResultReview from '@/features/practice/components/PracticeResultReview.jsx';
 import {
   AlertDialog, Badge, Banner, Button, CelebrationScene, ContextualErrorState, EmptyState,
@@ -168,7 +166,6 @@ export default function LessonPlayer() {
   const positionList = mode === 'roadmap' ? stageLessons : mode === 'catalog' ? catalogLessons : [];
   const positionIndex = positionList.findIndex((item) => Number(item.lessonId) === lessonId);
   const skillName = detail?.languageSkillName || roadmapLesson?.languageSkillName || catalogLesson?.languageSkillName;
-  const objective = roadmapLesson?.learningObjectives || roadmapLesson?.description || catalogLesson?.description || null;
 
   // ── Flow state: learn → practice (Quick Check) → result ─────────────────────────────────────────
   const pages = buildLearnPages(detail);
@@ -185,9 +182,6 @@ export default function LessonPlayer() {
   const [milestone, setMilestone] = useState(null);
   const [attemptActive, setAttemptActive] = useState(false);
   const [pendingLeave, setPendingLeave] = useState(null);
-  const [srsModalOpen, setSrsModalOpen] = useState(false);
-  const [completionPayload, setCompletionPayload] = useState(null);
-  const [bookmarkStates, setBookmarkStates] = useState({});
   const interactionLoggedRef = useRef(0);
   const lastSent = useRef(-1);
 
@@ -203,8 +197,6 @@ export default function LessonPlayer() {
     setReviewWords([]);
     setReviewPromptOpen(false);
     setQueuedMilestone(null);
-    setBookmarkStates({});
-    setCompletionPayload(null);
   }
 
   const safeLearnIndex = Math.min(learnIndex, Math.max(pages.length - 1, 0));
@@ -255,7 +247,6 @@ export default function LessonPlayer() {
 
   const applyCompletion = (data) => {
     if (data) client.setQueryData(detailKey, data);
-    setCompletionPayload(data);
     void syncProgress();
     // Auto-enroll only happens when the learner turned it on in their SRS settings.
     if (data?.autoEnrolledSrsCount > 0) {
@@ -287,24 +278,6 @@ export default function LessonPlayer() {
     onSuccess: (data) => {
       if (!data?.isCompleted || detail?.isCompleted) return;
       applyCompletion(data);
-    },
-  });
-
-  const saveGrammar = useMutation({
-    mutationFn: ({ id }) => bookmarkGrammar(id),
-    onMutate: ({ key }) => setBookmarkStates((cur) => ({ ...cur, [key]: 'saving' })),
-    onSuccess: (res, { key }) => {
-      setBookmarkStates((cur) => ({ ...cur, [key]: 'saved' }));
-      void invalidateSrsAndCalendarCaches(client);
-      if (res?.alreadyExists || res?.isExisting) {
-        notify.info(tr('Mẫu ngữ pháp đã có trong sổ tay.'), '', { key: 'lesson-grammar-bm-dup' });
-      } else {
-        notify.success(tr('Đã lưu mẫu ngữ pháp vào sổ tay.'), '', { key: 'lesson-grammar-bm' });
-      }
-    },
-    onError: (err, { key }) => {
-      setBookmarkStates((cur) => ({ ...cur, [key]: 'error' }));
-      notify.apiError(err, tr('Chưa lưu được mẫu ngữ pháp'), { key: 'lesson-grammar-bm-err' });
     },
   });
 
@@ -495,9 +468,6 @@ export default function LessonPlayer() {
               </div>
             )}
           </div>
-          {objective && viewStep === 'learn' && safeLearnIndex === 0 && (
-            <p className="mt-1.5 line-clamp-2 text-[13px] leading-6 text-rp-text-2">{tr(objective)}</p>
-          )}
           <div className="mt-3 flex items-center gap-3">
             <ProgressBar value={progressValue} max={totalSteps} size="sm" className="min-w-0 flex-1" label={tr('Tiến độ bài học')} />
             <span className="shrink-0 text-[12.5px] font-semibold tabular-nums text-rp-text-muted">
@@ -515,8 +485,6 @@ export default function LessonPlayer() {
                   page={page}
                   detail={detail}
                   skillName={skillName}
-                  bookmarkStates={bookmarkStates}
-                  onBookmarkGrammar={(id, key) => saveGrammar.mutate({ id, key })}
                   videoProps={videoProps}
                 />
               </>
@@ -634,9 +602,6 @@ export default function LessonPlayer() {
                 <Button variant="ghost" size="sm" icon={RotateCcw} onClick={retryQuiz}>{tr('Làm lại bài kiểm tra')}</Button>
               </div>
             )}
-            <button type="button" className="rp-link text-[12.5px] font-semibold" onClick={() => { markInteracted(); setSrsModalOpen(true); }}>
-              {tr('Chọn thêm thẻ từ bài học vào SRS')}
-            </button>
           </section>
         )}
 
@@ -648,9 +613,6 @@ export default function LessonPlayer() {
             <Button variant="secondary" size="md" icon={ArrowLeft} disabled={safeLearnIndex === 0} onClick={goPrevious}>
               {tr('Trước')}
             </Button>
-            <div className="hidden min-w-0 flex-1 px-2 sm:block">
-              <ProgressBar value={currentStep} max={totalSteps} size="sm" label={tr('Tiến độ bài học')} />
-            </div>
             <Button variant="primary" size="md" iconRight={ArrowRight} loading={complete.isPending} onClick={goNext}>
               {tr('Tiếp tục')}
             </Button>
@@ -706,13 +668,6 @@ export default function LessonPlayer() {
         lessonId={lessonId}
         lessonTitle={detail?.title}
         onClose={closeReviewPrompt}
-      />
-      <LessonSrsSuggestionsModal
-        open={srsModalOpen}
-        onClose={() => setSrsModalOpen(false)}
-        lessonId={lessonId}
-        initialSuggestions={completionPayload?.suggestedSrsCards || detail?.suggestedSrsCards}
-        lessonTitle={detail?.title}
       />
       <RoadmapMilestoneDialog milestone={milestone} onClose={() => setMilestone(null)} />
     </LearnerShell>

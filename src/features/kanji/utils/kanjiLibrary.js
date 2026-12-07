@@ -45,34 +45,17 @@ function primaryLevelRank(levels) {
   return Math.min(...levels.map((code) => JLPT_ORDER.get(code) ?? 99));
 }
 
-export function mergeKanjiLibrary(catalogItems = [], scores = [], dueItems = []) {
-  const scoreMap = new Map();
-  for (const score of Array.isArray(scores) ? scores : []) {
-    const id = Number(score?.kanjiId);
-    if (id > 0) scoreMap.set(id, score);
-  }
-
-  const dueMap = new Map();
-  for (const due of Array.isArray(dueItems) ? dueItems : []) {
-    const id = Number(due?.kanjiId ?? due?.id);
-    if (id > 0) dueMap.set(id, due);
-  }
-
+export function mergeKanjiLibrary(catalogItems = []) {
   const byId = new Map();
-  const sources = [...(Array.isArray(catalogItems) ? catalogItems : []), ...(Array.isArray(dueItems) ? dueItems : [])];
 
-  for (const raw of sources) {
+  for (const raw of Array.isArray(catalogItems) ? catalogItems : []) {
     if (!raw || !raw.character) continue;
     const kanjiId = Number(raw.kanjiId ?? raw.id);
     if (!(kanjiId > 0)) continue;
 
     const existing = byId.get(kanjiId);
     const mergedLevels = parseJlptLevels(raw.jlptLevelName || raw.levelCode || existing?.jlptLevelName);
-    const scoreEntry = scoreMap.get(kanjiId);
-    const dueEntry = dueMap.get(kanjiId);
     const strokeCount = Number(raw.strokeCount ?? existing?.strokeCount ?? 0) || 0;
-    const rawScore = scoreEntry?.score ?? raw.writingScore ?? dueEntry?.writingScore ?? existing?.writingScore ?? null;
-    const writingScore = rawScore == null ? null : Number(rawScore);
 
     byId.set(kanjiId, {
       id: kanjiId,
@@ -87,15 +70,6 @@ export function mergeKanjiLibrary(catalogItems = [], scores = [], dueItems = [])
       audioUrl: raw.audioUrl || existing?.audioUrl || null,
       jlptLevelName: mergedLevels.join(', '),
       jlptLevels: mergedLevels,
-      writingScore,
-      correctStrokeCount: scoreEntry?.correctStrokeCount ?? existing?.correctStrokeCount ?? null,
-      totalStrokeCount: scoreEntry?.totalStrokeCount ?? existing?.totalStrokeCount ?? (strokeCount || null),
-      writingPracticeMode: scoreEntry?.practiceMode ?? raw.writingPracticeMode ?? dueEntry?.writingPracticeMode ?? existing?.writingPracticeMode ?? null,
-      scoreUpdatedAt: scoreEntry?.completedAt ?? existing?.scoreUpdatedAt ?? null,
-      isDueForWriting: Boolean(dueEntry),
-      isNew: dueEntry ? Boolean(dueEntry.isNew) : writingScore == null,
-      practiced: writingScore != null,
-      mastered: writingScore != null && writingScore >= 80,
     });
   }
 
@@ -107,30 +81,23 @@ export function mergeKanjiLibrary(catalogItems = [], scores = [], dueItems = [])
   );
 }
 
-export function filterKanjiCatalog(items = [], { keyword = '', level = 'ALL', status = 'all' } = {}) {
-  const byLevelAndStatus = (Array.isArray(items) ? items : []).filter((item) => {
-    if (level && level !== 'ALL') {
-      const levels = item.jlptLevels?.length ? item.jlptLevels : parseJlptLevels(item.jlptLevelName);
-      if (!levels.includes(String(level).toUpperCase())) return false;
-    }
-    if (status === 'practiced') return Boolean(item.practiced);
-    if (status === 'unpracticed') return !item.practiced;
-    if (status === 'due') return Boolean(item.isDueForWriting);
-    return true;
+export function filterKanjiCatalog(items = [], { keyword = '', level = 'ALL' } = {}) {
+  const byLevel = (Array.isArray(items) ? items : []).filter((item) => {
+    if (!level || level === 'ALL') return true;
+    const levels = item.jlptLevels?.length ? item.jlptLevels : parseJlptLevels(item.jlptLevelName);
+    return levels.includes(String(level).toUpperCase());
   });
-  return filterKanjiLibrary(byLevelAndStatus, keyword);
+  return filterKanjiLibrary(byLevel, keyword);
 }
 
 export function summarizeKanjiCatalog(items = [], jlptCatalog = []) {
   const list = Array.isArray(items) ? items : [];
   const counts = new Map();
-  const practicedCounts = new Map();
 
   for (const item of list) {
     const levels = item.jlptLevels?.length ? item.jlptLevels : parseJlptLevels(item.jlptLevelName);
     for (const code of levels) {
       counts.set(code, (counts.get(code) || 0) + 1);
-      if (item.practiced) practicedCounts.set(code, (practicedCounts.get(code) || 0) + 1);
     }
   }
 
@@ -148,27 +115,10 @@ export function summarizeKanjiCatalog(items = [], jlptCatalog = []) {
     id: catalogByCode.get(code)?.id ?? null,
     description: catalogByCode.get(code)?.description ?? '',
     count: counts.get(code) || 0,
-    practicedCount: practicedCounts.get(code) || 0,
   }));
 
   return {
     total: list.length,
-    practiced: list.filter((item) => item.practiced).length,
-    mastered: list.filter((item) => item.mastered).length,
-    dueCount: list.filter((item) => item.isDueForWriting).length,
     levels,
-  };
-}
-
-export function computeWritingScore(totalMistakes = 0, strokeCount = 1) {
-  const totalStrokeCount = Math.max(1, Number(strokeCount) || 1);
-  const mistakes = Math.max(0, Number(totalMistakes) || 0);
-  const score = Math.max(0, Math.min(100, 100 - mistakes * 10));
-  const correctStrokeCount = Math.max(0, totalStrokeCount - Math.min(totalStrokeCount, mistakes));
-  return {
-    score,
-    correctStrokeCount,
-    totalStrokeCount,
-    totalMistakes: mistakes,
   };
 }
