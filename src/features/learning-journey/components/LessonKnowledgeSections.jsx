@@ -88,7 +88,7 @@ function KanjiCard({ item, lessonId, source }) {
           <img className="mt-2 max-h-28 max-w-full rounded-lg border border-rp-line" src={item.strokeOrderImageUrl} alt={trf('Thứ tự nét {0}', { 0: item.character })} loading="lazy" />
         )}
         <AudioLine src={item.audioUrl} label={trf('Nghe {0}', { 0: item.character })} />
-        <Link to="/kanji-writing/?type=kanji" className="rp-link mt-2 inline-flex items-center gap-1 text-[12.5px] font-semibold">
+        <Link to={`/kanji-writing/?type=kanji&char=${encodeURIComponent(item.character)}`} className="rp-link mt-2 inline-flex items-center gap-1 text-[12.5px] font-semibold">
           <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
           {tr('Luyện viết Hán tự')}
         </Link>
