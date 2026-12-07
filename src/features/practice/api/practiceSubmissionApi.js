@@ -6,7 +6,9 @@ export function submitPracticeWriting({ textContent, certificateLevelId, topic }
   return api.post('/PracticeSubmission/submit', {
     type: 'Writing',
     textContent,
-    certificateLevelId,
+    ...(certificateLevelId != null && Number(certificateLevelId) > 0
+      ? { certificateLevelId }
+      : {}),
     ...(topic ? { topic } : {}),
   }).then(result);
 }

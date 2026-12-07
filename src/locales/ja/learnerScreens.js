@@ -618,6 +618,9 @@ export const jaLearnerScreens = {
   'Lưu bản nháp và quét chữ miễn phí. Sử dụng Chấm bài viết AI sẽ trừ {0} lượt AI mỗi lần chấm.': '下書き保存と文字認識は無料です。AI作文採点を利用すると1回につきAI回数が{0}回分消費されます。',
   'Ghi âm lại': '録音し直す',
   'Ghi âm lại lượt mới': '新しく録音し直す',
+  'Tải file ghi âm': '録音ファイルをアップロード',
+  'Vui lòng chọn tệp âm thanh (MP3, WAV, M4A, WEBM hoặc OGG).': '音声ファイル（MP3、WAV、M4A、WEBM、OGG）を選択してください。',
+  'Tệp ghi âm vượt quá 10 MB. Vui lòng chọn tệp ngắn hơn.': '録音ファイルが10MBを超えています。短いファイルを選択してください。',
   'Xem trong lịch sử': '履歴で確認',
   'luyện nói': 'スピーキング練習',
   'nói tự do': 'フリートーク',
@@ -1823,4 +1826,8 @@ export const jaLearnerScreens = {
   'Quay lại bảng Katakana': 'カタカナ表に戻る',
   'Tìm chữ, Romaji, tenten…': '文字・ローマ字・濁音で検索…',
   'Quay lại thư viện': 'ライブラリに戻る',
+  'Soạn bài viết tiếng Nhật, quét chữ viết tay và nhận chấm điểm, sửa lỗi chi tiết bằng AI.': '日本語の文章作成や手書きスキャンを行い、AIによる採点と詳しい添削を受けられます。',
+  'Luyện viết câu': '作文練習',
+  'Viết câu, đoạn văn tiếng Nhật và nhận góp ý ngữ pháp chi tiết bằng AI.': '日本語の文や段落を書いて、AIによる詳しい文法フィードバックを受けられます。',
+  'Ghi âm tiếng Nhật, nhận diện giọng nói tự động và chấm phát âm, ngữ điệu bằng AI.': '日本語を録音して自動音声認識を行い、AIによる発音・イントネーション評価を受けられます。',
 };

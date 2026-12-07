@@ -46,10 +46,6 @@ export default function AIScoringResult() {
   const client = useQueryClient();
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
-  // TEMPORARY AI TEST ACCESS: hide paid-credit totals while the backend allows AI trials.
-  const temporaryAiAccess = ['AI_WRITING', 'AI_SPEAKING'].some(
-    (code) => studyAccess.featureByCode?.[code]?.accessSource === 'TEST_FREE',
-  );
   const wallet = subscription ? resolveUnifiedAiWallet(subscription) : null;
 
   const historyQuery = useQuery({
@@ -117,7 +113,7 @@ export default function AIScoringResult() {
           description={tr('Xem lại các bài đã nộp, tiêu chí đánh giá và yêu cầu chấm lại khi cần.')}
           actions={
             <ControlGroup>
-              {!temporaryAiAccess && displayAiQuota !== null && (
+              {displayAiQuota !== null && (
                 <CounterPill icon={Ticket} tone={displayAiQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI còn lại: {0}', { 0: displayAiQuota })}
                 </CounterPill>

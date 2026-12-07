@@ -228,7 +228,10 @@ function NotFoundRoute() {
 function renderRoute(route) {
   const Page = PAGES[route.page];
   let element = <Page {...(route.props || {})} />;
-  if (route.study) element = <RequireStudyPlan feature={route.study === true ? undefined : route.study}>{element}</RequireStudyPlan>;
+  if (route.study || route.featureGate) {
+    const featureKey = route.featureGate || (route.study === true ? undefined : route.study);
+    element = <RequireStudyPlan feature={featureKey}>{element}</RequireStudyPlan>;
+  }
   if (route.roles) element = <ProtectedRoute allowedRoles={route.roles}>{element}</ProtectedRoute>;
   if (route.paymentReturn === 'plans') element = <PaymentReturn legacyPlans>{element}</PaymentReturn>;
   if (route.paymentReturn === 'receipt') element = <PaymentReturn>{element}</PaymentReturn>;

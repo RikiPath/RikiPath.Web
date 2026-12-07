@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Check, ChevronRight, HelpCircle, Loader2, Mic, RotateCcw, Sparkles, Square, Ticket } from 'lucide-react';
+import { Check, ChevronRight, HelpCircle, Loader2, Mic, RotateCcw, Sparkles, Square, Ticket, Upload } from 'lucide-react';
 import {
   Badge,
   Banner,
@@ -14,6 +14,7 @@ import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/lea
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { LearnerShell } from '@/layouts';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { useStudyUnlock } from '@/features/entitlements/studyUnlock.js';
 import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx';
 import PronunciationFeedback from '@/features/speaking/PronunciationFeedback.jsx';
@@ -24,6 +25,9 @@ import SpeakingAudioPlayer from '@/features/speaking/components/SpeakingAudioPla
 import SpeakingAiGradingModal from '@/features/speaking/components/SpeakingAiGradingModal.jsx';
 import { useLocale } from '@/locales/locale.js';
 import '@/features/speaking/components/speakingPractice.css';
+
+const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
+const AUDIO_FILE_PATTERN = /\.(mp3|wav|m4a|webm|ogg)$/i;
 
 const HAS_JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿]/u;
 
@@ -57,11 +61,12 @@ export default function SpeakingPracticePage() {
   const [guideOpen, setGuideOpen] = useState(false);
   const statusId = useId();
   const feedbackRef = useRef(null);
+  const audioInputRef = useRef(null);
+  const [uploadError, setUploadError] = useState('');
 
   const studyAccess = useStudyAccess();
+  const unlock = useStudyUnlock();
   const subscription = studyAccess.data;
-  // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
-  const temporaryAiAccess = studyAccess.featureByCode?.AI_SPEAKING?.accessSource === 'TEST_FREE';
   const speakingQuotaInfo = resolveFeatureAiQuota(subscription, 'AI_SPEAKING', 'speaking');
   const speakingQuota = speakingQuotaInfo ? speakingQuotaInfo.remaining : null;
   const speakingCost = speakingQuotaInfo ? speakingQuotaInfo.cost : 1;
@@ -87,6 +92,7 @@ export default function SpeakingPracticePage() {
     submissionId,
     gradeRecording,
     transcribeRecording,
+    uploadAudioFile,
     dismissGradingModal,
     startListening,
     stopListening,
@@ -155,7 +161,7 @@ export default function SpeakingPracticePage() {
 
   const hasLiveText = Boolean(fullText || transcript || interimTranscript);
   const showRecognitionBox = isListening || Boolean(audioFile) || recognitionStatus !== 'idle';
-  const isOutOfQuota = !temporaryAiAccess && speakingQuota === 0;
+  const isOutOfQuota = speakingQuota === 0;
   const isErrorQuota = isQuotaBlockingError(error);
   const isTranscriptionQuotaError = isQuotaBlockingError(transcriptionError);
   const isGradingQuotaError = isQuotaBlockingError(gradingError);
@@ -167,8 +173,7 @@ export default function SpeakingPracticePage() {
     !isListening &&
     !isTranscribing &&
     !loading &&
-    !isGrading &&
-    !isOutOfQuota;
+    !isGrading;
 
   const errorMessage = error
     ? typeof error === 'string'
@@ -191,11 +196,33 @@ export default function SpeakingPracticePage() {
 
   function handleRequestEvaluation() {
     if (!canRequestEvaluation) return;
+    if (isOutOfQuota && unlock?.requestUnlock) {
+      unlock.requestUnlock('/speech', 'Luyện nói', Mic);
+      return;
+    }
     void gradeRecording(recognizedJapanese, '', { silentToast: true });
   }
 
   function handleRecordAgain() {
+    setUploadError('');
     resetTranscript();
+  }
+
+  function handleAudioFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const isAudio = file.type.startsWith('audio/') || AUDIO_FILE_PATTERN.test(file.name);
+    if (!isAudio) {
+      setUploadError(tr('Vui lòng chọn tệp âm thanh (MP3, WAV, M4A, WEBM hoặc OGG).'));
+      return;
+    }
+    if (file.size > MAX_AUDIO_UPLOAD_BYTES) {
+      setUploadError(tr('Tệp ghi âm vượt quá 10 MB. Vui lòng chọn tệp ngắn hơn.'));
+      return;
+    }
+    setUploadError('');
+    void uploadAudioFile(file);
   }
 
   const micAriaLabel = isListening
@@ -274,7 +301,7 @@ export default function SpeakingPracticePage() {
           description={tr('Ghi âm giọng nói tiếng Nhật để tự động nhận diện văn bản, xem Romaji và nhận góp ý phát âm chi tiết từ AI.')}
           actions={
             <ControlGroup>
-              {!temporaryAiAccess && speakingQuota !== null && (
+              {speakingQuota !== null && (
                 <CounterPill icon={Ticket} tone={speakingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI còn lại: {0}', { 0: speakingQuota })}
                 </CounterPill>
@@ -383,6 +410,32 @@ export default function SpeakingPracticePage() {
                   </p>
                 )}
               </div>
+
+              {!isListening && (
+                <div className="mt-3 flex flex-col items-center gap-2">
+                  <input
+                    ref={audioInputRef}
+                    type="file"
+                    accept="audio/*,.mp3,.wav,.m4a,.webm,.ogg"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    onChange={handleAudioFileChange}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={Upload}
+                    disabled={loading || isTranscribing || isGrading}
+                    onClick={() => audioInputRef.current?.click()}
+                  >
+                    {tr('Tải file ghi âm')}
+                  </Button>
+                  {uploadError && (
+                    <p role="alert" className="text-xs text-rp-danger">{uploadError}</p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 2. Audio Playback & Download (available after recording completes) */}

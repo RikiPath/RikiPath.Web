@@ -709,6 +709,20 @@ export function useSpeakingGrading() {
     await runAudioTranscription(audioFile, recordingGeneration.current);
   }, [audioFile, transcriptionLoading, isListening, runAudioTranscription]);
 
+  const uploadAudioFile = useCallback(async (file) => {
+    if (!file || recording.current || gradingInProgress.current) return;
+    const generation = ++recordingGeneration.current;
+    setError(null);
+    setGrading(null);
+    setSubmissionId(null);
+    setGradingPhase('idle');
+    setGradingError(null);
+    setDurationSeconds(0);
+    setAudioFile(file);
+    setLoading(true);
+    await runAudioTranscription(file, generation);
+  }, [runAudioTranscription]);
+
   async function gradeRecording(referenceText = '', levelCode = '', options = {}) {
     const effectiveText = (referenceText || transcript || '').trim();
     if (!audioFile || !hasJapaneseScript(effectiveText) || gradingInProgress.current) return;
@@ -862,6 +876,7 @@ export function useSpeakingGrading() {
     liveTranscriptActive,
     gradeRecording,
     transcribeRecording,
+    uploadAudioFile,
     dismissGradingModal,
     startListening,
     stopListening,
