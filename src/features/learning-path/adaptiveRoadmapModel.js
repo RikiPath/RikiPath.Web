@@ -117,7 +117,8 @@ export function resolvePrimaryStages(roadmap) {
 
   const groups = new Map();
   for (const lesson of lessons) {
-    const level = lesson.levelCode || roadmap?.targetJlptLevelName || 'N5';
+    const level = lesson.levelCode || roadmap?.targetJlptLevelName;
+    if (!level) continue;
     const key = `${level}::${lesson.topicTitle || 'Chặng học'}`;
     if (!groups.has(key)) {
       groups.set(key, {
