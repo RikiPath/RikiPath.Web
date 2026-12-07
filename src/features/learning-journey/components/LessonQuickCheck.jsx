@@ -143,13 +143,14 @@ export default function LessonQuickCheck({
 
   if (attempt) {
     return (
-      <div data-exam-attempt-active="true" data-notebook-ignore="true" className="space-y-3">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[15px] font-bold text-rp-text">{attempt.exerciseTitle ? tr(attempt.exerciseTitle) : tr('Kiểm tra nhanh')}</h3>
         </div>
         <QuizStepper
           name={`quickcheck-${attempt.attemptId}`}
           questions={attempt.questions ?? []}
+          passages={attempt.passages ?? []}
           answers={answers}
           submitting={submit.isPending}
           submitLabel="Nộp bài kiểm tra"

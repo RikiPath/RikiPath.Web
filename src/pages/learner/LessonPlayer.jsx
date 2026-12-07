@@ -44,6 +44,7 @@ import {
 import {
   LEARN_PARTS,
   buildLearnPages,
+  isPracticeFirstSkill,
   knowledgeSummary,
   readLearnPosition,
   writeLearnPosition,
@@ -168,7 +169,8 @@ export default function LessonPlayer() {
   const skillName = detail?.languageSkillName || roadmapLesson?.languageSkillName || catalogLesson?.languageSkillName;
 
   // ── Flow state: learn → practice (Quick Check) → result ─────────────────────────────────────────
-  const pages = buildLearnPages(detail);
+  const practiceFirst = isPracticeFirstSkill(skillName) && hasPractice !== false;
+  const pages = practiceFirst ? [] : buildLearnPages(detail);
   const initialStep = (step) => (step === 'practice' || step === 'result' ? step : 'learn');
   const [step, setStepState] = useState(() => initialStep(context.step));
   const [learnIndex, setLearnIndex] = useState(() => (lessonId ? readLearnPosition(userId, lessonId) : 0));
@@ -272,6 +274,15 @@ export default function LessonPlayer() {
     },
     onError: (err) => notify.apiError(err, tr('Chưa lưu tiến độ bài học'), { key: `lesson-complete-err-${lessonId}` }),
   });
+
+  // Practice-first lessons skip the material: they open on the Quick Check and are marked studied once in the background.
+  const { mutate: completeLessonMutate, isPending: completePending } = complete;
+  const studiedRequestRef = useRef(0);
+  useEffect(() => {
+    if (!practiceFirst || !detail || studied || completePending || studiedRequestRef.current === lessonId) return;
+    studiedRequestRef.current = lessonId;
+    completeLessonMutate();
+  }, [practiceFirst, detail, studied, completePending, lessonId, completeLessonMutate]);
 
   const playback = useMutation({
     mutationFn: (body) => updatePlaybackPosition(lessonId, body),
@@ -407,9 +418,9 @@ export default function LessonPlayer() {
     // A step that is not available for this lesson (stale deep link) falls back to the content.
     const viewStep = (step === 'practice' && !practiceAvailable) || (step === 'result' && !resultAvailable)
       ? 'learn'
-      : step;
+      : step === 'learn' && practiceFirst && practiceAvailable ? 'practice' : step;
     // Steps of this lesson: every content page, then the Quick Check (when there is one).
-    const totalSteps = Math.max(pages.length, 1) + (practiceAvailable ? 1 : 0);
+    const totalSteps = (pages.length || (practiceAvailable ? 0 : 1)) + (practiceAvailable ? 1 : 0);
     const currentStep = viewStep === 'learn' ? safeLearnIndex + 1 : viewStep === 'practice' ? totalSteps : totalSteps;
     const progressValue = viewStep === 'result' ? totalSteps : currentStep;
 

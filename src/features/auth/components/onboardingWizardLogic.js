@@ -5,7 +5,7 @@ export const ONBOARDING_STEPS = [
     id: 'certificate',
     stepNumber: 1,
     shortTitle: 'Chứng chỉ',
-    title: 'Chọn chứng chỉ học tập',
+    title: 'Chọn chứng chỉ',
     subtitle: 'Chọn chứng chỉ bạn muốn chinh phục để RikiPath gợi ý lộ trình và cấp độ phù hợp.',
     tip: 'RikiPath tải danh sách chứng chỉ trực tiếp từ hệ thống để bảo đảm dữ liệu lộ trình luôn đồng bộ.',
   },
@@ -14,8 +14,8 @@ export const ONBOARDING_STEPS = [
     stepNumber: 2,
     shortTitle: 'Cấp độ',
     title: 'Mục tiêu cấp độ của bạn là gì?',
-    subtitle: 'Chọn cấp độ bạn đang hướng đến và khai báo chứng chỉ JLPT đã có (nếu có).',
-    tip: 'Nếu đã đạt chứng chỉ JLPT thấp hơn mục tiêu, bạn có thể khai báo để rút ngắn bài đánh giá năng lực.',
+    subtitle: 'Chọn cấp độ JLPT bạn đang hướng đến.',
+    tip: 'Bạn có thể đổi cấp độ mục tiêu bất cứ lúc nào trong phần Cài đặt cá nhân.',
   },
   {
     id: 'study-plan',
@@ -43,19 +43,30 @@ export const ONBOARDING_STEPS = [
   },
 ];
 
+// Daily study time is chosen from these presets only (45–90 minutes); there is no free-typed value.
 export const STUDY_TIME_PRESETS = [
-  { minutes: 15, pace: 'Nhẹ nhàng', desc: 'Duy trì phản xạ và thói quen hằng ngày', icon: 'sprout', tone: 'vocab' },
-  { minutes: 30, pace: 'Cân bằng', desc: 'Nhịp độ ổn định, phù hợp đa số học viên', icon: 'zap', tone: 'reading', recommended: true },
   { minutes: 45, pace: 'Tích cực', desc: 'Tăng tốc tiến độ, cân đối đều 4 kỹ năng', icon: 'flame', tone: 'grammar' },
-  { minutes: 60, pace: 'Chuyên sâu', desc: 'Mở rộng từ vựng, chữ Hán và luyện đề', icon: 'book', tone: 'kanji' },
+  { minutes: 60, pace: 'Chuyên sâu', desc: 'Mở rộng từ vựng, chữ Hán và luyện đề', icon: 'book', tone: 'kanji', recommended: true },
   { minutes: 90, pace: 'Chuyên tâm', desc: 'Ôn luyện cường độ cao cho kỳ thi gần kề', icon: 'rocket', tone: 'calendar' },
 ];
 
 export const STUDY_RANGE_PRESETS = [
-  { min: 15, max: 30, label: '15–30 phút', pace: 'Nhẹ nhàng linh hoạt' },
   { min: 30, max: 60, label: '30–60 phút', pace: 'Cân bằng hiệu quả', recommended: true },
   { min: 45, max: 90, label: '45–90 phút', pace: 'Tăng tốc chuyên sâu' },
 ];
+
+export const DEFAULT_STUDY_PRESET = STUDY_TIME_PRESETS.find((item) => item.recommended);
+export const DEFAULT_RANGE_PRESET = STUDY_RANGE_PRESETS.find((item) => item.recommended);
+
+/** The saved daily study time mapped onto the presets (anything else falls back to the recommended preset). */
+export function resolveSavedStudyTime(profile) {
+  const min = Number(profile?.dailyStudyMinutesMin || profile?.dailyStudyMinutes) || null;
+  const max = Number(profile?.dailyStudyMinutesMax) || null;
+  const range = max && min && max > min ? STUDY_RANGE_PRESETS.find((item) => item.min === min && item.max === max) : null;
+  if (range) return { timeMode: 'range', minutes: range.min, maxMinutes: range.max };
+  const fixed = STUDY_TIME_PRESETS.find((item) => item.minutes === min) ?? DEFAULT_STUDY_PRESET;
+  return { timeMode: 'fixed', minutes: fixed.minutes, maxMinutes: DEFAULT_RANGE_PRESET.max };
+}
 
 export const LEVEL_FALLBACKS = {
   N5: { title: 'Nhập môn & sơ cấp', desc: 'Từ vựng, chữ Hán và mẫu câu tiếng Nhật nền tảng.' },
@@ -83,7 +94,6 @@ export function validateStep2Level({
   activeLevelId,
   loadingLevels,
   levelsError,
-  needsCertificateChoice = false,
 }) {
   if (!activeCertId || loadingLevels) {
     return { valid: false, message: '' };
@@ -94,32 +104,16 @@ export function validateStep2Level({
   if (!Number.isSafeInteger(Number(activeLevelId)) || Number(activeLevelId) <= 0) {
     return { valid: false, message: 'Vui lòng chọn cấp độ mục tiêu.' };
   }
-  if (needsCertificateChoice) {
-    return { valid: false, message: 'Vui lòng chọn chứng chỉ JLPT cao nhất bạn đã có.' };
-  }
   return { valid: true, message: '' };
 }
 
 export function validateStep3StudyPlan({ timeMode = 'fixed', minutes, maxMinutes }) {
-  const minRaw = String(minutes ?? '').trim();
-  const maxRaw = String(maxMinutes ?? '').trim();
-  if (!minRaw) {
-    return { valid: false, message: 'Thời gian học phải từ 15 đến 480 phút; số phút tối thiểu không lớn hơn tối đa.' };
-  }
-  const minVal = Number(minRaw);
-  if (!Number.isInteger(minVal) || minVal < 15 || minVal > 480) {
-    return { valid: false, message: 'Thời gian học phải từ 15 đến 480 phút; số phút tối thiểu không lớn hơn tối đa.' };
-  }
-  if (timeMode === 'range') {
-    if (!maxRaw) {
-      return { valid: false, message: 'Thời gian học phải từ 15 đến 480 phút; số phút tối thiểu không lớn hơn tối đa.' };
-    }
-    const maxVal = Number(maxRaw);
-    if (!Number.isInteger(maxVal) || maxVal < 15 || maxVal > 480 || minVal > maxVal) {
-      return { valid: false, message: 'Thời gian học phải từ 15 đến 480 phút; số phút tối thiểu không lớn hơn tối đa.' };
-    }
-  }
-  return { valid: true, message: '' };
+  const minVal = Number(minutes);
+  const maxVal = Number(maxMinutes);
+  const valid = timeMode === 'range'
+    ? STUDY_RANGE_PRESETS.some((item) => item.min === minVal && item.max === maxVal)
+    : STUDY_TIME_PRESETS.some((item) => item.minutes === minVal);
+  return valid ? { valid: true, message: '' } : { valid: false, message: 'Vui lòng chọn thời lượng học mỗi ngày.' };
 }
 
 export function validateStep4ExamDate({ examDate, today, isJlpt = true }) {

@@ -140,6 +140,7 @@ export default function RoadmapCheckpointModal({ open, checkpoint, onClose, onCo
           <QuizStepper
             name={`checkpoint-${attempt.attemptId}`}
             questions={attempt.questions ?? []}
+            passages={attempt.passages ?? []}
             answers={answers}
             submitting={submitMutation.isPending}
             submitLabel="Nộp bài kiểm tra"

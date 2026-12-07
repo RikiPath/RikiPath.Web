@@ -159,7 +159,7 @@ export default function NotebookQuickSavePopover({ request, onClose }) {
       description={tr('Lưu kiến thức bạn vừa chọn vào trang ghi chú mong muốn.')}
       footer={(
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={onClose}>
+          <Button type="button" variant="secondary" size="md" disabled={saving} onClick={onClose}>
             {tr('Hủy')}
           </Button>
           <Button type="submit" form="nb-quick-save-form" variant="primary" size="md" loading={saving} disabled={saving}>

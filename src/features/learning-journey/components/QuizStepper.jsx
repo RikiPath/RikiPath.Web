@@ -3,6 +3,35 @@ import { ArrowLeft, ArrowRight, Send } from 'lucide-react';
 import { Button, ProgressBar, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
+/** Shared stimulus of a question: picture, listening audio and/or reading passage (transcripts stay hidden). */
+function QuizPassage({ passage, questionId }) {
+  const { tr } = useLocale();
+  return (
+    <div className="mb-4 space-y-3">
+      {passage.imageUrl && (
+        <img
+          src={passage.imageUrl}
+          alt={tr('Tranh minh họa của câu hỏi')}
+          loading="lazy"
+          className="max-h-80 w-auto max-w-full rounded-xl border border-rp-line object-contain"
+        />
+      )}
+      {passage.audioUrl && (
+        <div className="rounded-xl border border-rp-line bg-rp-bg-2 px-3 py-2.5">
+          <p className="text-[12.5px] font-semibold text-rp-text-2">{tr('Nghe đoạn hội thoại rồi trả lời')}</p>
+          <audio key={questionId} className="mt-1.5 w-full" controls preload="none" src={passage.audioUrl} aria-label={tr('Bài nghe của câu hỏi')} />
+        </div>
+      )}
+      {passage.passageText && (
+        <div className="max-h-80 overflow-y-auto rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3">
+          {passage.title && <p className="mb-1.5 text-[12.5px] font-semibold text-rp-text-2">{passage.title}</p>}
+          <p lang="ja" className="rp-jp whitespace-pre-wrap break-words text-[15px] leading-7 text-rp-text">{passage.passageText}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * One-question-at-a-time quiz runner shared by Lesson QuickCheck and roadmap checkpoints.
  * Answers are owned by the parent (survive tab switches, resizes and re-renders); grading stays on the
@@ -17,6 +46,7 @@ export default function QuizStepper({
   submitting = false,
   disabled = false,
   submitLabel = 'Nộp bài',
+  passages = [],
 }) {
   const { tr, trf } = useLocale();
   const [index, setIndex] = useState(0);
@@ -29,6 +59,9 @@ export default function QuizStepper({
   const locked = disabled || submitting;
 
   if (!question) return null;
+  const passage = question.passageCode
+    ? (passages ?? []).find((item) => item.passageCode === question.passageCode) ?? null
+    : null;
 
   return (
     <div className="space-y-4">
@@ -42,6 +75,10 @@ export default function QuizStepper({
 
       <fieldset key={question.questionId} className="rp-anim-fade min-w-0 rounded-rp-card border border-rp-line bg-white p-4 sm:p-5" disabled={locked}>
         <legend className="sr-only">{trf('Câu {0}/{1}', { 0: safeIndex + 1, 1: total })}</legend>
+        {passage && <QuizPassage passage={passage} questionId={question.questionId} />}
+        {question.imageUrl && (
+          <img src={question.imageUrl} alt="" loading="lazy" className="mb-3 max-h-72 w-auto max-w-full rounded-xl border border-rp-line object-contain" />
+        )}
         <p className="whitespace-pre-wrap break-words text-[16px] font-semibold leading-7 text-rp-text">{question.questionText}</p>
         <div className="mt-4 grid gap-2">
           {(question.options ?? []).map((option) => {
@@ -63,7 +100,12 @@ export default function QuizStepper({
                   checked={selected}
                   onChange={() => onAnswer?.(question.questionId, option.optionId)}
                 />
-                <span className="min-w-0 whitespace-pre-wrap break-words text-[15px] leading-6 text-rp-text">{option.optionText}</span>
+                <span className="min-w-0 space-y-2">
+                  {option.imageUrl && (
+                    <img src={option.imageUrl} alt="" loading="lazy" className="max-h-40 w-auto max-w-full rounded-lg border border-rp-line object-contain" />
+                  )}
+                  <span className="block whitespace-pre-wrap break-words text-[15px] leading-6 text-rp-text">{option.optionText}</span>
+                </span>
               </label>
             );
           })}

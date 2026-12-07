@@ -136,6 +136,9 @@ function LessonBody({ detail, skillName, source, videoProps }) {
       {detail.videoUrl && (
         <video key={detail.lessonId} className="w-full rounded-rp-card bg-black" controls src={detail.videoUrl} {...videoProps} />
       )}
+      {detail.imageUrl && (
+        <img src={detail.imageUrl} alt="" loading="lazy" className="max-h-96 w-auto max-w-full rounded-rp-card border border-rp-line object-contain" />
+      )}
       {detail.audioUrl && (
         <section className="rounded-rp-card border border-rp-line bg-white p-4">
           <p className="text-[13px] font-semibold text-rp-text">{isListening ? tr('Bài nghe') : tr('Audio bài học')}</p>

@@ -152,6 +152,8 @@ export const jaAdmin = {
   'Lớp cấp {0} sẽ dùng ZIP tài liệu mới nhất của cấp độ này.': 'レベル{0}のクラスは、そのレベルの最新のZIPを利用します。',
   'Lớp cấp {0} tự dùng ZIP tài liệu mới nhất của cấp độ này.': 'レベル{0}のクラスは、そのレベルの最新のZIPを自動的に利用します。',
   'Chọn cấp độ để hệ thống tự lấy ZIP tài liệu.': 'レベルを選ぶと、ZIP資料が自動的に設定されます。',
+  'Tệp ZIP tối đa 25 MB, 500 tệp và 250 MB sau giải nén.': 'ZIPファイルは最大25MB・500ファイル、展開後250MBまでです。',
+  'Đang tải ZIP tài liệu chuẩn bị…': '準備資料のZIPを読み込み中…',
   'Quản lý ZIP theo cấp độ': 'レベル別ZIPを管理',
   'Cấp độ này chưa có ZIP tài liệu chuẩn bị.': 'このレベルには準備資料のZIPがありません。',
   'Chưa có ZIP cho cấp {0}. Hãy tải lên trước khi tạo lớp.': 'レベル{0}のZIPがありません。クラス作成前にアップロードしてください。',

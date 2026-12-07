@@ -14,7 +14,7 @@ export function itemKey(part, item) {
 }
 
 export function hasLessonBody(detail) {
-  return Boolean(detail?.content?.trim() || detail?.audioUrl || detail?.videoUrl || detail?.attachmentUrl);
+  return Boolean(detail?.content?.trim() || detail?.audioUrl || detail?.imageUrl || detail?.videoUrl || detail?.attachmentUrl);
 }
 
 /** Balanced chunks: 20 items → 4 × 5, 7 items → 4 + 3 (never one item per page). */
@@ -33,11 +33,17 @@ const SUMMARY_MAX_CHARS = 320;
  * vocabulary / Kanji / grammar items. Such a lesson starts straight on its first knowledge page instead.
  */
 export function isSummaryOnlyBody(detail) {
-  if (!detail || detail.audioUrl || detail.videoUrl || detail.attachmentUrl) return false;
+  if (!detail || detail.audioUrl || detail.imageUrl || detail.videoUrl || detail.attachmentUrl) return false;
   const hasKnowledge = ['vocab', 'kanji', 'grammar'].some((part) => (detail[LEARN_PARTS[part].key] ?? []).length > 0);
   if (!hasKnowledge) return false;
   const text = String(detail.content ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   return text.length <= SUMMARY_MAX_CHARS;
+}
+
+// Listening and Reading lessons are practice lessons: the Quick Check carries the audio and the passages,
+// so the player opens them straight on the questions instead of showing the material first.
+export function isPracticeFirstSkill(skillName) {
+  return skillName === 'Listening' || skillName === 'Reading';
 }
 
 export function buildLearnPages(detail) {
