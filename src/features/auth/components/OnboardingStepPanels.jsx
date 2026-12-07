@@ -30,7 +30,6 @@ import { SakuraBloom } from '@/components/ui/SakuraLoader.jsx';
 import { useLocale } from '@/locales/locale.js';
 import {
   LEVEL_FALLBACKS,
-  STUDY_RANGE_PRESETS,
   STUDY_TIME_PRESETS,
   formatExamSessionHeadline,
   formatStudySummaryText,
@@ -397,165 +396,93 @@ export function Step2LevelPanel({
 }
 
 export function Step3StudyPlanPanel({
-  timeMode,
   minutes,
-  maxMinutes,
   busy,
   validationMessage,
-  onChangeTimeMode,
   onChangeMinutes,
-  onChangeMaxMinutes,
 }) {
   const { tr } = useLocale();
   const groupRef = useRef(null);
 
   return (
     <div className="space-y-4">
-      {/* Mode selector pills */}
-      <div className="inline-flex rounded-2xl border border-rp-line bg-rp-muted p-1" role="tablist" aria-label={tr('Chế độ chọn thời lượng')}>
-        {[
-          { key: 'fixed', label: 'Một mốc phút' },
-          { key: 'range', label: 'Khoảng từ–đến' },
-        ].map((mode) => {
-          const active = timeMode === mode.key;
+      <div
+        ref={groupRef}
+        role="radiogroup"
+        aria-label={tr('3. Bạn dành bao nhiêu phút ôn luyện mỗi ngày?')}
+        className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {STUDY_TIME_PRESETS.map((preset, index) => {
+          const isSelected = Number(minutes) === preset.minutes;
+          const tone = PRESET_ICONS[preset.icon] || PRESET_ICONS.zap;
+          const ToneIcon = tone.Icon;
+
           return (
             <button
-              key={mode.key}
+              key={preset.minutes}
               type="button"
-              role="tab"
-              aria-selected={active}
+              role="radio"
+              aria-checked={isSelected}
               disabled={busy}
-              onClick={() => onChangeTimeMode(mode.key)}
+              onClick={() => onChangeMinutes(preset.minutes)}
+              onKeyDown={(e) => {
+                handleRadioGroupKeyDown(
+                  e,
+                  STUDY_TIME_PRESETS.length,
+                  index,
+                  (nextIdx) => onChangeMinutes(STUDY_TIME_PRESETS[nextIdx].minutes),
+                  groupRef,
+                );
+              }}
               className={cx(
-                'rp-focus rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150',
-                active
-                  ? 'bg-white text-rp-brand-strong shadow-xs'
-                  : 'text-rp-text-2 hover:text-rp-text',
+                'rp-focus relative flex flex-col justify-between rounded-2xl border p-3.5 text-left transition-all duration-200',
+                isSelected
+                  ? 'border-rp-brand bg-rp-brand-tint shadow-rp-xs'
+                  : 'border-rp-line bg-white hover:-translate-y-0.5 hover:border-rp-brand-border hover:bg-rp-brand-tint/40',
               )}
             >
-              {tr(mode.label)}
+              {preset.recommended && (
+                <span className="absolute -top-2.5 right-3 rounded-full bg-rp-brand-pressed px-2 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
+                  {tr('Phổ biến')}
+                </span>
+              )}
+
+              <div className="flex items-start justify-between gap-2">
+                <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tone.cls)}>
+                  <ToneIcon className="h-5 w-5" aria-hidden="true" />
+                </span>
+
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors',
+                    isSelected
+                      ? 'rp-onboarding-check-pop bg-rp-brand-pressed text-white'
+                      : 'border border-[#DCD1D6] bg-white',
+                  )}
+                >
+                  {isSelected && <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
+                </span>
+              </div>
+
+              <div className="mt-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[14px] font-bold text-rp-text tabular-nums">
+                    {preset.minutes} {tr('phút/ngày')}
+                  </span>
+                  <Badge tone={isSelected ? 'brand' : 'neutral'} size="sm" icon={false}>
+                    {tr(preset.pace)}
+                  </Badge>
+                </div>
+                <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-rp-text-muted">
+                  {tr(preset.desc)}
+                </p>
+              </div>
             </button>
           );
         })}
+
       </div>
-
-      {timeMode === 'fixed' ? (
-        <div className="space-y-3">
-          <div
-            ref={groupRef}
-            role="radiogroup"
-            aria-label={tr('3. Bạn dành bao nhiêu phút ôn luyện mỗi ngày?')}
-            className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {STUDY_TIME_PRESETS.map((preset, index) => {
-              const isSelected = Number(minutes) === preset.minutes;
-              const tone = PRESET_ICONS[preset.icon] || PRESET_ICONS.zap;
-              const ToneIcon = tone.Icon;
-
-              return (
-                <button
-                  key={preset.minutes}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  disabled={busy}
-                  onClick={() => onChangeMinutes(preset.minutes)}
-                  onKeyDown={(e) => {
-                    handleRadioGroupKeyDown(
-                      e,
-                      STUDY_TIME_PRESETS.length,
-                      index,
-                      (nextIdx) => onChangeMinutes(STUDY_TIME_PRESETS[nextIdx].minutes),
-                      groupRef,
-                    );
-                  }}
-                  className={cx(
-                    'rp-focus relative flex flex-col justify-between rounded-2xl border p-3.5 text-left transition-all duration-200',
-                    isSelected
-                      ? 'border-rp-brand bg-rp-brand-tint shadow-rp-xs'
-                      : 'border-rp-line bg-white hover:-translate-y-0.5 hover:border-rp-brand-border hover:bg-rp-brand-tint/40',
-                  )}
-                >
-                  {preset.recommended && (
-                    <span className="absolute -top-2.5 right-3 rounded-full bg-rp-brand-pressed px-2 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
-                      {tr('Phổ biến')}
-                    </span>
-                  )}
-
-                  <div className="flex items-start justify-between gap-2">
-                    <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tone.cls)}>
-                      <ToneIcon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-
-                    <span
-                      aria-hidden="true"
-                      className={cx(
-                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors',
-                        isSelected
-                          ? 'rp-onboarding-check-pop bg-rp-brand-pressed text-white'
-                          : 'border border-[#DCD1D6] bg-white',
-                      )}
-                    >
-                      {isSelected && <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
-                    </span>
-                  </div>
-
-                  <div className="mt-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[14px] font-bold text-rp-text tabular-nums">
-                        {preset.minutes} {tr('phút/ngày')}
-                      </span>
-                      <Badge tone={isSelected ? 'brand' : 'neutral'} size="sm" icon={false}>
-                        {tr(preset.pace)}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-rp-text-muted">
-                      {tr(preset.desc)}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-
-          </div>
-        </div>
-      ) : (
-        <div className="rp-onboarding-reveal space-y-4">
-          {/* Quick range presets */}
-          <div className="flex flex-wrap items-center gap-2">
-            {STUDY_RANGE_PRESETS.map((preset) => {
-              const isSelected = Number(minutes) === preset.min && Number(maxMinutes) === preset.max;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    onChangeMinutes(preset.min);
-                    onChangeMaxMinutes(preset.max);
-                  }}
-                  className={cx(
-                    'rp-focus inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-semibold transition-all duration-150',
-                    isSelected
-                      ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong shadow-xs'
-                      : 'border-rp-line bg-white text-rp-text-2 hover:border-rp-brand-border hover:bg-rp-brand-tint/40',
-                  )}
-                >
-                  <span>{tr(preset.label)}</span>
-                  <span className="text-[11px] font-normal text-rp-text-muted">
-                    · {tr(preset.pace)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <p className="text-[12px] leading-5 text-rp-text-muted">
-            {tr('Hệ thống dùng mức tối thiểu cho nội dung cốt lõi và phần còn lại cho ôn luyện tùy chọn.')}
-          </p>
-        </div>
-      )}
 
       {validationMessage && (
         <p role="alert" className="rp-onboarding-reveal rounded-xl border border-rp-danger-line bg-rp-danger-bg px-3.5 py-2 text-[12px] font-medium text-rp-danger">
@@ -626,9 +553,7 @@ export function Step4ExamSchedulePanel({
 export function Step5ReviewPanel({
   selectedCert,
   selectedLevel,
-  timeMode,
   minutes,
-  maxMinutes,
   examDate,
   error,
   profileError,
@@ -639,8 +564,8 @@ export function Step5ReviewPanel({
   const { tr, trf } = useLocale();
   const certName = selectedCert?.name || tr('Chứng chỉ');
   const levelCode = selectedLevel ? (selectedLevel.code || selectedLevel.name) : '—';
-  const studySummary = formatStudySummaryText({ timeMode, minutes, maxMinutes });
-  const paceLabel = resolvePaceLabelForMinutes(minutes, timeMode);
+  const studySummary = formatStudySummaryText({ minutes });
+  const paceLabel = resolvePaceLabelForMinutes(minutes);
   const examHeadline = formatExamSessionHeadline(examDate);
 
   const summaryTiles = [
