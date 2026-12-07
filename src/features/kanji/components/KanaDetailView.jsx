@@ -1,4 +1,4 @@
-import { CheckCircle2, PenLine, PlayCircle, ShieldCheck } from 'lucide-react';
+import { PenLine, PlayCircle } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanaAudioButton from './KanaAudioButton.jsx';
 import { getKanaMeta, kanaFamily } from './kanaFamilies.js';
@@ -12,7 +12,7 @@ import { useLocale } from '@/locales/locale.js';
 /**
  * Unified Hiragana / Katakana Character Detail view rendered inside the single white Main Content Card
  * matching Header width. Displays Romaji, stroke count, pronunciation, actions for Shared Practice Modal
- * (Guide / Practice / Test), and only the variant groups that actually exist for this character.
+ * (Guide / Practice), and only the variant groups that actually exist for this character.
  */
 export default function KanaDetailView({
   script,
@@ -31,7 +31,6 @@ export default function KanaDetailView({
   const family = kanaFamily(character, script);
   const strokesCount = kanaStrokes[character]?.length || item?.strokeCount || 0;
   const canPractice = hasKanaStrokeData(character);
-  const practiced = Boolean(item?.practiced);
 
   const navIndex = navList.findIndex((entry) => entry === character);
   const hasPrev = navIndex > 0;
@@ -97,11 +96,6 @@ export default function KanaDetailView({
                     {tr('Âm bán đục (Handakuten)')}
                   </Badge>
                 )}
-                {practiced && (
-                  <Badge tone="success" icon={CheckCircle2} size="sm">
-                    {tr('Đã luyện')}
-                  </Badge>
-                )}
               </div>
 
               <div className="flex flex-wrap items-baseline gap-3 pt-1">
@@ -138,15 +132,6 @@ export default function KanaDetailView({
                 onClick={() => onOpenPractice('guide')}
               >
                 {tr('Hướng dẫn nét viết')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                icon={ShieldCheck}
-                disabled={!canPractice}
-                onClick={() => onOpenPractice('test')}
-              >
-                {tr('Kiểm tra')}
               </Button>
             </div>
           </div>

@@ -35,7 +35,7 @@ function dayLessons(day) {
 }
 
 /** One AI study day on the shared vertical timeline (same node, rail and card as a standard lesson row). */
-function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, onCompleteDay, startingDay, completingDay }) {
+function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, startingDay }) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const lessons = dayLessons(day);
@@ -179,14 +179,6 @@ function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, onCompl
           </>
         )}
 
-        {!isDraftPreview && day.status === 'active' && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rp-line pt-2.5">
-            <p className="text-[12px] text-rp-text-muted">{tr('Học xong và nộp bài kiểm tra nhanh của từng bài trong ngày, rồi xác nhận để mở ngày tiếp theo.')}</p>
-            <Button variant="secondary" size="sm" icon={Check} loading={completingDay === day.day} onClick={() => onCompleteDay(day.day)}>
-              {tr('Hoàn thành ngày học')}
-            </Button>
-          </div>
-        )}
       </div>
     </li>
   );
@@ -206,9 +198,7 @@ export default function AiStageWorkspace({
   onSelectStage,
   onSelectDay,
   onStartDay,
-  onCompleteDay,
   startingDay,
-  completingDay,
 }) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
@@ -265,7 +255,7 @@ export default function AiStageWorkspace({
     <BackButton
       fallbackTo="/roadmap/"
       label="Về lộ trình của tôi"
-      variant="ghost"
+      variant="link"
       onClick={(event) => {
         event.preventDefault();
         onBack();
@@ -352,9 +342,7 @@ export default function AiStageWorkspace({
                       current={Number(day.day) === Number(currentDay?.day)}
                       isDraftPreview={isDraftPreview}
                       onStartDay={onStartDay}
-                      onCompleteDay={onCompleteDay}
                       startingDay={startingDay}
-                      completingDay={completingDay}
                     />
                   ))}
                 </TimelineList>

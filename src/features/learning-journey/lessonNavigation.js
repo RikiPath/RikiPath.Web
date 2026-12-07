@@ -17,10 +17,13 @@ function clean(value, max = 80) {
 }
 
 export function stageDetailPath(stageId, extra = {}) {
-  const params = new URLSearchParams();
-  if (extra.checkpoint) params.set('checkpoint', String(extra.checkpoint));
-  const qs = params.toString();
-  return `/roadmap/stages/${encodeURIComponent(String(stageId))}/${qs ? `?${qs}` : ''}`;
+  if (extra.checkpoint) return checkpointPagePath(stageId, extra.checkpoint);
+  return `/roadmap/stages/${encodeURIComponent(String(stageId))}/`;
+}
+
+/** Stage checkpoint (end-of-stage quiz / level assessment) runs on its own page, like a lesson. */
+export function checkpointPagePath(stageId, checkpointId) {
+  return `/roadmap/stages/${encodeURIComponent(String(stageId))}/checkpoints/${encodeURIComponent(String(checkpointId))}/`;
 }
 
 export function catalogPath({ category, section = 'lessons', level, q, skill } = {}) {

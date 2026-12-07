@@ -83,7 +83,6 @@ export default function LearnerEssayPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [speechBusy, setSpeechBusy] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [scanDrawerOpen, setScanDrawerOpen] = useState(false);
 
@@ -95,7 +94,7 @@ export default function LearnerEssayPage() {
   const writingQuota = writingQuotaInfo ? writingQuotaInfo.remaining : null;
   const writingCost = writingQuotaInfo ? writingQuotaInfo.cost : 1;
 
-  const busy = Boolean(operation) || speechBusy;
+  const busy = Boolean(operation);
   const scanning = operation === 'scan' || operation === 'rescan';
   const previewSrc = file ? previewUrl : selected?.imageUrl;
   const changed = Boolean(
@@ -634,7 +633,6 @@ export default function LearnerEssayPage() {
                     value={text}
                     onChange={setText}
                     disabled={Boolean(operation)}
-                    onSpeechBusyChange={setSpeechBusy}
                   />
                 )}
 

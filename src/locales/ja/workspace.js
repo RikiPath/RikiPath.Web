@@ -3,7 +3,7 @@
 export const jaWorkspace = {
   // Learner navigation
   'Bảng học tập': '学習ダッシュボード',
-  'Lộ trình học JLPT': 'JLPT学習ロードマップ',
+  'Học tập': '学習',
   'Lộ trình của tôi': '自分の学習ロードマップ',
   'Khám phá bài học': 'レッスンを探す',
   'Thư viện tiếng Nhật': '日本語ライブラリー',

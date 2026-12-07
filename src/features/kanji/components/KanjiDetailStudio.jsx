@@ -4,11 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Bookmark,
-  CheckCircle2,
   PenLine,
   PlayCircle,
   Repeat,
-  ShieldCheck,
   Volume2,
 } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
@@ -46,7 +44,7 @@ function speakOrPlayKanji({ audioUrl, character, kunYomi, onYomi }) {
 /**
  * Unified Kanji Character Detail view wrapped inside the single white Main Content Card matching Header width.
  * Keeps all domain metadata, readings, compact stroke preview, example vocabulary, SRS & Notebook actions,
- * while delegating stroke order guide, guided writing, and strict write checking to the Shared Practice Modal.
+ * while delegating stroke order guide and guided writing to the Shared Practice Modal.
  */
 export default function KanjiDetailStudio({
   item,
@@ -59,7 +57,7 @@ export default function KanjiDetailStudio({
   positionLabel,
   onOpenPractice,
 }) {
-  const { tr, trf } = useLocale();
+  const { tr } = useLocale();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [strokeCountFromData, setStrokeCountFromData] = useState(null);
@@ -205,16 +203,6 @@ export default function KanjiDetailStudio({
                 <Badge tone="neutral" icon={false} size="sm">
                   {resolved.strokeCount || '?'} {tr('nét')}
                 </Badge>
-                {item.writingScore != null && (
-                  <Badge tone={item.mastered ? 'success' : 'brand'} icon={item.mastered ? CheckCircle2 : false} size="sm">
-                    {trf('Đã luyện · {0}%', { 0: item.writingScore })}
-                  </Badge>
-                )}
-                {item.isDueForWriting && (
-                  <Badge tone="warning" icon={false} size="sm">
-                    {tr('Cần ôn viết')}
-                  </Badge>
-                )}
               </div>
 
               <h2 className="pt-0.5 text-xl font-extrabold leading-snug text-rp-text sm:text-2xl">
@@ -274,14 +262,6 @@ export default function KanjiDetailStudio({
                 onClick={() => onOpenPractice?.('guide')}
               >
                 {tr('Hướng dẫn nét viết')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                icon={ShieldCheck}
-                onClick={() => onOpenPractice?.('test')}
-              >
-                {tr('Kiểm tra')}
               </Button>
 
               {signedIn && (

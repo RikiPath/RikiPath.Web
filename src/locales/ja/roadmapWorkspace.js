@@ -83,7 +83,6 @@ export const jaRoadmapWorkspace = {
   'Hoàn thành chặng trước để mở chặng này.': '前のステージを完了すると、このステージが開放されます。',
   'Lịch học của chặng': 'ステージの学習予定',
   'Đã hoàn thành lộ trình': 'ロードマップ完了',
-  'Chưa thể hoàn thành ngày học': 'まだ学習日を完了できません',
   'Hãy đạt bài kiểm tra nhanh của từng bài học trong ngày này rồi xác nhận lại.':
     'この日の各レッスンの小テストに合格してから、もう一度確定してください。',
   'Dữ liệu kiểm thử nội bộ': '社内テスト用データ',
@@ -101,10 +100,6 @@ export const jaRoadmapWorkspace = {
 
   // Lesson Player single flow, completion screen & wrong-answer SRS suggestion
   'Đã hoàn thành kiểm tra chặng': 'ステージテスト完了',
-  'Học xong và nộp bài kiểm tra nhanh của từng bài trong ngày, rồi xác nhận để mở ngày tiếp theo.':
-    'この日の各レッスンを学習して小テストを提出してから完了を確定すると、次の日が開放されます。',
-  'Hãy học xong và nộp bài kiểm tra nhanh của từng bài học trong ngày này rồi xác nhận lại.':
-    'この日の各レッスンを学習して小テストを提出してから、もう一度確定してください。',
   'Đã hoàn thành bài kiểm tra chặng!': 'ステージテストを完了しました！',
   'Bạn đã nắm vững nội dung này.': 'この内容をしっかり身につけました。',
   'Bạn đã hoàn thành bài. Hãy xem giải thích các câu chưa đúng để ôn lại.':
@@ -113,11 +108,15 @@ export const jaRoadmapWorkspace = {
   'Các từ này đã có trong danh sách ôn tập SRS.': 'これらの単語はすでにSRS復習リストにあります。',
   'Chưa thêm được từ vựng vào ôn tập': '単語を復習に追加できませんでした',
   'Bạn có {0} từ vựng cần ôn lại!': '復習が必要な単語が{0}語あります！',
-  'Đây là những từ trong bài bạn trả lời chưa đúng. Thêm vào ôn tập SRS để nhớ lâu hơn.':
-    'レッスンで間違えた単語です。SRS復習に追加すると、より長く覚えられます。',
-  'Thêm vào ôn tập': '復習に追加',
+  'Đây là những từ trong bài bạn trả lời chưa đúng. Chọn từ muốn thêm vào ôn tập SRS để nhớ lâu hơn.':
+    'レッスンで間違えた単語です。SRS復習に追加する単語を選ぶと、より長く覚えられます。',
+  'Thêm {0} từ vào ôn tập': '{0}語を復習に追加',
+  'Đã chọn {0}/{1}': '{0}/{1}件を選択中',
+  'Lý do: trả lời sai trong bài kiểm tra nhanh': '理由：小テストで間違えた単語',
   'Từ vựng cần ôn lại': '復習が必要な単語',
-  'và {0} từ khác': 'ほか{0}語',
+  'Tranh minh họa của câu hỏi': '問題のイラスト',
+  'Nghe đoạn hội thoại rồi trả lời': '会話を聞いて答えてください',
+  'Bài nghe của câu hỏi': '問題の音声',
   'Đã lưu tiến độ bài học!': 'レッスンの進捗を保存しました！',
   '{0} · Nhóm {1}/{2}': '{0}・グループ {1}/{2}',
   'Phần {0}/{1}': 'パート {0}/{1}',
@@ -135,6 +134,11 @@ export const jaRoadmapWorkspace = {
   'Gợi ý: xem lại giải thích các câu chưa đúng và ôn lại kiến thức khi có thời gian. Bạn vẫn có thể học tiếp bài sau.':
     'ヒント：時間のあるときに間違えた問題の解説を見て復習しましょう。次のレッスンにはそのまま進めます。',
   'Thêm {0} từ cần ôn vào SRS': '復習が必要な{0}語をSRSに追加',
-  'Chọn thêm thẻ từ bài học vào SRS': 'レッスンのカードをSRSに追加する',
   'Quay lại nội dung bài': 'レッスン内容に戻る',
+  'Đang tải bài kiểm tra…': 'テストを読み込み中…',
+  'Chưa tải được bài kiểm tra': 'テストを読み込めませんでした',
+  'Không tìm thấy bài kiểm tra': 'テストが見つかりません',
+  'Bài kiểm tra này không còn trong chặng của bạn.': 'このテストは現在のステージにありません。',
+  'Bài kiểm tra chưa mở': 'テストはまだ開放されていません',
+  'Làm lần lượt từng câu, có thể quay lại câu trước. Bài chỉ được chấm khi bạn bấm Nộp bài kiểm tra.': '一問ずつ解答し、前の問題に戻ることもできます。「テストを提出」を押すと採点されます。',
 };
