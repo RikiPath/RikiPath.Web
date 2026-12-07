@@ -2,6 +2,7 @@
  * Pure Learner Visual System V2 tokens, streak milestone helpers, and Daily Command Center logic.
  * Kept JSX-free so Node tests verify rules directly.
  */
+import { cleanLessonTitle, sanitizeLearnerCopy } from '../learning-journey/utils/lessonTextCleaners.js';
 
 export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
 
@@ -237,13 +238,18 @@ export function resolveDashboardPrimaryFlow({
   const nextDay = pickNextRoadmapDay(roadmapAccess.latestPath);
   if (nextDay) {
     const firstLesson = Array.isArray(nextDay.lessons) ? nextDay.lessons[0] : null;
+    const cleanDayHint = sanitizeLearnerCopy(nextDay.title)
+      ? cleanLessonTitle(nextDay.title, targetLevel)
+      : firstLesson?.title
+        ? cleanLessonTitle(firstLesson.title, targetLevel)
+        : null;
     return {
       stage: 'active-roadmap',
       nextDay,
       to: firstLesson?.lessonId ? `/lesson-player/?lessonId=${firstLesson.lessonId}&from=ai` : '/roadmap/',
       roadmapTo: '/roadmap/',
       ctaLabel: nextDay.isStarted ? 'Tiếp tục ngày học' : 'Bắt đầu ngày học',
-      hint: nextDay.title || 'Hoàn thành bài học hôm nay để duy trì chuỗi ngày học JLPT.',
+      hint: cleanDayHint || 'Hoàn thành bài học hôm nay để duy trì chuỗi ngày học JLPT.',
     };
   }
 

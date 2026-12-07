@@ -296,8 +296,8 @@ export function comparisonGapMessage(comparison, finalAssessment, { role }) {
   const code = comparison?.reasonCode;
   if (code === 'CLASS_NOT_COMPLETED' || finalAssessment?.availability === 'NotOpen') {
     return role === 'learner'
-      ? 'Bạn có thể thực hiện bài đánh giá cuối khóa sau khi lớp học hoàn thành.'
-      : 'Bài đánh giá cuối khóa mở sau khi lớp học hoàn thành.';
+      ? 'Bài kiểm tra năng lực cuối khóa sẽ mở ngay sau khi hoàn thành buổi học cuối.'
+      : 'Bài kiểm tra năng lực cuối khóa sẽ tự động mở sau khi lớp học hoàn thành.';
   }
   if (code === 'FINAL_NOT_COMPLETED') {
     return 'Chưa đánh giá cuối khóa.';

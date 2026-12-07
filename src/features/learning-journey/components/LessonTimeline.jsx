@@ -7,6 +7,7 @@ import {
   formatLessonCompletionState,
 } from '@/features/learning-path/adaptiveRoadmapModel.js';
 import { checkpointId, lessonLockReason, skillNameLabel } from '../journeyModel.js';
+import { cleanLessonTitle } from '../utils/lessonTextCleaners.js';
 import { TIMELINE_NODE_TONE } from '../timelineNodeTone.js';
 
 function lessonCta(lesson, current) {
@@ -87,7 +88,9 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
       >
         <div className="min-w-0 flex-1">
           <p className="text-[11.5px] font-semibold text-rp-text-muted">{trf('Bài {0}', { 0: index + 1 })}</p>
-          <h3 className="mt-0.5 text-[14.5px] font-bold leading-snug text-rp-text">{tr(lesson.title)}</h3>
+          <h3 className="mt-0.5 text-[14.5px] font-bold leading-snug text-rp-text">
+            {tr(cleanLessonTitle(lesson.title, lesson.levelCode))}
+          </h3>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-rp-text-muted">
             {lesson.isRemediation && <span className="font-semibold text-rp-warning">{tr('Bài bổ trợ')}</span>}
             {lesson.languageSkillName && <span>{tr(skillNameLabel(lesson.languageSkillName))}</span>}
@@ -103,7 +106,7 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
           </p>
           {locked && lock && (
             <p className="mt-1.5 text-[12px] text-rp-text-2">
-              {lock.value ? trf(lock.template, { 0: tr(lock.value) }) : tr(lock.template)}
+              {lock.value ? trf(lock.template, { 0: tr(cleanLessonTitle(lock.value)) }) : tr(lock.template)}
             </p>
           )}
         </div>

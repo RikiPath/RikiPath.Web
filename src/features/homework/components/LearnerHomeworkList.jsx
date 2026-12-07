@@ -199,7 +199,9 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
             const work = submissionFilesOf(item);
             const score10 = graded ? scoreTo10(item.publishedGrade?.score) : null;
             const cta = {
-              notSubmitted: { label: 'Làm bài', variant: 'primary', icon: PenLine },
+              notSubmitted: item.classCompleted
+                ? { label: 'Xem đề bài', variant: 'outline', icon: Eye }
+                : { label: 'Làm bài', variant: 'primary', icon: PenLine },
               submitted: { label: 'Xem bài đã nộp', variant: 'outline', icon: Eye },
               graded: { label: 'Xem chi tiết', variant: 'outline', icon: Eye },
               overdue: { label: 'Xem đề bài', variant: 'outline', icon: Eye },
@@ -368,6 +370,11 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
       >
         {activeItem && (
           <div className="space-y-4">
+            {activeItem.classCompleted && (
+              <Banner tone="info" title={tr('Lớp học đã hoàn thành')}>
+                {tr('Lớp học đã hoàn thành. Bạn chỉ có thể xem đề bài, bài đã nộp và kết quả.')}
+              </Banner>
+            )}
             {grade && (
               <OverlayCard className="rp-anim-fade space-y-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">

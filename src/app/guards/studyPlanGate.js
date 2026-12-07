@@ -13,7 +13,7 @@ const FEATURE_CATALOG = {
   },
   '/lesson-player': {
     featureLabel: 'Trình phát bài học',
-    description: 'Nội dung chi tiết từng bài học, flashcard và bài luyện đi kèm.',
+    description: 'Nội dung chi tiết từng bài học, lật thẻ và bài luyện đi kèm.',
   },
   '/riki/listening': {
     featureLabel: 'Luyện nghe hiểu',

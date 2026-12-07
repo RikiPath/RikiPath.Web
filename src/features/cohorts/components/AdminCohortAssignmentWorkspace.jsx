@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, FileArchive, UserPlus, X, XCircle } from 'lucide-react';
+import { CalendarPlus, UserPlus, X, XCircle } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -34,7 +34,6 @@ import {
 import CohortCreateWizardModal from './CohortCreateWizardModal.jsx';
 import CohortAssignmentDetailModal from './CohortAssignmentDetailModal.jsx';
 import CohortAssignMentorModal from './CohortAssignMentorModal.jsx';
-import CohortPreparationMaterialsModal from './CohortPreparationMaterialsModal.jsx';
 
 const ASSIGNMENT_STATUS_KEYS = ['Pending', 'Accepted', 'Declined', 'Cancelled'];
 const LEVEL_FILTER_CODES = ['N5', 'N4', 'N3', 'N2'];
@@ -56,7 +55,6 @@ export default function AdminCohortAssignmentWorkspace() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [detailCohortId, setDetailCohortId] = useState(null);
-  const [materialsTarget, setMaterialsTarget] = useState(null);
   const [assignTarget, setAssignTarget] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
 
@@ -469,15 +467,6 @@ export default function AdminCohortAssignmentWorkspace() {
                       onClick: () => setDetailCohortId(row.cohortId),
                     },
                     {
-                      key: 'materials',
-                      icon: FileArchive,
-                      tone: 'neutral',
-                      tooltip: 'Quản lý tài liệu chuẩn bị',
-                      hidden: row.cohortStatus === 'Cancelled' || row.cohortStatus === 'Completed',
-                      disabled: actionBusy,
-                      onClick: () => setMaterialsTarget(row),
-                    },
-                    {
                       key: 'assign',
                       icon: UserPlus,
                       tone: 'brand',
@@ -532,14 +521,6 @@ export default function AdminCohortAssignmentWorkspace() {
           await fetchList({ initial: false });
           await invalidateAssignmentCaches();
         }}
-      />
-
-      <CohortPreparationMaterialsModal
-        open={Boolean(materialsTarget)}
-        onClose={() => setMaterialsTarget(null)}
-        cohortId={materialsTarget?.cohortId}
-        cohortName={materialsTarget?.cohortName}
-        level={materialsTarget?.level}
       />
     </div>
   );

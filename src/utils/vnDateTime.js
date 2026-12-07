@@ -35,11 +35,12 @@ export function formatVnSlotWindow(startTime, endTime) {
   return `${day} · ${timeText}`;
 }
 
-export function sessionStatusLabel(item) {
+/** `fallback: null` returns null for an unknown status, so a caller can hide the badge instead of a placeholder. */
+export function sessionStatusLabel(item, { fallback = 'Trạng thái đang cập nhật' } = {}) {
   const status = typeof item === 'string' ? item : item?.status;
   const expired = Boolean(typeof item === 'object' && item?.endsAt && parseUtcDate(item.endsAt) <= new Date());
   if (status === 'Assigned' && expired) return translateText('Đã hết lịch');
-  return translateText({
+  const label = {
     Assigned: 'Đã xác nhận',
     Accepted: 'Đã xác nhận',
     Confirmed: 'Đã xác nhận',
@@ -54,5 +55,6 @@ export function sessionStatusLabel(item) {
     TransferredOut: 'Đã chuyển lớp',
     AwaitingPayment: 'Chờ thanh toán',
     PendingAssignment: 'Chờ phân công',
-  }[status] || 'Trạng thái đang cập nhật');
+  }[status] || fallback;
+  return label ? translateText(label) : null;
 }

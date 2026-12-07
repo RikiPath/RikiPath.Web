@@ -14,6 +14,7 @@ import {
   skillPercentNumber,
 } from '@/features/mock-test/utils/examSkillScores.js';
 import { useLocale } from '@/locales/locale.js';
+import { resolveSkillDiagnosticTier } from '@/utils/diagnostics/placementDiagnosticEngine.js';
 
 const CENTER = { x: 0, y: 0 };
 const RADIUS = 150;
@@ -158,19 +159,19 @@ function ScoreCell({ value }) {
 
 function resolveSkillRowStatus(scores = []) {
   const valid = scores.filter(isValidSkillScore);
-  if (valid.length === 0) return { tone: 'neutral', label: 'Chưa đánh giá' };
-  const totals = valid.reduce(
-    (acc, item) => ({
-      correct: acc.correct + BigInt(item.correct),
-      count: acc.count + BigInt(item.count),
-    }),
-    { correct: 0n, count: 0n },
-  );
-  if (totals.count <= 0n) return { tone: 'neutral', label: 'Chưa đánh giá' };
-  const pct = Number((totals.correct * 100n + totals.count / 2n) / totals.count);
-  if (pct >= 80) return { tone: 'success', label: 'Nền tảng vững' };
-  if (pct >= 50) return { tone: 'warning', label: 'Trung bình' };
-  return { tone: 'danger', label: 'Cần củng cố' };
+  if (valid.length === 0) return resolveSkillDiagnosticTier({ evaluated: false });
+  const toPct = (item) => {
+    const count = BigInt(item.count);
+    if (count <= 0n) return null;
+    return Number((BigInt(item.correct) * 100n + count / 2n) / count);
+  };
+  if (scores.length >= 2) {
+    const basePct = isValidSkillScore(scores[0]) ? toPct(scores[0]) : null;
+    const targetPct = isValidSkillScore(scores[scores.length - 1]) ? toPct(scores[scores.length - 1]) : null;
+    return resolveSkillDiagnosticTier({ basePct, targetPct, evaluated: basePct != null || targetPct != null });
+  }
+  const singlePct = isValidSkillScore(scores[0]) ? toPct(scores[0]) : null;
+  return resolveSkillDiagnosticTier({ targetPct: singlePct, evaluated: singlePct != null });
 }
 
 function ChartLegend({ lines, tr }) {

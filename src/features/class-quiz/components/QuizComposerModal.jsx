@@ -29,6 +29,7 @@ import { AdminIconAction } from '@/features/admin/components/AdminPrimitives.jsx
 import { useLocale } from '@/locales/locale.js';
 import { formatSkillLabel } from '@/features/cohorts/utils/skillLabels.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
 import { competencyKeys } from '@/features/competency/competencyApi.js';
 import { classQuizKeys, createClassQuiz, getMentorQuizzes, getQuizBank } from '../classQuizApi.js';
 import { QUIZ_SKILLS, draftSkillCounts, structureOf, validateCustomQuestion } from '../classQuizModel.js';
@@ -37,6 +38,12 @@ function toIsoWithVnOffset(dateKey, timeClock) {
   if (!dateKey || !/^\d{2}:\d{2}$/.test(timeClock || '')) return null;
   const parsed = new Date(`${dateKey}T${timeClock}:00+07:00`);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+/** True when the chosen VN date + time is not at least `bufferMs` after now (past or too soon). */
+function isDueTooEarly(dateKey, timeClock, bufferMs = 0) {
+  const iso = toIsoWithVnOffset(dateKey, timeClock);
+  return Boolean(iso) && new Date(iso).getTime() <= Date.now() + bufferMs;
 }
 
 const EMPTY_CUSTOM = { skillCode: 'vocabulary', content: '', options: ['', '', '', ''], correctIndex: 0, explanation: '', passageText: '', audioUrl: '' };
@@ -227,14 +234,14 @@ export default function QuizComposerModal({ open, onClose, cohortId, cohortName,
               <Field label="Tên bài kiểm tra" required>
                 {({ id }) => <Input id={id} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />}
               </Field>
-              <div className="grid gap-4 sm:grid-cols-[140px_minmax(0,1fr)_140px]">
+              <div className="grid gap-4 sm:grid-cols-[176px_minmax(0,1fr)_minmax(0,1fr)]">
                 <Field label="Thời gian (phút)" required>
-                  {({ id }) => <NumberInput id={id} value={minutes} min={1} max={240} onChange={(v) => setMinutes(typeof v === 'object' ? v?.target?.value : v)} />}
+                  {({ id }) => <NumberInput id={id} value={minutes} min={1} max={240} fullWidth onChange={(v) => setMinutes(typeof v === 'object' ? v?.target?.value : v)} />}
                 </Field>
                 <Field label="Ngày hạn làm bài" required>
-                  {({ id }) => <DatePicker id={id} value={dueDate} onChange={setDueDate} placeholder={tr('Chọn ngày')} aria-label={tr('Ngày hạn làm bài')} fullWidth />}
+                  {({ id }) => <DatePicker id={id} value={dueDate} onChange={setDueDate} min={toVnDateKey(new Date())} placeholder={tr('Chọn ngày')} aria-label={tr('Ngày hạn làm bài')} fullWidth />}
                 </Field>
-                <Field label="Giờ hạn" required>
+                <Field label="Giờ hạn" required error={isDueTooEarly(dueDate, dueTime, 5 * 60_000) ? 'Chọn giờ sau hiện tại ít nhất 5 phút.' : undefined}>
                   {({ id }) => <TimeInput id={id} value={dueTime} step={900} onChange={(e) => setDueTime(e.target.value)} aria-label={tr('Giờ hạn làm bài')} />}
                 </Field>
               </div>

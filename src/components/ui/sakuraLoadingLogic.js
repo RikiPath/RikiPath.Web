@@ -43,7 +43,7 @@ export function resolveLoadingLabel({ label, context = 'data', tr } = {}) {
 }
 
 const PATH_CONTEXT_RULES = [
-  [/^\/(app|dashboard|admin\/dashboard|mentor-overview|author-dashboard|cms-studio)(\/|$)/, 'dashboard'],
+  [/^\/(app|dashboard|admin\/dashboard|mentor-overview|author-dashboard)(\/|$)/, 'dashboard'],
   [/^\/roadmap(\/|$)/, 'roadmap'],
   [/^\/(lessons|lesson-player|riki\/(listening|reading)|lesson-cms|content-manual|bulk-import|content-studio)(\/|$)/, 'lesson'],
   [/^\/(vocabulary-detail|vocabulary-editor)(\/|$)/, 'vocabulary'],
@@ -56,7 +56,7 @@ const PATH_CONTEXT_RULES = [
   [/^\/(work-schedule|mentor-shift-schedule|mentor-availability|admin\/mentor-schedules|admin\/slot-review|admin\/mentor-template)(\/|$)/, 'calendar'],
   [/^\/(settings|mentor-profile|admin\/users|admin\/mentors|admin\/consultants|admin\/mentor-verifications|admin\/mentor-qualifications)(\/|$)/, 'profile'],
   [/^\/(plans|study-payment|payment\/|study-payment-receipt)(\/|$)/, 'payment'],
-  [/^\/(riki\/essay|speech|riki\/speaking|sentence-studio|ai-scoring|mentor-grading)(\/|$)/, 'grading'],
+  [/^\/(riki\/essay|speech|riki\/speaking|sentence-studio|ai-scoring)(\/|$)/, 'grading'],
 ];
 
 export function loadingContextForPath(pathname = '/') {

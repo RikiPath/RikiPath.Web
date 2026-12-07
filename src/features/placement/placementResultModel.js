@@ -150,7 +150,7 @@ export function formatStudySuggestionGuidance(suggestion, tr, trf) {
     if (tier === 'weak') return trf('Kỹ năng đọc ở mức {0} còn chậm khi nắm mạch ý câu dài và xác định từ khóa trọng tâm. Hãy bắt đầu từ đoạn văn ngắn, luyện ngắt cụm chủ – vị và tóm tắt ý từng đoạn trước khi chuyển lên {1}.', vars);
     if (tier === 'mid') return trf('Đã theo được ý chính ở mức cơ bản nhưng cần tăng độ chính xác với dạng suy luận và tìm chi tiết cấp độ {0}. Nên luyện đọc quét từ khóa theo mốc thời gian rồi đối chiếu bẫy diễn giải để bứt lên {1}.', vars);
     if (tier === 'strong') return trf('Tốc độ và độ chuẩn xác khi đọc hiểu ở mức {0} đạt kết quả tốt ({2}% câu đúng). Tiếp tục luyện văn bản dài hơn với câu hỏi lập luận và thái độ tác giả để sẵn sàng cho {1}.', vars);
-    return trf('Số câu đọc hiểu ở mức {0} chưa đủ để phản ánh đầy đủ tốc độ xử lý văn bản. Hãy duy trì thói quen đọc đoạn ngắn mỗi ngày, gạch ý chính và kiểm tra độ chính xác trước khi nâng lên {1}.', vars);
+    return trf('Số câu đọc hiểu ở mức {0} chưa đủ để phản ánh đầy đủ tốc độ xử lý văn bản. Hãy luyện đọc các đoạn văn ngắn theo lộ trình, xác định ý chính và kiểm tra độ chính xác trước khi nâng lên {1}.', vars);
   }
 
   if (skill === 'listening') {

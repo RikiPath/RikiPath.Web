@@ -414,7 +414,7 @@ export default function MentorPublicProfile() {
                   </Card>
                 ) : (
                   <div className="@container">
-                    <div className="grid grid-cols-1 gap-4 @[940px]:grid-cols-2">
+                    <div className="grid grid-cols-1 items-start gap-4 @[940px]:grid-cols-2">
                       {recruitingCohorts.map((cohort) => {
                         const statusInfo = statusByCohortId.get(Number(cohort.id)) || cohortDiscoveryStatusOf(cohort);
                         return (

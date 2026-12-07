@@ -159,6 +159,7 @@ export const jaNotebookV3 = {
   'Đã xóa mục khỏi sổ tay': '項目をノートから削除しました',
   'Chưa thể thêm vào SRS': 'SRSに追加できませんでした',
   'Chi tiết mục đã lưu': '保存項目の詳細',
+  'Chỉnh sửa mục đã lưu': '保存項目を編集',
   'Đã thêm SRS · Mở ôn tập': 'SRS登録済み · 復習を開く',
   'Mở trang chứa mục': '保存元ページを開く',
   'Xem từ điển': '辞書を見る',

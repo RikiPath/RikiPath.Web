@@ -69,8 +69,7 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
 - **Admin Group Learning & Case Triage** (`/admin/study-courses` & `/admin/mentor-cases`):
   - Tách `/admin/study-courses` (`AdminGroupWorkspace`) thành 5 tab nghiệp vụ (`cohorts | plans | enrollments | requests | cases`), bổ sung danh sách lớp + chế độ `"Sửa lớp"`, workbench Gói khóa học 2 cột và bảng Master–Detail cho Ghi danh & Hỗ trợ ôn JLPT.
   - Tách `/admin/mentor-cases` (`AdminMentorCases`) thành trung tâm phân loại 3 tab (`complaints | schedule | transfers`).
-- **Content Author Studio** (`/cms`, `/content-manual`, `/content-plan`, `/content-import-preview`, `/approved-bank`):
-  - Đồng bộ trạng thái thật của AI Studio (`/content-plan`): chỉ lưu `Draft` để Author kiểm tra và mở `/content-manual` gửi Admin duyệt, tránh ghi nhãn sai là đã gửi duyệt.
+- **Content Author Studio** (`/author-dashboard`, `/content-manual`, `/bulk-import`, `/approved-bank`):
   - Biểu mẫu soạn/chỉnh sửa trong `/content-manual` mở qua `Modal size="xl"` với theo dõi thay đổi chưa lưu (`confirmAction` + `beforeunload`).
   - Kho đã duyệt (`/approved-bank`) dùng phân trang phía máy chủ (`Pagination`).
 
@@ -100,10 +99,9 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
 
 ## 9. Content Author Studio VNext Architecture
 - Quy tắc cốt lõi: **Every Content Author screen must be designed and validated as part of a complete content lifecycle, not as an isolated page.**
-- Điều hướng vai trò `ContentAuthor` (`area: 'Tác giả nội dung'`) gồm 3 nhóm trong `ROLE_NAV.ContentAuthor`:
-  1. **Tổng quan**: `Studio` (`/cms-studio`), `Nội dung của tôi` (`/author-dashboard`).
-  2. **Biên soạn & Kho học liệu**: `Biên soạn học liệu` (`Biên soạn nội dung` `/content-manual`, `Bài học` `/lesson-cms`, `Đề thi thử` `/exam-builder`, `Trợ lý biên soạn` `/content-plan`) và `Kho đã duyệt` (`Từ vựng` `/vocabulary-editor`, `Hán tự` `/kanji-editor`, `Ngữ pháp` `/content-library`, `Ngân hàng câu hỏi` `/question-bank`).
-  3. **Nhập liệu**: `Nhập Excel` (`/bulk-import`), `Lịch sử nhập liệu` (`/bulk-import?view=history`).
+- Điều hướng vai trò `ContentAuthor` (`area: 'Người biên soạn'`) gồm các nhóm trong `ROLE_NAV.ContentAuthor`:
+  1. **Tổng quan**: `Nội dung của tôi` (`/author-dashboard`), `Nhập học liệu` (`/bulk-import`), `Lịch sử nhập liệu` (`/bulk-import?view=history`).
+  2. **Học liệu**: `Kho học liệu` (`Từ vựng` `/vocabulary-editor`, `Hán tự` `/kanji-editor`, `Ngữ pháp` `/content-library`, `Bài đọc` `/reading-passages`, `Bài nghe` `/listening-passages`), `Bài học & Ôn tập` (`Bài học` `/lesson-cms`, `Thẻ ôn tập` `/srs-templates`), và `Luyện tập & Thi thử` (`Ngân hàng câu hỏi` `/question-bank`, `Bộ đề luyện tập` `/practice-builder`, `Đề thi thử JLPT` `/exam-builder`).
 - Cấp độ chứng chỉ được đồng bộ động từ `GET /api/content-author/manual/lookups` qua `useAuthorLookups()` (hỗ trợ đầy đủ `N5`–`N1` và mọi cấp độ mới do Admin cấu hình; tuyệt đối không hard-code `N5..N2`).
 - Tất cả trang kho đã duyệt (bao gồm `Ngân hàng câu hỏi`) đọc dữ liệu thật từ `/api/SharedBank/*` có phân trang và Modal chi tiết; tuyệt đối không dùng dữ liệu mẫu hay lưu nháp cục bộ trình duyệt giả.
 
@@ -122,7 +120,7 @@ Tài liệu quy chuẩn kiến trúc lâu dài cho không gian học tập **Rik
 - Một không gian tài khoản dùng chung (`/profile`, đồng bộ `/settings`) phục vụ tất cả 4 vai trò (`Learner`, `Mentor`, `ContentAuthor`, `Admin`) bên trong đúng `AppShell` của từng vai trò (`RoleAccountShell`), tránh nhân bản màn hình cài đặt rời rạc hoặc trả `403`.
 - **Shared Core (`ProfileWorkspace`)**:
   - `ProfileHeader`: avatar đồng bộ Header + modal tải/cắt/xóa ảnh (`AvatarUploaderModal`, kiểm tra magic bytes JPEG/PNG/WebP `<= 5 MB` trên Backend), hiển thị một `FullName` duy nhất, huy hiệu vai trò, trạng thái xác thực email, `PendingEmail` và phương thức đăng nhập (`Mật khẩu nội bộ` / `Google`).
-  - `PersonalInformationSection`: xem/sửa `FullName` và `PhoneNumber` có dirty-check, đọc thông tin mở rộng theo vai trò (Học viên -> Mục tiêu học tập; Giáo viên -> trạng thái kiểm duyệt & liên kết `/mentor-profile`; Tác giả -> `/cms-studio`; Admin -> khóa tự sửa phân quyền).
+  - `PersonalInformationSection`: xem/sửa `FullName` và `PhoneNumber` có dirty-check, đọc thông tin mở rộng theo vai trò (Học viên -> Mục tiêu học tập; Giáo viên -> trạng thái kiểm duyệt & liên kết `/mentor-profile`; Tác giả -> `/author-dashboard`; Admin -> khóa tự sửa phân quyền).
   - `AccountSecuritySection`: đổi mật khẩu có đo độ mạnh, hỗ trợ thiết lập mật khẩu lần đầu cho tài khoản Google chưa có mật khẩu (`POST /api/Auth/set-password`), quy trình đổi email an toàn 2 bước giữ `Email` cũ tới khi xác nhận OTP qua `PendingEmail`, và thu hồi toàn bộ phiên cũ bằng `TokenVersion`.
   - `NotificationPreferencesSection`: công tắc kênh (Email / In-App), danh mục thông báo riêng từng vai trò (`NotificationCategories`), khóa bắt buộc `securityAlerts`, thực thi thật khi phát sinh thông báo/email ở Backend.
   - `PreferencesSection`: ngôn ngữ VI/JA và khung giờ học ưu tiên (`studyTimePreference`, Learner).

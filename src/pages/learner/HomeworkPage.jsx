@@ -50,10 +50,10 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
 
   const coursesQuery = useQuery({ queryKey: ['homework-hub', uid, role, 'courses'], queryFn: () => courseGet() });
   const cohortsListQuery = useQuery({ queryKey: ['homework-hub', uid, role, 'cohorts'], queryFn: () => getCohorts() });
-  const cohortNameMap = useMemo(() => {
+  const cohortInfoMap = useMemo(() => {
     const m = new Map();
     (cohortsListQuery.data || []).forEach((ch) => {
-      if (ch?.id && ch?.name) m.set(ch.id, ch.name);
+      if (ch?.id) m.set(ch.id, ch);
     });
     return m;
   }, [cohortsListQuery.data]);
@@ -66,16 +66,22 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
     const map = new Map();
     for (const c of courses) {
       if (!map.has(c.cohortId)) {
+        const info = cohortInfoMap.get(c.cohortId);
+        const status = info?.status || c.cohortStatus || c.status;
+        const isCompleted = status === 'Completed' || c.status === 'Completed';
         map.set(c.cohortId, {
           id: c.cohortId,
           courseId: c.id,
-          name: cohortNameMap.get(c.cohortId) || c.cohortName || c.name,
+          name: info?.name || c.cohortName || c.name,
           level: c.level,
+          status,
+          isCompleted,
+          canAssignHomework: Boolean(!isCompleted && info?.canAssignHomework),
         });
       }
     }
     return [...map.values()];
-  }, [courses, cohortNameMap]);
+  }, [courses, cohortInfoMap]);
 
   const cohortMap = useMemo(() => new Map(cohorts.map((c) => [c.id, c])), [cohorts]);
 
@@ -275,8 +281,11 @@ export default function HomeworkPage({ mentor = false, admin = false }) {
               focusAssignmentGroupKey={params.get('assignmentGroupKey')}
               key={cohortId ?? 'all'}
               cohortId={effectiveCohortId}
-              cohortName={effectiveCohortId ? (cohorts.find((c) => c.id === effectiveCohortId)?.name || '') : tr('Tất cả lớp')}
-              cohortLevel={effectiveCohortId ? (cohorts.find((c) => c.id === effectiveCohortId)?.level || '') : ''}
+              cohortName={effectiveCohortId ? (cohortMap.get(effectiveCohortId)?.name || '') : tr('Tất cả lớp')}
+              cohortLevel={effectiveCohortId ? (cohortMap.get(effectiveCohortId)?.level || '') : ''}
+              isClassCompleted={Boolean(effectiveCohortId && cohortMap.get(effectiveCohortId)?.isCompleted)}
+              canAssign={role === 'Mentor' && Boolean(effectiveCohortId && cohortMap.get(effectiveCohortId)?.canAssignHomework)}
+              hideDisabledAssign={Boolean(effectiveCohortId && cohortMap.get(effectiveCohortId)?.isCompleted)}
               cohortMap={cohortMap}
               coursesInCohort={coursesInCohort}
               items={filteredHomeworks}

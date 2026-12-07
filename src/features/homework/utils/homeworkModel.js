@@ -101,9 +101,10 @@ export function isHomeworkOverdue(item, nowMs = Date.now()) {
   return isHomeworkPastDue(item, nowMs) && !item?.submission && !item?.publishedGrade && item?.status === 'Assigned';
 }
 
-/** Learner may submit or edit before the deadline and before the Mentor publishes a grade, including after class completion. */
+/** Learner may submit or edit before the deadline, before the Mentor publishes a grade, and while the class has not completed. */
 export function canLearnerSubmitHomework(item, nowMs = Date.now()) {
   return Boolean(item)
+    && !item.classCompleted
     && !item.publishedGrade
     && (item.status === 'Assigned' || item.status === 'Submitted')
     && !isHomeworkPastDue(item, nowMs);

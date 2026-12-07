@@ -1,7 +1,6 @@
 // Role navigation for the unified AppShell. Every `to` must be a real route in
 // App.jsx — every sidebar destination must have a matching route.
 import {
-  BadgeCheck,
   BookOpen,
   BookOpenCheck,
   BookOpenText,
@@ -335,7 +334,6 @@ export const ROLE_NAV = {
             tone: 'writing',
             counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_HOMEWORK_TO_GRADE,
           },
-          { to: '/mentor-grading', label: 'Chấm bài luyện tập', icon: ListChecks, tone: 'mock' },
           {
             to: '/work-schedule',
             label: 'Lịch làm việc',
@@ -378,20 +376,34 @@ export const ROLE_NAV = {
     ],
   },
   ContentAuthor: {
-    home: '/cms-studio',
+    home: '/author-dashboard',
     area: 'Người biên soạn',
     groups: [
       {
         label: 'Tổng quan',
         items: [
-          { to: '/cms-studio', label: 'Không gian làm việc', icon: LayoutDashboard, tone: 'reading', keywords: ['tổng quan', 'việc cần làm', 'chờ duyệt'] },
           {
             to: '/author-dashboard',
             label: 'Nội dung của tôi',
             icon: ClipboardCheck,
             tone: 'reading',
             counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_MANUAL_CHANGES_REQUIRED,
-            keywords: ['tiến độ', 'chờ duyệt', 'cần chỉnh sửa'],
+            keywords: ['tổng quan', 'tiến độ', 'chờ duyệt', 'cần chỉnh sửa'],
+          },
+          {
+            to: '/bulk-import',
+            label: 'Nhập học liệu',
+            icon: FolderUp,
+            tone: 'neutral',
+            alsoActive: ['/content-studio'],
+            excludeQuery: { view: 'history' },
+          },
+          {
+            to: '/bulk-import?view=history',
+            label: 'Lịch sử nhập liệu',
+            icon: History,
+            tone: 'neutral',
+            alsoMatch: ['/bulk-import?view=history'],
           },
         ],
       },
@@ -471,27 +483,6 @@ export const ROLE_NAV = {
         ],
       },
       {
-        label: 'Công cụ',
-        items: [
-          { to: '/content-plan', label: 'Trợ lý biên soạn', icon: Wand2, tone: 'haru' },
-          {
-            to: '/bulk-import',
-            label: 'Nhập học liệu',
-            icon: FolderUp,
-            tone: 'neutral',
-            alsoActive: ['/content-studio'],
-            excludeQuery: { view: 'history' },
-          },
-          {
-            to: '/bulk-import?view=history',
-            label: 'Lịch sử nhập liệu',
-            icon: History,
-            tone: 'neutral',
-            alsoMatch: ['/bulk-import?view=history'],
-          },
-        ],
-      },
-      {
         label: 'Tài khoản',
         items: [
           { to: '/profile', label: 'Hồ sơ & Cài đặt', icon: Settings, tone: 'neutral', alsoActive: ['/settings'] },
@@ -521,22 +512,10 @@ export const ROLE_NAV = {
         ],
       },
       {
-        label: 'Lịch dạy & điều phối',
-        items: [
-          { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
-        ],
-      },
-      {
         label: 'Giám sát & hỗ trợ',
         items: [
           { to: '/admin/complaints', label: 'Khiếu nại khóa học', icon: MessageSquareWarning, tone: 'sakura', alsoMatch: ['/admin/mentor-cases?tab=complaints'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COMPLAINTS },
           { to: '/admin/mentor-quality', label: 'Chấm công & KPI Giáo viên', icon: ChartNoAxesCombined, tone: 'sakura' },
-        ],
-      },
-      {
-        label: 'Giáo viên',
-        items: [
-          { to: '/admin/mentor-verifications', label: 'Xét duyệt hồ sơ', icon: BadgeCheck, tone: 'sakura', alsoActive: ['/admin/mentors', '/admin/consultants', '/admin/mentor-qualifications'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_VERIFICATIONS },
         ],
       },
       {

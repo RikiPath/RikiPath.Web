@@ -107,10 +107,6 @@ export function computeEndClock(startTime, sessionMinutes) {
 export function formatDurationLabel(totalMinutes) {
   const mins = Number(totalMinutes);
   if (!Number.isFinite(mins) || mins <= 0) return '—';
-  const hours = Math.floor(mins / 60);
-  const rem = mins % 60;
-  if (hours > 0 && rem > 0) return `${hours} giờ ${rem} phút (${mins} phút)`;
-  if (hours > 0) return `${hours} giờ (${mins} phút)`;
   return `${mins} phút`;
 }
 

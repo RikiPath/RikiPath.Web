@@ -444,15 +444,7 @@ export default function AdminConsultants({ fillHeight = false } = {}) {
         size="md"
         footer={
           detailMentor && (
-            <div className="flex flex-wrap justify-between gap-2">
-              <Button
-                as={Link}
-                to={`/admin/mentor-verifications/?mentorId=${detailMentor.id}`}
-                variant="secondary"
-                size="md"
-              >
-                {tr('Mở hồ sơ xét duyệt')}
-              </Button>
+            <div className="flex flex-wrap justify-end gap-2">
               <Button
                 as={Link}
                 to="/admin/mentor-qualifications/"

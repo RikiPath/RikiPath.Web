@@ -12,7 +12,16 @@ const LearningMomentsManager = lazy(() => import('@/features/learning-moments/Le
 const LearningPathGenerationWatcher = lazy(() => import('@/features/learning-path/components/LearningPathGenerationWatcher.jsx'));
 
 /** Learner area — mounts Smart Notebook dock on a shared draggable collision-aware dock layer. */
-export default function LearnerShell({ children, breadcrumb, searchValue, onSearchChange, searchPlaceholder }) {
+export default function LearnerShell({
+  children,
+  breadcrumb,
+  searchValue,
+  onSearchChange,
+  searchPlaceholder,
+  forceSidebarCollapsed = false,
+  lockDesktopScroll = false,
+  hideFloatingNotebook = false,
+}) {
   return (
     <SmartNotebookProvider roleKey="Learner">
       <FloatingWidgetProvider>
@@ -23,11 +32,13 @@ export default function LearnerShell({ children, breadcrumb, searchValue, onSear
             searchValue={searchValue}
             onSearchChange={onSearchChange}
             searchPlaceholder={searchPlaceholder}
+            forceSidebarCollapsed={forceSidebarCollapsed}
+            lockDesktopScroll={lockDesktopScroll}
           >
             {children}
           </AppShell>
           <LearnerSelectionCaptureLayer />
-          <FloatingNotebookWidget />
+          <FloatingNotebookWidget hideLauncher={hideFloatingNotebook} />
         </FloatingLabelScopeProvider>
         <Suspense fallback={null}>
           <LearningMomentsManager />

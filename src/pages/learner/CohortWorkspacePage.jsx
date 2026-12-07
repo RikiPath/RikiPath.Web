@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Archive,
   CalendarDays,
   ChartNoAxesCombined,
   ClipboardCheck,
   ClipboardList,
   HelpCircle,
+  History,
   Info,
   LayoutDashboard,
   Star,
@@ -37,6 +39,14 @@ import RetakeSupportPanel, { RetakeSupportToggle } from '@/features/cohorts/comp
 import { showRetakeSupportEntry } from '@/features/cohorts/utils/retakeSupportModel.js';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel';
 import LearnerCompetencySection from '@/features/competency/components/LearnerCompetencySection.jsx';
+import CompletedCourseHero, { CompletedScheduleSummary } from '@/features/cohorts/components/CompletedCourseHero.jsx';
+import {
+  COURSE_LIFECYCLE_STATES,
+  getCourseLifecycleState,
+  isCompletedLifecycleState,
+} from '@/features/cohorts/utils/courseLifecycleState.js';
+import { competencyKeys, getCourseFinalAssessment, getLearnerCourseCompetency } from '@/features/competency/competencyApi.js';
+import { getMentorReviewPrompts, mentorReviewPromptKeys } from '@/features/cohorts/api/mentorReviewPrompts.js';
 import { displayCourseTitle, getSessionJoinState } from '@/features/calendar/utils/calendarEventsModel.js';
 import {
   computeClassProgress,
@@ -51,6 +61,7 @@ import { formatVnDateTime, parseUtcDate } from '@/utils/vnDateTime.js';
 import { useNow } from '@/hooks/useNow.js';
 import { useLocale } from '@/locales/locale.js';
 import {
+  ActionMenu,
   BackButton,
   Badge,
   Banner,
@@ -73,8 +84,17 @@ const SECTIONS = [
   { value: 'homework', label: 'Bài tập', icon: ClipboardList },
   { value: 'attendance', label: 'Điểm danh', icon: ClipboardCheck },
   { value: 'competency', label: 'Năng lực', icon: ChartNoAxesCombined },
-  { value: 'review', label: 'Đánh giá', icon: Star },
+  { value: 'review', label: 'Nhận xét lớp', icon: Star },
   { value: 'support', label: 'Hỗ trợ', icon: HelpCircle },
+];
+
+/** Once the class is completed only these stay on the tab bar; the rest move into the "Lưu trữ" menu. */
+const COMPLETED_PRIMARY_SECTIONS = new Set(['overview', 'competency', 'review']);
+/** Archived sections stay reachable by deep link (?section=...) and are highlighted in the "Lưu trữ" menu. */
+const ARCHIVE_ITEMS = [
+  { key: 'homework', section: 'homework', sections: ['homework'], label: 'Bài tập đã nộp', description: 'Xem lại điểm và lời phê của Giáo viên', icon: ClipboardList },
+  { key: 'history', section: 'attendance', sections: ['attendance', 'schedule'], label: 'Lịch sử buổi học & Điểm danh', description: 'Các buổi đã học và kết quả điểm danh', icon: History },
+  { key: 'support', section: 'support', sections: ['support'], label: 'Hỗ trợ lớp học', description: 'Liên hệ hỗ trợ sau khóa học', icon: HelpCircle },
 ];
 
 const LEGACY_SECTION_ALIASES = Object.freeze({
@@ -177,6 +197,38 @@ export default function CohortWorkspacePage() {
     staleTime: 60_000,
     retry: false,
   });
+
+  // Completed-course mode: the Backend final-assessment status decides between "invite to the final test" and
+  // "course result summary". Shares its cache key with the Năng lực tab.
+  const finalStatusQuery = useQuery({
+    queryKey: competencyKeys.final(numericId),
+    queryFn: () => getCourseFinalAssessment(numericId),
+    enabled: Boolean(isConfirmedCourseAccess(current) && numericId && lifecycle.id === 'Completed'),
+    staleTime: 15_000,
+    retry: false,
+  });
+  const lifecycleState = getCourseLifecycleState({
+    lifecycleId: lifecycle.id,
+    finalStatus: finalStatusQuery.data || null,
+  });
+  const isCourseCompleted = isCompletedLifecycleState(lifecycleState);
+  const isFinalized = lifecycleState === COURSE_LIFECYCLE_STATES.COMPLETED_FINALIZED;
+  const competencyProfileQuery = useQuery({
+    queryKey: competencyKeys.learner(numericId),
+    queryFn: () => getLearnerCourseCompetency(numericId),
+    enabled: Boolean(numericId && isFinalized && finalStatusQuery.data?.availability === 'Completed'),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const reviewPromptsQuery = useQuery({
+    queryKey: mentorReviewPromptKeys.all,
+    queryFn: getMentorReviewPrompts,
+    enabled: isCourseCompleted,
+    staleTime: 60_000,
+  });
+  const reviewPending = Boolean(
+    current && (reviewPromptsQuery.data || []).some((prompt) => Number(prompt.courseId) === Number(current.id)),
+  );
 
   const wrappedAction = async (fn, message, opts) => {
     const res = await runAction(fn, message, opts);
@@ -335,14 +387,39 @@ export default function CohortWorkspacePage() {
   const pendingHwCount = classHomeworks.filter((h) => submissionStatusOf(h, nowMs) === 'notSubmitted').length;
   const tabsWithCounts = useMemo(
     () =>
-      SECTIONS.map((s) => ({
-        ...s,
-        label: tr(s.label),
-        count: s.value === 'homework' && pendingHwCount > 0 ? pendingHwCount : undefined,
-        countAriaLabel: s.value === 'homework' && pendingHwCount > 0 ? trf('{0} bài tập cần hoàn thành', { 0: pendingHwCount }) : undefined,
-      })),
-    [pendingHwCount, tr, trf],
+      SECTIONS
+        .filter((s) => !isCourseCompleted || COMPLETED_PRIMARY_SECTIONS.has(s.value))
+        .map((s) => {
+          const finalDot = s.value === 'competency' && lifecycleState === COURSE_LIFECYCLE_STATES.COMPLETED_PENDING_FINAL;
+          const reviewDot = s.value === 'review' && isFinalized && reviewPending;
+          return {
+            ...s,
+            label: tr(s.label),
+            count: !isCourseCompleted && s.value === 'homework' && pendingHwCount > 0 ? pendingHwCount : undefined,
+            countAriaLabel: s.value === 'homework' && pendingHwCount > 0 ? trf('{0} bài tập cần hoàn thành', { 0: pendingHwCount }) : undefined,
+            dot: finalDot ? 'danger' : reviewDot ? 'brand' : undefined,
+            dotLabel: finalDot ? 'Chưa làm bài kiểm tra năng lực cuối khóa' : reviewDot ? 'Chưa gửi nhận xét lớp' : undefined,
+          };
+        }),
+    [pendingHwCount, isCourseCompleted, lifecycleState, isFinalized, reviewPending, tr, trf],
   );
+  const archivedSectionActive = isCourseCompleted && !COMPLETED_PRIMARY_SECTIONS.has(activeSection);
+  const archiveMenuItems = ARCHIVE_ITEMS.map((item) => ({
+    key: item.key,
+    label: item.label,
+    description: item.description,
+    icon: item.icon,
+    active: item.sections.includes(activeSection),
+    onClick: () => setSection(item.section),
+  }));
+  const openProgressReport = () => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('section', 'competency');
+      next.set('tab', 'progress');
+      return next;
+    });
+  };
 
   const cohortIdValue = current?.cohortId ?? null;
   const courseIdValue = current?.id ?? null;
@@ -383,6 +460,66 @@ export default function CohortWorkspacePage() {
     const fallbackCohortId = current?.cohortId ?? matchedSummary?.cohortId ?? '';
     return <Navigate to={`/my-courses/?detail=${fallbackCohortId}&courseId=${numericId}&blocked=workspace`} replace />;
   }
+
+  // Card: Thông tin lớp học (không hiển thị học phí / giao dịch) — shared by the running and completed overviews.
+  const classInfoCard = current ? (
+    <Card className="flex flex-col gap-3.5 p-4 sm:p-5">
+      <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
+        <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
+        <span>{tr('Thông tin lớp học')}</span>
+      </h2>
+
+      <dl className="m-0 divide-y divide-rp-line/60 text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2.5 first:pt-1">
+          <dt className="flex items-center gap-1.5 text-rp-text-muted">
+            <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
+            <span>{tr('Ngày bắt đầu')}</span>
+          </dt>
+          <dd className="text-right font-semibold tabular-nums text-rp-text">
+            {current.startsAt ? formatDate(current.startsAt, '—') : '—'}
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <dt className="flex items-center gap-1.5 text-rp-text-muted">
+            <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
+            <span>{tr('Ngày kết thúc')}</span>
+          </dt>
+          <dd className="text-right font-semibold tabular-nums text-rp-text">
+            {current.endsAt ? formatDate(current.endsAt, '—') : '—'}
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <dt className="flex items-center gap-1.5 text-rp-text-muted">
+            <Users aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
+            <span>{tr('Sĩ số học viên')}</span>
+          </dt>
+          <dd className="text-right font-semibold tabular-nums text-rp-text">
+            {trf('{0} học viên', { 0: confirmedCount })}
+          </dd>
+        </div>
+
+        {current.sessionsPerWeek > 0 && (
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="text-rp-text-muted">{tr('Tần suất học')}</dt>
+            <dd className="text-right font-semibold tabular-nums text-rp-text">
+              {trf('{0} buổi/tuần', { 0: current.sessionsPerWeek })}
+            </dd>
+          </div>
+        )}
+
+        {(current.cohortId || current.sessionType) && (
+          <div className="flex items-center justify-between gap-3 py-2.5 last:pb-1">
+            <dt className="text-rp-text-muted">{tr('Hình thức học')}</dt>
+            <dd className="text-right font-semibold text-rp-text">
+              {tr('Học cùng Giáo viên (trực tuyến)')}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </Card>
+  ) : null;
 
   return (
     <LearnerShell breadcrumb={title}>
@@ -438,14 +575,26 @@ export default function CohortWorkspacePage() {
                 </span>
               </div>
             </div>
-            <Tabs
-              tabs={tabsWithCounts}
-              value={activeSection}
-              onChange={setSection}
-              label={tr('Điều hướng trong lớp học')}
-              variant="pill"
-              className="max-w-full"
-            />
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <Tabs
+                tabs={tabsWithCounts}
+                value={activeSection}
+                onChange={setSection}
+                label={tr('Điều hướng trong lớp học')}
+                variant="pill"
+                className="max-w-full"
+              />
+              {isCourseCompleted && (
+                <ActionMenu
+                  label="Lưu trữ"
+                  ariaLabel="Xem lại dữ liệu lưu trữ của lớp"
+                  icon={Archive}
+                  size="md"
+                  items={archiveMenuItems}
+                  triggerClassName={archivedSectionActive ? 'border-rp-brand-border! bg-rp-brand-tint! text-rp-brand-strong!' : undefined}
+                />
+              )}
+            </div>
           </Card>
         )}
 
@@ -457,6 +606,15 @@ export default function CohortWorkspacePage() {
         {actionNotice && (
           <Banner tone="success" title={tr('Thông báo')} onDismiss={() => setActionNotice('')}>
             {actionNotice}
+          </Banner>
+        )}
+
+        {current && archivedSectionActive && (
+          <Banner tone="info">
+            {tr('Lớp học đã hoàn thành. Bạn đang xem lại dữ liệu lưu trữ của lớp.')}{' '}
+            <button type="button" className="rp-focus rp-link font-semibold text-rp-brand-strong" onClick={() => setSection('overview')}>
+              {tr('Về Tổng quan')}
+            </button>
           </Banner>
         )}
 
@@ -489,7 +647,36 @@ export default function CohortWorkspacePage() {
         ) : (
           <>
             {/* TAB 1: TỔNG QUAN (2-column dashboard ~65/35) */}
-            {activeSection === 'overview' && (
+            {/* TAB 1 (lớp đã hoàn thành): hero theo trạng thái + tóm tắt lịch học; ẩn nút vào phòng và tài liệu chuẩn bị */}
+            {activeSection === 'overview' && isCourseCompleted && (
+              <div className="space-y-4 sm:space-y-5">
+                <CompletedCourseHero
+                  state={lifecycleState}
+                  courseTitle={title}
+                  enrollmentId={numericId}
+                  finalStatus={finalStatusQuery.data || null}
+                  finalLoading={finalStatusQuery.isLoading}
+                  profile={competencyProfileQuery.data || null}
+                  reviewPending={reviewPending}
+                  onOpenProgress={openProgressReport}
+                  onOpenReview={() => setSection('review')}
+                />
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                  <div className="min-w-0 lg:col-span-7">
+                    <CompletedScheduleSummary
+                      completedSessions={progress.completedSessions}
+                      totalSessions={totalSessionsCount}
+                      startsAt={current.startsAt}
+                      endsAt={current.endsAt}
+                      onOpenHistory={() => setSection('attendance')}
+                    />
+                  </div>
+                  <div className="min-w-0 lg:col-span-5">{classInfoCard}</div>
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'overview' && !isCourseCompleted && (
               <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
                 {/* Left Column (~66%): Detailed Course Schedule grouped by teaching week */}
                 <div className="min-w-0 lg:col-span-8">
@@ -547,63 +734,7 @@ export default function CohortWorkspacePage() {
                     </p>
                   </Card>
 
-                  {/* Card 2: Thông tin lớp học (không hiển thị học phí / giao dịch) */}
-                  <Card className="flex flex-col gap-3.5 p-4 sm:p-5">
-                    <h2 className="m-0 flex items-center gap-2 text-sm font-bold text-rp-text">
-                      <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-                      <span>{tr('Thông tin lớp học')}</span>
-                    </h2>
-
-                    <dl className="m-0 divide-y divide-rp-line/60 text-[13px]">
-                      <div className="flex items-center justify-between gap-3 py-2.5 first:pt-1">
-                        <dt className="flex items-center gap-1.5 text-rp-text-muted">
-                          <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
-                          <span>{tr('Ngày bắt đầu')}</span>
-                        </dt>
-                        <dd className="text-right font-semibold tabular-nums text-rp-text">
-                          {current.startsAt ? formatDate(current.startsAt, '—') : '—'}
-                        </dd>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 py-2.5">
-                        <dt className="flex items-center gap-1.5 text-rp-text-muted">
-                          <CalendarDays aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
-                          <span>{tr('Ngày kết thúc')}</span>
-                        </dt>
-                        <dd className="text-right font-semibold tabular-nums text-rp-text">
-                          {current.endsAt ? formatDate(current.endsAt, '—') : '—'}
-                        </dd>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 py-2.5">
-                        <dt className="flex items-center gap-1.5 text-rp-text-muted">
-                          <Users aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-muted" />
-                          <span>{tr('Sĩ số học viên')}</span>
-                        </dt>
-                        <dd className="text-right font-semibold tabular-nums text-rp-text">
-                          {trf('{0} học viên', { 0: confirmedCount })}
-                        </dd>
-                      </div>
-
-                      {current.sessionsPerWeek > 0 && (
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <dt className="text-rp-text-muted">{tr('Tần suất học')}</dt>
-                          <dd className="text-right font-semibold tabular-nums text-rp-text">
-                            {trf('{0} buổi/tuần', { 0: current.sessionsPerWeek })}
-                          </dd>
-                        </div>
-                      )}
-
-                      {(current.cohortId || current.sessionType) && (
-                        <div className="flex items-center justify-between gap-3 py-2.5 last:pb-1">
-                          <dt className="text-rp-text-muted">{tr('Hình thức học')}</dt>
-                          <dd className="text-right font-semibold text-rp-text">
-                            {tr('Học cùng Giáo viên (trực tuyến)')}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  </Card>
+                  {classInfoCard}
                 </div>
               </div>
             )}
@@ -672,6 +803,7 @@ export default function CohortWorkspacePage() {
                 <CohortHomeworkPanel
                   cohortId={current.cohortId}
                   cohortName={title}
+                  isClassCompleted={lifecycle.id === 'Completed'}
                   cohortMap={cohortMap}
                   coursesInCohort={[current]}
                   items={classHomeworks}
@@ -756,7 +888,7 @@ export default function CohortWorkspacePage() {
                     cohortName={current.cohortName || title}
                   />
                   <div className="lg:col-span-2">
-                    <CohortLearningFeedbackPanel key={current.id} course={current} busy={busy} onRun={wrappedAction} compact />
+                    <CohortLearningFeedbackPanel key={current.id} course={current} isClassCompleted={lifecycle.id === 'Completed'} busy={busy} onRun={wrappedAction} compact />
                   </div>
                 </div>
               ) : (

@@ -42,6 +42,9 @@ export default function SessionDetailModalProvider({ children }) {
   const [selection, setSelection] = useState(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState(false);
+  // Fixed-footer slot that receives the Mentor's "Lưu bài học" action from CohortSessionLessons.
+  const [lessonActionsEl, setLessonActionsEl] = useState(null);
+  const [lessonHeaderEl, setLessonHeaderEl] = useState(null);
   const requestVersion = useRef(0);
   const close = useCallback(() => { requestVersion.current += 1; setSelection(null); setJoinError(false); }, []);
   const openSessionDetail = useCallback((event, source = 'workspace') => {
@@ -74,7 +77,8 @@ export default function SessionDetailModalProvider({ children }) {
       scheduledAt,
       endTime,
       sessionMinutes,
-      statusLabel: event?.statusLabel || session?.statusLabel || sessionStatusLabel(session),
+      // Unknown status → no badge (a "đang cập nhật" placeholder says nothing useful in the dialog header).
+      statusLabel: event?.statusLabel || session?.statusLabel || sessionStatusLabel(session, { fallback: null }),
       statusTone: resolveStatusTone(event, session),
       cancellationReason: event?.cancellationReason || session?.cancellationReason || '',
       replacementScheduledAt: event?.replacementScheduledAt || session?.replacementScheduledAt || session?.replacementStartTime || null,
@@ -178,27 +182,46 @@ export default function SessionDetailModalProvider({ children }) {
           : null}
         size="lg"
         surface="white"
+        headerClassName="py-2"
         bodyClassName="!flex-initial space-y-2.5"
+        // Pinned band: date · time · duration, then the lesson heading + search; only the lesson list scrolls.
+        subheader={(
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-rp-text">
+              <div className="flex min-w-0 items-center gap-2">
+                <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
+                <span className="min-w-0 break-words">{selection?.scheduledAt
+                  ? `${fmt.weekday(selection.scheduledAt, 'long')}, ${fmt.date(selection.scheduledAt)}`
+                  : tr('Chưa có lịch học')}</span>
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
+                <span>{selection?.scheduledAt ? `${fmt.time(selection.scheduledAt)}${selection.endTime ? `–${fmt.time(selection.endTime)}` : ''}` : '—'}</span>
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <Timer aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
+                <span className="min-w-0 break-words">{trf('Thời lượng: {0} phút', { 0: selection?.sessionMinutes || 90 })}</span>
+              </div>
+            </div>
+            <div ref={setLessonHeaderEl} className="border-t border-rp-line pt-3 empty:hidden" />
+          </div>
+        )}
+        // Fixed footer: the lesson list scrolls, "Lưu bài học" and "Tham gia buổi học" stay in view.
+        footer={isMentor || canJoin ? (
+          <div className="w-full space-y-2">
+            {canJoin && isMentor && !readyToJoin && <p className="m-0 text-xs text-rp-text-2">{tr('Chọn và lưu bài học trước khi bắt đầu buổi học.')}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div ref={setLessonActionsEl} className="min-w-0 empty:hidden" />
+              {canJoin && (
+                <Button onClick={joinRoom} loading={joining} disabled={!readyToJoin} variant="primary" icon={Video} className="ml-auto">
+                  {tr('Tham gia buổi học')}
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : null}
       >
-        <div className="grid gap-2.5 text-sm text-rp-text">
-          <div className="flex min-w-0 items-center gap-2">
-            <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-            <span className="min-w-0 break-words">{selection?.scheduledAt
-              ? `${fmt.weekday(selection.scheduledAt, 'long')}, ${fmt.date(selection.scheduledAt)}`
-              : tr('Chưa có lịch học')}</span>
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-            <span>{selection?.scheduledAt ? `${fmt.time(selection.scheduledAt)}${selection.endTime ? `–${fmt.time(selection.endTime)}` : ''}` : '—'}</span>
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <Timer aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-            <span className="min-w-0 break-words">{trf('Thời lượng: {0} phút', { 0: selection?.sessionMinutes || 90 })}</span>
-          </div>
-        </div>
-        <div className="border-t border-rp-line pt-3">
-          <CohortSessionLessons cohortId={selection?.cohortId} sessionId={selection?.sessionId} mentor={isMentor} />
-        </div>
+        <CohortSessionLessons cohortId={selection?.cohortId} sessionId={selection?.sessionId} mentor={isMentor} actionsTarget={lessonActionsEl} headerTarget={lessonHeaderEl} />
         {accessQuery.isFetching && (
           <p role="status" className="m-0 text-sm leading-5 text-rp-text-muted">
             {tr('Đang kiểm tra quyền vào phòng học')}
@@ -208,14 +231,6 @@ export default function SessionDetailModalProvider({ children }) {
           <div role="alert" className="space-y-2">
             <p className="m-0 text-sm text-rp-danger">{tr('Không thể xác minh quyền tham gia buổi học. Vui lòng thử lại.')}</p>
             <Button variant="secondary" size="sm" onClick={() => { setJoinError(false); accessQuery.refetch(); }}>{tr('Thử lại')}</Button>
-          </div>
-        )}
-        {canJoin && (
-          <div className="border-t border-rp-line pt-3">
-            {isMentor && !readyToJoin && <p className="mb-2 text-xs text-rp-text-2">{tr('Chọn và lưu bài học trước khi bắt đầu buổi học.')}</p>}
-            <Button onClick={joinRoom} loading={joining} disabled={!readyToJoin} variant="primary" icon={Video} className="w-full">
-              {tr('Tham gia buổi học')}
-            </Button>
           </div>
         )}
       </Modal>

@@ -477,8 +477,8 @@ export default function GrammarBank() {
                 )}
                 {pattern && heading && (
                   <div key={pattern.id} className="rp-anim-fade space-y-6 p-5 sm:p-6">
-                    {/* A — Header */}
-                    <header className="space-y-3">
+                    {/* A — Header (a <div>, not <header>: the selection toolbar ignores <header>, and the pattern is study content) */}
+                    <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <button
@@ -515,7 +515,7 @@ export default function GrammarBank() {
                         </h2>
                         {heading.name && <p className="mt-1 text-[15px] font-medium text-rp-text-2">{heading.name}</p>}
                       </div>
-                    </header>
+                    </div>
 
                     {!signedIn && (
                       <Banner tone="info">{tr('Đăng nhập để lưu mẫu ngữ pháp vào Sổ tay cá nhân.')}</Banner>

@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,8 +31,6 @@ import {
   courseGet,
   createAdminCohort,
   getAdminCohortMentorCandidates,
-  listLevelPreparationZips,
-  uploadLevelPreparationZip,
 } from '@/features/cohorts/api/cohortApi.js';
 import { getAdminMentors, getCurrentMentorGroupPolicy, unwrapApiList } from '@/features/admin/api/adminApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
@@ -100,15 +96,10 @@ function focusFieldElement(el) {
 
 export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
   const { tr, trf } = useLocale();
-  const queryClient = useQueryClient();
 
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(INITIAL_FORM);
   const [touchedSteps, setTouchedSteps] = useState({ 0: false, 1: false, 2: false });
-  const [levelZipFile, setLevelZipFile] = useState(null);
-  const [uploadingLevelZip, setUploadingLevelZip] = useState(false);
-  const [levelZipError, setLevelZipError] = useState('');
-  const [levelZipInputVersion, setLevelZipInputVersion] = useState(0);
 
   const [levels, setLevels] = useState([]);
   const [loadingLevels, setLoadingLevels] = useState(false);
@@ -137,7 +128,6 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
   const levelRef = useRef(null);
   const capacityRef = useRef(null);
   const priceRef = useRef(null);
-  const zipSectionRef = useRef(null);
   const firstDateRef = useRef(null);
   const weeksRef = useRef(null);
   const daysSectionRef = useRef(null);
@@ -149,10 +139,6 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
     setStep(0);
     setForm(INITIAL_FORM);
     setTouchedSteps({ 0: false, 1: false, 2: false });
-    setLevelZipFile(null);
-    setUploadingLevelZip(false);
-    setLevelZipError('');
-    setLevelZipInputVersion(0);
     setCatalogError('');
     setPolicyLimits(DEFAULT_POLICY_LIMITS);
     setCandidates(null);
@@ -233,32 +219,14 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
 
   const nowMs = useNow(30_000);
   const todayVn = todayVnDateKey(nowMs);
-  const zipStatusQuery = useQuery({
-    queryKey: ['admin-level-preparation-zips'],
-    queryFn: listLevelPreparationZips,
-    enabled: open,
-    staleTime: 30_000,
-    retry: false,
-  });
-  const hasLevelZip = Boolean(
-    form.level && zipStatusQuery.data?.some((item) => item.level === form.level && item.hasZip),
-  );
 
-  const step1Validation = useMemo(() => {
-    const base = validateCohortStep1(form, {
+  const step1Validation = useMemo(
+    () => validateCohortStep1(form, {
       maxLearners: policyLimits.maxLearners,
       requireMaterials: false,
-    });
-    if (form.level && !hasLevelZip) {
-      base.errors.preparationMaterials = zipStatusQuery.isPending
-        ? tr('Đang kiểm tra ZIP bài học của cấp độ này…')
-        : zipStatusQuery.isError
-          ? tr('Không thể kiểm tra ZIP bài học. Vui lòng thử lại.')
-          : trf('Cấp {0} chưa có ZIP bài học. Hãy tải ZIP lên trước khi tạo lớp.', { 0: form.level });
-      base.valid = false;
-    }
-    return base;
-  }, [form, policyLimits.maxLearners, hasLevelZip, zipStatusQuery.isPending, zipStatusQuery.isError, tr, trf]);
+    }),
+    [form, policyLimits.maxLearners],
+  );
   const step2Validation = useMemo(
     () => validateCohortStep2(form, nowMs, { allowedSessionMinutes: policyLimits.allowedSessionMinutes }),
     [form, nowMs, policyLimits.allowedSessionMinutes],
@@ -403,35 +371,11 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
   const updateField = (key, value) => {
     createKeyRef.current = null;
     setSubmitError('');
-    if (key === 'level') {
-      setLevelZipFile(null);
-      setLevelZipError('');
-      setLevelZipInputVersion((version) => version + 1);
-    }
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const uploadSelectedLevelZip = async () => {
-    if (!form.level || !levelZipFile || uploadingLevelZip) return;
-    setUploadingLevelZip(true);
-    setLevelZipError('');
-    try {
-      await uploadLevelPreparationZip(form.level, levelZipFile);
-      queryClient.setQueryData(['admin-level-preparation-zips'], (items) =>
-        Array.isArray(items) ? items.map((item) => item.level === form.level ? { ...item, hasZip: true } : item) : items);
-      await zipStatusQuery.refetch();
-      setLevelZipFile(null);
-      setLevelZipInputVersion((version) => version + 1);
-      notify.success(tr('Đã tải ZIP bài học cho cấp độ này.'));
-    } catch (error) {
-      setLevelZipError(describeApiError(error).message);
-    } finally {
-      setUploadingLevelZip(false);
-    }
-  };
-
   const handleBeforeClose = async () => {
-    if (pending || uploadingLevelZip) return false;
+    if (pending) return false;
     if (!isDirty) return true;
     const confirmed = await confirmAction({
       title: tr('Đóng cửa sổ tạo lớp?'),
@@ -453,7 +397,6 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
     else if (errors.level) focusFieldElement(levelRef.current);
     else if (errors.capacity) focusFieldElement(capacityRef.current);
     else if (errors.price) focusFieldElement(priceRef.current);
-    else if (errors.preparationMaterials) zipSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const focusStep2FirstError = (errors) => {
@@ -542,7 +485,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
         idempotencyKey: createKeyRef.current,
       });
 
-      notify.success(tr('Đã tạo lớp học với ZIP bài học của cấp độ và gửi lời mời cho Giáo viên.'));
+      notify.success(tr('Đã tạo lớp học và gửi lời mời cho Giáo viên.'));
       created = true;
     } catch (error) {
       const info = describeApiError(error);
@@ -645,7 +588,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                 variant="primary"
                 icon={Send}
                 loading={pending}
-                disabled={pending || searchingMentors || uploadingLevelZip || !step1Validation.valid || !step2Validation.valid || !step3Validation.valid}
+                disabled={pending || searchingMentors || !step1Validation.valid || !step2Validation.valid || !step3Validation.valid}
                 onClick={handleSubmit}
               >
                 {tr(pending ? 'Đang tạo lớp học…' : 'Tạo lớp và gửi lời mời')}
@@ -755,48 +698,6 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                 </Field>
               </div>
             </div>
-
-            {form.level && (
-              <div ref={zipSectionRef} className="space-y-3 border-t border-rp-line pt-4">
-                {hasLevelZip ? (
-                  <Banner tone="success">
-                    {trf('Lớp cấp {0} sẽ tự dùng ZIP bài học đã lưu cho cấp độ này.', { 0: form.level })}
-                  </Banner>
-                ) : zipStatusQuery.isPending ? (
-                  <p className="text-sm text-rp-text-2">{tr('Đang kiểm tra ZIP bài học…')}</p>
-                ) : zipStatusQuery.isError ? (
-                  <Banner tone="danger" actions={<Button size="xs" variant="outline" icon={RefreshCw} onClick={() => zipStatusQuery.refetch()}>{tr('Thử lại')}</Button>}>
-                    {tr('Không thể kiểm tra ZIP bài học của cấp độ này.')}
-                  </Banner>
-                ) : (
-                  <div className="space-y-3">
-                    <Banner tone="warning">
-                      {trf('Lớp cấp {0} chưa có ZIP bài học. Hãy tải ZIP lên trước khi tạo lớp.', { 0: form.level })}
-                    </Banner>
-                    <Field label={tr('ZIP bài học theo cấp độ')} required error={levelZipError} hint={tr('Tệp ZIP tối đa 25 MB, 500 tệp và 250 MB sau giải nén.')}>
-                      <Input key={levelZipInputVersion} type="file" accept=".zip,application/zip" disabled={uploadingLevelZip} onChange={(event) => {
-                        const selected = event.target.files?.[0] || null;
-                        if (selected && (!selected.name.toLowerCase().endsWith('.zip') || selected.size <= 0 || selected.size > 25 * 1024 * 1024)) {
-                          setLevelZipFile(null);
-                          setLevelZipError(tr('Chọn tệp ZIP hợp lệ, dung lượng tối đa 25 MB.'));
-                        } else {
-                          setLevelZipFile(selected);
-                          setLevelZipError('');
-                        }
-                      }} />
-                    </Field>
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" disabled={!levelZipFile || uploadingLevelZip} loading={uploadingLevelZip} onClick={uploadSelectedLevelZip}>
-                        {tr('Tải ZIP bài học lên')}
-                      </Button>
-                      <Button as={Link} to="/admin/level-preparation-zips/" size="sm" variant="outline">
-                        {tr('Quản lý ZIP theo cấp độ')}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
 
@@ -804,7 +705,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
               <div className="sm:col-span-7">
-                <Field label={tr('Ngày bắt đầu lịch học')} required error={step2Errors.firstDate}>
+                <Field label={tr('Ngày bắt đầu')} required error={step2Errors.firstDate}>
                   <DatePicker
                     ref={firstDateRef}
                     fullWidth
@@ -1066,12 +967,6 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                   <dt className="text-rp-text-muted">{tr('Giáo viên được mời')}</dt>
                   <dd className="mt-0.5 font-semibold text-rp-text">
                     {selectedMentor?.name || tr('Chưa chọn Giáo viên')}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-rp-text-muted">{tr('ZIP bài học')}</dt>
-                  <dd className="mt-0.5 font-semibold text-rp-text">
-                    {trf('Tự dùng ZIP đã lưu cho cấp {0}', { 0: form.level })}
                   </dd>
                 </div>
               </dl>

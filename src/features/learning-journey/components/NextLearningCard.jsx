@@ -1,5 +1,5 @@
 import { Award, BookOpen, CalendarDays } from 'lucide-react';
-import { ProgressBar, cx } from '@/components/ui';
+import { Badge, ProgressBar, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
 const STEP_ICON = { checkpoint: Award, day: CalendarDays, lesson: BookOpen };
@@ -34,7 +34,14 @@ export default function NextLearningCard({
       aria-labelledby="journey-next-title"
       className={cx('rounded-rp-card border border-rp-brand-border/80 bg-rp-surface p-4 shadow-rp-xs sm:p-5', className)}
     >
-      <h2 id="journey-next-title" className="text-[16px] font-bold text-rp-text">{tr('Hôm nay nên học gì?')}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="journey-next-title" className="text-base font-bold text-rp-text">{tr('Hôm nay nên học gì?')}</h2>
+        {step?.rhythmBadge?.label && (
+          <Badge tone={step.rhythmBadge.tone || 'info'} size="sm" icon={false}>
+            {step.rhythmBadge.label}
+          </Badge>
+        )}
+      </div>
 
       {step ? (
         <div className="mt-3 flex items-start gap-3">

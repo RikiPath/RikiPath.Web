@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { CalendarCheck, CheckCircle2, Target, TrendingUp } from 'lucide-react';
+import { CalendarCheck, CheckCircle2, Layers, Target, TrendingUp } from 'lucide-react';
 import { Badge, Card, DataTable, ProgressBar } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import CompetencyRadarChart from '@/features/cohorts/components/CompetencyRadarChart.jsx';
+import { diagnosePlacement } from '@/utils/diagnostics/placementDiagnosticEngine.js';
 import {
   formatDataSourceLabel,
   formatPercent,
@@ -39,6 +40,18 @@ export default function BaselinePanel({ profile, role }) {
   const { strengths, focus } = useMemo(() => strengthsAndFocus(rows), [rows]);
   const evaluatedCount = rows.filter((r) => r.assessed && r.band.id !== 'lowSample').length;
   const levelCode = formatJlptLevel(baseline?.targetLevelCode || profile?.cohortContext?.targetLevelCode || '');
+  const baselineCrossSkill = useMemo(() => {
+    if (role !== 'learner' || evaluatedCount < 2) return null;
+    const skillsMap = {};
+    for (const r of rows) {
+      if (r.assessed && r.band.id !== 'lowSample') {
+        skillsMap[r.code] = { targetPct: r.scorePercent, overallPct: r.scorePercent, evaluated: true };
+      } else {
+        skillsMap[r.code] = { evaluated: false };
+      }
+    }
+    return diagnosePlacement({ targetLevel: levelCode || 'N5', skills: skillsMap }, { tr, trf }).crossSkill;
+  }, [role, evaluatedCount, rows, levelCode, tr, trf]);
   const assessedDate = baseline ? formatDate(baseline.assessedAtUtc, '—') : '—';
   const radar = useMemo(
     () => radarFromRows(rows, {
@@ -219,6 +232,19 @@ export default function BaselinePanel({ profile, role }) {
                 </p>
               </div>
             </div>
+
+            {baselineCrossSkill && (
+              <div className="rounded-rp-card border border-rp-brand-border/80 bg-rp-brand-tint/40 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-rp-brand-strong">
+                  <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{tr('Điểm nghẽn gốc đầu vào (Phân tích chéo)')}: {baselineCrossSkill.title}</span>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-rp-text">{baselineCrossSkill.diagnosis}</p>
+                <p className="mt-1 text-xs font-medium leading-5 text-rp-text-2">
+                  <strong className="text-rp-text">{tr('Định hướng')}:</strong> {baselineCrossSkill.actionPlan}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </SectionCard>

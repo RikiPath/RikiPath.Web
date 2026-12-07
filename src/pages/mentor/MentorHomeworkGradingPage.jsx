@@ -122,6 +122,7 @@ export default function MentorHomeworkGradingPage() {
         ) : (
           <HomeworkGradingWorkspace
             group={group}
+            readOnly={Boolean(group?.classCompleted)}
             activeItemId={activeItemId}
             onSelectItem={selectItem}
             onBack={() => navigate(returnTo)}

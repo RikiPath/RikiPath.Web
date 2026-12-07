@@ -118,6 +118,11 @@ export async function submitPracticeExerciseAttempt(attemptId, answers) {
   return response?.result ?? response;
 }
 
+export async function checkPracticeExerciseQuestion(attemptId, payload) {
+  const response = await api.post(`/practice-exercises/attempts/${attemptId}/check-question`, payload);
+  return response?.result ?? response;
+}
+
 export async function getLessonCatalog(certificateLevelId) {
   const response = await api.get('/LessonProgress/lessons', { params: { certificateLevelId } });
   return response?.result ?? response;

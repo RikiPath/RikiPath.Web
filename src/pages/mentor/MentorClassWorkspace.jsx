@@ -33,7 +33,6 @@ import {
   ContextualErrorState,
   Collapsible,
   CustomSelect,
-  Drawer,
   Field,
   Modal,
   PageContainer,
@@ -77,7 +76,6 @@ import {
 } from '@/features/scheduling/api/teachingProposalApi.js';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel.jsx';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel.jsx';
-import CohortScheduleRequestPanel from '@/features/scheduling/components/CohortScheduleRequestPanel.jsx';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
 import ClassStatusBadge from '@/features/cohorts/components/ClassStatusBadge.jsx';
 import AdminLearnerProfileModal from '@/features/cohorts/components/AdminLearnerProfileModal.jsx';
@@ -197,7 +195,6 @@ export default function MentorClassWorkspace() {
   // { cohortId, open, supplementSessionId, draftSessionId, draft: { [courseId]: 'Present' | 'Absent' } }.
   const [attendanceModeState, setAttendanceModeState] = useState(null);
   const [supportModalState, setSupportModalState] = useState(null);
-  const [scheduleDrawerState, setScheduleDrawerState] = useState({ cohortId: null, open: false });
   const [cancelRecruitingState, setCancelRecruitingState] = useState(null);
   const [detailCohortId, setDetailCohortId] = useState(null);
   const [handledDetailRequest, setHandledDetailRequest] = useState('');
@@ -707,9 +704,6 @@ export default function MentorClassWorkspace() {
     sessionSelection.cohortId === activeCohortId ? sessionSelection.number : null;
   const attendanceMode = attendanceModeState?.cohortId === activeCohortId ? attendanceModeState : null;
   const supportModal = supportModalState?.cohortId === activeCohortId ? supportModalState : null;
-  const scheduleDrawerOpen = Boolean(
-    scheduleDrawerState.open && scheduleDrawerState.cohortId === activeCohortId,
-  );
 
   const setSupportModal = useCallback(
     (updater) => {
@@ -721,13 +715,6 @@ export default function MentorClassWorkspace() {
       } else {
         setSupportModalState(updater ? { ...updater, cohortId: activeCohortId } : null);
       }
-    },
-    [activeCohortId],
-  );
-
-  const setScheduleDrawerOpen = useCallback(
-    (open) => {
-      setScheduleDrawerState(open ? { cohortId: activeCohortId, open: true } : { cohortId: null, open: false });
     },
     [activeCohortId],
   );
@@ -876,7 +863,6 @@ export default function MentorClassWorkspace() {
 
   function openCohort(cid, section = 'overview') {
     setSessionSelection({ cohortId: null, number: null });
-    setScheduleDrawerState({ cohortId: null, open: false });
     setAttendanceModeState(null);
     setSupportModalState(null);
     navigate(`/mentor-study-courses/${cid}/?section=${section}`);
@@ -1507,11 +1493,11 @@ export default function MentorClassWorkspace() {
 
   const canAssignHomework = Boolean(
     selectedCohort
+    && selectedCohort.lifecycle.id !== 'Completed'
     && (selectedCohort.cohortObj?.canAssignHomework ?? (
       selectedCohort.isWorkspaceOpen
-      && ['Upcoming', 'Teaching', 'Completed'].includes(selectedCohort.lifecycle.id)
-      && selectedCohort.enrolledCourses.some((c) => ['Paid', 'PartiallyRefunded'].includes(c.paymentStatus)
-        && c.status === (selectedCohort.lifecycle.id === 'Completed' ? 'Completed' : 'Active'))
+      && ['Upcoming', 'Teaching'].includes(selectedCohort.lifecycle.id)
+      && selectedCohort.enrolledCourses.some((c) => ['Paid', 'PartiallyRefunded'].includes(c.paymentStatus) && c.status === 'Active')
     )),
   );
   const isPreStartLifecycle = Boolean(
@@ -1528,7 +1514,7 @@ export default function MentorClassWorkspace() {
     if (selectedCohort.lifecycle.id === 'Completed') {
       return {
         title: 'Lớp học đã hoàn thành',
-        reason: 'Chưa có học viên hoàn thành lớp đủ điều kiện nhận bài tập.',
+        reason: 'Lớp học đã hoàn thành nên không thể giao thêm bài tập hoặc thao tác chỉnh sửa.',
       };
     }
     if (selectedCohort.confirmedCount === 0) {
@@ -2072,11 +2058,6 @@ export default function MentorClassWorkspace() {
                           sessionDurationMinutes={selectedCohort.sessionMinutes}
                           variant="detailed"
                         />
-                        <div className="flex justify-end border-t border-rp-line/70 pt-3">
-                          <Button variant="secondary" size="sm" icon={CalendarDays} onClick={() => switchSection('schedule')}>
-                            {tr('Xem lịch trên Calendar')}
-                          </Button>
-                        </div>
                       </Card>
 
                       {hasMaterialsSection && !wideMaterials && materialsCard}
@@ -2102,7 +2083,9 @@ export default function MentorClassWorkspace() {
               ) : (() => {
                 const meta = currentCohortSessionMeta;
                 const stepMeta = attendanceStepProgression && meta ? attendanceStepProgression.getMeta(meta) : null;
-                const canStartSupplement = Boolean(meta?.canSupplementAttendance) && editMode !== 'supplement';
+                const canStartSupplement = selectedCohort.lifecycle.id !== 'Completed'
+                  && Boolean(meta?.canSupplementAttendance)
+                  && editMode !== 'supplement';
                 const sessionHint = !meta ? ''
                   : meta.lifecycleStatus === 'Cancelled' || selectedCohort.lifecycle.id === 'Cancelled'
                     ? tr('Buổi học đã hủy; không ghi nhận điểm danh.')
@@ -2207,56 +2190,23 @@ export default function MentorClassWorkspace() {
               })()
             )}
 
-            {/* ---------- 3. SCHEDULE (UNIFIED CALENDAR + EMPTY-COHORT REQUEST DRAWER) ---------- */}
-            {activeSection === 'schedule' && (() => {
-              const canRequestEmptyCohortChange = Boolean(
-                selectedCohort.cohortObj
-                && selectedCohort.confirmedCount === 0
-                && !isPreEnrollmentCloseLifecycle(selectedCohort.lifecycle.id)
-                && selectedCohort.lifecycle.id !== 'Completed'
-                && selectedCohort.lifecycle.id !== 'Cancelled',
-              );
-              return (
-                <div className="space-y-4">
-                  {calendarRepresentativeCourse && (
-                    <CohortSessionsCalendar
-                      key={selectedCohort.cohortId}
-                      course={calendarRepresentativeCourse}
-                      cohort={selectedCohort.cohortObj}
-                      sessions={selectedCohort.sessions}
-                      lifecycleId={selectedCohort.lifecycle.id}
-                      audience="mentor"
-                      onRefresh={handleRefresh}
-                      refreshing={refreshing}
-                      headerTopRight={
-                        canRequestEmptyCohortChange ? (
-                          <Button variant="secondary" size="sm" onClick={() => setScheduleDrawerOpen(true)}>
-                            {tr('Yêu cầu dời lịch / hủy lớp trống')}
-                          </Button>
-                        ) : null
-                      }
-                    />
-                  )}
-
-                  {canRequestEmptyCohortChange && (
-                    <Drawer
-                      open={scheduleDrawerOpen && Boolean(selectedCohort.cohortObj)}
-                      onClose={() => setScheduleDrawerOpen(false)}
-                      title={tr('Yêu cầu dời lịch / hủy lớp trống')}
-                      width="w-[min(560px,100vw)]"
-                    >
-                      <CohortScheduleRequestPanel
-                        key={selectedCohort.cohortId}
-                        cohorts={[selectedCohort.cohortObj]}
-                        initialCohortId={selectedCohort.cohortId}
-                        busy={busy}
-                        onRun={runAction}
-                      />
-                    </Drawer>
-                  )}
-                </div>
-              );
-            })()}
+            {/* ---------- 3. SCHEDULE (UNIFIED CALENDAR) ---------- */}
+            {activeSection === 'schedule' && (
+              <div className="space-y-4">
+                {calendarRepresentativeCourse && (
+                  <CohortSessionsCalendar
+                    key={selectedCohort.cohortId}
+                    course={calendarRepresentativeCourse}
+                    cohort={selectedCohort.cohortObj}
+                    sessions={selectedCohort.sessions}
+                    lifecycleId={selectedCohort.lifecycle.id}
+                    audience="mentor"
+                    onRefresh={handleRefresh}
+                    refreshing={refreshing}
+                  />
+                )}
+              </div>
+            )}
 
             {/* ---------- 4. HOMEWORK ---------- */}
             {activeSection === 'homework' && (
@@ -2285,7 +2235,7 @@ export default function MentorClassWorkspace() {
                   items={cohortHomework}
                   role="Mentor"
                   canAssign={canAssignHomework}
-                  hideDisabledAssign={selectedCohort.lifecycle.id === 'Cancelled'}
+                  hideDisabledAssign={['Cancelled', 'Completed'].includes(selectedCohort.lifecycle.id)}
                   assignBlockedTitle={homeworkBlockMeta.title}
                   assignBlockedReason={homeworkBlockMeta.reason}
                   busy={busy}
@@ -2299,7 +2249,7 @@ export default function MentorClassWorkspace() {
             {activeSection === 'support' && (
               <div className="space-y-4">
               {selectedCohort.status === 'Completed' && <CohortMentorReviewsReadonly cohortId={selectedCohort.cohortId} />}
-              <CohortLearningFeedbackPanel key={selectedCohort.cohortId} role="Mentor" cohortId={selectedCohort.cohortId} busy={busy} onRun={runAction} />
+              <CohortLearningFeedbackPanel key={selectedCohort.cohortId} role="Mentor" cohortId={selectedCohort.cohortId} isClassCompleted={selectedCohort.lifecycle.id === 'Completed'} busy={busy} onRun={runAction} />
               <CohortComplaintPanel
                 key={selectedCohort.cohortId}
                 role="Mentor"

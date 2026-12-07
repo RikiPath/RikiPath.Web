@@ -14,7 +14,6 @@ import {
   OverlayCardHeader,
 } from '@/components/ui';
 import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
-import CohortPreparationMaterialsReadonlyList from './CohortPreparationMaterialsReadonlyList.jsx';
 import { useLocale } from '@/locales/locale.js';
 import {
   INVITATION_STATUS_META,
@@ -34,13 +33,6 @@ export default function MentorCohortInvitationDetailModal({
   busy = false,
 }) {
   const { tr, trf } = useLocale();
-
-  const cohortId = invitation?.cohortId || null;
-  const canReadZip = Boolean(
-    open
-    && cohortId
-    && ['Pending', 'Accepted', 'ChangeRequested'].includes(invitation?.status),
-  );
 
   if (!invitation) {
     return <Modal open={false} onClose={onClose} title={tr('Chi tiết lời mời dạy lớp')} />;
@@ -208,11 +200,6 @@ export default function MentorCohortInvitationDetailModal({
             </div>
           )}
         </OverlayCard>
-
-        <CohortPreparationMaterialsReadonlyList
-          cohortId={cohortId}
-          enabled={canReadZip}
-        />
 
         <OverlayCard className="space-y-3">
           <OverlayCardHeader
