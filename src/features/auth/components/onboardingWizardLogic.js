@@ -5,7 +5,7 @@ export const ONBOARDING_STEPS = [
     id: 'certificate',
     stepNumber: 1,
     shortTitle: 'Chứng chỉ',
-    title: 'Chọn chứng chỉ',
+    title: 'Chứng chỉ',
     subtitle: 'Chọn chứng chỉ bạn muốn chinh phục để RikiPath gợi ý lộ trình và cấp độ phù hợp.',
     tip: 'RikiPath tải danh sách chứng chỉ trực tiếp từ hệ thống để bảo đảm dữ liệu lộ trình luôn đồng bộ.',
   },
@@ -22,7 +22,7 @@ export const ONBOARDING_STEPS = [
     stepNumber: 3,
     shortTitle: 'Thời gian',
     title: 'Bạn muốn học bao lâu mỗi ngày?',
-    subtitle: 'Thiết lập thời lượng phù hợp giúp hệ thống sắp xếp bài học đều đặn mỗi ngày.',
+    subtitle: 'Chọn 45, 60 hoặc 90 phút ôn luyện mỗi ngày.',
     tip: 'Duy trì nhịp học ổn định mỗi ngày hiệu quả hơn học dồn trong một buổi ngắn hạn.',
   },
   {
@@ -50,30 +50,21 @@ export const STUDY_TIME_PRESETS = [
   { minutes: 90, pace: 'Chuyên tâm', desc: 'Ôn luyện cường độ cao cho kỳ thi gần kề', icon: 'rocket', tone: 'calendar' },
 ];
 
-export const STUDY_RANGE_PRESETS = [
-  { min: 30, max: 60, label: '30–60 phút', pace: 'Cân bằng hiệu quả', recommended: true },
-  { min: 45, max: 90, label: '45–90 phút', pace: 'Tăng tốc chuyên sâu' },
-];
-
 export const DEFAULT_STUDY_PRESET = STUDY_TIME_PRESETS.find((item) => item.recommended);
-export const DEFAULT_RANGE_PRESET = STUDY_RANGE_PRESETS.find((item) => item.recommended);
 
 /** The saved daily study time mapped onto the presets (anything else falls back to the recommended preset). */
 export function resolveSavedStudyTime(profile) {
   const min = Number(profile?.dailyStudyMinutesMin || profile?.dailyStudyMinutes) || null;
   const max = Number(profile?.dailyStudyMinutesMax) || null;
-  const range = max && min && max > min ? STUDY_RANGE_PRESETS.find((item) => item.min === min && item.max === max) : null;
-  if (range) return { timeMode: 'range', minutes: range.min, maxMinutes: range.max };
+  if (max && min && max > min) return DEFAULT_STUDY_PRESET.minutes;
   const fixed = STUDY_TIME_PRESETS.find((item) => item.minutes === min) ?? DEFAULT_STUDY_PRESET;
-  return { timeMode: 'fixed', minutes: fixed.minutes, maxMinutes: DEFAULT_RANGE_PRESET.max };
+  return fixed.minutes;
 }
 
 export const LEVEL_FALLBACKS = {
   N5: { title: 'Nhập môn & sơ cấp', desc: 'Từ vựng, chữ Hán và mẫu câu tiếng Nhật nền tảng.' },
   N4: { title: 'Sơ cấp nâng cao', desc: 'Củng cố kiến thức cơ bản và tình huống giao tiếp quen thuộc.' },
   N3: { title: 'Trung cấp', desc: 'Mở rộng từ vựng học thuật, luyện đọc hiểu và nghe hiểu.' },
-  N2: { title: 'Trung – cao cấp', desc: 'Đọc hiểu văn bản dài, tin tức và chủ đề chuyên sâu.' },
-  N1: { title: 'Cao cấp', desc: 'Đọc hiểu học thuật, phân tích văn bản phức tạp và diễn đạt tự nhiên.' },
 };
 
 export function validateStep1Certificate({ activeCertId, loadingTypes, typesError }) {
@@ -107,12 +98,8 @@ export function validateStep2Level({
   return { valid: true, message: '' };
 }
 
-export function validateStep3StudyPlan({ timeMode = 'fixed', minutes, maxMinutes }) {
-  const minVal = Number(minutes);
-  const maxVal = Number(maxMinutes);
-  const valid = timeMode === 'range'
-    ? STUDY_RANGE_PRESETS.some((item) => item.min === minVal && item.max === maxVal)
-    : STUDY_TIME_PRESETS.some((item) => item.minutes === minVal);
+export function validateStep3StudyPlan({ minutes }) {
+  const valid = STUDY_TIME_PRESETS.some((item) => item.minutes === Number(minutes));
   return valid ? { valid: true, message: '' } : { valid: false, message: 'Vui lòng chọn thời lượng học mỗi ngày.' };
 }
 
@@ -170,18 +157,11 @@ export function computeWizardProgressPercent(stepIndex, totalSteps = ONBOARDING_
   return Math.round(((bounded + 1) / totalSteps) * 100);
 }
 
-export function formatStudySummaryText({ timeMode, minutes, maxMinutes }) {
-  const minVal = String(minutes ?? '').trim();
-  const maxVal = String(maxMinutes ?? '').trim();
-  if (!minVal) return '';
-  if (timeMode === 'range') {
-    return maxVal ? `${minVal}–${maxVal}` : minVal;
-  }
-  return minVal;
+export function formatStudySummaryText({ minutes }) {
+  return String(minutes ?? '').trim();
 }
 
-export function resolvePaceLabelForMinutes(minutes, timeMode = 'fixed') {
-  if (timeMode === 'range') return 'Khoảng từ–đến';
+export function resolvePaceLabelForMinutes(minutes) {
   const preset = STUDY_TIME_PRESETS.find((item) => item.minutes === Number(minutes));
   return preset ? preset.pace : 'Tùy chỉnh';
 }

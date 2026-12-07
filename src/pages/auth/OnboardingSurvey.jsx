@@ -15,8 +15,6 @@ import {
   Step5ReviewPanel,
 } from '@/features/auth/components/OnboardingStepPanels.jsx';
 import {
-  DEFAULT_RANGE_PRESET,
-  DEFAULT_STUDY_PRESET,
   ONBOARDING_STEPS,
   computeStepValidity,
   resolveSavedStudyTime,
@@ -105,14 +103,10 @@ export default function OnboardingSurvey() {
   const activeLevelId = levels.find((level) => level.id === preferredLevelId)?.id ?? null;
   const selectedLevel = levels.find((l) => l.id === activeLevelId) || null;
 
-  // 3. Daily study plan state (fixed vs range)
+  // 3. Daily study plan state
   const savedStudyTime = resolveSavedStudyTime(profile);
   const [minutesOverride, setMinutes] = useState(null);
-  const minutes = minutesOverride ?? savedStudyTime.minutes;
-  const [timeModeOverride, setTimeMode] = useState(null);
-  const timeMode = timeModeOverride ?? savedStudyTime.timeMode;
-  const [maxMinutesOverride, setMaxMinutes] = useState(null);
-  const maxMinutes = maxMinutesOverride ?? savedStudyTime.maxMinutes;
+  const minutes = minutesOverride ?? savedStudyTime;
 
   // 4. Optional exam schedule state
   const [dateOverride, setExamDate] = useState(null);
@@ -141,9 +135,7 @@ export default function OnboardingSurvey() {
         typesError,
         loadingLevels,
         levelsError,
-        timeMode,
         minutes,
-        maxMinutes,
         examDate,
         today,
         isJlpt,
@@ -155,9 +147,7 @@ export default function OnboardingSurvey() {
       typesError,
       loadingLevels,
       levelsError,
-      timeMode,
       minutes,
-      maxMinutes,
       examDate,
       today,
       isJlpt,
@@ -235,8 +225,7 @@ export default function OnboardingSurvey() {
           certificateTypeId: activeCertId,
           levelId: activeLevelId,
           minMinutes: minutes,
-          maxMinutes,
-          timeMode,
+          timeMode: 'fixed',
           certificateTypeName: selectedCert?.name,
           examDate: dateOverride ?? (isJlpt && examDate && !isJlptExamDate(examDate) ? examDate : undefined),
         },
@@ -276,7 +265,7 @@ export default function OnboardingSurvey() {
   }
 
   const examContext = formatExamSessionHeadline(examDate);
-  const studySummaryText = formatStudySummaryText({ timeMode, minutes, maxMinutes });
+  const studySummaryText = formatStudySummaryText({ minutes });
 
   return (
     <div
@@ -472,28 +461,11 @@ export default function OnboardingSurvey() {
 
               {stepIndex === 2 && (
                 <Step3StudyPlanPanel
-                  timeMode={timeMode}
                   minutes={minutes}
-                  maxMinutes={maxMinutes}
                   busy={Boolean(savingMode)}
                   validationMessage={!currentValidity.valid ? currentValidity.message : ''}
-                  onChangeTimeMode={(mode) => {
-                    setTimeMode(mode);
-                    // Each mode starts on its recommended preset so a value is always selected.
-                    if (mode === 'range') {
-                      setMinutes(DEFAULT_RANGE_PRESET.min);
-                      setMaxMinutes(DEFAULT_RANGE_PRESET.max);
-                    } else {
-                      setMinutes(DEFAULT_STUDY_PRESET.minutes);
-                    }
-                    clearFeedback();
-                  }}
                   onChangeMinutes={(val) => {
                     setMinutes(val);
-                    clearFeedback();
-                  }}
-                  onChangeMaxMinutes={(val) => {
-                    setMaxMinutes(val);
                     clearFeedback();
                   }}
                 />
@@ -517,9 +489,7 @@ export default function OnboardingSurvey() {
                 <Step5ReviewPanel
                   selectedCert={selectedCert}
                   selectedLevel={selectedLevel}
-                  timeMode={timeMode}
                   minutes={minutes}
-                  maxMinutes={maxMinutes}
                   examDate={examDate}
                   error={error}
                   profileError={profileQuery.isError}
