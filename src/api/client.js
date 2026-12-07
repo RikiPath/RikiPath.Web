@@ -95,6 +95,7 @@ function toApiError(data, status, isNetwork, extra = {}) {
   // Server text is shown only when it is a short, non-technical sentence (no stack traces, SQL, URLs).
   const serverText = [
     payload?.errorMessage,
+    payload?.message,
     typeof payload?.error === 'string' ? payload.error : '',
     flattenErrors(payload?.errors),
     payload?.title,
@@ -103,6 +104,7 @@ function toApiError(data, status, isNetwork, extra = {}) {
   const technicalDetail =
     payload?.detail ||
     payload?.errorMessage ||
+    payload?.message ||
     payload?.title ||
     (typeof payload?.error === 'string' ? payload.error : null);
 

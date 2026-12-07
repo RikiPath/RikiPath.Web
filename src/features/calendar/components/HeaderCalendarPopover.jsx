@@ -377,10 +377,8 @@ function CalendarPopoverBody({
     openSessionDetail(event, 'calendar');
   };
 
-  const hasActiveSrsSession = Boolean(srsState?.hasActiveSession && (srsState?.activeSessionPendingCount || 0) > 0);
   const hasSrsDigest = roleKey === 'Learner' && Boolean(
-    hasActiveSrsSession
-    || srsDueCount > 0
+    srsDueCount > 0
     || (srsState?.dueLaterTodayCount || 0) > 0,
   );
 
@@ -625,7 +623,7 @@ function CalendarPopoverBody({
                   </section>
                 )}
 
-                {/* Today SRS Review Digest (Learner) — Priority 1: Active Session > Priority 2: Due Now > Priority 3: Hidden */}
+                {/* Today SRS Review Digest (Learner) — Priority 1: Due Now > Priority 2: Due Later Today > Hidden */}
                 {roleKey === 'Learner' && hasSrsDigest && (
                   <section className="space-y-1.5">
                     <h3 className="text-[11px] font-bold uppercase tracking-wide text-rp-text-muted">
@@ -634,20 +632,18 @@ function CalendarPopoverBody({
                     <QuickEventCard
                       event={{
                         id: 'srs-digest', eventType: 'srs',
-                        title: tr(hasActiveSrsSession ? 'Tiếp tục ôn tập' : 'Ôn tập SRS'),
-                        href: hasActiveSrsSession || srsDueCount > 0
-                          ? (srsState?.reviewHref || '/daily-srs')
+                        title: tr('Ôn tập SRS'),
+                        href: srsDueCount > 0
+                          ? (srsState?.reviewHref || '/daily-srs/due/')
                           : (srsState?.libraryHref || '/daily-srs/library/'),
                       }}
                       onClose={onClose}
                       tr={tr}
-                      subtitle={hasActiveSrsSession
-                        ? trf('Còn {0} thẻ chưa hoàn thành', { 0: srsState.activeSessionPendingCount })
-                        : srsDueCount > 0
-                          ? trf('{0} thẻ cần ôn', { 0: srsDueCount })
-                          : srsState.nextDueAtUtc
-                            ? trf('Ôn tiếp lúc {0}', { 0: toVnTimeParts(srsState.nextDueAtUtc).hhmm })
-                            : tr('Dự kiến đến hạn hôm nay')}
+                      subtitle={srsDueCount > 0
+                        ? trf('{0} thẻ cần ôn', { 0: srsDueCount })
+                        : srsState.nextDueAtUtc
+                          ? trf('Ôn tiếp lúc {0}', { 0: toVnTimeParts(srsState.nextDueAtUtc).hhmm })
+                          : tr('Dự kiến đến hạn hôm nay')}
                     />
                   </section>
                 )}

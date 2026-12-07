@@ -1,26 +1,3 @@
-export const writingLessons = [
-  {
-    level: 'N5', title: 'Tự giới thiệu',
-    prompt: '名前、住んでいるところ、好きなことを書いてください。',
-    guide: 'Viết 4–5 câu giới thiệu tên, nơi ở và sở thích. Dùng ～です và ～が好きです.',
-  },
-  {
-    level: 'N4', title: 'Một ngày cuối tuần',
-    prompt: '先週の日曜日に何をしたか、順番に書いてください。',
-    guide: 'Viết 6–8 câu kể lại chủ nhật vừa qua. Dùng まず, それから và thể quá khứ để nối các hoạt động.',
-  },
-  {
-    level: 'N3', title: 'Đổi lịch hẹn',
-    prompt: '友達との約束に行けなくなりました。理由を説明し、別の日を提案するメッセージを書いてください。',
-    guide: 'Viết khoảng 120–180 chữ tiếng Nhật. Xin lỗi, giải thích lý do và đề xuất một thời điểm mới.',
-  },
-  {
-    level: 'N2', title: 'Làm việc tại nhà',
-    prompt: '在宅勤務にはどんな利点と課題がありますか。具体例を挙げて、自分の意見を述べてください。',
-    guide: 'Viết khoảng 200–300 chữ tiếng Nhật. Nêu một lợi ích, một hạn chế, ví dụ cụ thể và kết luận của bạn.',
-  },
-];
-
 export const speakingLessons = [
   {
     level: 'N5', title: 'Gọi món tại quán',

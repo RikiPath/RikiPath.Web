@@ -59,10 +59,10 @@ export function chunkBalanced(items, max = MAX_ITEMS_PER_SCENE) {
   return out;
 }
 
-/** A lesson's kind from its real completion state: needs review → review; studied but quick-check pending → practice. */
+/** A lesson's kind from its real state: advisory needs-review → review; studied but quick-check pending → practice. */
 export function lessonKind(lesson) {
   const state = String(lesson?.completionState ?? '').trim();
-  if (state === 'NeedsReview') return NODE_KIND.REVIEW;
+  if (lesson?.needsReview || state === 'NeedsReview') return NODE_KIND.REVIEW;
   if (!lesson?.isCompleted && (state === 'StudiedPendingQuiz' || (lesson?.isStudied && lesson?.hasPracticeExercise))) return NODE_KIND.PRACTICE;
   return NODE_KIND.LESSON;
 }
@@ -124,7 +124,7 @@ export function buildLessonJourney(roadmap, overview, { maxPerScene = MAX_ITEMS_
         stageTitle: stage.title || '',
         levelCode: stage.levelCode || '',
         questionCount: Number(cp.questionCount) || 0,
-        status: cp.isPassed ? 'done' : 'pending',
+        status: cp.isCompleted || cp.isPassed ? 'done' : 'pending',
         started: false,
         serverLocked: cp.isUnlocked === false,
         lock: cp.isUnlocked === false ? { template: 'Hoàn thành các bài học trong chặng để mở bài kiểm tra.', value: null } : null,

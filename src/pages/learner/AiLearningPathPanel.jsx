@@ -209,7 +209,7 @@ export default function AiLearningPathPanel({
       if (code === 'LEARNING_PATH_PRACTICE_PASS_REQUIRED') {
         notify.warning(
           tr('Chưa thể hoàn thành ngày học'),
-          tr('Hãy đạt bài kiểm tra nhanh của từng bài học trong ngày này rồi xác nhận lại.'),
+          tr('Hãy học xong và nộp bài kiểm tra nhanh của từng bài học trong ngày này rồi xác nhận lại.'),
           { key: 'ai-day-complete' },
         );
         return;
@@ -279,12 +279,6 @@ export default function AiLearningPathPanel({
 
   return (
     <div id="ai-roadmap-panel" className="mb-5 scroll-mt-4 space-y-4" data-roadmap-type="ai">
-      {path.isTestFixture && (
-        <Banner tone="warning" title={tr('Dữ liệu kiểm thử nội bộ')}>
-          {tr('Lộ trình này được tạo trong môi trường kiểm thử, không phải đề xuất của Riki AI. Nội dung ngày học chỉ dùng để kiểm tra hệ thống.')}
-        </Banner>
-      )}
-
       {isDraftPreview && (
         <Banner
           tone="info"

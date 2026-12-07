@@ -46,11 +46,8 @@ export default function RoadmapCheckpointModal({ open, checkpoint, onClose, onCo
     onSuccess: async (data) => {
       setResult(data);
       setAttempt(null);
-      if (data?.passed) {
-        notify.success(tr('Đã vượt qua bài kiểm tra chặng!'), '', { key: 'checkpoint-submit' });
-      } else {
-        notify.info(tr('Đã chấm bài kiểm tra.'), '', { key: 'checkpoint-submit' });
-      }
+      // Completion does not depend on the score; a low score only suggests reviewing.
+      notify.success(tr('Đã hoàn thành bài kiểm tra chặng!'), '', { key: 'checkpoint-submit' });
       await onCompleted?.(data);
     },
     onError: (err) => {
@@ -88,14 +85,7 @@ export default function RoadmapCheckpointModal({ open, checkpoint, onClose, onCo
       dismissible={!submitMutation.isPending && !attempt}
       size="lg"
       title={checkpoint?.title ? tr(checkpoint.title) : tr(scopeLabel)}
-      description={
-        checkpoint
-          ? trf('{0} · Điểm đạt {1}%', {
-              0: tr(scopeLabel),
-              1: checkpoint.passingScorePercent ?? 70,
-            })
-          : undefined
-      }
+      description={checkpoint ? tr(scopeLabel) : undefined}
       footer={(
         <div className="flex flex-wrap items-center justify-end gap-2">
           {result && exerciseId && (

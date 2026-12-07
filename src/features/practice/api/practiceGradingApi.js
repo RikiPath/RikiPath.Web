@@ -19,7 +19,9 @@ export async function getPracticeLevelId(levelCode) {
 export async function gradeSpeaking(audioFile, certificateLevelId, topic, referenceText) {
   const form = new FormData();
   form.append('audioFile', audioFile);
-  form.append('certificateLevelId', String(certificateLevelId));
+  if (certificateLevelId != null && Number(certificateLevelId) > 0) {
+    form.append('certificateLevelId', String(certificateLevelId));
+  }
   if (topic?.trim()) form.append('topic', topic.trim());
   if (referenceText?.trim()) form.append('referenceText', referenceText.trim());
   const response = await api.post('/Speech/grade', form, {

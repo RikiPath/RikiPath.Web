@@ -272,7 +272,6 @@ export const jaWorkspaceV7 = {
   'Chế độ tập trung': '集中モード',
   'Quét từ ảnh': '画像から読取',
   'Bạn đã hết lượt chấm viết & quét chữ AI. Bạn vẫn có thể viết và lưu bản nháp bình thường.': 'AI採点・文字認識の回数が不足しています。作文入力と下書き保存は引き続き利用できます。',
-  'Mở chấm câu nhanh theo chủ đề →': 'テーマ別クイック作文採点を開く →',
   'Chưa có bài viết': 'まだ作文がありません',
   'Soạn bài mới hoặc quét ảnh bài viết tay để bắt đầu.': '新しい作文を書くか、手書きノート画像を読み取って始めましょう。',
   'Chưa lưu': '未保存',
