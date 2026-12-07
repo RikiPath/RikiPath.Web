@@ -38,7 +38,6 @@ export default function SentenceStudio() {
   );
   const [topic, setTopic] = useState(initialParams.get('topic') ?? '');
   const [text, setText] = useState('');
-  const [speechBusy, setSpeechBusy] = useState(false);
 
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
@@ -179,7 +178,6 @@ export default function SentenceStudio() {
               value={text}
               onChange={setText}
               disabled={submit.isPending}
-              onSpeechBusyChange={setSpeechBusy}
             />
 
             {submit.isError && (
@@ -208,7 +206,7 @@ export default function SentenceStudio() {
               <Button
                 type="button"
                 variant="primary"
-                disabled={submit.isPending || speechBusy || text.trim().length < 8}
+                disabled={submit.isPending || text.trim().length < 8}
                 loading={submit.isPending}
                 onClick={() => submit.mutate()}
               >

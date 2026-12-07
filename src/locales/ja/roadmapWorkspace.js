@@ -135,4 +135,10 @@ export const jaRoadmapWorkspace = {
     'ヒント：時間のあるときに間違えた問題の解説を見て復習しましょう。次のレッスンにはそのまま進めます。',
   'Thêm {0} từ cần ôn vào SRS': '復習が必要な{0}語をSRSに追加',
   'Quay lại nội dung bài': 'レッスン内容に戻る',
+  'Đang tải bài kiểm tra…': 'テストを読み込み中…',
+  'Chưa tải được bài kiểm tra': 'テストを読み込めませんでした',
+  'Không tìm thấy bài kiểm tra': 'テストが見つかりません',
+  'Bài kiểm tra này không còn trong chặng của bạn.': 'このテストは現在のステージにありません。',
+  'Bài kiểm tra chưa mở': 'テストはまだ開放されていません',
+  'Làm lần lượt từng câu, có thể quay lại câu trước. Bài chỉ được chấm khi bạn bấm Nộp bài kiểm tra.': '一問ずつ解答し、前の問題に戻ることもできます。「テストを提出」を押すと採点されます。',
 };
