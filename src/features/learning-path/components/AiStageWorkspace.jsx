@@ -5,6 +5,7 @@ import { BackButton, Badge, Button, Collapsible, IconButton, Select, cx, formatD
 import { useLocale } from '@/locales/locale.js';
 import { lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
 import { skillNameLabel, stageDisplayTitle } from '@/features/learning-journey/journeyModel.js';
+import { cleanAiDayTitle, cleanLessonTitle, sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
 import { TIMELINE_NODE_TONE } from '@/features/learning-journey/timelineNodeTone.js';
 import { TimelineList, TimelineNode } from '@/features/learning-journey/components/LessonTimeline.jsx';
 import {
@@ -50,7 +51,8 @@ function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, startin
   const minutes = Number(day.coreStudyMinutes) || 0;
   const skills = (Array.isArray(day.skills) ? day.skills : []).filter(Boolean).map((skill) => tr(skillNameLabel(skill)));
   const blocker = locked ? lockedDayBlocker(tree, day.day) : null;
-  const title = !multi && lessons[0]?.title ? lessons[0].title : day.title || trf('Ngày {0}', { 0: day.day });
+  const title = cleanAiDayTitle(!multi ? lessons[0]?.title : day.title, lessons[0]?.title, trf('Ngày {0}', { 0: day.day }));
+  const dayFocusCopy = sanitizeLearnerCopy(day.focus);
   const nodeTone = completed
     ? TIMELINE_NODE_TONE.completed
     : locked
@@ -124,7 +126,7 @@ function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, startin
               {skills.length > 0 && <span>{skills.join(' · ')}</span>}
               {multi && <span>{trf('{0} bài học', { 0: lessons.length })}</span>}
             </p>
-            {multi && day.focus && <p className="mt-1 text-[12px] text-rp-text-2">{day.focus}</p>}
+            {multi && dayFocusCopy && <p className="mt-1 text-xs text-rp-text-2">{dayFocusCopy}</p>}
             {locked && (
               <p className="mt-1.5 text-[12px] text-rp-text-2">
                 {blocker ? trf('Hoàn thành Ngày {0} để mở ngày này.', { 0: blocker.day }) : tr('Hoàn thành ngày học trước để mở ngày này.')}
@@ -145,7 +147,7 @@ function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, startin
               aria-expanded={expanded}
               aria-controls={`ai-day-${day.day}-lessons`}
               onClick={() => setExpanded((value) => !value)}
-              className="rp-focus mt-2 inline-flex items-center gap-1 rounded-md text-[12.5px] font-semibold text-rp-brand-strong hover:underline dark:text-rp-brand"
+              className="rp-focus rp-underline mt-2 inline-flex items-center gap-1 rounded-md text-[12.5px] font-semibold text-rp-brand-strong dark:text-rp-brand"
             >
               {expanded ? tr('Thu gọn') : trf('Xem {0} bài học', { 0: lessons.length })}
               <ChevronDown aria-hidden="true" className={cx('h-3.5 w-3.5 transition-transform duration-[var(--rp-dur-standard)] motion-reduce:transition-none', expanded && 'rotate-180')} />
@@ -154,11 +156,12 @@ function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, startin
               <ol className="mt-2 divide-y divide-rp-line border-t border-rp-line">
                 {lessons.map((lesson, index) => {
                   const linkable = lesson.lessonId != null && !isDraftPreview && !locked;
+                  const cleanSubTitle = cleanLessonTitle(lesson.title);
                   const content = (
                     <>
                       <span className="w-5 shrink-0 text-[12px] font-semibold tabular-nums text-rp-text-muted">{index + 1}</span>
                       <BookOpen aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand-strong dark:text-rp-brand" />
-                      <span className="min-w-0 flex-1 truncate">{lesson.title}</span>
+                      <span className="min-w-0 flex-1 truncate">{cleanSubTitle}</span>
                     </>
                   );
                   return (
@@ -235,7 +238,7 @@ export default function AiStageWorkspace({
       if (nextLessonTo) navigate(nextLessonTo);
     };
     nextStep = {
-      title: nextLesson?.title || currentDay.title || trf('Ngày {0}', { 0: currentDay.day }),
+      title: cleanAiDayTitle(nextLesson?.title || currentDay.title, nextLesson?.title, trf('Ngày {0}', { 0: currentDay.day })),
       detail: trf('Ngày {0}', { 0: currentDay.day }),
       action: isDraftPreview ? null : currentDay.status === 'ready' ? (
         <Button variant="primary" size="md" className="w-full" iconRight={ArrowRight} loading={startingDay === currentDay.day} onClick={startNext}>
@@ -315,7 +318,7 @@ export default function AiStageWorkspace({
               eyebrow={trf('Chặng {0}', { 0: stageIndex + 1 })}
               badges={[{ tone: statusMeta.tone, label: tr(statusMeta.label) }]}
               title={stageDisplayTitle(stage.title)}
-              description={stage.focus || null}
+              description={sanitizeLearnerCopy(stage.focus) || null}
               progress={{
                 value: stage.completedCount,
                 max: stage.totalCount,

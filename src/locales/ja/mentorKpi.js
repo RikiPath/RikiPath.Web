@@ -130,4 +130,8 @@ export const jaMentorKpi = {
   'Tỷ lệ phản hồi đúng hạn mục tiêu': '期限内返却率の目標',
   'Điểm đánh giá trung bình mục tiêu': '平均評価の目標',
   'Tỷ lệ đánh giá tích cực mục tiêu': '高評価率の目標',
+  'Chưa giao bài tập hoặc nhận bài làm trong tháng.': '今月はまだ課題の出題や提出物の受け取りがありません。',
+  '{0} buổi trong tháng': '今月の授業 {0}回',
+  'Bộ lọc Chấm công & KPI': '勤怠・KPIの絞り込み',
+  'Đã giao': '出題済み',
 };

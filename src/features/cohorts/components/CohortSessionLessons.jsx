@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Check, Search } from 'lucide-react';
-import { Button, Input } from '@/components/ui';
+import { BookOpen, ChevronDown, Search } from 'lucide-react';
+import { Button, Checkbox, Input, cx } from '@/components/ui';
 import { describeApiError } from '@/api/apiErrors.js';
 import { getCohortSessionLessons, prepareCohortSessionLessons } from '@/features/cohorts/api/cohortApi.js';
 import { useLocale } from '@/locales/locale.js';
@@ -49,11 +50,20 @@ function LessonContent({ lesson, dark, tr, trf }) {
   );
 }
 
-export default function CohortSessionLessons({ cohortId, sessionId, mentor = false, dark = false }) {
+/**
+ * Optional DOM slots of a dialog, so only the lesson list scrolls:
+ * - `headerTarget` (non-scrolling band under the dialog header) receives the heading, hint and search;
+ * - `actionsTarget` (fixed footer) receives the Mentor's "Lưu bài học" action.
+ * Without them everything renders inline (e.g. the meeting-room side panel).
+ */
+export default function CohortSessionLessons({ cohortId, sessionId, mentor = false, dark = false, actionsTarget = null, headerTarget = null }) {
   const { tr, trf } = useLocale();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(null);
   const [searchDraft, setSearchDraft] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef(null);
+  const searchPanelId = useId();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [saved, setSaved] = useState('');
@@ -104,12 +114,59 @@ export default function CohortSessionLessons({ cohortId, sessionId, mentor = fal
 
   if (!cohortId || !sessionId) return null;
   const muted = dark ? 'text-white/65' : 'text-rp-text-2';
-  return (
-    <section className={dark ? 'space-y-3 text-white' : 'space-y-3 text-rp-text'} aria-label={tr('Bài học của buổi học')}>
+  const canPick = Boolean(mentor && query.data?.canEdit);
+  // Search is collapsed by default; the chevron toggle reveals it with a grid-rows height transition.
+  const toggleSearch = () => {
+    const next = !searchOpen;
+    setSearchOpen(next);
+    if (next) requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
+    else setSearchDraft(null);
+  };
+  const headerBlock = (
+    <div>
       <div className="flex items-center gap-2">
         <BookOpen aria-hidden="true" className={dark ? 'h-4 w-4 text-rp-brand-soft' : 'h-4 w-4 text-rp-brand'} />
-        <h3 className="text-sm font-bold">{tr('Bài học của buổi học')}</h3>
+        <h3 className="min-w-0 flex-1 text-sm font-bold">{tr('Bài học của buổi học')}</h3>
+        {canPick && (
+          <button type="button" onClick={toggleSearch} aria-expanded={searchOpen} aria-controls={searchPanelId}
+            aria-label={searchOpen ? tr('Ẩn tìm kiếm bài học') : tr('Tìm bài học')} title={searchOpen ? tr('Ẩn tìm kiếm bài học') : tr('Tìm bài học')}
+            className={cx('rp-focus inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-rp-text-muted transition-colors duration-150 hover:bg-rp-brand-tint hover:text-rp-brand-strong',
+              searchOpen && 'bg-rp-brand-tint text-rp-brand-strong')}>
+            <Search aria-hidden="true" className="h-4 w-4" />
+            <ChevronDown aria-hidden="true" className={cx('h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none', searchOpen && 'rotate-180')} />
+          </button>
+        )}
       </div>
+      {canPick && (
+        <div id={searchPanelId} inert={!searchOpen || undefined}
+          className={cx('grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            searchOpen ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0')}>
+          <div className="min-h-0 overflow-hidden">
+            <div className="pt-2.5">
+              <Input ref={searchRef} value={search} onChange={(event) => setSearchDraft({ key: sessionKey, text: event.target.value })}
+                onKeyDown={(event) => { if (event.key === 'Escape' && search) { event.stopPropagation(); setSearchDraft(null); } }}
+                placeholder={tr('Tìm bài học theo tên hoặc chủ đề')} icon={Search} aria-label={tr('Tìm bài học')} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  const saveActions = query.data ? (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="md" variant="primary" onClick={save} loading={saving}
+          disabled={(!dirty && query.data.isPrepared) || !selectedIds.length}>
+          {trf('Lưu {0} bài học', { 0: selectedIds.length })}
+        </Button>
+        {saved === planKey && <span role="status" className="text-xs text-rp-success">{tr('Đã lưu bài học cho buổi này.')}</span>}
+      </div>
+      {saveError?.key === planKey && <p role="alert" className="text-xs text-rp-danger">{saveError.message}</p>}
+    </div>
+  ) : null;
+  return (
+    <section className={dark ? 'space-y-3 text-white' : 'space-y-3 text-rp-text'} aria-label={tr('Bài học của buổi học')}>
+      {headerTarget ? createPortal(headerBlock, headerTarget) : headerBlock}
       {query.isPending && <p role="status" className={`text-xs ${muted}`}>{tr('Đang tải bài học…')}</p>}
       {query.isError && (
         <div role="alert" className="space-y-2">
@@ -121,36 +178,27 @@ export default function CohortSessionLessons({ cohortId, sessionId, mentor = fal
         <>
           {mentor && query.data.canEdit && (
             <div className="space-y-2.5">
-              <p className={`text-xs ${muted}`}>{trf('Chọn bài phù hợp với level {0} trước khi vào phòng học.', { 0: query.data.level })}</p>
-              <Input value={search} onChange={(event) => setSearchDraft({ key: sessionKey, text: event.target.value })}
-                placeholder={tr('Tìm bài học theo tên hoặc chủ đề')} icon={Search} aria-label={tr('Tìm bài học')} />
               <div className="space-y-1.5">
                 {filtered.slice(0, 30).map((lesson) => {
                   const checked = selectedIds.includes(lesson.id);
                   return (
-                    <button key={lesson.id} type="button" aria-pressed={checked} onClick={() => toggle(lesson.id)}
-                      className="rp-focus flex w-full items-start gap-2 rounded-xl border border-rp-line bg-rp-surface p-2.5 text-left hover:border-rp-brand-border">
-                      <span className={checked ? 'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-rp-brand text-white' : 'mt-0.5 h-5 w-5 shrink-0 rounded border border-rp-line'}>
-                        {checked && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-rp-text">{lesson.title}{recommended === lesson.id ? ` · ${tr('Đề xuất cho buổi này')}` : ''}</span>
-                        <span className="mt-0.5 block text-xs text-rp-text-2">{lesson.topic || lesson.languageSkill} · {trf('{0} phút', { 0: lesson.estimatedMinutes })} · {trf('{0} Kanji', { 0: lesson.kanjiCount })} · {trf('{0} từ vựng', { 0: lesson.vocabularyCount })} · {trf('{0} ngữ pháp', { 0: lesson.grammarCount })}</span>
-                      </span>
-                    </button>
+                    <Checkbox
+                      key={lesson.id}
+                      checked={checked}
+                      onChange={() => toggle(lesson.id)}
+                      label={`${lesson.title}${recommended === lesson.id ? ` · ${tr('Đề xuất cho buổi này')}` : ''}`}
+                      description={`${lesson.topic || lesson.languageSkill} · ${trf('{0} phút', { 0: lesson.estimatedMinutes })} · ${trf('{0} Kanji', { 0: lesson.kanjiCount })} · ${trf('{0} từ vựng', { 0: lesson.vocabularyCount })} · ${trf('{0} ngữ pháp', { 0: lesson.grammarCount })}`}
+                      className={cx(
+                        'w-full rounded-xl border p-2.5 transition-colors',
+                        checked ? 'border-rp-brand-border bg-rp-brand-tint/40' : 'border-rp-line bg-rp-surface hover:border-rp-brand-border',
+                      )}
+                    />
                   );
                 })}
                 {filtered.length > 30 && <p className={`text-xs ${muted}`}>{tr('Nhập thêm tên bài để thu hẹp danh sách.')}</p>}
                 {!filtered.length && <p className={`text-xs ${muted}`}>{tr('Không tìm thấy bài học phù hợp.')}</p>}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" onClick={save} loading={saving}
-                  disabled={(!dirty && query.data.isPrepared) || !selectedIds.length}>
-                  {trf('Lưu {0} bài học', { 0: selectedIds.length })}
-                </Button>
-                {saved === planKey && <span role="status" className="text-xs text-rp-success">{tr('Đã lưu bài học cho buổi này.')}</span>}
-              </div>
-              {saveError?.key === planKey && <p role="alert" className="text-xs text-rp-danger">{saveError.message}</p>}
+              {actionsTarget ? createPortal(saveActions, actionsTarget) : saveActions}
             </div>
           )}
           {query.data.selectedLessons?.length ? (

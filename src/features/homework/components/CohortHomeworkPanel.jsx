@@ -86,7 +86,7 @@ export default function CohortHomeworkPanel({
     });
   };
 
-  const showAssign = isMentor && Boolean(cohortId) && (canAssign || !hideDisabledAssign);
+  const showAssign = isMentor && Boolean(cohortId) && !isClassCompleted && (canAssign || !hideDisabledAssign);
   const assignButton = showAssign ? (
     canAssign ? (
       <Button variant="primary" size="md" icon={Plus} disabled={busy} onClick={() => setCreateOpen(true)}>
@@ -111,9 +111,16 @@ export default function CohortHomeworkPanel({
     />
   );
 
+  const completedBanner = isClassCompleted ? (
+    <Banner tone="info" title={tr('Lớp học đã hoàn thành')}>
+      {tr('Lớp học đã hoàn thành. Toàn bộ bài tập, bài kiểm tra, điểm số và tài liệu chỉ còn chế độ xem.')}
+    </Banner>
+  ) : null;
+
   if (kind === 'quiz') {
     return (
       <div className="space-y-3">
+        {completedBanner}
         <ClassQuizPanel
           role={role}
           cohortId={cohortId}
@@ -131,6 +138,7 @@ export default function CohortHomeworkPanel({
 
   return (
     <div className="space-y-3">
+      {completedBanner}
       {renderToolbar ? (
         <>
           {kindTabs}
@@ -189,7 +197,7 @@ export default function CohortHomeworkPanel({
       ) : (
         <MentorHomeworkBoard
           items={items}
-          readOnly={!isMentor}
+          readOnly={!isMentor || isClassCompleted}
           showCohortColumn={!cohortId || spansCohorts}
           jlptLevel={cohortLevel}
           busy={busy}
@@ -200,7 +208,7 @@ export default function CohortHomeworkPanel({
         />
       )}
 
-      {isMentor && Boolean(cohortId) && (
+      {isMentor && Boolean(cohortId) && !isClassCompleted && (
         <HomeworkCreateModal
           open={createOpen}
           onClose={() => setCreateOpen(false)}

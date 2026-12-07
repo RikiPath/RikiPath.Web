@@ -6,6 +6,7 @@ import {
   Banner,
   Button,
   Card,
+  CardHeader,
   ContextualErrorState,
   CustomSelect,
   DataTable,
@@ -13,15 +14,15 @@ import {
   Input,
   Modal,
   NumberInput,
-  RefreshButton,
   SakuraLoader,
   SegmentedControl,
-  Tabs,
   Textarea,
+  UnifiedToolbar,
   notify,
   useSubmitGuard,
 } from '@/components/ui';
 import { AdminIconAction } from '@/features/admin/components/AdminPrimitives.jsx';
+import { AdminStackedBar } from '@/features/admin/components/AdminCharts.jsx';
 import { errorMessage as formatApiError } from '@/api/apiErrors';
 import { useLocale } from '@/locales/locale.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
@@ -39,7 +40,17 @@ import {
   monthOptions,
   readKpiFilters,
 } from '../mentorKpiModel.js';
-import { HomeworkCard, KpiStatusBadge, RatingCard, ResponseCard, TeachingDonutCard } from './KpiChartCards.jsx';
+import { HomeworkCard, KpiStatTiles, KpiStatusBadge, RatingCard, ResponseCard, TeachingDonutCard } from './KpiChartCards.jsx';
+
+// Timesheet status → stacked-bar colour (same semantic family as the status badges).
+const TIMESHEET_STATUS_COLOR = {
+  Taught: '#16A34A',
+  Pending: '#F59E0B',
+  Absent: '#DC2626',
+  InProgress: '#E05A7A',
+  Upcoming: '#94A3B8',
+  Cancelled: '#CBD5E1',
+};
 
 const TABS = [
   { value: 'overview', label: 'Tổng quan' },
@@ -84,8 +95,11 @@ function KpiResultTable({ data }) {
   const { tr, trf, fmt } = useLocale();
   const rows = data.metrics.map((m) => ({ ...m, id: m.key }));
   return (
-    <Card className="p-5">
-      <h3 className="rp-type-card m-0 mb-3 text-rp-text">{tr('Kết quả KPI')}</h3>
+    <Card className="p-4">
+      <CardHeader
+        title={tr('Kết quả KPI')}
+        description={data.metrics.some((m) => m.provisional) ? tr('Tháng chưa kết thúc: kết quả là tạm tính.') : null}
+      />
       <DataTable
         rows={rows}
         rowKey={(r) => r.key}
@@ -98,9 +112,6 @@ function KpiResultTable({ data }) {
           { key: 'status', header: tr('Kết quả'), align: 'center', sortable: false, render: (r) => <KpiStatusBadge metric={r} /> },
         ]}
       />
-      {data.metrics.some((m) => m.provisional) && (
-        <p className="m-0 mt-2 text-[12px] text-rp-text-muted">{tr('Tháng chưa kết thúc: kết quả là tạm tính.')}</p>
-      )}
     </Card>
   );
 }
@@ -109,14 +120,14 @@ function ClassSummaryTable({ data, onSelectClass }) {
   const { tr, trf } = useLocale();
   if (!data.classes?.length || data.classes.length < 2) return null;
   return (
-    <Card className="p-5">
-      <h3 className="rp-type-card m-0 mb-3 text-rp-text">{tr('Theo từng lớp')}</h3>
+    <Card className="p-4">
+      <CardHeader title={tr('Theo từng lớp')} />
       <DataTable
         rows={data.classes}
         rowKey={(r) => r.cohortId}
         pageSize={10}
         columns={[
-          { key: 'name', header: tr('Lớp học'), align: 'left', render: (r) => <span className="font-semibold text-rp-text">{r.cohortName}</span>, sortValue: (r) => r.cohortName },
+          { key: 'name', header: tr('Lớp học'), align: 'left', render: (r) => <span className="block max-w-[280px] truncate font-semibold text-rp-text" title={r.cohortName}>{r.cohortName}</span>, sortValue: (r) => r.cohortName },
           { key: 'level', header: tr('Cấp độ'), render: (r) => r.levelCode ? <Badge tone="brand" icon={false} size="sm">{r.levelCode}</Badge> : '—', sortValue: (r) => r.levelCode || '' },
           { key: 'sessions', header: tr('Buổi đã dạy'), render: (r) => <span className="tabular-nums">{r.taughtSessions}/{r.requiredSessions}</span>, sortValue: (r) => r.taughtSessions },
           { key: 'minutes', header: tr('Giờ dạy'), render: (r) => <span className="tabular-nums">{formatMinutes(r.confirmedMinutes, tr, trf)}</span>, sortValue: (r) => r.confirmedMinutes },
@@ -241,19 +252,29 @@ function TimesheetHistory({ data, mentorId }) {
     [data.timesheet, statusFilter],
   );
   const selected = (data.timesheet || []).find((r) => r.sessionId === selectedId) || null;
+  const statusSegments = Object.entries(TIMESHEET_STATUS_META).map(([status, m]) => ({
+    label: m.label,
+    value: (data.timesheet || []).filter((r) => r.status === status).length,
+    color: TIMESHEET_STATUS_COLOR[status],
+  }));
   return (
-    <Card className="space-y-3 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="rp-type-card m-0 text-rp-text">{tr('Lịch sử chấm công')}</h3>
-        <CustomSelect
-          size="sm"
-          fitContent
+    <Card className="space-y-4 p-4">
+      <CardHeader
+        className="mb-0"
+        title={tr('Lịch sử chấm công')}
+        description={trf('{0} buổi trong tháng', { 0: (data.timesheet || []).length })}
+        actions={(
+          <CustomSelect
+            size="sm"
+            fitContent
           value={statusFilter}
           onChange={setStatusFilter}
           aria-label={tr('Lọc trạng thái chấm công')}
-          options={[{ value: '', label: tr('Tất cả') }, ...Object.entries(TIMESHEET_STATUS_META).map(([value, m]) => ({ value, label: tr(m.label) }))]}
-        />
-      </div>
+            options={[{ value: '', label: tr('Tất cả') }, ...Object.entries(TIMESHEET_STATUS_META).map(([value, m]) => ({ value, label: tr(m.label) }))]}
+          />
+        )}
+      />
+      <AdminStackedBar segments={statusSegments} height={10} emptyText={tr('Chưa có buổi giảng dạy trong tháng.')} />
       <DataTable
         rows={rows}
         rowKey={(r) => r.sessionId}
@@ -262,14 +283,14 @@ function TimesheetHistory({ data, mentorId }) {
         empty={tr('Chưa có buổi giảng dạy trong tháng.')}
         onRowClick={(r) => setSelectedId(r.sessionId)}
         columns={[
-          { key: 'date', header: tr('Ngày giảng dạy'), render: (r) => <span className="tabular-nums">{formatBusinessDate(r.scheduledStartUtc)}</span>, sortValue: (r) => r.scheduledStartUtc },
-          { key: 'class', header: tr('Lớp học'), align: 'left', render: (r) => <span className="font-semibold text-rp-text">{r.cohortName}</span>, sortValue: (r) => r.cohortName },
+          { key: 'date', header: tr('Ngày giảng dạy'), render: (r) => <span className="whitespace-nowrap tabular-nums">{formatBusinessDate(r.scheduledStartUtc)}</span>, sortValue: (r) => r.scheduledStartUtc },
+          { key: 'class', header: tr('Lớp học'), align: 'left', render: (r) => <span className="line-clamp-2 min-w-[150px] max-w-[240px] font-semibold leading-5 text-rp-text" title={r.cohortName}>{r.cohortName}</span>, sortValue: (r) => r.cohortName },
           { key: 'level', header: tr('Cấp độ'), render: (r) => r.levelCode ? <Badge tone="brand" icon={false} size="sm">{r.levelCode}</Badge> : '—', sortable: false },
-          { key: 'session', header: tr('Buổi học'), render: (r) => <span className="tabular-nums">{trf('Buổi {0}', { 0: r.sessionNumber })}</span>, sortValue: (r) => r.sessionNumber },
+          { key: 'session', header: tr('Buổi học'), render: (r) => <span className="whitespace-nowrap tabular-nums">{trf('Buổi {0}', { 0: r.sessionNumber })}</span>, sortValue: (r) => r.sessionNumber },
           { key: 'time', header: tr('Khung giờ'), render: (r) => <span className="whitespace-nowrap tabular-nums">{formatBusinessTimeRange(r.scheduledStartUtc, r.scheduledEndUtc)}</span>, sortable: false },
-          { key: 'scheduled', header: tr('Theo lịch'), render: (r) => <span className="tabular-nums">{formatMinutes(r.scheduledMinutes, tr, trf)}</span>, sortValue: (r) => r.scheduledMinutes },
-          { key: 'confirmed', header: tr('Giờ dạy xác nhận'), render: (r) => <span className="tabular-nums font-semibold">{r.status === 'Taught' ? formatMinutes(r.confirmedMinutes, tr, trf) : '—'}</span>, sortValue: (r) => r.confirmedMinutes },
-          { key: 'status', header: tr('Trạng thái'), render: (r) => { const m = TIMESHEET_STATUS_META[r.status]; return <Badge tone={m.tone} size="sm">{tr(m.label)}</Badge>; }, sortable: false },
+          { key: 'scheduled', header: tr('Theo lịch'), render: (r) => <span className="whitespace-nowrap tabular-nums">{formatMinutes(r.scheduledMinutes, tr, trf)}</span>, sortValue: (r) => r.scheduledMinutes },
+          { key: 'confirmed', header: tr('Giờ dạy xác nhận'), render: (r) => <span className="whitespace-nowrap tabular-nums font-semibold">{r.status === 'Taught' ? formatMinutes(r.confirmedMinutes, tr, trf) : '—'}</span>, sortValue: (r) => r.confirmedMinutes },
+          { key: 'status', header: tr('Trạng thái'), render: (r) => { const m = TIMESHEET_STATUS_META[r.status]; return <Badge tone={m.tone} size="sm" className="whitespace-nowrap">{tr(m.label)}</Badge>; }, sortable: false },
           { key: 'view', header: '', sortable: false, render: (r) => <AdminIconAction kind="view" tone="brand" tooltip={tr('Xem chi tiết chấm công')} onClick={(e) => { e?.stopPropagation?.(); setSelectedId(r.sessionId); }} /> },
         ]}
       />
@@ -314,17 +335,25 @@ export default function MentorKpiWorkspace({ mentorId = null, homeworkLink = nul
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {typeof header === 'function' ? header(data) : header}
-        <div className="flex flex-wrap items-center gap-2">
-          <CustomSelect size="sm" fitContent value={filters.month} onChange={(v) => update({ month: v })} options={months} aria-label={tr('Tháng thống kê')} />
-          <CustomSelect size="sm" fitContent value={filters.level} onChange={(v) => update({ level: v, cohortId: '' })} options={levelOptions} aria-label={tr('Cấp độ')} />
-          <CustomSelect size="sm" className="min-w-[180px] max-w-[260px]" value={filters.cohortId ? String(filters.cohortId) : ''} onChange={(v) => update({ cohortId: v })} options={classOptions} aria-label={tr('Lớp học')} />
-          <RefreshButton onRefresh={() => query.refetch()} refreshing={query.isFetching && !query.isLoading} />
-        </div>
-      </div>
+      {typeof header === 'function' ? header(data) : header}
 
-      <Tabs tabs={TABS.map((t) => ({ ...t, label: tr(t.label) }))} value={tab} onChange={(v) => update({ tab: v === 'overview' ? '' : v })} label={tr('Chấm công & KPI')} />
+      <UnifiedToolbar
+        ariaLabel="Bộ lọc Chấm công & KPI"
+        tabs={{
+          items: TABS.map((t) => ({ ...t, label: tr(t.label) })),
+          value: tab,
+          onChange: (v) => update({ tab: v === 'overview' ? '' : v }),
+          label: 'Chấm công & KPI',
+        }}
+        filters={(
+          <>
+            <CustomSelect fitContent value={filters.month} onChange={(v) => update({ month: v })} options={months} aria-label={tr('Tháng thống kê')} />
+            <CustomSelect fitContent value={filters.level} onChange={(v) => update({ level: v, cohortId: '' })} options={levelOptions} aria-label={tr('Cấp độ')} />
+            <CustomSelect className="min-w-[180px] max-w-[280px]" value={filters.cohortId ? String(filters.cohortId) : ''} onChange={(v) => update({ cohortId: v })} options={classOptions} aria-label={tr('Lớp học')} />
+          </>
+        )}
+        refresh={{ onRefresh: () => query.refetch(), refreshing: query.isFetching && !query.isLoading }}
+      />
 
       {query.isError && !data ? (
         <Card><ContextualErrorState error={query.error} onRetry={() => query.refetch()} retrying={query.isFetching} /></Card>
@@ -334,12 +363,15 @@ export default function MentorKpiWorkspace({ mentorId = null, homeworkLink = nul
         <div className={`space-y-4 transition-opacity duration-200 motion-reduce:transition-none ${stale ? 'pointer-events-none opacity-60' : ''}`} aria-busy={stale}>
           {tab === 'overview' ? (
             <>
-              <div className="grid items-stretch gap-4 lg:grid-cols-2">
-                <TeachingDonutCard data={data} />
-                <RatingCard data={data} />
-                <HomeworkCard data={data} homeworkLink={homeworkLink} />
-                <ResponseCard data={data} />
-              </div>
+              <KpiStatTiles data={data} />
+              <section className="grid items-stretch gap-4 lg:grid-cols-12">
+                <TeachingDonutCard data={data} className="lg:col-span-5" />
+                <ResponseCard data={data} className="lg:col-span-7" />
+              </section>
+              <section className="grid items-stretch gap-4 lg:grid-cols-12">
+                <HomeworkCard data={data} homeworkLink={homeworkLink} className="lg:col-span-7" />
+                <RatingCard data={data} className="lg:col-span-5" />
+              </section>
               <KpiResultTable data={data} />
               {!filters.cohortId && <ClassSummaryTable data={data} onSelectClass={(id) => update({ cohortId: id })} />}
             </>

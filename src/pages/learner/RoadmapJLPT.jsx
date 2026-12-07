@@ -300,6 +300,8 @@ export default function RoadmapJLPT() {
               <Tabs
                 variant="pill"
                 size="md"
+                fullWidthOnMobile
+                className="max-sm:[&_button]:px-2 max-sm:[&_button]:text-xs"
                 label={tr('Chế độ lộ trình')}
                 value={activeMode}
                 onChange={handleModeChange}

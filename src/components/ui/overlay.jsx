@@ -71,7 +71,7 @@ export function Modal(props) {
   //   'confirm' | 'info' | 'list'→ flat white body, no intermediate card.
   //   'detail' | 'workspace'     → neutral body; the content groups itself with OverlayCards per real business group.
   // Omitted → legacy behaviour driven by `surface` (backward compatible).
-  const { open, onClose, beforeClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, describedBy, bare = false, labelledBy, variant } = props;
+  const { open, onClose, beforeClose, size = 'md', dismissible = true, initialFocusRef, className, bodyClassName, headerClassName, describedBy, bare = false, labelledBy, variant } = props;
   const surface = variant === 'confirm' || variant === 'info' || variant === 'list'
     ? 'white'
     : variant ? 'clean' : (props.surface || 'clean');
@@ -128,7 +128,7 @@ export function Modal(props) {
             </button>
           )}
           {!bare && (title || dismissible) && (
-            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-3.5 sm:px-6">
+            <div className={cx('flex shrink-0 items-start justify-between gap-4 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 sm:px-6', headerClassName || 'py-3.5')}>
               <div className="min-w-0">
                 {title && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -250,11 +250,12 @@ export function OverlayCardHeader({ icon: Icon, title, description, badge, actio
   );
 }
 
-export function DrawerBody({ padded = true, neutralScroll = true, surface = 'clean', className, children }) {
+export function DrawerBody({ bodyRef, padded = true, neutralScroll = true, surface = 'clean', className, children }) {
   return (
     <div
+      ref={bodyRef}
       className={cx(
-        'min-h-0 flex-1 overflow-y-auto overflow-x-hidden',
+        'min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain',
         surface === 'white' ? 'bg-[var(--rp-popup-header-bg)]' : 'bg-[var(--rp-overlay-body-bg)]',
         neutralScroll && 'rp-neutral-scroll',
         padded && 'px-5 py-4 sm:px-6',
@@ -295,6 +296,7 @@ export function SideDrawer(props) {
     width,
     surface = 'default',
     labelledBy,
+    panelStyle,
     className,
     children,
   } = active;
@@ -336,6 +338,7 @@ export function SideDrawer(props) {
           aria-describedby={sub ? descId : undefined}
           data-drawer-surface={surface !== 'default' ? surface : undefined}
           tabIndex={-1}
+          style={panelStyle}
           className={cx(
             'absolute flex flex-col bg-[var(--rp-popup-bg)] text-rp-text shadow-[var(--rp-popup-shadow)] ring-1 ring-[var(--rp-popup-border)] outline-none',
             sidePos,
@@ -362,6 +365,8 @@ export function Drawer(props) {
     titleBadge,
     subtitle,
     description,
+    subheader,
+    bodyRef,
     side = 'right',
     size,
     width,
@@ -370,6 +375,7 @@ export function Drawer(props) {
     dismissible = true,
     initialFocusRef,
     zIndexClass,
+    panelStyle,
     className,
     headerClassName,
     bodyClassName,
@@ -393,6 +399,7 @@ export function Drawer(props) {
       dismissible={dismissible}
       initialFocusRef={initialFocusRef}
       zIndexClass={zIndexClass}
+      panelStyle={panelStyle}
       className={className}
     >
       {({ titleId, descId }) => (
@@ -409,7 +416,13 @@ export function Drawer(props) {
               className={headerClassName}
             />
           )}
+          {subheader && (
+            <div className="shrink-0 border-b border-[var(--rp-popup-divider)] bg-[var(--rp-popup-header-bg)] px-5 py-2.5 sm:px-6">
+              {subheader}
+            </div>
+          )}
           <DrawerBody
+            bodyRef={bodyRef}
             padded={padded}
             neutralScroll
             surface={surface}
@@ -890,11 +903,13 @@ export function ActionMenu({
                 ? 'cursor-not-allowed opacity-50'
                 : item.tone === 'danger'
                   ? 'text-rp-danger hover:bg-rp-danger-bg/60'
-                  : 'text-rp-text hover:bg-[var(--rp-popup-hover)]',
+                  : item.active
+                    ? 'bg-rp-brand-tint text-rp-brand-strong'
+                    : 'text-rp-text hover:bg-[var(--rp-popup-hover)]',
             );
             const content = (
               <>
-                {ItemIcon && <ItemIcon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rp-text-muted" />}
+                {ItemIcon && <ItemIcon aria-hidden="true" className={cx('mt-0.5 h-4 w-4 shrink-0', item.active ? 'text-rp-brand' : 'text-rp-text-muted')} />}
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold leading-5">{typeof item.label === 'string' ? tr(item.label) : item.label}</span>
                   {item.description && (
@@ -923,6 +938,7 @@ export function ActionMenu({
                 key={item.key || idx}
                 type="button"
                 role="menuitem"
+                aria-current={item.active ? 'page' : undefined}
                 disabled={Boolean(item.disabled)}
                 onClick={() => {
                   if (item.disabled) return;
@@ -1438,6 +1454,13 @@ export function Tabs({
                 tone={tab.countTone || 'danger'}
                 ariaLabel={tab.countAriaLabel}
               />
+            )}
+            {/* Optional attention dot (e.g. an action is waiting in this tab); `dotLabel` is read by screen readers. */}
+            {tab.dot && (
+              <span className="relative -mt-2 inline-flex h-2 w-2 shrink-0">
+                <span aria-hidden="true" className={cx('absolute inset-0 rounded-full', tab.dot === 'warning' ? 'bg-rp-warning' : tab.dot === 'brand' ? 'bg-rp-brand' : 'bg-rp-danger')} />
+                {tab.dotLabel && <span className="sr-only">{tr(tab.dotLabel)}</span>}
+              </span>
             )}
           </button>
         );

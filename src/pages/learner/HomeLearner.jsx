@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -26,6 +26,7 @@ import { getSession } from '@/app/auth/session.js';
 import { useLearnerAnalyticsFeed } from '@/features/dashboard/hooks/useLearnerAnalyticsFeed.js';
 import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import { RoadmapSetupState } from '@/features/learning-path/components/RoadmapSetupState.jsx';
+import { diagnoseLearningRhythm } from '@/utils/diagnostics/roadmapInsightEngine.js';
 import {
   LearningAnalytics,
   LearningJourneyMap,
@@ -475,6 +476,28 @@ export default function HomeLearner({ data = null }) {
     studyAccess: studyAccessData,
   });
 
+  const [nowMs] = useState(() => Date.now());
+  const heroRhythm = (() => {
+    if (!hasValidRoadmap) return null;
+    const lastActMs = data?.lastActivityDate ? Date.parse(data.lastActivityDate) : NaN;
+    const daysSinceLastActivity = Number.isFinite(lastActMs)
+      ? Math.max(0, Math.floor((nowMs - lastActMs) / 86400000))
+      : null;
+    return diagnoseLearningRhythm(
+      {
+        completedCount: completedLessons ?? 0,
+        streakDays: streakDays ?? 0,
+        daysSinceLastActivity,
+        stageIndex: primaryFlow.stageIndex ?? 1,
+        totalStages: primaryFlow.totalStages ?? 3,
+        stageCompletedCount: primaryFlow.stageCompletedCount ?? 0,
+        stageTotalCount: primaryFlow.stageTotalCount ?? 0,
+        nextSkillCode: primaryFlow.nextDay?.lessons?.[0]?.skillName,
+      },
+      { tr, trf },
+    );
+  })();
+
   const streakObject = useMemo(
     () => ({
       currentStreakDays: streakDays ?? 0,
@@ -525,6 +548,11 @@ export default function HomeLearner({ data = null }) {
                         {trf('Ngày {0}', { 0: primaryFlow.nextDay.day })}
                       </Badge>
                     )}
+                    {heroRhythm && (
+                      <Badge tone={heroRhythm.tone} size="sm" icon={false}>
+                        {heroRhythm.badgeLabel}
+                      </Badge>
+                    )}
                   </div>
 
                   <h1 id="welcome-title" className={cx('mt-1.5 rp-type-page-title font-extrabold', lightText ? 'text-white' : 'text-rp-navy')}>
@@ -536,7 +564,7 @@ export default function HomeLearner({ data = null }) {
                       <SakuraLoader variant="inline" context="dashboard" label={tr('Đang tải bảng học tập')} tone={lightText ? 'light' : 'brand'} />
                     ) : (
                       <p className={cx('text-sm leading-6', lightText ? 'text-white/90' : 'text-rp-text-2')}>
-                        {tr(primaryFlow.hint)}
+                        {heroRhythm ? heroRhythm.message : tr(primaryFlow.hint)}
                       </p>
                     )}
                     <RefreshingIndicator active={Boolean(data?.refreshing)} />

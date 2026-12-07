@@ -1195,6 +1195,8 @@ export const jaGroupLearning = {
   'Hãy nhập nội dung và hướng dẫn làm bài.': '課題の内容と解答の指示を入力してください。',
   'Chọn ít nhất một học viên nhận bài.': '課題を受け取る受講生を1人以上選んでください。',
   'Hạn nộp phải là thời điểm trong tương lai (giờ Việt Nam UTC+7).': '提出期限は未来の日時にしてください（ベトナム時間 UTC+7）。',
+  'Giờ này đã qua, hãy chọn giờ muộn hơn.': 'この時刻は過ぎています。もっと後の時刻を選んでください。',
+  'Chọn giờ sau hiện tại ít nhất 5 phút.': '現在時刻から5分以上後の時刻を選んでください。',
   'Đã giao bài tập cho lớp.': 'クラスに課題を出しました。',
   'Đã giao bài tập cho toàn bộ lớp.': 'クラス全員に課題を出しました。',
   'Đã giao bài tập cho học viên đã chọn.': '選択した受講生に課題を出しました。',
@@ -1314,4 +1316,8 @@ export const jaGroupLearning = {
   'Đã có gợi ý chấm từ AI.': 'AIの採点提案ができました。',
   'Giao bài bằng nội dung hoặc tài liệu, chấm thủ công hoặc dùng AI hỗ trợ, công bố điểm 0–10 kèm nhận xét.': '内容または資料で課題を出し、手動またはAIサポートで採点し、0〜10点とコメントを公開します。',
   'Xem đề bài, nộp bài làm trước hạn và xem điểm, nhận xét Giáo viên đã công bố.': '問題を確認し、期限内に解答を提出し、教師が公開した点数とコメントを確認します。',
+  'Lớp học đã hoàn thành. Toàn bộ bài tập, bài kiểm tra, điểm số và tài liệu chỉ còn chế độ xem.': 'クラスは完了しました。すべての課題、テスト、成績、資料は閲覧専用です。',
+  'Lớp học đã hoàn thành. Bài làm và kết quả chấm chỉ còn chế độ xem.': 'クラスは完了しました。解答と採点結果は閲覧専用です。',
+  'Lớp học đã hoàn thành nên không thể chấm mới hoặc chỉnh sửa điểm.': 'クラスが完了しているため、新規採点や点数の編集はできません。',
+  'Lớp học đã hoàn thành. Bạn chỉ có thể xem đề bài, bài đã nộp và kết quả.': 'クラスは完了しました。問題、提出済み解答、結果の閲覧のみ可能です。',
 };

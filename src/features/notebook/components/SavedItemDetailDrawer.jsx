@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FilePenLine,
   MapPin,
+  PencilLine,
   Repeat,
   Save,
   Trash2,
@@ -27,6 +28,16 @@ import {
   HIGHLIGHT_COLORS,
   getEntryKindLabel,
 } from '@/features/notebook/utils/notebookModel.js';
+
+async function enrollSrs({ item, busy, onEnrollSrs, tr }) {
+  if (busy || item.hasSrs) return;
+  try {
+    await onEnrollSrs(item.noteEntryId);
+    notify.success(tr('Đã thêm vào hàng chờ ôn tập SRS'), '', { key: 'nb-item-srs-ok' });
+  } catch (err) {
+    notify.apiError(err, tr('Chưa thể thêm vào SRS'));
+  }
+}
 
 function speakJapanese(text) {
   if (typeof window === 'undefined' || !window.speechSynthesis || !text) return;
@@ -84,89 +95,11 @@ function AutoGrowTextarea({ value, minHeight = 96, maxHeight = 280, className, s
 }
 AutoGrowTextarea.rpFloatingLabel = true;
 
-function SavedItemDrawerContent({
-  item,
-  allPages,
-  folders,
-  busy,
-  enrolling,
-  onClose,
-  onOpenPage,
-  onUpdateItem,
-  onMoveItem,
-  onEnrollSrs,
-}) {
+/** Kind, pronunciation, SRS and navigation shortcuts: shared by the read-only view and the edit form. */
+function SavedItemQuickActions({ item, busy, enrolling, onClose, onOpenPage, onEnrollSrs }) {
   const { tr } = useLocale();
-  const isBankLinked = Boolean(item.vocabularyId || item.kanjiId);
-
-  const [word, setWord] = useState(item.term || '');
-  const [reading, setReading] = useState(item.reading || '');
-  const [meaning, setMeaning] = useState(item.meaning || '');
-  const [note, setNote] = useState(item.personalNote || item.note || '');
-  const [exampleSentence, setExampleSentence] = useState(item.exampleSentence || '');
-  const [highlightColor, setHighlightColor] = useState(item.highlightColor || '');
-  const [targetPageId, setTargetPageId] = useState(item.notebookPageId ? String(item.notebookPageId) : '');
-  const [errors, setErrors] = useState({});
-
-
-  async function handleSave(e) {
-    e.preventDefault();
-    if (busy) return;
-
-    const nextErrors = {};
-    if (!isBankLinked) {
-      if (!word.trim()) nextErrors.word = tr('Vui lòng nhập từ hoặc nội dung chính.');
-      if (!meaning.trim()) nextErrors.meaning = tr('Vui lòng nhập nghĩa hoặc giải thích.');
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
-    }
-
-    try {
-      await onUpdateItem({
-        noteEntryId: item.noteEntryId,
-        notebookPageId: targetPageId ? Number(targetPageId) : item.notebookPageId,
-        word: isBankLinked ? null : word.trim(),
-        reading: isBankLinked ? null : reading.trim(),
-        meaning: isBankLinked ? null : meaning.trim(),
-        note: note.trim(),
-        exampleSentence: exampleSentence.trim(),
-        highlightColor: highlightColor || null,
-        expectedRevision: item.revision,
-      });
-      notify.success(tr('Đã lưu thay đổi mục ghi chú'), '', { key: 'nb-item-saved' });
-      onClose?.();
-    } catch (err) {
-      notify.apiError(err, tr('Chưa lưu được thay đổi'));
-    }
-  }
-
-  async function handleMove(nextPageIdStr) {
-    setTargetPageId(nextPageIdStr);
-    const nextPid = Number(nextPageIdStr);
-    if (!nextPid || nextPid === item.notebookPageId || busy) return;
-    try {
-      await onMoveItem(item.noteEntryId, nextPid, item.revision);
-      notify.success(tr('Đã di chuyển mục sang trang mới'), '', { key: 'nb-item-moved' });
-    } catch (err) {
-      setTargetPageId(item.notebookPageId ? String(item.notebookPageId) : '');
-      notify.apiError(err, tr('Chưa di chuyển được mục'));
-    }
-  }
-
-  async function handleEnrollSrs() {
-    if (busy || item.hasSrs) return;
-    try {
-      await onEnrollSrs(item.noteEntryId);
-      notify.success(tr('Đã thêm vào hàng chờ ôn tập SRS'), '', { key: 'nb-item-srs-ok' });
-    } catch (err) {
-      notify.apiError(err, tr('Chưa thể thêm vào SRS'));
-    }
-  }
-
   return (
-    <div className="space-y-5">
+    <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rp-line bg-rp-bg-2 p-4">
         <div className="flex min-w-0 items-center gap-2">
           <Badge tone="brand" size="sm">{tr(getEntryKindLabel(item.kind))}</Badge>
@@ -199,7 +132,7 @@ function SavedItemDrawerContent({
               icon={Repeat}
               loading={enrolling}
               disabled={busy}
-              onClick={handleEnrollSrs}
+              onClick={onEnrollSrs}
             >
               {tr('Thêm vào SRS')}
             </Button>
@@ -244,6 +177,152 @@ function SavedItemDrawerContent({
           </Link>
         )}
       </div>
+
+    </>
+  );
+}
+
+/** One read-only block of the detail view; hidden when the field is empty. */
+function DetailSection({ label, children, jp = false }) {
+  const { tr } = useLocale();
+  if (!children) return null;
+  return (
+    <section className="space-y-1.5">
+      <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-rp-text-muted">{tr(label)}</h3>
+      <div className={cx('whitespace-pre-wrap break-words text-[14px] leading-relaxed text-rp-text', jp && 'rp-jp')}>{children}</div>
+    </section>
+  );
+}
+
+/** Read-only detail of a saved item: what the learner opens first; editing is an explicit second step. */
+function SavedItemDetailView({ item }) {
+  const { tr } = useLocale();
+  const color = HIGHLIGHT_COLORS.find((c) => c.id === item.highlightColor) || null;
+  const note = item.personalNote || item.note || '';
+  const location = [item.folderName, item.fileName, item.notebookPageTitle].filter(Boolean).join(' › ');
+  return (
+    <div>
+      {/* Content only: one white card with the saved knowledge; tools (SRS, page, source) live in the edit step. */}
+      <div className="space-y-5 rounded-2xl border border-rp-line bg-rp-surface p-4 shadow-rp-xs sm:p-5">
+      <div className={cx('space-y-2', color && `-m-1 rounded-xl border p-3 ${color.borderClass} ${color.bgClass}`)}>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="rp-jp min-w-0 break-words text-[20px] font-bold leading-snug text-rp-text">{item.term}</p>
+            <button
+              type="button"
+              onClick={() => speakJapanese(item.term)}
+              title={tr('Nghe phát âm')}
+              aria-label={tr('Nghe phát âm')}
+              className="rp-focus inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rp-brand-strong hover:bg-rp-brand-tint"
+            >
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          {item.reading && <p className="rp-jp w-full text-[14px] font-medium text-rp-brand-strong">{item.reading}</p>}
+        </div>
+        {item.meaning && <p className="whitespace-pre-wrap break-words text-[14.5px] leading-relaxed text-rp-text-2">{item.meaning}</p>}
+      </div>
+      {(note || item.exampleSentence || item.contextSnippet) && <div aria-hidden="true" className="border-t border-rp-line" />}
+
+      <DetailSection label="Ghi chú cá nhân">{note}</DetailSection>
+      <DetailSection label="Câu ví dụ" jp>{item.exampleSentence}</DetailSection>
+      <DetailSection label="Ngữ cảnh đã lưu" jp>{item.contextSnippet}</DetailSection>
+
+      <dl className="grid gap-3 border-t border-rp-line pt-4 text-[13px] sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="text-[12px] text-rp-text-muted">{tr('Trang lưu trữ')}</dt>
+          <dd className="m-0 mt-0.5 truncate font-semibold text-rp-text" title={location}>{location || '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-[12px] text-rp-text-muted">{tr('Nhãn màu thẻ (tùy chọn)')}</dt>
+          <dd className="m-0 mt-0.5 inline-flex items-center gap-1.5 font-semibold text-rp-text">
+            {color && <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${color.dotClass}`} />}
+            {tr(color ? color.label : 'Mặc định')}
+          </dd>
+        </div>
+      </dl>
+      </div>
+    </div>
+  );
+}
+
+function SavedItemDrawerContent({
+  item,
+  allPages,
+  folders,
+  busy,
+  enrolling,
+  onClose,
+  onOpenPage,
+  onUpdateItem,
+  onMoveItem,
+  onEnrollSrs,
+  onSaved,
+}) {
+  const { tr } = useLocale();
+  const isBankLinked = Boolean(item.vocabularyId || item.kanjiId);
+
+  const [word, setWord] = useState(item.term || '');
+  const [reading, setReading] = useState(item.reading || '');
+  const [meaning, setMeaning] = useState(item.meaning || '');
+  const [note, setNote] = useState(item.personalNote || item.note || '');
+  const [exampleSentence, setExampleSentence] = useState(item.exampleSentence || '');
+  const [highlightColor, setHighlightColor] = useState(item.highlightColor || '');
+  const [targetPageId, setTargetPageId] = useState(item.notebookPageId ? String(item.notebookPageId) : '');
+  const [errors, setErrors] = useState({});
+
+
+  async function handleSave(e) {
+    e.preventDefault();
+    if (busy) return;
+
+    const nextErrors = {};
+    if (!isBankLinked) {
+      if (!word.trim()) nextErrors.word = tr('Vui lòng nhập từ hoặc nội dung chính.');
+      if (!meaning.trim()) nextErrors.meaning = tr('Vui lòng nhập nghĩa hoặc giải thích.');
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    try {
+      await onUpdateItem({
+        noteEntryId: item.noteEntryId,
+        notebookPageId: targetPageId ? Number(targetPageId) : item.notebookPageId,
+        word: isBankLinked ? null : word.trim(),
+        reading: isBankLinked ? null : reading.trim(),
+        meaning: isBankLinked ? null : meaning.trim(),
+        note: note.trim(),
+        exampleSentence: exampleSentence.trim(),
+        highlightColor: highlightColor || null,
+        expectedRevision: item.revision,
+      });
+      notify.success(tr('Đã lưu thay đổi mục ghi chú'), '', { key: 'nb-item-saved' });
+      onSaved?.();
+    } catch (err) {
+      notify.apiError(err, tr('Chưa lưu được thay đổi'));
+    }
+  }
+
+  async function handleMove(nextPageIdStr) {
+    setTargetPageId(nextPageIdStr);
+    const nextPid = Number(nextPageIdStr);
+    if (!nextPid || nextPid === item.notebookPageId || busy) return;
+    try {
+      await onMoveItem(item.noteEntryId, nextPid, item.revision);
+      notify.success(tr('Đã di chuyển mục sang trang mới'), '', { key: 'nb-item-moved' });
+    } catch (err) {
+      setTargetPageId(item.notebookPageId ? String(item.notebookPageId) : '');
+      notify.apiError(err, tr('Chưa di chuyển được mục'));
+    }
+  }
+
+  const handleEnrollSrs = () => enrollSrs({ item, busy, onEnrollSrs, tr });
+
+  return (
+    <div className="space-y-5">
+      <SavedItemQuickActions item={item} busy={busy} enrolling={enrolling} onClose={onClose} onOpenPage={onOpenPage} onEnrollSrs={handleEnrollSrs} />
 
       <form id="saved-item-detail-form" onSubmit={handleSave} className="space-y-4">
         {isBankLinked ? (
@@ -398,9 +477,17 @@ export default function SavedItemDetailDrawer({
   deleting = false,
 }) {
   const { tr, trf } = useLocale();
+  // Opening an item shows its detail; the form only appears after "Chỉnh sửa". Keyed by item so another item
+  // (or reopening this one) always starts in the read-only view.
+  const [editingId, setEditingId] = useState(null);
   if (!item) return null;
 
   const busy = updating || enrolling || deleting;
+  const editing = editingId === item.noteEntryId;
+  const close = () => {
+    setEditingId(null);
+    onClose?.();
+  };
 
   async function handleDelete() {
     const confirmed = await confirmAction({
@@ -417,7 +504,7 @@ export default function SavedItemDetailDrawer({
     try {
       await onDeleteItem(item.noteEntryId);
       notify.success(tr('Đã xóa mục khỏi sổ tay'), '', { key: 'nb-item-deleted' });
-      onClose?.();
+      close();
     } catch (err) {
       notify.apiError(err, tr('Không thể xóa mục này'));
     }
@@ -426,56 +513,63 @@ export default function SavedItemDetailDrawer({
   return (
     <Drawer
       open={open}
-      onClose={busy ? undefined : onClose}
+      onClose={busy ? undefined : close}
       size="lg"
       width="w-full sm:w-[min(640px,95vw)] lg:w-[min(680px,92vw)]"
       bodyClassName="rp-neutral-scroll px-5 py-5 sm:px-6"
-      title={item.term || tr('Chi tiết mục đã lưu')}
+      title={editing ? tr('Chỉnh sửa mục đã lưu') : (item.term || tr('Chi tiết mục đã lưu'))}
       description={`${item.folderName} › ${item.fileName}${item.notebookPageTitle ? ` › ${item.notebookPageTitle}` : ''}`}
-      footer={(
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      footer={editing ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="secondary" size="md" disabled={busy} onClick={() => setEditingId(null)}>
+            {tr('Hủy')}
+          </Button>
           <Button
-            type="button"
-            variant="danger"
+            type="submit"
+            form="saved-item-detail-form"
+            variant="primary"
             size="md"
-            icon={Trash2}
+            icon={Save}
+            loading={updating}
             disabled={busy}
-            onClick={handleDelete}
           >
+            {tr('Lưu thay đổi')}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="danger-soft" size="md" icon={Trash2} loading={deleting} disabled={busy} onClick={handleDelete}>
             {tr('Xóa mục')}
           </Button>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" size="md" disabled={busy} onClick={onClose}>
+            <Button type="button" variant="secondary" size="md" disabled={busy} onClick={close}>
               {tr('Đóng')}
             </Button>
-            <Button
-              type="submit"
-              form="saved-item-detail-form"
-              variant="primary"
-              size="md"
-              icon={Save}
-              loading={updating}
-              disabled={busy}
-            >
-              {tr('Lưu thay đổi')}
+            <Button type="button" variant="primary" size="md" icon={PencilLine} disabled={busy} onClick={() => setEditingId(item.noteEntryId)}>
+              {tr('Chỉnh sửa')}
             </Button>
           </div>
         </div>
       )}
     >
-      <SavedItemDrawerContent
-        key={`${item.noteEntryId}-${item.revision ?? 1}-${item.notebookPageId ?? 0}`}
-        item={item}
-        allPages={allPages}
-        folders={folders}
-        busy={busy}
-        enrolling={enrolling}
-        onClose={onClose}
-        onOpenPage={onOpenPage}
-        onUpdateItem={onUpdateItem}
-        onMoveItem={onMoveItem}
-        onEnrollSrs={onEnrollSrs}
-      />
+      {editing ? (
+        <SavedItemDrawerContent
+          key={`${item.noteEntryId}-${item.revision ?? 1}-${item.notebookPageId ?? 0}`}
+          item={item}
+          allPages={allPages}
+          folders={folders}
+          busy={busy}
+          enrolling={enrolling}
+          onClose={close}
+          onOpenPage={onOpenPage}
+          onUpdateItem={onUpdateItem}
+          onMoveItem={onMoveItem}
+          onEnrollSrs={onEnrollSrs}
+          onSaved={() => setEditingId(null)}
+        />
+      ) : (
+        <SavedItemDetailView item={item} />
+      )}
     </Drawer>
   );
 }

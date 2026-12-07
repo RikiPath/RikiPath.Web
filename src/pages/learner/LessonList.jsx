@@ -35,6 +35,7 @@ import {
   resolveLessonCategory,
 } from '@/features/learning-journey/lessonCatalogModel.js';
 import { catalogPath, lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
+import { cleanLessonTitle, sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
 import { useLocale } from '@/locales/locale.js';
 
 const DEFAULT_LEVELS = SUPPORTED_JLPT_LEVELS;
@@ -53,6 +54,8 @@ function normalize(text) {
 function LessonCard({ lesson, practiceLocked, href }) {
   const { tr, trf } = useLocale();
   const view = resolveCatalogCardView(lesson, practiceLocked);
+  const displayTitle = cleanLessonTitle(lesson.title, lesson.levelCode);
+  const displayDesc = sanitizeLearnerCopy(lesson.description);
 
   return (
     <li>
@@ -70,12 +73,12 @@ function LessonCard({ lesson, practiceLocked, href }) {
         </div>
 
         <h3 className="rp-jp mt-2.5 text-[15px] font-bold leading-snug text-[color:var(--rp-heading,var(--color-rp-text))]">
-          {tr(lesson.title)}
+          {tr(displayTitle)}
         </h3>
 
-        {lesson.description && (
-          <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-5 text-rp-text-2" title={lesson.description}>
-            {tr(lesson.description)}
+        {displayDesc && (
+          <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-5 text-rp-text-2" title={displayDesc}>
+            {tr(displayDesc)}
           </p>
         )}
 

@@ -13,7 +13,7 @@ const ROLE_HOMES = Object.freeze({
 const ROLE_PREFIXES = Object.freeze({
   Admin: ['/admin/'],
   Mentor: ['/mentor-', '/mentor/', '/work-schedule', '/meeting/'],
-  ContentAuthor: ['/author-', '/cms-studio', '/lesson-cms', '/vocabulary-editor', '/kanji-editor', '/manual-content', '/bulk-import', '/content-', '/exam-builder', '/question-bank', '/srs-templates'],
+  ContentAuthor: ['/author-', '/lesson-cms', '/vocabulary-editor', '/kanji-editor', '/manual-content', '/bulk-import', '/content-', '/exam-builder', '/question-bank', '/srs-templates'],
   Learner: ['/app', '/dashboard', '/daily-srs', '/homework', '/my-courses', '/cohorts', '/study-courses', '/calendar', '/mock-test', '/practice-sets', '/roadmap', '/lesson', '/kanji', '/notebook', '/profile', '/account-profile', '/payment', '/meeting/'],
 });
 
@@ -584,8 +584,7 @@ export function resolveInvalidationKeysForNotification(item) {
     return [['learner-cohort-workspace'], ['mentor-class-workspace'], ['admin-retake-support']];
   }
 
-  if (type === 'homework' || path.startsWith('/homework') || path.startsWith('/mentor-homework')
-    || path.startsWith('/mentor-grading')) {
+  if (type === 'homework' || path.startsWith('/homework') || path.startsWith('/mentor-homework')) {
     return [
       ['homework-hub'], ['learner-cohort-workspace', 'homeworks'],
       ['mentor-overview-homework'], ['learner', 'analytics-feed', 'homework'],

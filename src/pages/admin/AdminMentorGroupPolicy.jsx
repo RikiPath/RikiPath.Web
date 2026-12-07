@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   Plus,
-  RotateCcw,
 } from 'lucide-react';
 import {
   activateMentorGroupPolicyVersion,
@@ -11,17 +10,13 @@ import {
   deleteMentorGroupPolicyVersion,
   getCurrentMentorGroupPolicy,
   getMentorGroupPolicyHistory,
-  getMentorGroupPolicyLevels,
   updateMentorGroupPolicySection,
   updateMentorGroupPolicyVersion,
 } from '@/features/admin/api/adminApi.js';
 import { ADMIN_KEYS, invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
-import { formatJlptLevel } from '@/utils/jlptLevel.js';
-import { describeApiError } from '@/api/apiErrors.js';
 import {
   AlertDialog,
   Badge,
-  Banner,
   Button,
   Card,
   ContextualErrorState,
@@ -31,7 +26,6 @@ import {
   DrawerHeader,
   EmptyState,
   Field,
-  Input,
   Modal,
   NumberInput,
   OverlayCard,
@@ -49,26 +43,16 @@ import { notify } from '@/components/ui/feedbackStore.js';
 import { useLocale } from '@/locales/locale.js';
 import { formatDateTime24 } from '@/features/cohorts/utils/cohortAssignmentModel.js';
 
-const TUITION_FIELD_BY_CODE = {
-  N5: 'tuitionPerSessionN5',
-  N4: 'tuitionPerSessionN4',
-  N3: 'tuitionPerSessionN3',
-  N2: 'tuitionPerSessionN2',
-};
-
-const TUITION_EXAMPLE_SESSION_COUNTS = [10, 20, 30];
-
-// Card keys are Backend section keys ("tuition" and "operations" group existing fields; see MentorGroupPolicyService).
+// Card keys match Backend section keys (see MentorGroupPolicyService).
 const POLICY_SECTION_META = {
   structure: { code: 'A', title: 'Cấu trúc lớp học' },
   admission: { code: 'B', title: 'Tuyển sinh & ghi danh' },
-  tuition: { code: 'C', title: 'Đơn giá buổi học' },
-  operations: { code: 'D', title: 'Lịch dạy & điều phối' },
-  training: { code: 'E', title: 'Đào tạo & đánh giá' },
-  retake: { code: 'F', title: 'Hỗ trợ ôn lại JLPT' },
+  operations: { code: 'C', title: 'Lịch dạy & điều phối' },
+  training: { code: 'D', title: 'Đào tạo & đánh giá' },
+  retake: { code: 'E', title: 'Hỗ trợ ôn lại JLPT' },
 };
 
-const POLICY_SECTION_ORDER = ['structure', 'admission', 'tuition', 'operations', 'training', 'retake'];
+const POLICY_SECTION_ORDER = ['structure', 'admission', 'operations', 'training', 'retake'];
 
 /** Retake-support thresholds are always inclusive (Backend CourseRetakePolicy uses ">="). */
 function formatAtLeastPercent(value, intlTag = 'vi-VN') {
@@ -80,12 +64,6 @@ function isPercentInRange(raw) {
   if (raw === '' || raw === null || raw === undefined) return false;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 && n <= 100;
-}
-
-function formatVnd(amount, intlTag = 'vi-VN') {
-  const n = Number(amount);
-  if (!Number.isFinite(n) || n < 0) return '—';
-  return `${Math.trunc(n).toLocaleString(intlTag)} đ`;
 }
 
 function isStrictIntInRange(raw, min, max) {
@@ -115,15 +93,15 @@ function buildDraftFromPolicy(policy) {
     remediationAttendanceThresholdPercent: policy.remediationAttendanceThresholdPercent,
     retakeSupportEnabled: policy.retakeSupportEnabled !== false,
     kpiReportingPeriodDays: policy.kpiReportingPeriodDays,
-    tuitionPerSessionN5: policy.tuitionPerSessionN5,
-    tuitionPerSessionN4: policy.tuitionPerSessionN4,
-    tuitionPerSessionN3: policy.tuitionPerSessionN3,
-    tuitionPerSessionN2: policy.tuitionPerSessionN2,
+    tuitionPerSessionN5: policy.tuitionPerSessionN5 ?? 60000,
+    tuitionPerSessionN4: policy.tuitionPerSessionN4 ?? 75000,
+    tuitionPerSessionN3: policy.tuitionPerSessionN3 ?? 90000,
+    tuitionPerSessionN2: policy.tuitionPerSessionN2 ?? 110000,
   };
 }
 
-function validatePolicyDraft(draft, supportedLevels, tr) {
-  if (!draft) return { hasErrors: true, bySection: {}, tuitionErrors: {} };
+function validatePolicyDraft(draft) {
+  if (!draft) return { hasErrors: true, bySection: {} };
 
   const maxLearnersInvalid = !isStrictIntInRange(draft.maxLearners, 1, 50);
   const sessionMinutesInvalid = ![90, 120].includes(Number(draft.sessionMinutes));
@@ -142,20 +120,9 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
   const attendancePctInvalid = !isPercentInRange(draft.remediationAttendanceThresholdPercent);
   const kpiDaysInvalid = !isStrictIntInRange(draft.kpiReportingPeriodDays, 1, 365);
 
-  const tuitionErrors = {};
-  for (const lvl of supportedLevels) {
-    const fieldKey = TUITION_FIELD_BY_CODE[lvl.code];
-    if (!fieldKey) continue;
-    const raw = draft[fieldKey];
-    if (!isStrictIntInRange(raw, 1, 50_000_000)) {
-      tuitionErrors[fieldKey] = tr('Nhập số nguyên dương (VND).');
-    }
-  }
-
   const bySection = {
     structure: maxLearnersInvalid || sessionMinutesInvalid,
     admission: holdMinutesInvalid,
-    tuition: Object.keys(tuitionErrors).length > 0,
     operations: restMinutesInvalid || cancelLeadInvalid || rescheduleLeadInvalid,
     // KPI reporting period moved to Chính sách chấm công & KPI (monthly); the stored value is kept unchanged.
     training: homeworkDaysInvalid || placementLimitInvalid,
@@ -174,7 +141,6 @@ function validatePolicyDraft(draft, supportedLevels, tr) {
     remediationPctInvalid,
     attendancePctInvalid,
     kpiDaysInvalid,
-    tuitionErrors,
     bySection,
     hasErrors: Object.values(bySection).some(Boolean),
   };
@@ -206,11 +172,9 @@ function SectionFields({
   sectionKey,
   draft,
   validation,
-  supportedLevels,
   onFieldChange,
   compactCols = false,
   tr,
-  trf,
 }) {
   if (!draft) return null;
   const gridCls = compactCols
@@ -254,35 +218,6 @@ function SectionFields({
         <p className="m-0 text-[12px] text-rp-text-muted">
           {tr('Hệ thống hỗ trợ chuẩn thời lượng 90 phút và 120 phút khi tạo lớp học nhóm.')}
         </p>
-      </div>
-    );
-  }
-
-  if (sectionKey === 'tuition') {
-    return (
-      <div className={gridCls}>
-        {supportedLevels.map((lvl) => {
-          const fieldKey = TUITION_FIELD_BY_CODE[lvl.code];
-          if (!fieldKey) return null;
-          return (
-            <Field
-              key={lvl.code}
-              label={trf('Đơn giá buổi {0}', { 0: lvl.code })}
-              error={validation.tuitionErrors[fieldKey] || undefined}
-            >
-              <NumberInput
-                fullWidth
-                min={1000}
-                max={50000000}
-                step={1000}
-                unit="đ"
-                invalid={Boolean(validation.tuitionErrors[fieldKey])}
-                value={draft[fieldKey]}
-                onChange={(val) => onFieldChange(fieldKey, val)}
-              />
-            </Field>
-          );
-        })}
       </div>
     );
   }
@@ -351,13 +286,9 @@ function SectionFields({
   return null;
 }
 
-export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) {
-  const isTuitionMode = section === 'tuition';
+export default function AdminMentorGroupPolicy() {
   const { tr, trf, fmt } = useLocale();
   const client = useQueryClient();
-
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
 
   // Which version is currently viewed in the 5 direct cards (null -> active policy)
   const [viewedVersion, setViewedVersion] = useState(null);
@@ -371,10 +302,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
   const [drawerForm, setDrawerForm] = useState(null);
   const [applyImmediately, setApplyImmediately] = useState(true);
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
-
-  // Tuition-tab local draft
-  const [tuitionForm, setTuitionForm] = useState(null);
-  const [confirmTuitionOpen, setConfirmTuitionOpen] = useState(false);
 
   // Activate / Delete confirmations
   const [activateTarget, setActivateTarget] = useState(null);
@@ -390,11 +317,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
     queryFn: getMentorGroupPolicyHistory,
   });
 
-  const levelsQuery = useQuery({
-    queryKey: ADMIN_KEYS.policyLevels,
-    queryFn: getMentorGroupPolicyLevels,
-  });
-
   const current = currentQuery.data;
   const history = useMemo(
     () => (Array.isArray(historyQuery.data) ? historyQuery.data : []),
@@ -408,22 +330,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
     }
     return current || history.find((h) => h.isActive) || history[0] || null;
   }, [viewedVersion, history, current]);
-
-  const supportedLevels = useMemo(() => {
-    const apiLevels = Array.isArray(levelsQuery.data) ? levelsQuery.data : [];
-    if (apiLevels.length > 0) {
-      return apiLevels.map((lvl) => ({
-        id: lvl.id,
-        code: String(lvl.code || '').trim().toUpperCase(),
-        name: formatJlptLevel(lvl.code || lvl.name),
-      }));
-    }
-    return ['N5', 'N4', 'N3', 'N2'].map((code, idx) => ({
-      id: idx + 1,
-      code,
-      name: code,
-    }));
-  }, [levelsQuery.data]);
 
   const latestLiveVersion = useMemo(() => {
     if (history.length > 0) {
@@ -442,24 +348,14 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
     [sectionForm, sectionEditor?.basePolicy, viewedPolicy],
   );
 
-  const tuitionDraft = useMemo(
-    () => tuitionForm || buildDraftFromPolicy(current),
-    [tuitionForm, current],
-  );
-
   const drawerValidation = useMemo(
-    () => validatePolicyDraft(activeDraft, supportedLevels, tr),
-    [activeDraft, supportedLevels, tr],
+    () => validatePolicyDraft(activeDraft),
+    [activeDraft],
   );
 
   const sectionValidation = useMemo(
-    () => validatePolicyDraft(activeSectionDraft, supportedLevels, tr),
-    [activeSectionDraft, supportedLevels, tr],
-  );
-
-  const tuitionValidation = useMemo(
-    () => validatePolicyDraft(tuitionDraft, supportedLevels, tr),
-    [tuitionDraft, supportedLevels, tr],
+    () => validatePolicyDraft(activeSectionDraft),
+    [activeSectionDraft],
   );
 
   const buildPayloadFromDraft = (sourceDraft) => ({
@@ -495,15 +391,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
     if (sectionKey === 'structure') {
       return { ...base, maxLearners: Number(sourceDraft.maxLearners), sessionMinutes: Number(sourceDraft.sessionMinutes) };
     }
-    if (sectionKey === 'tuition') {
-      return {
-        ...base,
-        tuitionPerSessionN5: Number(sourceDraft.tuitionPerSessionN5),
-        tuitionPerSessionN4: Number(sourceDraft.tuitionPerSessionN4),
-        tuitionPerSessionN3: Number(sourceDraft.tuitionPerSessionN3),
-        tuitionPerSessionN2: Number(sourceDraft.tuitionPerSessionN2),
-      };
-    }
     if (sectionKey === 'admission') {
       return { ...base, checkoutHoldMinutes: Number(sourceDraft.checkoutHoldMinutes) };
     }
@@ -534,11 +421,11 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
     return base;
   };
 
-  // Create new policy version (publish mode or tuition mode)
+  // Create new policy version
   const createVersion = useMutation({
     mutationFn: ({ sourceDraft, applyNow, sourceVersion }) => {
       const payload = {
-        ...buildPayloadFromDraft(sourceDraft, current),
+        ...buildPayloadFromDraft(sourceDraft),
         expectedCurrentVersion: latestLiveVersion,
         sourceVersion: sourceVersion ?? current?.version ?? latestLiveVersion,
         applyImmediately: Boolean(applyNow),
@@ -547,12 +434,9 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       return createMentorGroupPolicyVersion(payload);
     },
     onSuccess: async (saved, vars) => {
-      setError('');
       setConfirmPublishOpen(false);
-      setConfirmTuitionOpen(false);
       setDrawerState(null);
       setDrawerForm(null);
-      setTuitionForm(null);
       if (saved?.version != null) {
         setViewedVersion(saved.version);
       }
@@ -560,15 +444,11 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       const msg = vars.applyNow
         ? trf('Đã ban hành và áp dụng phiên bản v{0}.', { 0: versionLabel })
         : trf('Đã ban hành phiên bản v{0}.', { 0: versionLabel });
-      if (isTuitionMode) setNotice(msg);
       notify.success(msg, '', { key: 'admin-group-policy-save', replace: true });
       await invalidateAdminDomains(client, ['policy']);
     },
     onError: (err) => {
       setConfirmPublishOpen(false);
-      setConfirmTuitionOpen(false);
-      const msg = describeApiError(err).message || tr('Không ban hành được phiên bản chính sách mới.');
-      if (isTuitionMode) setError(msg);
       notify.apiError(err, tr('Ban hành phiên bản thất bại'), {
         key: 'admin-group-policy-save',
         replace: true,
@@ -580,14 +460,13 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
   const updateVersion = useMutation({
     mutationFn: ({ policy, sourceDraft }) => {
       const payload = {
-        ...buildPayloadFromDraft(sourceDraft, policy),
+        ...buildPayloadFromDraft(sourceDraft),
         expectedRevision: Number(policy.revision ?? 1),
       };
       notify.loading(trf('Đang cập nhật phiên bản v{0}…', { 0: policy.version }), '', { key: 'admin-group-policy-update', maxWaitMs: 30000 });
       return updateMentorGroupPolicyVersion(policy.id, payload);
     },
     onSuccess: async (updated) => {
-      setError('');
       setDrawerState(null);
       setDrawerForm(null);
       notify.success(
@@ -687,12 +566,10 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
   const handleRefresh = () => Promise.all([
     currentQuery.refetch({ cancelRefetch: true }),
     historyQuery.refetch({ cancelRefetch: true }),
-    levelsQuery.refetch({ cancelRefetch: true }),
   ]);
 
   const isRefreshing = (currentQuery.isFetching && !currentQuery.isPending)
-    || (historyQuery.isFetching && !historyQuery.isPending)
-    || (levelsQuery.isFetching && !levelsQuery.isPending);
+    || (historyQuery.isFetching && !historyQuery.isPending);
 
   const openPublishDrawer = () => {
     const base = viewedPolicy || current || history[0];
@@ -797,183 +674,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
   const currentMissing = currentQuery.error?.status === 404;
   const currentBlocked = Boolean(currentQuery.isError && !currentMissing);
 
-  // ── TUITION TAB MODE (inside Gói học & học phí) ───────────────────────────
-  if (isTuitionMode) {
-    const tuitionDirty = Boolean(tuitionForm) && supportedLevels.some((lvl) => {
-      const k = TUITION_FIELD_BY_CODE[lvl.code];
-      return k && Number(tuitionDraft?.[k]) !== Number(current?.[k]);
-    });
-    const tuitionHasErrors = Object.keys(tuitionValidation.tuitionErrors).length > 0;
-
-    return (
-      <div className="min-w-0 space-y-4">
-        <AdminToolbar
-          left={
-            current ? (
-              <Badge tone="success" size="sm">
-                {trf('Phiên bản v{0} · Đang áp dụng', { 0: current.version })}
-              </Badge>
-            ) : null
-          }
-          refresh={{ onRefresh: handleRefresh, refreshing: isRefreshing, disabled: currentQuery.isPending }}
-          actions={
-            <>
-              {tuitionForm && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  icon={RotateCcw}
-                  disabled={createVersion.isPending}
-                  onClick={() => {
-                    setTuitionForm(null);
-                    setError('');
-                  }}
-                >
-                  {tr('Hoàn tác')}
-                </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                variant="success"
-                icon={CheckCircle2}
-                disabled={!current || !tuitionDirty || tuitionHasErrors || createVersion.isPending}
-                loading={createVersion.isPending}
-                onClick={() => setConfirmTuitionOpen(true)}
-              >
-                {tr('Lưu & áp dụng ngay')}
-              </Button>
-            </>
-          }
-        />
-
-        {currentQuery.isPending && (
-          <SakuraLoader variant="section" context="data" label={tr('Đang tải đơn giá học phí…')} delay={160} />
-        )}
-
-        {currentBlocked && (
-          <ContextualErrorState
-            compact
-            error={currentQuery.error}
-            title={tr('Chưa tải được đơn giá học phí')}
-            onRetry={() => currentQuery.refetch()}
-            retrying={currentQuery.isFetching}
-          />
-        )}
-
-        {error && (
-          <Banner tone="danger" title={tr('Không lưu được cấu hình')} onDismiss={() => setError('')}>
-            <span>{error}</span>
-          </Banner>
-        )}
-
-        {notice && (
-          <Banner tone="success" title={tr('Cập nhật thành công')} onDismiss={() => setNotice('')}>
-            {notice}
-          </Banner>
-        )}
-
-        {current && tuitionDraft && (
-          <Card className="p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="m-0 text-[15px] font-bold text-rp-text">
-                {tr('Đơn giá học phí lớp học nhóm theo cấp độ JLPT')}
-              </h3>
-              <span className="text-xs text-rp-text-muted">
-                {trf('Tính theo mỗi buổi {0} phút · Học phí trọn khóa theo tổng số buổi thực tế của lớp', {
-                  0: current.sessionMinutes,
-                })}
-              </span>
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border border-rp-line">
-              <table className="w-full border-collapse text-left text-[13px]">
-                <thead className="bg-rp-table-head text-[13px] font-semibold text-rp-brand-strong">
-                  <tr>
-                    <th scope="col" className="border-b border-rp-brand-border/80 px-4 py-2.5 text-center align-middle font-semibold whitespace-nowrap">{tr('Cấp độ')}</th>
-                    <th scope="col" className="border-b border-rp-brand-border/80 px-4 py-2.5 text-left align-middle font-semibold">
-                      {trf('Đơn giá mỗi buổi ({0} phút)', { 0: current.sessionMinutes })}
-                    </th>
-                    {TUITION_EXAMPLE_SESSION_COUNTS.map((sessions) => (
-                      <th scope="col" key={sessions} className="border-b border-rp-brand-border/80 px-4 py-2.5 text-right align-middle font-semibold whitespace-nowrap">
-                        {trf('Ví dụ {0} buổi', { 0: sessions })}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-rp-line bg-white">
-                  {supportedLevels.map((lvl) => {
-                    const key = TUITION_FIELD_BY_CODE[lvl.code];
-                    if (!key) return null;
-                    const rawVal = tuitionDraft[key];
-                    const num = Number(rawVal);
-                    const valid = Number.isFinite(num) && Number.isInteger(num) && num > 0;
-                    const errText = tuitionValidation.tuitionErrors[key];
-                    return (
-                      <tr key={lvl.code} className="transition-colors hover:bg-rp-row-hover">
-                        <td className="px-4 py-2.5 text-center align-middle font-bold text-rp-text whitespace-nowrap">
-                          <span className="inline-flex h-6 items-center rounded-lg border border-[#F2CCD7] bg-[#FFF5F7] px-2 text-xs font-extrabold text-[#B53D5C]">
-                            {lvl.code}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="number"
-                              min={1000}
-                              step={1000}
-                              max={50000000}
-                              value={rawVal}
-                              invalid={Boolean(errText)}
-                              aria-label={trf('Đơn giá mỗi buổi {0}', { 0: lvl.code })}
-                              onChange={(e) => setTuitionForm({
-                                ...tuitionDraft,
-                                [key]: e.target.value === '' ? '' : Number(e.target.value),
-                              })}
-                              className="h-9 tabular-nums"
-                            />
-                            <span className="shrink-0 text-xs font-semibold text-rp-text-muted">đ</span>
-                          </div>
-                          {errText && <p className="m-0 mt-1 text-[11px] font-medium text-red-600">{errText}</p>}
-                        </td>
-                        {TUITION_EXAMPLE_SESSION_COUNTS.map((sessions) => (
-                          <td key={sessions} className="px-4 py-2.5 text-right align-middle font-semibold tabular-nums text-rp-text whitespace-nowrap">
-                            {valid ? formatVnd(num * sessions, fmt.tag) : '—'}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <p className="m-0 text-xs text-rp-text-muted">
-              {tr('Học phí trọn khóa được tính cố định từ đơn giá cấp độ và tổng số buổi khi lớp được tạo; không ảnh hưởng các lớp đã tuyển sinh hoặc giao dịch đã tạo.')}
-            </p>
-          </Card>
-        )}
-
-        <AlertDialog
-          open={confirmTuitionOpen}
-          onClose={() => !createVersion.isPending && setConfirmTuitionOpen(false)}
-          onConfirm={() => createVersion.mutate({
-            sourceDraft: tuitionDraft,
-            applyNow: true,
-            sourceVersion: current?.version,
-          })}
-          loading={createVersion.isPending}
-          tone="success"
-          title={tr('Xác nhận cập nhật học phí lớp học nhóm?')}
-          description={trf('Sẽ ban hành phiên bản mới v{0} với đơn giá học phí vừa chỉnh sửa và áp dụng ngay cho các lớp tạo mới từ thời điểm lưu.', { 0: latestLiveVersion + 1 })}
-          confirmLabel={tr('Lưu & áp dụng ngay')}
-          cancelLabel={tr('Hủy')}
-        />
-      </div>
-    );
-  }
-
   // ── MAIN CLASS POLICY PAGE (/admin/policies/) ─────────────────────────────
   const cards = viewedPolicy ? [
     {
@@ -989,15 +689,6 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
       rows: [
         { label: tr('Thời gian giữ chỗ thanh toán'), value: trf('{0} phút', { 0: viewedPolicy.checkoutHoldMinutes }) },
       ],
-    },
-    {
-      sectionKey: 'tuition',
-      rows: supportedLevels
-        .filter((lvl) => TUITION_FIELD_BY_CODE[lvl.code])
-        .map((lvl) => ({
-          label: trf('Đơn giá buổi {0}', { 0: lvl.code }),
-          value: formatVnd(viewedPolicy[TUITION_FIELD_BY_CODE[lvl.code]], fmt.tag),
-        })),
     },
     {
       sectionKey: 'operations',
@@ -1096,7 +787,7 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
         </div>
       )}
 
-      {/* Six policy groups A–F, balanced row heights */}
+      {/* Five policy groups A–E, balanced row heights */}
       {viewedPolicy && (
         <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => {
@@ -1226,11 +917,9 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
             sectionKey={sectionEditor.sectionKey}
             draft={activeSectionDraft}
             validation={sectionValidation}
-            supportedLevels={supportedLevels}
             onFieldChange={sectionHandlers.onFieldChange}
-            compactCols={sectionEditor.sectionKey !== 'tuition'}
+            compactCols
             tr={tr}
-            trf={trf}
           />
         </Modal>
       )}
@@ -1290,10 +979,8 @@ export default function AdminMentorGroupPolicy({ section = 'operations' } = {}) 
                       sectionKey={key}
                       draft={activeDraft}
                       validation={drawerValidation}
-                      supportedLevels={supportedLevels}
                       onFieldChange={drawerHandlers.onFieldChange}
                       tr={tr}
-                      trf={trf}
                     />
                   </OverlayCard>
                 );

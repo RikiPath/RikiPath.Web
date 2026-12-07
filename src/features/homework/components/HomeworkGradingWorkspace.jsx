@@ -70,6 +70,7 @@ function feedbackFromSuggestion(suggestion, tr) {
  */
 export default function HomeworkGradingWorkspace({
   group,
+  readOnly = false,
   activeItemId,
   onSelectItem,
   onBack,
@@ -80,6 +81,7 @@ export default function HomeworkGradingWorkspace({
   onOpenPreview,
 }) {
   const { tr, trf } = useLocale();
+  const isLocked = Boolean(readOnly || group?.classCompleted);
   const queryClient = useQueryClient();
   const queue = useMemo(() => gradingQueueOf(group), [group]);
   const index = queue.findIndex((row) => Number(row.id) === Number(activeItemId));
@@ -277,7 +279,12 @@ export default function HomeworkGradingWorkspace({
           </nav>
         )}
       </div>
-      {queue.length > 0 && pendingCount === 0 && (
+      {isLocked && (
+        <Banner tone="info" title={tr('Lớp học đã hoàn thành')}>
+          {tr('Lớp học đã hoàn thành. Bài làm và kết quả chấm chỉ còn chế độ xem.')}
+        </Banner>
+      )}
+      {queue.length > 0 && pendingCount === 0 && !isLocked && (
         <Banner tone="success" title={tr('Đã chấm xong các bài đã nộp')}>
           {tr('Kết quả đã được công bố cho học viên. Học viên khác vẫn có thể nộp bài nếu còn trong hạn.')}
         </Banner>
@@ -348,22 +355,31 @@ export default function HomeworkGradingWorkspace({
         {/* Vùng phải — chấm bài */}
         <div className="min-w-0 lg:sticky lg:top-4">
           <Card>
-            {readOnlyResult ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <OverlayCardHeader icon={ClipboardCheck} title="Kết quả đã công bố" />
-                  {!busy && (
-                    <Button variant="ghost" size="sm" icon={PencilLine} onClick={() => setEditingGraded((cur) => ({ ...cur, [item.id]: true }))}>
-                      {tr('Sửa kết quả')}
-                    </Button>
-                  )}
+            {readOnlyResult || isLocked ? (
+              item.publishedGrade ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <OverlayCardHeader icon={ClipboardCheck} title="Kết quả đã công bố" />
+                    {!busy && !isLocked && (
+                      <Button variant="ghost" size="sm" icon={PencilLine} onClick={() => setEditingGraded((cur) => ({ ...cur, [item.id]: true }))}>
+                        {tr('Sửa kết quả')}
+                      </Button>
+                    )}
+                  </div>
+                  <p className="m-0 text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(item.publishedGrade.score)}</p>
+                  <p className="m-0 whitespace-pre-wrap text-[13px] leading-6 text-rp-text-2" lang="ja">{item.publishedGrade.feedback}</p>
+                  <p className="m-0 text-[11.5px] text-rp-text-muted">
+                    {trf('Đã công bố lúc {0}', { 0: formatVnDateTime(item.publishedGrade.publishedAtUtc, '—') })}
+                  </p>
                 </div>
-                <p className="m-0 text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(item.publishedGrade.score)}</p>
-                <p className="m-0 whitespace-pre-wrap text-[13px] leading-6 text-rp-text-2" lang="ja">{item.publishedGrade.feedback}</p>
-                <p className="m-0 text-[11.5px] text-rp-text-muted">
-                  {trf('Đã công bố lúc {0}', { 0: formatVnDateTime(item.publishedGrade.publishedAtUtc, '—') })}
-                </p>
-              </div>
+              ) : (
+                <div className="space-y-2">
+                  <OverlayCardHeader icon={ClipboardCheck} title="Chưa công bố kết quả" />
+                  <p className="m-0 text-xs leading-relaxed text-rp-text-muted">
+                    {tr('Lớp học đã hoàn thành nên không thể chấm mới hoặc chỉnh sửa điểm.')}
+                  </p>
+                </div>
+              )
             ) : (
               <form onSubmit={publish} className="space-y-4" noValidate>
                 <div className="flex flex-wrap items-center justify-between gap-2">

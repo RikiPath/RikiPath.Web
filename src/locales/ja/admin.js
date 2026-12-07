@@ -1935,4 +1935,5 @@ export const jaAdmin = {
   'Lớp cấp {0} tự dùng ZIP tài liệu mới nhất của cấp độ này. Bạn vẫn có thể đính kèm thêm tài liệu riêng bên dưới.': 'レベル{0}のクラスは、そのレベルの最新ZIPを自動的に利用します。下から個別の追加教材を添付することもできます。',
   'Chưa có ZIP mặc định cho cấp {0}. Bạn có thể tải tài liệu riêng cho lớp ở đây hoặc thiết lập ZIP theo cấp độ.': 'レベル{0}の既定ZIPがありません。ここから個別の教材をアップロードするか、レベル別ZIPを設定してください。',
   'Chọn cấp độ lớp để kiểm tra ZIP tài liệu mặc định hoặc tải tài liệu riêng cho lớp.': 'クラスレベルを選択して、既定ZIPの確認または個別教材のアップロードを行ってください。',
+  'Quản trị viên xem danh sách và hồ sơ Giáo viên tại mục Hồ sơ Giáo viên.': '管理者は「教師プロフィール」メニューから教師一覧とプロフィールを確認できます。',
 };

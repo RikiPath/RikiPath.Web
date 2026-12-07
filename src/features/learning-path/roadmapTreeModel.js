@@ -5,6 +5,7 @@
  * @param {object} dayItem
  * @returns {Array<{ lessonId: number|string|null, title: string }>}
  */
+import { sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
 export function normalizeDayLessons(dayItem) {
   if (!dayItem || !Array.isArray(dayItem.lessons)) return [];
   const lessonIds = Array.isArray(dayItem.lessonIds) ? dayItem.lessonIds : [];
@@ -155,7 +156,7 @@ export function buildAiRoadmapTree(path, { targetLevelLabel } = {}) {
       index: idx,
       number: String(idx + 1).padStart(2, '0'),
       title: String(phase?.title || `Chặng ${idx + 1}`),
-      focus: String(phase?.focus || ''),
+      focus: sanitizeLearnerCopy(phase?.focus) || '',
       startDay: phase?.startDay ?? (phaseDays[0]?.day ?? null),
       endDay: phase?.endDay ?? (phaseDays[phaseDays.length - 1]?.day ?? null),
       startDate: phase?.startDate || null,

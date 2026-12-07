@@ -114,7 +114,6 @@ export const ROUTES = [
   { path: '/mentor/meetings/:roomId', page: 'ConsultationRoom', roles: MA },
   { path: '/mentor-homework', page: 'HomeworkPage', props: { mentor: true }, roles: M },
   { path: '/mentor-homework/cohorts/:cohortId/assignments/:assignmentId/grading', page: 'MentorHomeworkGradingPage', roles: M },
-  { path: '/mentor-grading', page: 'MentorGrading', roles: M },
   { path: '/work-schedule', page: 'WorkSchedule', roles: MA },
   { path: '/mentor-attendance-kpi', page: 'MentorAttendanceKpi', roles: MA },
   { path: '/mentor-reviews', page: 'MentorReviews', roles: MA },
@@ -122,7 +121,6 @@ export const ROUTES = [
   { path: '/mentor-profile', page: 'MentorProfile', roles: MA },
 
   // Content Author
-  { path: '/cms-studio', page: 'CMSStudio', roles: CA },
   { path: '/author-dashboard', page: 'AuthorDashboard', roles: CA },
   { path: '/exam-builder', page: 'ExamBuilder', roles: CA },
   { path: '/question-bank', page: 'QuestionBank', roles: CA },
@@ -138,7 +136,6 @@ export const ROUTES = [
   { path: '/reading-passages', page: 'AuthorReadingPassages', roles: CA },
   { path: '/listening-passages', page: 'AuthorListeningPassages', roles: CA },
   { path: '/practice-builder', page: 'AuthorPracticeSets', roles: CA },
-  { path: '/content-plan', page: 'ContentPlanStudio', roles: CA },
 
   // Admin
   { path: '/admin/dashboard', page: 'AdminDashboard', roles: A },
@@ -158,12 +155,10 @@ export const ROUTES = [
   { path: '/admin/cohorts/create', page: 'AdminCohortCreatePage', roles: A },
   { path: '/admin/level-preparation-zips', page: 'AdminLevelPreparationZips', roles: A },
   { path: '/admin/retake-support', page: 'AdminRetakeSupport', roles: A },
-  { path: '/admin/schedule-requests', page: 'AdminScheduleRequests', roles: A },
   { path: '/admin/complaints', page: 'AdminComplaints', roles: A },
   { path: '/admin/mentor-homework', page: 'HomeworkPage', props: { admin: true }, roles: A },
   { path: '/admin/mentors', page: 'AdminMentorHub', roles: A },
   { path: '/admin/consultants', page: 'AdminMentorHub', roles: A },
-  { path: '/admin/mentor-verifications', page: 'AdminMentorHub', roles: A },
   { path: '/admin/mentor-qualifications', page: 'AdminMentorHub', roles: A },
   { path: '/admin/mentor-quality', page: 'AdminMentorQuality', roles: A },
   { path: '/admin/mentor-quality/:mentorId', page: 'AdminMentorKpiDetail', roles: A },
@@ -207,7 +202,7 @@ export const REDIRECTS = [
   ['/mentor-shift-schedule', '/work-schedule'],
   ['/mentor-proposal-history', '/mentor/cohort-invitations'],
   ['/admin/mentor-schedules', '/admin/cohorts/create'],
-  ['/admin/slot-review', '/admin/schedule-requests'],
+  ['/admin/slot-review', '/admin/cohorts/create'],
   ['/admin/mentor-template', '/admin/cohorts/create'],
   ['/mentor/reviews', '/mentor-reviews'],
   ['/mentor/disputes', '/mentor-disputes'],
@@ -235,7 +230,7 @@ export const REDIRECTS = [
 export const ROLE_HOME = {
   Learner: '/app',
   Mentor: '/mentor-overview',
-  ContentAuthor: '/cms-studio',
+  ContentAuthor: '/author-dashboard',
   Admin: '/admin/dashboard',
 };
 

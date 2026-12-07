@@ -9,6 +9,7 @@ import {
   GitCompareArrows,
   Layers,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import {
   Badge,
@@ -21,6 +22,7 @@ import {
 import { useLocale } from '@/locales/locale.js';
 import { formatDateTime } from '@/utils/dateTimeFormat.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { diagnoseMockExamResult } from '@/utils/diagnostics/mockExamDiagnosticEngine.js';
 import { getMockTestReview } from '../api/mockTestApi.js';
 import QuestionReviewWorkspace from './QuestionReviewWorkspace.jsx';
 import ResultScoreSummaryCard from './ResultScoreSummaryCard.jsx';
@@ -66,6 +68,27 @@ export default function AttemptResultDashboard({
   const statusMeta = resolveStatusMeta(result.status, tr);
   const practiceDisplay = isPractice ? resolvePracticeResultDisplay(result, tr) : null;
   const mockDisplay = !isPractice ? resolveMockResultDisplay(result, tr) : null;
+  const examDiagnostic = diagnoseMockExamResult(
+    isPractice
+      ? { mode: 'practice', accuracyPct: practiceDisplay?.accuracyPct ?? 0 }
+      : {
+          mode: 'mock',
+          score180: mockDisplay?.isValid ? mockDisplay.score180 : null,
+          passingScore: mockDisplay?.passingScore ?? 90,
+          simulatedPassed: mockDisplay?.simulatedPassed,
+          accuracyPct: mockDisplay?.accuracyPct ?? 0,
+          sections: (mockDisplay?.scoringSections || [])
+            .filter((s) => s.hasValidData)
+            .map((s) => ({
+              name: s.title,
+              score: s.score,
+              maxScore: s.maxScore,
+              passingScore: s.passScore,
+              isPassed: s.isPassed,
+            })),
+        },
+    { tr, trf },
+  );
 
   const submittedStr = formatResultDate(result.submittedAt || result.startedAt);
   const durationStr = formatDurationSeconds(result.durationSeconds, trf);
@@ -329,6 +352,30 @@ export default function AttemptResultDashboard({
             {skillsSummaryCard}
 
             <Card className="space-y-4">
+              {examDiagnostic && (
+                <div className="space-y-2.5 rounded-rp-card border border-rp-line bg-rp-bg-2/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge tone={examDiagnostic.tone} size="sm" icon={Sparkles}>
+                      {examDiagnostic.badgeLabel}
+                    </Badge>
+                    {examDiagnostic.action?.to === '#attempt-review' ? (
+                      <Button variant="secondary" size="sm" iconRight={ArrowRight} onClick={() => setActiveTab('review')}>
+                        {examDiagnostic.action.label}
+                      </Button>
+                    ) : examDiagnostic.action?.to ? (
+                      <Button as={Link} to={examDiagnostic.action.to} variant="secondary" size="sm" iconRight={ArrowRight}>
+                        {examDiagnostic.action.label}
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="text-sm font-bold text-rp-text">{examDiagnostic.headline}</p>
+                  <p className="text-xs leading-5 text-rp-text-2">{examDiagnostic.detail}</p>
+                  <p className="text-xs font-medium leading-5 text-rp-text">
+                    <strong className="text-rp-brand-strong">{tr('Định hướng tiếp theo')}:</strong> {examDiagnostic.recommendation}
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-2 text-sm text-rp-text-2">
                 <h3 className="text-base font-bold text-rp-text">{tr('Tổng kết bài làm')}</h3>
                 <p>

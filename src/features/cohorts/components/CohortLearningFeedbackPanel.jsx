@@ -13,7 +13,7 @@ const TOPICS = [
 ];
 const root = '/study-courses';
 
-export default function CohortLearningFeedbackPanel({ course = null, cohortId = course?.cohortId, role = 'Learner', busy = false, onRun, compact = false }) {
+export default function CohortLearningFeedbackPanel({ course = null, cohortId = course?.cohortId, role = 'Learner', isClassCompleted = false, busy = false, onRun, compact = false }) {
   const { tr, trf } = useLocale();
   const [saving, setSaving] = useState(false);
   const pending = busy || saving;
@@ -28,7 +28,8 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
   const [response, setResponse] = useState('');
   const [listOpen, setListOpen] = useState(false);
   const query = useAsyncResource(async () => (await api.get(`${root}/cohorts/${cohortId}/learning-feedback`)).result || [], [cohortId], { enabled: Boolean(cohortId) });
-  const canCreate = !mentor && course?.cohortIsWorkspaceOpen === true && course?.status !== 'Completed';
+  const classLocked = isClassCompleted || course?.status === 'Completed';
+  const canCreate = !mentor && course?.cohortIsWorkspaceOpen === true && !classLocked;
   const execute = async (fn) => {
     if (saving) return;
     setSaving(true);
@@ -87,7 +88,7 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
               downloadBlobFile(blob, `feedback-${item.id}`);
             })}>{tr('Xem minh chứng')}</Button>}
             {item.response && <p className="whitespace-pre-wrap text-sm text-rp-text-2"><strong>{tr('Phản hồi')}:</strong> {item.response}</p>}
-            {mentor && item.status === 'AwaitingResponse' && <Button size="sm" variant="secondary" disabled={pending} onClick={() => { setReply(item); setResponse(''); }}>{tr('Phản hồi')}</Button>}
+            {mentor && !classLocked && item.status === 'AwaitingResponse' && <Button size="sm" variant="secondary" disabled={pending} onClick={() => { setReply(item); setResponse(''); }}>{tr('Phản hồi')}</Button>}
           </div>
         ))}</div>}
       </SmartDataBoundary>
@@ -108,7 +109,7 @@ export default function CohortLearningFeedbackPanel({ course = null, cohortId = 
               downloadBlobFile(blob, `feedback-${item.id}`);
             })}>{tr('Xem minh chứng')}</Button>}
             {item.response && <p className="whitespace-pre-wrap text-sm text-rp-text-2"><strong>{tr('Phản hồi')}:</strong> {item.response}</p>}
-            {mentor && item.status === 'AwaitingResponse' && <Button size="sm" variant="secondary" disabled={pending} onClick={() => { setReply(item); setResponse(''); }}>{tr('Phản hồi')}</Button>}
+            {mentor && !classLocked && item.status === 'AwaitingResponse' && <Button size="sm" variant="secondary" disabled={pending} onClick={() => { setReply(item); setResponse(''); }}>{tr('Phản hồi')}</Button>}
           </div>
         ))}</div>}
       </SmartDataBoundary>
