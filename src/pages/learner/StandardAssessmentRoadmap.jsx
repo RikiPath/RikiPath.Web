@@ -130,7 +130,7 @@ export default function StandardAssessmentRoadmap() {
               rangeLabel: [
                 view.total > 0 ? trf('{0} bài học', { 0: view.total }) : null,
                 view.minutes > 0 ? trf('~{0} phút', { 0: view.minutes }) : null,
-                view.checkpoint ? (view.checkpoint.passed ? tr('Đã đạt kiểm tra chặng') : tr('Có kiểm tra cuối chặng')) : null,
+                view.checkpoint ? (view.checkpoint.passed ? tr('Đã hoàn thành kiểm tra chặng') : tr('Có kiểm tra cuối chặng')) : null,
               ].filter(Boolean).join(' · '),
             };
           })}

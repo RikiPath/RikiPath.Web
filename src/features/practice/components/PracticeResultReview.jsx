@@ -13,18 +13,16 @@ export default function PracticeResultReview({
 
   const questionResults = Array.isArray(result.questionResults) ? result.questionResults : [];
   const weakAreas = Array.isArray(result.weakAreas) ? result.weakAreas : [];
-  const passingPercent = result.minimumPassingScorePercent ?? result.passingScorePercent;
 
+  // Roadmap quizzes complete at any score: no pass mark and no failure wording, only a review suggestion.
   return (
     <div className="space-y-3">
-      <Banner tone={result.passed ? 'success' : 'warning'} role="status">
+      <Banner tone={result.passed ? 'success' : 'info'} role="status">
         {result.scorePercent}% · {result.correctCount}/{result.totalQuestions}{' '}
         {tr('câu đúng')} ·{' '}
         {result.passed
-          ? tr('Đã đạt yêu cầu.')
-          : passingPercent != null
-            ? trf('Chưa đạt mức {0}%. Bạn có thể xem giải thích và làm lại.', { 0: passingPercent })
-            : tr('Bạn có thể xem giải thích và làm lại.')}
+          ? tr('Bạn đã nắm vững nội dung này.')
+          : tr('Bạn đã hoàn thành bài. Hãy xem giải thích các câu chưa đúng để ôn lại.')}
       </Banner>
 
       {(weakAreas.length > 0 || result.nextRecommendation) && (

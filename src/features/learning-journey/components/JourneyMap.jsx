@@ -90,7 +90,7 @@ function StageCardBody({ stage, current }) {
             {stage.checkpoint && (
               <span className={cx('inline-flex items-center gap-1', stage.checkpoint.passed && 'text-rp-success')}>
                 <Award className="h-3 w-3" aria-hidden="true" />
-                {stage.checkpoint.passed ? tr('Đã đạt kiểm tra chặng') : tr('Có kiểm tra cuối chặng')}
+                {stage.checkpoint.passed ? tr('Đã hoàn thành kiểm tra chặng') : tr('Có kiểm tra cuối chặng')}
               </span>
             )}
           </span>

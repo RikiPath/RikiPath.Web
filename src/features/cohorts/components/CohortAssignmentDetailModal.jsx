@@ -22,6 +22,7 @@ import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation
 import { useLocale } from '@/locales/locale.js';
 import {
   INVITATION_STATUS_META,
+  formatCohortExpectedDateRange,
   formatDateTime24,
   formatDurationLabel,
   formatSessionRow24,
@@ -46,11 +47,11 @@ export default function CohortAssignmentDetailModal({
   const schedule = row.scheduleSummary || {};
   const isAccepted = row.status === 'Accepted';
   const mentorRoleLabel = isAccepted ? 'Giáo viên phụ trách' : 'Giáo viên được mời';
-  const dateRangeText = schedule.firstDateText && schedule.lastDateText && schedule.firstDateText !== '—'
-    ? (schedule.firstDateText === schedule.lastDateText
-      ? schedule.firstDateText
-      : `${schedule.firstDateText} – ${schedule.lastDateText}`)
-    : '—';
+  const dateRangeText = formatCohortExpectedDateRange({
+    firstStartUtc: schedule.firstStartUtc,
+    lastEndUtc: schedule.lastEndUtc,
+    courseDurationWeeks: row.courseDurationWeeks,
+  });
   const tuitionText = Number(row.price) > 0 ? formatTuitionVnd(row.price) : '—';
   const durationText = schedule.durationMinutes ? formatDurationLabel(schedule.durationMinutes) : '—';
   const canSubmitReassign = Boolean(row.canReassign && row.allSessionsFuture);
@@ -115,52 +116,52 @@ export default function CohortAssignmentDetailModal({
             )}
           />
 
-          <dl className="grid grid-cols-1 gap-x-5 gap-y-3 text-sm sm:grid-cols-12">
-            <div className="sm:col-span-6">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3.5 text-sm sm:grid-cols-3">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Tên lớp học')}</dt>
-              <dd className="mt-0.5 font-semibold text-rp-text">{row.cohortName || '—'}</dd>
+              <dd className="mt-0.5 break-words font-semibold text-rp-text">{row.cohortName || '—'}</dd>
             </div>
-            <div className="sm:col-span-3">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Sĩ số tối đa')}</dt>
-              <dd className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-rp-text">
+              <dd className="mt-0.5 font-semibold tabular-nums text-rp-text">
                 {trf('{0} học viên', { 0: row.capacity })}
               </dd>
             </div>
-            <div className="sm:col-span-3">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Học phí')}</dt>
-              <dd className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-rp-text">
+              <dd className="mt-0.5 font-semibold tabular-nums text-rp-text">
                 {tuitionText}
               </dd>
             </div>
 
-            <div className="sm:col-span-5">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Lịch học hằng tuần')}</dt>
               <dd className="mt-0.5 font-semibold text-rp-text">
                 {schedule.weekdaysText} · <span className="tabular-nums whitespace-nowrap">{schedule.timeRange}</span>
               </dd>
             </div>
-            <div className="sm:col-span-4">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Số tuần & tổng số buổi')}</dt>
-              <dd className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-rp-text">
+              <dd className="mt-0.5 font-semibold tabular-nums text-rp-text">
                 {trf('{0} tuần · {1} buổi', { 0: row.courseDurationWeeks || 0, 1: schedule.sessionCount || 0 })}
               </dd>
             </div>
-            <div className="sm:col-span-3">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Thời lượng mỗi buổi')}</dt>
-              <dd className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-rp-text">
+              <dd className="mt-0.5 font-semibold tabular-nums text-rp-text">
                 {durationText}
               </dd>
             </div>
 
-            <div className="sm:col-span-5">
+            <div className="min-w-0">
               <dt className="text-xs text-rp-text-muted">{tr('Thời gian bắt đầu')}</dt>
-              <dd className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-rp-text">
+              <dd className="mt-0.5 font-semibold tabular-nums text-rp-text">
                 {schedule.firstStartUtc ? formatDateTime24(schedule.firstStartUtc) : '—'}
               </dd>
             </div>
-            <div className="sm:col-span-7">
+            <div className="min-w-0 sm:col-span-2">
               <dt className="text-xs text-rp-text-muted">{tr('Khoảng thời gian dự kiến')}</dt>
-              <dd className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-rp-text">
+              <dd className="mt-0.5 font-semibold tabular-nums text-rp-text">
                 {dateRangeText}
               </dd>
             </div>

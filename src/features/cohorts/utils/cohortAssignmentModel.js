@@ -11,6 +11,15 @@ import { canMentorTeachJlptLevel, getJlptRank } from '@/features/scheduling/util
 export const SUPPORTED_COHORT_LEVELS = new Set(['N5', 'N4', 'N3', 'N2']);
 export const ORDERED_WEEKDAYS = Object.freeze([1, 2, 3, 4, 5, 6, 0]);
 export const WEEKDAY_SHORT_LABELS = Object.freeze(['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']);
+export const WEEKDAY_FULL_LABELS = Object.freeze([
+  'Chủ nhật',
+  'Thứ 2',
+  'Thứ 3',
+  'Thứ 4',
+  'Thứ 5',
+  'Thứ 6',
+  'Thứ 7',
+]);
 export const MAX_COHORT_CAPACITY = 50;
 export const MAX_COHORT_DURATION_WEEKS = 52;
 export const MAX_COHORT_TOTAL_SESSIONS = 500;
@@ -244,6 +253,51 @@ export function formatDateTime24(value, fallback = '—') {
   return dateText && timeText ? `${dateText} · ${timeText}` : fallback;
 }
 
+function toVnDateKey(value) {
+  const dt = parseBusinessDate(value);
+  if (!dt) return '';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: BUSINESS_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(dt);
+  const get = (type) => parts.find((p) => p.type === type)?.value || '';
+  const year = get('year');
+  const month = get('month');
+  const day = get('day');
+  return year && month && day ? `${year}-${month}-${day}` : '';
+}
+
+function addDaysToDateKey(dateKey, days) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || '')) return '';
+  const dt = new Date(`${dateKey}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return '';
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function formatCohortExpectedDateRange({
+  firstStartUtc,
+  lastEndUtc,
+  courseDurationWeeks,
+  fallback = '—',
+} = {}) {
+  const firstKey = toVnDateKey(firstStartUtc);
+  if (!firstKey) return fallback;
+  const lastKey = toVnDateKey(lastEndUtc) || firstKey;
+  const weeks = Number(courseDurationWeeks);
+  const spanEndKey = Number.isInteger(weeks) && weeks >= 1
+    ? addDaysToDateKey(firstKey, weeks * 7 - 1)
+    : '';
+  const endKey = spanEndKey && spanEndKey > lastKey ? spanEndKey : lastKey;
+  const startText = formatDate(firstKey, fallback);
+  const endText = formatDate(endKey, fallback);
+  if (!startText || startText === fallback) return fallback;
+  if (!endText || endText === fallback || endKey === firstKey) return startText;
+  return `${startText} – ${endText}`;
+}
+
 export function formatSessionRow24(session, index = 0) {
   const start = parseBusinessDate(session?.startsAtUtc ?? session?.startTime);
   const end = parseBusinessDate(session?.endsAtUtc ?? session?.endTime);
@@ -252,15 +306,19 @@ export function formatSessionRow24(session, index = 0) {
     weekday: 'short',
   });
   let weekdayLabel = '—';
+  let weekdayFullLabel = '—';
   if (start) {
     const short = weekdayFormatter.format(start);
     if (short in VN_WEEKDAY_FROM_EN_SHORT) {
-      weekdayLabel = WEEKDAY_SHORT_LABELS[VN_WEEKDAY_FROM_EN_SHORT[short]];
+      const idx = VN_WEEKDAY_FROM_EN_SHORT[short];
+      weekdayLabel = WEEKDAY_SHORT_LABELS[idx];
+      weekdayFullLabel = WEEKDAY_FULL_LABELS[idx];
     }
   }
   return {
     number: session?.number ?? index + 1,
     weekdayLabel,
+    weekdayFullLabel,
     dateText: start ? formatDate(start, '—') : '—',
     timeRange: start && end ? formatTimeRange(start, end, '—') : '—',
   };

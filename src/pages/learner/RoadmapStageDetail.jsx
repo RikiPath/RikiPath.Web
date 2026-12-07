@@ -131,7 +131,7 @@ export default function RoadmapStageDetail() {
     const lockedCheckpoint = checkpoints.find((cp) => cp.isUnlocked === false);
     const buildLessonHref = (lesson, step) => lessonPlayerPath(lesson.lessonId, { from: 'roadmap', stageId: key, step });
 
-    const nextCheckpoint = checkpoints.find((cp) => cp.isUnlocked !== false && !cp.isPassed) ?? null;
+    const nextCheckpoint = checkpoints.find((cp) => cp.isUnlocked !== false && !cp.isCompleted && !cp.isPassed) ?? null;
     let nextStep;
     if (nextLesson) {
       nextStep = {

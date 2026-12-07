@@ -23,8 +23,8 @@ function describeMicrophoneError(err, fallback = 'Không thể bắt đầu thu 
   return err?.message || translateText(fallback);
 }
 
-const NO_SPEECH_MESSAGE = 'Chúng tôi không thể nhận dạng được giọng nói của bạn.';
-const hasJapaneseScript = (text) => /[぀-ヿ㐀-鿿]/u.test(text);
+const NO_SPEECH_MESSAGE = 'Chưa nhận diện được nội dung giọng nói';
+const hasJapaneseScript = (text) => /[぀-ヿ㐀-鿿]/u.test(text || '');
 
 const workletSource = `
 class RikiPathPcmCapture extends AudioWorkletProcessor {
@@ -48,11 +48,15 @@ class RikiPathPcmCapture extends AudioWorkletProcessor {
 }
 registerProcessor('rikipath-pcm-capture', RikiPathPcmCapture);`;
 
-async function toAzureWav(recordedBlob) {
-  const context = new (window.AudioContext || window.webkitAudioContext)();
+async function convertBlobToWav16k(recordedBlob) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) throw new Error(translateText('Trình duyệt chưa hỗ trợ xử lý âm thanh.'));
+  const context = new AudioCtx();
   try {
     const decoded = await context.decodeAudioData(await recordedBlob.arrayBuffer());
-    if (!decoded.duration || decoded.duration > 30) throw new Error('Bản thu âm tối đa 30 giây.');
+    if (!decoded.duration || decoded.duration > 30) {
+      throw new Error(translateText('Bản thu âm tối đa 30 giây.'));
+    }
     const sampleCount = Math.ceil(decoded.duration * 16000);
     const offline = new OfflineAudioContext(1, sampleCount, 16000);
     const source = offline.createBufferSource();
@@ -78,7 +82,9 @@ async function toAzureWav(recordedBlob) {
     });
     return new File([wav], 'speaking.wav', { type: 'audio/wav' });
   } finally {
-    await context.close();
+    if (context.state !== 'closed') {
+      await context.close().catch(() => {});
+    }
   }
 }
 
@@ -133,10 +139,6 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
         ? session.lastDisplay : finalized.current;
       setInterimTranscript(''); setLoading(false);
       if (!hasJapaneseScript(recognized || '')) {
-        console.warn('Amazon Transcribe returned no Japanese text', {
-          receivedTranscriptEvents: session.receivedTranscriptEvents || 0,
-          audioChunksSent: session.audioChunksSent || 0,
-        });
         finalized.current = '';
         setTranscript('');
         setError(translateText(NO_SPEECH_MESSAGE));
@@ -245,174 +247,624 @@ export function useSpeechToText({ language = 'ja-JP', onTranscript } = {}) {
 export function useSpeakingGrading() {
   const queryClient = useQueryClient();
   const [isListening, setIsListening] = useState(false);
+  const [recognitionStatus, setRecognitionStatus] = useState('idle');
   const [transcript, setTranscript] = useState('');
+  const [interimTranscript, setInterimTranscript] = useState('');
   const [transcriptionLoading, setTranscriptionLoading] = useState(false);
   const [transcriptionError, setTranscriptionError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [isGrading, setIsGrading] = useState(false);
+  const [gradingPhase, setGradingPhase] = useState('idle');
+  const [gradingError, setGradingError] = useState(null);
+  const [creditsPreserved, setCreditsPreserved] = useState(true);
   const [error, setError] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
+  const [mediaStream, setMediaStream] = useState(null);
+  const [durationSeconds, setDurationSeconds] = useState(0);
   const [grading, setGrading] = useState(null);
   const [submissionId, setSubmissionId] = useState(null);
+  const [transcriptSource, setTranscriptSource] = useState('none');
+  const [liveTranscriptActive, setLiveTranscriptActive] = useState(false);
+
   const gradingInProgress = useRef(false);
   const recording = useRef(null);
-  const recordingTimer = useRef(null);
+  const streamRef = useRef(null);
+  const liveSessionRef = useRef(null);
+  const recordingGeneration = useRef(0);
+  const startedAtRef = useRef(0);
+  const timerRef = useRef(null);
+  const maxDurationTimerRef = useRef(null);
   const mounted = useRef(true);
-  const generation = useRef(0);
 
-  const stopListening = useCallback(() => {
-    const current = recording.current;
-    if (current?.state === 'recording') {
-      clearTimeout(recordingTimer.current);
-      setLoading(true);
-      current.stop();
+  const stopTimers = useCallback(() => {
+    clearInterval(timerRef.current);
+    timerRef.current = null;
+    clearTimeout(maxDurationTimerRef.current);
+    maxDurationTimerRef.current = null;
+  }, []);
+
+  const teardownLiveSession = useCallback(() => {
+    const live = liveSessionRef.current;
+    liveSessionRef.current = null;
+    if (!live) return;
+
+    live.cancelled = true;
+    clearTimeout(live.connectTimer);
+    clearTimeout(live.drainTimer);
+
+    try {
+      live.node?.disconnect();
+      live.source?.disconnect();
+    } catch {
+      // Ignore already-disconnected audio graph errors during teardown.
+    }
+    if (live.context && live.context.state !== 'closed') {
+      void live.context.close().catch(() => {});
+    }
+    if (live.socket && live.socket.readyState < WebSocket.CLOSING) {
+      try {
+        if (live.socket.readyState === WebSocket.OPEN) {
+          live.socket.send(encodeAudioEvent());
+        }
+        live.socket.close();
+      } catch {
+        // Ignore socket teardown errors.
+      }
+    }
+    if (live.recognition) {
+      try {
+        live.recognition.onresult = null;
+        live.recognition.onerror = null;
+        live.recognition.onend = null;
+        live.recognition.stop();
+      } catch {
+        // Ignore recognition teardown errors.
+      }
+    }
+    if (mounted.current) {
+      setLiveTranscriptActive(false);
+      setInterimTranscript('');
     }
   }, []);
 
-  const startListening = useCallback(async () => {
-    if (recording.current) return;
-    generation.current += 1;
-    setLoading(true);
-    setError(null);
-    setTranscript('');
-    setTranscriptionError(null);
-    setAudioFile(null);
-    setGrading(null);
-    setSubmissionId(null);
-    let stream;
-    try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
-        throw new Error(translateText('Trình duyệt chưa hỗ trợ thu âm.'));
-      stream = await navigator.mediaDevices.getUserMedia({ audio: {
-        channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-      } });
-      if (!mounted.current) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
+  const startBrowserSpeechRecognition = useCallback((generation, liveState) => {
+    const RecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!RecognitionCtor || liveState.cancelled || recordingGeneration.current !== generation) {
+      if (mounted.current && recordingGeneration.current === generation) {
+        setLiveTranscriptActive(false);
       }
-      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
-      if (!mimeType) throw new Error(translateText('Trình duyệt chưa hỗ trợ định dạng thu âm của hệ thống.'));
-      const recorder = new MediaRecorder(stream, { mimeType });
-      const chunks = [];
-      const currentGeneration = generation.current;
-      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop());
-        clearTimeout(recordingTimer.current);
-        recording.current = null;
-        if (!mounted.current || generation.current !== currentGeneration) return;
-        setIsListening(false);
-        try {
-          const captured = new Blob(chunks, { type: recorder.mimeType });
-          if (!captured.size) throw new Error('Bản thu âm trống. Vui lòng thử lại.');
-          const wav = await toAzureWav(captured);
-          let replayFile = wav;
-          try { replayFile = await cleanSpeakingAudio(wav); }
-          catch { /* Keep the original recording available when cleaning fails. */ }
-          if (mounted.current && generation.current === currentGeneration) setAudioFile(replayFile);
-        } catch (err) {
-          if (mounted.current && generation.current === currentGeneration)
-            setError(describeMicrophoneError(err, 'Không thể chuyển bản thu sang WAV.'));
-        } finally {
-          if (mounted.current && generation.current === currentGeneration) setLoading(false);
+      return;
+    }
+
+    try {
+      const recognition = new RecognitionCtor();
+      recognition.lang = 'ja-JP';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      liveState.recognition = recognition;
+
+      let committed = '';
+      recognition.onresult = (event) => {
+        if (liveState.cancelled || !mounted.current) return;
+        let nextInterim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i]?.[0]?.transcript || '';
+          if (!piece) continue;
+          if (event.results[i].isFinal) {
+            committed = [committed, piece.trim()].filter(Boolean).join(' ');
+          } else {
+            nextInterim = [nextInterim, piece.trim()].filter(Boolean).join(' ');
+          }
+        }
+        if (committed) {
+          setTranscript(committed);
+          setTranscriptSource('live');
+        }
+        setInterimTranscript(nextInterim);
+        if (nextInterim) setTranscriptSource('live');
+      };
+      recognition.onerror = () => {
+        if (mounted.current && !liveState.cancelled) {
+          setLiveTranscriptActive(false);
+          setInterimTranscript('');
         }
       };
-      recording.current = recorder;
-      recorder.start();
-      recordingTimer.current = setTimeout(() => recorder.state === 'recording' && stopListening(), 29 * 1000);
-      setIsListening(true);
-    } catch (err) {
-      recording.current = null;
-      stream?.getTracks().forEach(track => track.stop());
-      if (mounted.current) setError(describeMicrophoneError(err));
-    } finally {
-      if (mounted.current) setLoading(false);
+      recognition.onend = () => {
+        if (mounted.current && !liveState.cancelled && recording.current?.state === 'recording') {
+          try {
+            recognition.start();
+          } catch {
+            setLiveTranscriptActive(false);
+          }
+        }
+      };
+      recognition.start();
+      if (mounted.current) setLiveTranscriptActive(true);
+    } catch {
+      if (mounted.current) setLiveTranscriptActive(false);
     }
-  }, [stopListening]);
+  }, []);
 
-  async function transcribeRecording() {
-    if (!audioFile || transcriptionLoading) return;
-    const currentGeneration = generation.current;
-    setTranscriptionLoading(true);
-    setTranscriptionError(null);
-    try {
-      const result = await transcribeSpeakingAudio(audioFile);
-      if (!mounted.current || generation.current !== currentGeneration) return;
-      const recognized = result?.text?.trim() || '';
-      if (!hasJapaneseScript(recognized)) {
-        setTranscript('');
-        setTranscriptionError(translateText(NO_SPEECH_MESSAGE));
-      } else {
-        setTranscript(recognized);
-      }
-    } catch (err) {
-      if (mounted.current && generation.current === currentGeneration) setTranscriptionError(err);
-    } finally {
-      if (mounted.current && generation.current === currentGeneration) setTranscriptionLoading(false);
+  const startLiveTranscription = useCallback(async (stream, generation) => {
+    const live = { generation, cancelled: false, results: new TranscribeTranscript() };
+    liveSessionRef.current = live;
+
+    const canUseTranscribeStream =
+      Boolean(window.isSecureContext) &&
+      Boolean(window.AudioWorkletNode) &&
+      Boolean(window.AudioContext || window.webkitAudioContext);
+
+    if (!canUseTranscribeStream) {
+      startBrowserSpeechRecognition(generation, live);
+      return;
     }
-  }
 
-  async function gradeRecording(referenceText, levelCode) {
-    if (!audioFile || !hasJapaneseScript(referenceText) || gradingInProgress.current) return;
-    const currentGeneration = generation.current;
-    gradingInProgress.current = true;
-    setLoading(true);
-    setError(null);
-    const toastKey = 'speech-grade';
-    notify.loading(translateText('Đang tải bản ghi & chấm phát âm…'), '', { key: toastKey, maxWaitMs: 35000 });
     try {
-      const levelId = await getPracticeLevelId(levelCode);
-      const result = await gradeSpeaking(audioFile, levelId, undefined, referenceText);
-      if (!mounted.current || generation.current !== currentGeneration) {
-        notify.dismiss(toastKey);
+      const config = await createSpeechStreamingSession();
+      if (live.cancelled || !mounted.current || recordingGeneration.current !== generation) return;
+      if (
+        config?.provider !== 'AmazonTranscribe' ||
+        config?.language !== 'ja-JP' ||
+        config?.mediaEncoding !== 'pcm' ||
+        config?.sampleRate !== 16000
+      ) {
+        startBrowserSpeechRecognition(generation, live);
         return;
       }
-      setGrading(result?.grading ?? null);
-      setSubmissionId(result?.submissionId ?? null);
-      if (result?.grading) {
-        notify.success(translateText('Đã có kết quả chấm bài nói.'), '', { key: toastKey, replace: true });
-      } else {
-        const note = result?.gradingNote || translateText('Chưa chấm được bài nói.');
-        setError(note);
-        notify.warning(translateText('Chưa chấm được bài nói'), note, { key: toastKey, replace: true });
-      }
-    } catch (err) {
-      if (mounted.current && generation.current === currentGeneration) setError(err);
-      notify.apiError(err, translateText('Chưa chấm được bài nói'), { key: toastKey, replace: true });
-    } finally {
-      gradingInProgress.current = false;
-      if (mounted.current && generation.current === currentGeneration) setLoading(false);
-      void queryClient.invalidateQueries({ queryKey: ['study-subscription'] });
-    }
-  }
 
-  const resetTranscript = useCallback(() => {
-    generation.current += 1;
+      const endpoint = new URL(config.webSocketUrl);
+      if (endpoint.protocol !== 'wss:' || !/^transcribestreaming\.[a-z0-9-]+\.amazonaws\.com$/.test(endpoint.hostname)) {
+        startBrowserSpeechRecognition(generation, live);
+        return;
+      }
+
+      const socket = new WebSocket(endpoint.href);
+      socket.binaryType = 'arraybuffer';
+      live.socket = socket;
+
+      await new Promise((resolve, reject) => {
+        live.connectTimer = setTimeout(() => reject(new Error('STT timeout')), 8000);
+        socket.onopen = () => {
+          clearTimeout(live.connectTimer);
+          resolve();
+        };
+        socket.onerror = () => {
+          clearTimeout(live.connectTimer);
+          reject(new Error('STT socket error'));
+        };
+      });
+
+      if (live.cancelled || !mounted.current || recordingGeneration.current !== generation) {
+        if (socket.readyState < WebSocket.CLOSING) socket.close();
+        return;
+      }
+
+      socket.onmessage = (event) => {
+        if (live.cancelled || !mounted.current) return;
+        try {
+          for (const message of decodeEventStream(event.data)) {
+            if (message.headers[':event-type'] !== 'TranscriptEvent') continue;
+            const next = live.results.apply(message.payload);
+            if (next.transcript) {
+              setTranscript(next.transcript);
+              setTranscriptSource('live');
+            }
+            setInterimTranscript(next.interimTranscript);
+            if (next.interimTranscript) setTranscriptSource('live');
+          }
+        } catch {
+          // Live recognition never interrupts primary audio capture.
+        }
+      };
+
+      socket.onerror = () => {
+        if (mounted.current && !live.cancelled) setLiveTranscriptActive(false);
+      };
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const context = new AudioCtx({ sampleRate: 16000 });
+      live.context = context;
+      await context.resume();
+
+      const moduleUrl = URL.createObjectURL(new Blob([workletSource], { type: 'application/javascript' }));
+      try {
+        await context.audioWorklet.addModule(moduleUrl);
+      } finally {
+        URL.revokeObjectURL(moduleUrl);
+      }
+
+      if (live.cancelled || !mounted.current || recordingGeneration.current !== generation) {
+        if (context.state !== 'closed') void context.close().catch(() => {});
+        return;
+      }
+
+      const resampler = new Pcm16Resampler(context.sampleRate, config.sampleRate);
+      live.source = context.createMediaStreamSource(stream);
+      live.node = new AudioWorkletNode(context, 'rikipath-pcm-capture', {
+        channelCount: 1,
+        channelCountMode: 'explicit',
+        outputChannelCount: [1],
+      });
+      live.node.port.onmessage = (event) => {
+        if (live.cancelled || socket.readyState !== WebSocket.OPEN) return;
+        if (typeof event.data === 'string' || socket.bufferedAmount > 1024 * 1024) return;
+        const pcm = resampler.encode(event.data);
+        if (pcm.length) socket.send(encodeAudioEvent(pcm));
+      };
+      live.source.connect(live.node);
+      const silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      live.node.connect(silentGain);
+      silentGain.connect(context.destination);
+
+      if (mounted.current) setLiveTranscriptActive(true);
+    } catch {
+      if (!live.cancelled && mounted.current && recordingGeneration.current === generation) {
+        startBrowserSpeechRecognition(generation, live);
+      }
+    }
+  }, [startBrowserSpeechRecognition]);
+
+  const runAudioTranscription = useCallback(async (file, generation) => {
+    if (!file || !mounted.current || recordingGeneration.current !== generation) return;
+    setRecognitionStatus('transcribing');
+    setTranscriptionLoading(true);
+    setTranscriptionError(null);
     setTranscript('');
+    setInterimTranscript('');
+    setTranscriptSource('none');
+    try {
+      const result = await transcribeSpeakingAudio(file);
+      if (!mounted.current || recordingGeneration.current !== generation) return;
+      const recognizedText = result?.text?.trim() || '';
+      const isRecognized = result?.recognized !== false && hasJapaneseScript(recognizedText);
+      if (!isRecognized) {
+        setTranscript('');
+        setTranscriptSource('none');
+        setRecognitionStatus('failed');
+        setTranscriptionError(translateText('Chưa nhận diện được nội dung giọng nói'));
+        return;
+      }
+      setTranscript(recognizedText);
+      setInterimTranscript('');
+      setTranscriptSource('server');
+      setRecognitionStatus('recognized');
+    } catch (err) {
+      if (mounted.current && recordingGeneration.current === generation) {
+        setTranscript('');
+        setTranscriptSource('none');
+        setRecognitionStatus('failed');
+        setTranscriptionError(err);
+      }
+    } finally {
+      if (mounted.current && recordingGeneration.current === generation) {
+        setTranscriptionLoading(false);
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    stopTimers();
+    teardownLiveSession();
+    const current = recording.current;
+    if (current?.state === 'recording') {
+      if (mounted.current) setLoading(true);
+      current.stop();
+    }
+  }, [stopTimers, teardownLiveSession]);
+
+  const startListening = useCallback(async () => {
+    if (recording.current || gradingInProgress.current) return;
+    const generation = ++recordingGeneration.current;
+    setLoading(true);
+    setError(null);
+    setGradingError(null);
+    setGradingPhase('idle');
+    setRecognitionStatus('idle');
+    setTranscript('');
+    setInterimTranscript('');
     setTranscriptionError(null);
     setTranscriptionLoading(false);
+    setTranscriptSource('none');
     setAudioFile(null);
     setGrading(null);
     setSubmissionId(null);
+    setDurationSeconds(0);
+
+    let stream;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        throw new Error(translateText('Trình duyệt chưa hỗ trợ thu âm.'));
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (!mounted.current || recordingGeneration.current !== generation) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((type) =>
+        MediaRecorder.isTypeSupported(type),
+      );
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const chunks = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stopTimers();
+        teardownLiveSession();
+        stream.getTracks().forEach((track) => track.stop());
+        if (streamRef.current === stream) streamRef.current = null;
+        recording.current = null;
+        if (!mounted.current || recordingGeneration.current !== generation) return;
+
+        setMediaStream(null);
+        setIsListening(false);
+        setLoading(true);
+        setRecognitionStatus('transcribing');
+        setTranscriptionLoading(true);
+        setTranscript('');
+        setInterimTranscript('');
+        setTranscriptSource('none');
+
+        const elapsed = startedAtRef.current
+          ? Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000))
+          : 0;
+        setDurationSeconds(elapsed);
+
+        let handedOffToStt = false;
+        try {
+          const mime = recorder.mimeType || mimeType || 'audio/webm';
+          const captured = new Blob(chunks, { type: mime });
+          if (!captured.size) {
+            throw new Error(translateText('Bản thu âm trống. Vui lòng thử lại.'));
+          }
+
+          let replayFile;
+          try {
+            const wav = await convertBlobToWav16k(captured);
+            replayFile = wav;
+            try {
+              replayFile = await cleanSpeakingAudio(wav);
+            } catch {
+              // Keep the uncleaned 16kHz WAV when server-side noise reduction is unavailable.
+            }
+          } catch (wavErr) {
+            if (String(wavErr?.message || '').includes('30')) {
+              throw wavErr;
+            }
+            const extension = mime.includes('mp4') ? 'mp4' : 'webm';
+            replayFile = new File(chunks, `speaking.${extension}`, { type: mime });
+          }
+
+          if (mounted.current && recordingGeneration.current === generation) {
+            setAudioFile(replayFile);
+            handedOffToStt = true;
+            await runAudioTranscription(replayFile, generation);
+          }
+        } catch (err) {
+          if (mounted.current && recordingGeneration.current === generation) {
+            setRecognitionStatus('idle');
+            setTranscriptionLoading(false);
+            setError(describeMicrophoneError(err, 'Không thể xử lý bản thu âm.'));
+          }
+        } finally {
+          if (!handedOffToStt && mounted.current && recordingGeneration.current === generation) {
+            setTranscriptionLoading(false);
+            setLoading(false);
+          }
+        }
+      };
+
+      streamRef.current = stream;
+      recording.current = recorder;
+      startedAtRef.current = Date.now();
+      recorder.start(250);
+
+      setMediaStream(stream);
+      setIsListening(true);
+      setRecognitionStatus('recording');
+
+      timerRef.current = setInterval(() => {
+        if (!mounted.current) return;
+        setDurationSeconds(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+      }, 250);
+      maxDurationTimerRef.current = setTimeout(() => {
+        if (recording.current?.state === 'recording') {
+          stopListening();
+        }
+      }, 29 * 1000);
+
+      void startLiveTranscription(stream, generation);
+    } catch (err) {
+      stopTimers();
+      teardownLiveSession();
+      recording.current = null;
+      streamRef.current = null;
+      stream?.getTracks().forEach((track) => track.stop());
+      if (mounted.current) {
+        setMediaStream(null);
+        setIsListening(false);
+        setRecognitionStatus('idle');
+        setError(describeMicrophoneError(err));
+      }
+    } finally {
+      if (mounted.current && recordingGeneration.current === generation) {
+        setLoading(false);
+      }
+    }
+  }, [runAudioTranscription, startLiveTranscription, stopListening, stopTimers, teardownLiveSession]);
+
+  const transcribeRecording = useCallback(async () => {
+    if (!audioFile || transcriptionLoading || gradingInProgress.current || isListening) return;
+    setLoading(true);
+    await runAudioTranscription(audioFile, recordingGeneration.current);
+  }, [audioFile, transcriptionLoading, isListening, runAudioTranscription]);
+
+  async function gradeRecording(referenceText = '', levelCode = '', options = {}) {
+    const effectiveText = (referenceText || transcript || '').trim();
+    if (!audioFile || !hasJapaneseScript(effectiveText) || gradingInProgress.current) return;
+    const currentGeneration = recordingGeneration.current;
+    gradingInProgress.current = true;
+    setLoading(true);
+    setIsGrading(true);
+    setGradingPhase('running');
+    setGradingError(null);
+    setCreditsPreserved(true);
     setError(null);
+
+    const useToast = options?.silentToast !== true;
+    const toastKey = 'speech-grade';
+    if (useToast) {
+      notify.loading(translateText('Riki AI đang phân tích bài nói…'), '', { key: toastKey, maxWaitMs: 35000 });
+    }
+
+    try {
+      const levelId = levelCode ? await getPracticeLevelId(levelCode) : null;
+      const resolvedTopic = options?.topic?.trim() || '';
+      const result = await gradeSpeaking(audioFile, levelId, resolvedTopic, effectiveText);
+      if (!mounted.current || recordingGeneration.current !== currentGeneration) {
+        if (useToast) notify.dismiss(toastKey);
+        return;
+      }
+
+      if (result?.transcript) {
+        setTranscript(result.transcript);
+        setInterimTranscript('');
+        setTranscriptSource('server');
+        setRecognitionStatus('recognized');
+      }
+      if (result?.submissionId) {
+        setSubmissionId(result.submissionId);
+      }
+
+      if (result?.grading) {
+        setGrading(result.grading);
+        setGradingPhase('idle');
+        if (useToast) {
+          notify.success(translateText('Đã có kết quả đánh giá AI.'), '', { key: toastKey, replace: true });
+        }
+      } else {
+        const note = result?.gradingNote || translateText('Chưa đánh giá được bài nói.');
+        setGrading(null);
+        setGradingPhase('failed');
+        setGradingError(note);
+        setCreditsPreserved(true);
+        if (useToast) {
+          notify.warning(translateText('Chưa đánh giá được bài nói'), note, { key: toastKey, replace: true });
+        }
+      }
+    } catch (err) {
+      if (mounted.current && recordingGeneration.current === currentGeneration) {
+        setGradingPhase('failed');
+        setGradingError(err);
+        setCreditsPreserved(true);
+      }
+      if (useToast) {
+        notify.apiError(err, translateText('Chưa đánh giá được bài nói'), { key: toastKey, replace: true });
+      }
+    } finally {
+      gradingInProgress.current = false;
+      if (mounted.current) {
+        setLoading(false);
+        setIsGrading(false);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['study-subscription'] });
+      void queryClient.invalidateQueries({ queryKey: ['practice-history'] });
+    }
+  }
+
+  const dismissGradingModal = useCallback(() => {
+    if (gradingInProgress.current) return;
+    setGradingPhase('idle');
+    setGradingError(null);
   }, []);
+
+  const resetTranscript = useCallback(() => {
+    stopTimers();
+    teardownLiveSession();
+    if (recording.current?.state === 'recording') {
+      recording.current.onstop = null;
+      recording.current.stop();
+      recording.current = null;
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    recordingGeneration.current++;
+
+    setIsListening(false);
+    setRecognitionStatus('idle');
+    setMediaStream(null);
+    setTranscript('');
+    setInterimTranscript('');
+    setTranscriptionError(null);
+    setTranscriptionLoading(false);
+    setTranscriptSource('none');
+    setLiveTranscriptActive(false);
+    setLoading(false);
+    setAudioFile(null);
+    setDurationSeconds(0);
+    setGrading(null);
+    setSubmissionId(null);
+    setGradingPhase('idle');
+    setGradingError(null);
+    setError(null);
+  }, [stopTimers, teardownLiveSession]);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      generation.current += 1;
-      clearTimeout(recordingTimer.current);
+      stopTimers();
+      teardownLiveSession();
       const recorder = recording.current;
       if (recorder?.state === 'recording') {
         recorder.onstop = null;
         recorder.stop();
       }
-      recorder?.stream.getTracks().forEach(track => track.stop());
+      recorder?.stream?.getTracks().forEach((track) => track.stop());
+      streamRef.current?.getTracks().forEach((track) => track.stop());
       recording.current = null;
+      streamRef.current = null;
     };
-  }, []);
+  }, [stopTimers, teardownLiveSession]);
 
-  return { isListening, transcript, transcriptionLoading, transcriptionError,
-    loading, error, audioFile, grading, submissionId,
-    gradeRecording, transcribeRecording, startListening, stopListening, resetTranscript };
+  const fullText = [transcript, interimTranscript].filter(Boolean).join(' ');
+
+  return {
+    isListening,
+    recognitionStatus,
+    transcript,
+    interimTranscript,
+    fullText,
+    transcriptionLoading,
+    transcriptionError,
+    loading,
+    isGrading,
+    gradingPhase,
+    gradingError,
+    creditsPreserved,
+    error,
+    audioFile,
+    mediaStream,
+    durationSeconds,
+    grading,
+    submissionId,
+    transcriptSource,
+    liveTranscriptActive,
+    gradeRecording,
+    transcribeRecording,
+    dismissGradingModal,
+    startListening,
+    stopListening,
+    resetTranscript,
+  };
 }

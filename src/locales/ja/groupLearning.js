@@ -135,6 +135,7 @@ export const jaGroupLearning = {
   'Thứ 6': '金曜日',
   'Thứ 7': '土曜日',
   'Chủ nhật': '日曜日',
+  '{0}, ngày {1}': '{0} {1}',
 
   // Admin cohort console
   'Đã lưu và công bố lớp nhóm.': 'グループレッスンを保存して公開しました。',

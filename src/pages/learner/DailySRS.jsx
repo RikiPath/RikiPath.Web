@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
@@ -14,7 +14,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Target,
-  Trash2,
   Trophy,
 } from 'lucide-react';
 import {
@@ -90,7 +89,6 @@ function isResumable(session) {
 export default function DailySRS({ section = 'today' }) {
   const { pathname } = useLocation();
   const { mode: routeMode } = useParams();
-  const [searchParams] = useSearchParams();
   const { tr } = useLocale();
   const [prefsOpen, setPrefsOpen] = useState(false);
 
@@ -99,9 +97,8 @@ export default function DailySRS({ section = 'today' }) {
 
   // Legacy URLs keep their old meaning (scheduled review by mode) by landing on the due page.
   if (section === 'mode' || section === 'progress') {
-    const resume = searchParams.get('resume') === '1';
     if (section === 'progress') return <Navigate to="/daily-srs/#srs-progress" replace />;
-    return <Navigate to={resume ? '/daily-srs/due/?resume=1' : '/daily-srs/due/'} replace />;
+    return <Navigate to="/daily-srs/due/" replace />;
   }
 
   const breadcrumb = section === 'due'
@@ -167,75 +164,13 @@ function LibraryRoute({ preferredMode }) {
   return <SrsCardLibraryTab preferredMode={preferredMode} onBrowseTemplates={() => navigate('/daily-srs/templates/')} />;
 }
 
-/* ------------------------------------------------------------------ Shared: scheduled session state */
-
-function useScheduledSession() {
-  const { tr } = useLocale();
-  const queryClient = useQueryClient();
-  const summaryQuery = useQuery({ queryKey: ['srs-summary'], queryFn: getSrsSummary });
-  const activeQuery = useQuery({ queryKey: ['srs-active-session'], queryFn: () => getActiveSrsSession('Scheduled') });
-  const resumable = isResumable(activeQuery.data) ? activeQuery.data : null;
-
-  const abandonMut = useMutation({
-    mutationFn: (sessionKey) => abandonSrsSession(sessionKey),
-    onSuccess: async () => {
-      notify.info(tr('Đã hủy phiên ôn cũ.'));
-      await invalidateSrsAndCalendarCaches(queryClient);
-    },
-    onError: (err) => notify.apiError(err, tr('Không thể hủy phiên ôn')),
-  });
-
-  return { summaryQuery, activeQuery, resumable, abandonMut };
-}
-
-function ResumeBanner({ resumable, onResume, onAbandon, abandoning }) {
-  const { tr, trf } = useLocale();
-  if (!resumable) return null;
-  return (
-    <Banner tone="info" title={tr('Bạn có một phiên ôn tập đang dở')}>
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <p className="text-xs text-rp-text-2">
-          {trf('Chế độ {0} · Còn {1} thẻ chưa hoàn thành ({2}/{3} đã xong).', {
-            0: formatSrsStudyMode(resumable.studyMode, tr),
-            1: resumable.pendingItems.length,
-            2: (resumable.completedCardIds || []).length,
-            3: resumable.totalInitialCards || 0,
-          })}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" icon={Trash2} loading={abandoning} onClick={onAbandon}>
-            {tr('Bỏ phiên cũ')}
-          </Button>
-          <Button type="button" variant="primary" size="sm" icon={Play} onClick={onResume}>
-            {tr('Tiếp tục')}
-          </Button>
-        </div>
-      </div>
-    </Banner>
-  );
-}
-
-async function confirmAbandon(session, tr, trf) {
-  return confirmAction({
-    title: tr('Bỏ phiên ôn tập đang dở?'),
-    description: trf('Phiên {0} còn {1} thẻ chưa hoàn thành. Các thẻ bạn đã ôn xong trước đó vẫn được giữ nguyên trong Lịch sử ôn.', {
-      0: formatSrsStudyMode(session.studyMode, tr),
-      1: session.pendingItems.length,
-    }),
-    confirmLabel: tr('Bỏ phiên cũ'),
-    cancelLabel: tr('Giữ lại'),
-    tone: 'warning',
-  });
-}
-
 /* ------------------------------------------------------------------ Tổng quan */
 
 function OverviewView({ onOpenPrefs }) {
   const { tr, trf } = useLocale();
-  const navigate = useNavigate();
   const { hash } = useLocation();
   const progressRef = useRef(null);
-  const { summaryQuery, resumable, abandonMut } = useScheduledSession();
+  const summaryQuery = useQuery({ queryKey: ['srs-summary'], queryFn: getSrsSummary });
   const summary = summaryQuery.data;
   const totalDue = Number(summary?.totalDueCards ?? summary?.dueTodayCount ?? 0);
 
@@ -258,25 +193,14 @@ function OverviewView({ onOpenPrefs }) {
             <SettingsButton onClick={onOpenPrefs} />
             <Button
               as={Link}
-              to={resumable ? '/daily-srs/due/?resume=1' : '/daily-srs/due/'}
+              to="/daily-srs/due/"
               variant="primary"
               icon={Play}
             >
-              {resumable
-                ? trf('Tiếp tục ôn ({0})', { 0: resumable.pendingItems.length })
-                : trf('Ôn thẻ đến hạn ({0})', { 0: totalDue })}
+              {trf('Ôn thẻ đến hạn ({0})', { 0: totalDue })}
             </Button>
           </div>
         )}
-      />
-
-      <ResumeBanner
-        resumable={resumable}
-        abandoning={abandonMut.isPending}
-        onResume={() => navigate('/daily-srs/due/?resume=1')}
-        onAbandon={async () => {
-          if (await confirmAbandon(resumable, tr, trf)) abandonMut.mutate(resumable.sessionKey);
-        }}
       />
 
       {summaryQuery.isLoading ? (
@@ -340,13 +264,10 @@ function StatCard({ label, icon, value, hint }) {
 
 function DueReviewView({ prefQuery, preferredMode, onOpenPrefs }) {
   const { tr, trf } = useLocale();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const { summaryQuery, activeQuery, resumable, abandonMut } = useScheduledSession();
+  const summaryQuery = useQuery({ queryKey: ['srs-summary'], queryFn: getSrsSummary });
   const [modalOpen, setModalOpen] = useState(false);
   const [playing, setPlaying] = useState(null);
-  const resumeIntent = searchParams.get('resume') === '1';
 
   // The due list is mode-independent: flip accepts every due card, so it is the canonical "due cards" view.
   const queueQuery = useQuery({
@@ -369,32 +290,21 @@ function DueReviewView({ prefQuery, preferredMode, onOpenPrefs }) {
     onError: (err) => notify.apiError(err, tr('Không thể bắt đầu phiên ôn tập SRS')),
   });
 
-  const displayed = playing || (resumeIntent && resumable ? resumable : null);
+  const displayed = playing;
   const summary = summaryQuery.data;
   const items = queueQuery.data?.items || [];
   const totalDue = Number(summary?.totalDueCards ?? queueQuery.data?.totalDueCards ?? items.length);
 
-  async function handleStart(config) {
-    if (resumable && normalizeMode(resumable.studyMode) !== config.studyMode) {
-      const ok = await confirmAction({
-        title: tr('Đang có phiên ôn tập chưa hoàn thành'),
-        description: trf('Bạn đang có phiên {0} còn {1} thẻ dở. Bắt đầu phiên {2} mới sẽ đóng phiên cũ và giữ nguyên kết quả đã lưu. Tiếp tục tạo phiên mới?', {
-          0: formatSrsStudyMode(resumable.studyMode, tr),
-          1: resumable.pendingItems.length,
-          2: formatSrsStudyMode(config.studyMode, tr),
-        }),
-        confirmLabel: tr('Bắt đầu phiên mới'),
-        cancelLabel: tr('Giữ phiên cũ'),
-        tone: 'warning',
-      });
-      if (!ok) return;
-    }
+  function handleStart(config) {
     startMut.mutate(config);
   }
 
   async function exitPlayer() {
+    const activeKey = playing?.sessionKey;
     setPlaying(null);
-    if (resumeIntent) navigate('/daily-srs/due/', { replace: true });
+    if (activeKey) {
+      await abandonSrsSession(activeKey).catch(() => {});
+    }
     await invalidateSrsAndCalendarCaches(queryClient);
   }
 
@@ -430,35 +340,20 @@ function DueReviewView({ prefQuery, preferredMode, onOpenPrefs }) {
         actions={(
           <div className="flex flex-wrap items-center gap-2">
             <SettingsButton onClick={onOpenPrefs} />
-            {resumable ? (
-              <Button type="button" variant="primary" icon={Play} onClick={() => setPlaying(resumable)}>
-                {trf('Tiếp tục ôn ({0})', { 0: resumable.pendingItems.length })}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="primary"
-                icon={Play}
-                disabled={totalDue === 0 || queueQuery.isLoading}
-                onClick={() => setModalOpen(true)}
-              >
-                {trf('Bắt đầu ôn ({0})', { 0: totalDue })}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="primary"
+              icon={Play}
+              disabled={totalDue === 0 || queueQuery.isLoading}
+              onClick={() => setModalOpen(true)}
+            >
+              {trf('Bắt đầu ôn ({0})', { 0: totalDue })}
+            </Button>
           </div>
         )}
       />
 
-      <ResumeBanner
-        resumable={resumable}
-        abandoning={abandonMut.isPending}
-        onResume={() => setPlaying(resumable)}
-        onAbandon={async () => {
-          if (await confirmAbandon(resumable, tr, trf)) abandonMut.mutate(resumable.sessionKey);
-        }}
-      />
-
-      <DueCardsSection queueQuery={queueQuery} items={items} totalDue={totalDue} summary={summary} activeLoading={activeQuery.isLoading} />
+      <DueCardsSection queueQuery={queueQuery} items={items} totalDue={totalDue} summary={summary} />
 
       <StartReviewSessionModal
         key={modalOpen ? 'open' : 'closed'}

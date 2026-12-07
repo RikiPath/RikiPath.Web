@@ -136,9 +136,9 @@ export function catalogBackendSectionForCategory(categoryId) {
 }
 
 /**
- * Maps real Backend `LessonProgress` + `practicePassed` fields strictly into the 3 standardized card statuses:
+ * Maps real Backend `LessonProgress` + `practiceAttempted` fields strictly into the 3 standardized card statuses:
  * `not_started` (neutral) | `in_progress` (warning) | `completed` (success).
- * Never fabricates progress or marks a lesson with an unpassed required practice quiz as completed.
+ * Never fabricates progress; a lesson whose required quick check was never submitted is not completed.
  */
 export function resolveCatalogCardView(lesson, practiceLocked = false) {
   if (isCatalogLessonCleared(lesson)) {
@@ -159,7 +159,7 @@ export function resolveCatalogCardView(lesson, practiceLocked = false) {
     ? Math.min(100, Math.round(rawPercent))
     : null;
   const contentCompletedNeedsPractice = Boolean(
-    lesson?.isCompleted && lesson?.hasPracticeExercise && !lesson?.practicePassed,
+    lesson?.isCompleted && lesson?.hasPracticeExercise && !lesson?.practiceAttempted && !lesson?.practicePassed,
   );
   const started = Boolean(lesson?.isCompleted) || realPercent !== null;
 

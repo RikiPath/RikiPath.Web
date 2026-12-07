@@ -10,7 +10,6 @@ import {
   Banner,
   Button,
   Card,
-  CustomSelect,
   Drawer,
   EmptyState,
   ErrorState,
@@ -38,8 +37,6 @@ import {
 import RomajiJapaneseInput from '@/features/writing/components/RomajiJapaneseInput.jsx';
 import { LearnerShell } from '@/layouts';
 import { useLocale } from '@/locales/locale.js';
-
-import { writingLessons } from './productionPracticeLessons.js';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -77,7 +74,6 @@ export default function LearnerEssayPage() {
   const [previewUrl, setPreviewUrl] = useState('');
   const [text, setText] = useState('');
   const [originalOcrText, setOriginalOcrText] = useState('');
-  const [lessonLevel, setLessonLevel] = useState('');
   const [grade, setGrade] = useState(null);
   const [gradeQuotaError, setGradeQuotaError] = useState(false);
 
@@ -99,7 +95,6 @@ export default function LearnerEssayPage() {
   const writingQuota = writingQuotaInfo ? writingQuotaInfo.remaining : null;
   const writingCost = writingQuotaInfo ? writingQuotaInfo.cost : 1;
 
-  const lesson = writingLessons.find((item) => item.level === lessonLevel);
   const busy = Boolean(operation) || speechBusy;
   const scanning = operation === 'scan' || operation === 'rescan';
   const previewSrc = file ? previewUrl : selected?.imageUrl;
@@ -295,13 +290,12 @@ export default function LearnerEssayPage() {
     const toastKey = 'essay-grade';
     notify.loading(tr('Đang gửi bài & chấm điểm AI…'), '', { key: toastKey, maxWaitMs: 35000 });
     try {
-      const levelId = await getPracticeLevelId(lesson?.level);
+      const levelId = await getPracticeLevelId();
       const { result } = await api.post('/PracticeSubmission/submit', {
         type: 'Writing',
         textContent: text,
         certificateLevelId: levelId,
         gradeWithAi: true,
-        topic: lesson ? `${lesson.prompt}\n${lesson.guide}` : undefined,
       });
       if (result?.grading) {
         setGrade(result.grading);
@@ -402,14 +396,6 @@ export default function LearnerEssayPage() {
     }
   }
 
-  const lessonOptions = [
-    { value: '', label: tr('Viết tự do') },
-    ...writingLessons.map((item) => ({
-      value: item.level,
-      label: `${item.level} · ${tr(item.title)}`,
-    })),
-  ];
-
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Luyện viết')}>
       <PageContainer width="default" className="space-y-4">
@@ -479,34 +465,6 @@ export default function LearnerEssayPage() {
             {tr('Bạn không đủ lượt AI để thực hiện thao tác này. Bạn vẫn có thể viết và lưu bản nháp bình thường.')}
           </Banner>
         )}
-
-        <Card className="mb-5 space-y-2.5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="w-full max-w-md pt-1">
-              <CustomSelect
-                label={tr('Đề luyện viết')}
-                value={lessonLevel}
-                disabled={busy}
-                onChange={(nextLevel) => {
-                  setLessonLevel(nextLevel);
-                  setGrade(null);
-                }}
-                options={lessonOptions}
-              />
-            </div>
-            <Link to="/sentence-studio/" className="rp-link text-xs font-semibold">
-              {tr('Mở chấm câu nhanh theo chủ đề →')}
-            </Link>
-          </div>
-          {lesson && (
-            <div className="rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3 text-sm">
-              <p lang="ja" className="font-semibold text-rp-text">
-                {lesson.prompt}
-              </p>
-              <p className="mt-1 text-xs leading-5 text-rp-text-muted">{tr(lesson.guide)}</p>
-            </div>
-          )}
-        </Card>
 
         {error && (
           <Banner
@@ -687,9 +645,17 @@ export default function LearnerEssayPage() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rp-line pt-4">
-                  <p className="text-xs text-rp-text-muted">
-                    {tr('Kiểm tra kỹ chữ nhận dạng từ ảnh trước khi lưu hoặc gửi chấm.')}
-                  </p>
+                  <div className="space-y-1 text-xs text-rp-text-muted">
+                    <p>{tr('Kiểm tra kỹ chữ nhận dạng từ ảnh trước khi lưu hoặc gửi chấm.')}</p>
+                    <p className="inline-flex items-center gap-1.5 font-medium text-rp-text-2">
+                      <Ticket aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
+                      <span>
+                        {trf('Lưu bản nháp và quét chữ miễn phí. Sử dụng Chấm bài viết AI sẽ trừ {0} lượt AI mỗi lần chấm.', {
+                          0: writingCost,
+                        })}
+                      </span>
+                    </p>
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Button

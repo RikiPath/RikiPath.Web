@@ -181,7 +181,7 @@ function DayRow({ tree, stage, day, current, isDraftPreview, onStartDay, onCompl
 
         {!isDraftPreview && day.status === 'active' && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rp-line pt-2.5">
-            <p className="text-[12px] text-rp-text-muted">{tr('Đạt bài kiểm tra nhanh của từng bài trong ngày, rồi xác nhận để mở ngày tiếp theo.')}</p>
+            <p className="text-[12px] text-rp-text-muted">{tr('Học xong và nộp bài kiểm tra nhanh của từng bài trong ngày, rồi xác nhận để mở ngày tiếp theo.')}</p>
             <Button variant="secondary" size="sm" icon={Check} loading={completingDay === day.day} onClick={() => onCompleteDay(day.day)}>
               {tr('Hoàn thành ngày học')}
             </Button>

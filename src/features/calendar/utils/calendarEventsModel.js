@@ -178,7 +178,6 @@ export function extractSrsCalendarState({
   srsSummary = null,
   srsQueue = null,
   srsCalendarDays = [],
-  activeSession = null,
   nowMs = Date.now(),
 } = {}) {
   const todayKey = (srsSummary?.studyTodayDate && String(srsSummary.studyTodayDate).slice(0, 10))
@@ -190,30 +189,7 @@ export function extractSrsCalendarState({
   const nextDueAtUtc = srsSummary?.nextDueAtUtc || srsQueue?.nextDueAtUtc || null;
   const preferredReviewMode = normalizeSrsMode(srsSummary?.preferredReviewMode || srsQueue?.studyMode, 'flip');
 
-  const isExplicitSessionOpen = Boolean(
-    activeSession
-    && activeSession.status !== 'Completed'
-    && activeSession.status !== 'Abandoned'
-    && !activeSession.isFinished,
-  );
-  const explicitPendingCount = Array.isArray(activeSession?.pendingItems)
-    ? activeSession.pendingItems.length
-    : activeSession?.pendingCount;
-  const rawActivePending = isExplicitSessionOpen && explicitPendingCount != null
-    ? explicitPendingCount
-    : srsSummary?.activeSessionPendingCount;
-  const summaryRequestsActive = isExplicitSessionOpen || Boolean(srsSummary?.hasActiveSession);
-  const activeSessionPendingCount = rawActivePending != null
-    ? Math.max(0, Number(rawActivePending) || 0)
-    : (summaryRequestsActive && dueNowCount > 0 ? dueNowCount : 0);
-  const hasActiveSession = Boolean(summaryRequestsActive && activeSessionPendingCount > 0);
-  const activeSessionStudyMode = normalizeSrsMode(
-    (isExplicitSessionOpen ? activeSession?.studyMode : null) || srsSummary?.activeSessionStudyMode,
-    preferredReviewMode,
-  );
-  const activeSessionKey = (isExplicitSessionOpen ? activeSession?.sessionKey : null)
-    || srsSummary?.activeSessionKey
-    || null;
+  const activeSessionStudyMode = preferredReviewMode;
   const reminderHour = Number.isFinite(Number(srsSummary?.reminderHour)) ? Number(srsSummary.reminderHour) : 20;
   const reminderMinute = Number.isFinite(Number(srsSummary?.reminderMinute)) ? Number(srsSummary.reminderMinute) : 0;
 
@@ -276,15 +252,13 @@ export function extractSrsCalendarState({
     rememberedCount: Math.max(prevToday.rememberedCount || 0, Number(srsSummary?.correctTodayCount) || 0),
     earliestDueAtUtc: prevToday.earliestDueAtUtc || (dueLaterTodayCount > 0 ? nextDueAtUtc : null),
     nextDueAtUtc,
-    status: hasActiveSession
-      ? 'ActiveSession'
-      : dueNowCount > 0
-        ? 'DueNow'
-        : dueLaterTodayCount > 0
-          ? 'DueLaterToday'
-          : todayReviewed > 0
-            ? 'CompletedToday'
-            : 'NoCardsDueToday',
+    status: dueNowCount > 0
+      ? 'DueNow'
+      : dueLaterTodayCount > 0
+        ? 'DueLaterToday'
+        : todayReviewed > 0
+          ? 'CompletedToday'
+          : 'NoCardsDueToday',
   });
 
   if (nextDueAtUtc) {
@@ -319,14 +293,13 @@ export function extractSrsCalendarState({
     activeCardsCount,
     nextDueAtUtc,
     preferredReviewMode,
-    hasActiveSession,
-    activeSessionKey,
+    hasActiveSession: false,
+    activeSessionKey: null,
     activeSessionStudyMode,
-    activeSessionPendingCount,
+    activeSessionPendingCount: 0,
     reminderHour,
     reminderMinute,
-    // Scheduled review lives on the due page; the active session (any mode) resumes there.
-    reviewHref: hasActiveSession ? '/daily-srs/due/?resume=1' : '/daily-srs/due/',
+    reviewHref: '/daily-srs/due/',
     libraryHref: '/daily-srs/library/',
     overviewHref: '/daily-srs',
     daysMap,
@@ -612,44 +585,7 @@ export function buildLearnerCalendarEvents({
   sortedSrsDays.forEach((dayInfo) => {
     const { dayKey } = dayInfo;
     if (dayKey === srsState.todayKey) {
-      if (srsState.hasActiveSession && srsState.activeSessionPendingCount > 0) {
-        const activePending = srsState.activeSessionPendingCount;
-        events.push({
-          id: `srs-${dayKey}`,
-          eventType: 'srs',
-          category: 'srs',
-          srsState: 'active_session',
-          srsCount: dayInfo.dueNowCount,
-          activeSessionPendingCount: activePending,
-          hasActiveSession: true,
-          reviewedCount: dayInfo.reviewedCount,
-          canReviewNow: true,
-          scheduledAt: new Date(nowMs).toISOString(),
-          dayKey,
-          startHour: 7,
-          startMinute: 0,
-          endHour: 7,
-          endMinute: 45,
-          title: tr('Tiếp tục ôn tập'),
-          fullTitle: trf('Tiếp tục ôn tập · Còn {0} thẻ chưa hoàn thành', { 0: activePending }),
-          detail: trf('Còn {0} thẻ chưa hoàn thành', { 0: activePending }),
-          statusLabel: tr('Đang có phiên ôn'),
-          tone: 'srs',
-          href: srsState.reviewHref,
-          hrefLabel: 'Tiếp tục ôn',
-          secondaryHref: srsState.libraryHref,
-          secondaryLabel: 'Xem thẻ',
-          metaRows: [
-            { label: 'Hoạt động', value: tr('Tiếp tục ôn tập') },
-            { label: 'Thẻ còn lại trong phiên', value: trf('Còn {0} thẻ chưa hoàn thành', { 0: activePending }) },
-            dayInfo.dueNowCount > 0
-              ? { label: 'Số thẻ cần ôn', value: trf('{0} thẻ cần ôn', { 0: dayInfo.dueNowCount }) }
-              : null,
-            { label: 'Trạng thái', value: tr('Đang có phiên ôn tập') },
-          ].filter(Boolean),
-          z: 2,
-        });
-      } else if (dayInfo.dueNowCount > 0) {
+      if (dayInfo.dueNowCount > 0) {
         const count = dayInfo.dueNowCount;
         const statusLabel = trf('{0} thẻ cần ôn', { 0: count });
         const detail = dayInfo.reviewedCount > 0

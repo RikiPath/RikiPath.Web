@@ -1,18 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-
-import { ArrowLeft, BookOpenText, Download, HelpCircle, Mic, RotateCcw, Square, Ticket } from 'lucide-react';
+import { Check, ChevronRight, HelpCircle, Loader2, Mic, RotateCcw, Sparkles, Square, Ticket } from 'lucide-react';
 import {
+  Badge,
   Banner,
   Button,
   Card,
-  CustomSelect,
+  Modal,
   PageContainer,
-  Popover,
-  Textarea,
+  cx,
 } from '@/components/ui';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
-import Icon from '@/components/ui/Icon.jsx';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { LearnerShell } from '@/layouts';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
@@ -21,28 +19,44 @@ import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx'
 import PronunciationFeedback from '@/features/speaking/PronunciationFeedback.jsx';
 import { useSpeakingGrading } from '@/features/speaking/hooks/useSpeechToText.js';
 import { japaneseToRomaji } from '@/features/speaking/utils/japaneseRomaji.js';
+import SpeakingWaveform from '@/features/speaking/components/SpeakingWaveform.jsx';
+import SpeakingAudioPlayer from '@/features/speaking/components/SpeakingAudioPlayer.jsx';
+import SpeakingAiGradingModal from '@/features/speaking/components/SpeakingAiGradingModal.jsx';
 import { useLocale } from '@/locales/locale.js';
+import '@/features/speaking/components/speakingPractice.css';
 
-import { speakingLessons } from './productionPracticeLessons.js';
+const HAS_JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿]/u;
 
 function formatTimer(totalSeconds) {
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
+  const safe = Number.isFinite(totalSeconds) && totalSeconds > 0 ? Math.floor(totalSeconds) : 0;
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function isQuotaBlockingError(err) {
+  if (!err || typeof err !== 'object') return false;
+  const code = err?.data?.errorCode || err?.errorCode;
+  return (
+    err.status === 403 &&
+    ['AI_CREDIT_REQUIRED', 'SPEAKING_PACKAGE_REQUIRED', 'SELF_STUDY_PACKAGE_REQUIRED', 'FEATURE_PLAN_REQUIRED'].includes(
+      code,
+    )
+  ) || ['AI_CREDIT_REQUIRED', 'SPEAKING_PACKAGE_REQUIRED', 'SELF_STUDY_PACKAGE_REQUIRED'].includes(code);
 }
 
 export default function SpeakingPracticePage() {
   const { tr, trf } = useLocale();
-  const { pathname, state } = useLocation();
-  const topicPractice = state?.topicPractice?.text ? state.topicPractice : null;
-  const [lessonIndex, setLessonIndex] = useState(topicPractice ? -1 : 0);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [practiceText, setPracticeText] = useState((topicPractice || speakingLessons[0]).text);
-  const [romaji, setRomaji] = useState('');
-  const [romajiSource, setRomajiSource] = useState('');
-  const [romajiLoading, setRomajiLoading] = useState(false);
-  const [romajiError, setRomajiError] = useState(false);
-  const lesson = lessonIndex === -1 && topicPractice ? topicPractice : speakingLessons[lessonIndex] || speakingLessons[0];
+  const { pathname } = useLocation();
+  const [romajiState, setRomajiState] = useState({
+    source: '',
+    text: '',
+    loading: false,
+    error: false,
+  });
+  const [guideOpen, setGuideOpen] = useState(false);
+  const statusId = useId();
+  const feedbackRef = useRef(null);
 
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
@@ -54,51 +68,70 @@ export default function SpeakingPracticePage() {
 
   const {
     isListening,
+    recognitionStatus,
     transcript,
+    interimTranscript,
+    fullText,
     transcriptionLoading,
     transcriptionError,
     loading,
+    isGrading,
+    gradingPhase,
+    gradingError,
+    creditsPreserved,
     error,
-    startListening,
-    stopListening,
-    resetTranscript,
     audioFile,
-    transcribeRecording,
+    mediaStream,
+    durationSeconds,
     grading,
     submissionId,
     gradeRecording,
+    transcribeRecording,
+    dismissGradingModal,
+    startListening,
+    stopListening,
+    resetTranscript,
   } = useSpeakingGrading();
+
+  const recognizedJapanese = recognitionStatus === 'recognized' ? transcript.trim() : '';
+  const hasRecognizedJapanese = HAS_JAPANESE_SCRIPT.test(recognizedJapanese);
 
   useEffect(() => {
     let active = true;
-    if (!practiceText.trim()) return () => { active = false; };
+    if (!recognizedJapanese) return () => { active = false; };
     const timer = setTimeout(async () => {
-      setRomajiSource(practiceText);
-      setRomajiError(false);
-      setRomajiLoading(true);
+      setRomajiState((prev) => ({
+        ...prev,
+        source: recognizedJapanese,
+        loading: true,
+        error: false,
+      }));
       try {
-        const converted = await japaneseToRomaji(practiceText);
-        if (active) setRomaji(converted);
+        const converted = await japaneseToRomaji(recognizedJapanese);
+        if (active) {
+          setRomajiState({
+            source: recognizedJapanese,
+            text: converted,
+            loading: false,
+            error: false,
+          });
+        }
       } catch {
-        if (active) setRomajiError(true);
-      } finally {
-        if (active) setRomajiLoading(false);
+        if (active) {
+          setRomajiState({
+            source: recognizedJapanese,
+            text: '',
+            loading: false,
+            error: true,
+          });
+        }
       }
-    }, 350);
-    return () => { active = false; clearTimeout(timer); };
-  }, [practiceText]);
-
-  useEffect(() => {
-    if (!isListening) return undefined;
-    const startedAt = Date.now();
-    const timer = setInterval(() => {
-      setRecordingSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
-    }, 250);
+    }, 0);
     return () => {
-      clearInterval(timer);
-      setRecordingSeconds(0);
+      active = false;
+      clearTimeout(timer);
     };
-  }, [isListening]);
+  }, [recognizedJapanese]);
 
   const audioPreviewUrl = useMemo(
     () => (audioFile ? URL.createObjectURL(audioFile) : ''),
@@ -109,246 +142,374 @@ export default function SpeakingPracticePage() {
     if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
   }, [audioPreviewUrl]);
 
-  const isQuotaError = Boolean(
-    error &&
-      typeof error === 'object' &&
-      (error.status === 403 ||
-        ['AI_CREDIT_REQUIRED', 'SPEAKING_PACKAGE_REQUIRED', 'SELF_STUDY_PACKAGE_REQUIRED'].includes(
-          error?.data?.errorCode || error?.errorCode,
-        )),
-  );
+  useEffect(() => {
+    if (!grading || !feedbackRef.current) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    feedbackRef.current.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'nearest',
+    });
+  }, [grading]);
+
+  const hasLiveText = Boolean(fullText || transcript || interimTranscript);
+  const showRecognitionBox = isListening || Boolean(audioFile) || recognitionStatus !== 'idle';
+  const isOutOfQuota = !temporaryAiAccess && speakingQuota === 0;
+  const isErrorQuota = isQuotaBlockingError(error);
+  const isTranscriptionQuotaError = isQuotaBlockingError(transcriptionError);
+  const isGradingQuotaError = isQuotaBlockingError(gradingError);
+  const isTranscribing = recognitionStatus === 'transcribing' || transcriptionLoading;
+  const canRequestEvaluation =
+    Boolean(audioFile) &&
+    recognitionStatus === 'recognized' &&
+    hasRecognizedJapanese &&
+    !isListening &&
+    !isTranscribing &&
+    !loading &&
+    !isGrading &&
+    !isOutOfQuota;
+
   const errorMessage = error
     ? typeof error === 'string'
       ? error
-      : formatApiError(error, tr('Chưa chấm được bài nói.'))
+      : formatApiError(error, tr('Không thể thu âm lúc này.'))
     : '';
+
+  const transcriptionErrorDetail =
+    transcriptionError && typeof transcriptionError === 'object'
+      ? formatApiError(transcriptionError, tr('Chưa nhận diện được nội dung giọng nói'))
+      : '';
 
   function handleToggleListening() {
     if (isListening) {
       stopListening();
-    } else if (!loading) {
+    } else if (!loading && !isTranscribing && !isGrading) {
       startListening();
     }
   }
 
-  const lessonOptions = speakingLessons.map((item, index) => ({
-    value: String(index),
-    label: tr(item.title),
-  }));
-  if (topicPractice) lessonOptions.unshift({ value: '-1', label: topicPractice.title });
+  function handleRequestEvaluation() {
+    if (!canRequestEvaluation) return;
+    void gradeRecording(recognizedJapanese, '', { silentToast: true });
+  }
+
+  function handleRecordAgain() {
+    resetTranscript();
+  }
+
+  const micAriaLabel = isListening
+    ? tr('Dừng ghi âm')
+    : audioFile
+      ? tr('Ghi âm lượt mới')
+      : tr('Bắt đầu nói tiếng Nhật');
+
+  const statusHeadline =
+    recognitionStatus === 'recording'
+      ? tr('Đang ghi âm…')
+      : recognitionStatus === 'transcribing'
+        ? tr('Đang nhận diện giọng nói…')
+        : recognitionStatus === 'recognized'
+          ? tr('Đã nhận diện nội dung')
+          : recognitionStatus === 'failed'
+            ? tr('Chưa nhận diện được giọng nói')
+            : loading && !isGrading
+              ? tr('Đang xử lý…')
+              : tr('Nhấn micro để nói');
+
+  const recognitionBadge =
+    recognitionStatus === 'recording'
+      ? { tone: 'brand', label: tr('Đang ghi âm') }
+      : recognitionStatus === 'transcribing'
+        ? { tone: 'brand', label: tr('Đang xử lý…') }
+        : recognitionStatus === 'recognized'
+          ? { tone: 'success', label: tr('Nhận diện thành công') }
+          : recognitionStatus === 'failed'
+            ? { tone: 'warning', label: tr('Nhận diện thất bại') }
+            : null;
+
+  const currentFlowStep = grading
+    ? 3
+    : isGrading || (recognitionStatus === 'recognized' && hasRecognizedJapanese)
+      ? 3
+      : recognitionStatus === 'transcribing' || recognitionStatus === 'failed' || (audioFile && !isListening)
+        ? 2
+        : 1;
+
+  const flowSteps = [
+    {
+      step: 1,
+      label: tr('1. Ghi âm'),
+      done: Boolean(audioFile) && !isListening,
+      active: currentFlowStep === 1,
+    },
+    {
+      step: 2,
+      label: tr('2. Nhận diện & Romaji'),
+      done: recognitionStatus === 'recognized' && hasRecognizedJapanese,
+      active: currentFlowStep === 2,
+    },
+    {
+      step: 3,
+      label: tr('3. Đánh giá AI'),
+      done: Boolean(grading),
+      active: currentFlowStep === 3,
+    },
+  ];
+
+  const plansLocationState = {
+    from: { pathname },
+    requiredFeatureLabel: tr('Luyện nói AI'),
+  };
 
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Luyện nói')}>
       <PageContainer data-page="SpeakingPracticePage" width="default">
-        <Link to="/roadmap" className="rp-focus rp-link mb-3 inline-flex items-center gap-1 text-xs font-semibold">
-          <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          {tr('Lộ trình ôn luyện')}
-        </Link>
         <IllustratedPageHeader
           icon="speaking"
           tone="mint"
-          className="mb-4"
+          className="mb-5"
+          eyebrow={tr('JLPT N5 – N2')}
           title={tr('Luyện nói tiếng Nhật')}
-          description={tr('Dán đoạn tiếng Nhật, xem Romaji, thu âm rồi nghe lại, nhận bản chép lời và góp ý phát âm.')}
+          description={tr('Ghi âm giọng nói tiếng Nhật để tự động nhận diện văn bản, xem Romaji và nhận góp ý phát âm chi tiết từ AI.')}
           actions={
             <ControlGroup>
-              <Button as={Link} to="/learning-topics/?practice=speaking" variant="secondary" size="md" icon={BookOpenText}>
-                {tr('Tìm bài theo chủ đề')}
-              </Button>
-              <div className="min-w-[205px] max-w-full sm:w-[235px]">
-                <CustomSelect
-                  size="md"
-                  aria-label={tr('Bài luyện nói')}
-                  value={String(lessonIndex)}
-                  disabled={loading || isListening}
-                  onChange={(next) => {
-                    resetTranscript();
-                    setLessonIndex(Number(next));
-                    const selected = Number(next) === -1 ? topicPractice : speakingLessons[Number(next)];
-                    setPracticeText(selected?.text || '');
-                  }}
-                  options={lessonOptions}
-                />
-              </div>
               {!temporaryAiAccess && speakingQuota !== null && (
                 <CounterPill icon={Ticket} tone={speakingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI còn lại: {0}', { 0: speakingQuota })}
                 </CounterPill>
               )}
-              <Popover
-                align="end"
-                label={tr('Hướng dẫn')}
-                panelClassName="w-72 p-4 text-xs"
-                trigger={({ toggle, props }) => (
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    icon={HelpCircle}
-                    onClick={toggle}
-                    {...props}
-                  >
-                    {tr('Hướng dẫn')}
-                  </Button>
-                )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                icon={HelpCircle}
+                onClick={() => setGuideOpen(true)}
               >
-                <div className="w-72 space-y-3 p-1 text-xs">
-                  <p className="font-semibold text-rp-text">{tr('Cách luyện hiệu quả')}</p>
-                  <ol className="space-y-2 text-rp-text-2">
-                    <li>1. {tr('Dán đoạn tiếng Nhật bạn muốn luyện và xem cách đọc Romaji.')}</li>
-                    <li>2. {tr('Bấm Bắt đầu nói và đọc trọn câu ở tốc độ tự nhiên.')}</li>
-                    <li>3. {tr('Nghe lại, tải bản ghi, xem lời AWS hoặc chọn Chấm bài bằng AI.')}</li>
-                  </ol>
-                  <p className="border-t border-rp-line pt-2 text-rp-text-muted">
-                    {tr('Luyện trong không gian yên tĩnh để hệ thống nhận dạng chính xác hơn.')}
-                  </p>
-                </div>
-              </Popover>
+                {tr('Hướng dẫn')}
+              </Button>
             </ControlGroup>
           }
         />
 
-        {!temporaryAiAccess && speakingQuota === 0 && (
-          <Banner
-            tone="warning"
-            className="mb-4"
-            actions={
-              <Link
-                to="/plans/"
-                state={{ from: { pathname }, requiredFeatureLabel: tr('Luyện nói AI') }}
-                className="rp-link text-xs font-semibold"
-              >
-                {tr('Bổ sung lượt AI')}
-              </Link>
-            }
-          >
-            {tr('Bạn không đủ lượt AI để thực hiện thao tác này.')}
-          </Banner>
-        )}
+        <div className="mx-auto w-full max-w-[660px] space-y-5">
+          {isOutOfQuota && (
+            <Banner
+              tone="warning"
+              actions={
+                <Link
+                  to="/plans/"
+                  state={plansLocationState}
+                  className="rp-link text-xs font-semibold"
+                >
+                  {tr('Bổ sung lượt AI')}
+                </Link>
+              }
+            >
+              {tr('Bạn đã hết lượt đánh giá AI. Bạn vẫn có thể ghi âm và nghe lại miễn phí, hoặc nạp thêm lượt để nhận phân tích từ Riki AI.')}
+            </Banner>
+          )}
 
-        <div className="mx-auto w-full max-w-4xl space-y-5">
-          <Card padded={false} className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line px-5 py-3.5">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-rp-text">
-                <Icon name="record_voice_over" className="text-[19px] text-rp-brand-strong" />
-                {tr('Đọc theo câu mẫu')}
-              </h2>
-            </div>
-
-            <div className="px-5 py-6 sm:px-6">
-              <Textarea
-                id="speaking-practice-text"
-                label={tr('Đoạn tiếng Nhật cần đọc')}
-                lang="ja"
-                rows={3}
-                maxLength={500}
-                value={practiceText}
-                disabled={isListening || loading || Boolean(audioFile)}
-                onChange={(event) => setPracticeText(event.target.value)}
-                placeholder={tr('Dán hoặc nhập đoạn tiếng Nhật bạn muốn luyện đọc…')}
-                aria-describedby="speaking-practice-text-help"
-              />
-              <p id="speaking-practice-text-help" className="mt-2 text-xs text-rp-text-muted">
-                {tr('Tối đa 500 ký tự; bản ghi tối đa 30 giây. Xóa bản ghi để sửa đoạn đọc.')}
-              </p>
-              {practiceText === lesson.text && (
-                <p className="mt-3 text-sm text-rp-text-muted">{tr(lesson.meaning)}</p>
-              )}
-              <div className="mt-4 rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3" aria-live="polite">
-                <p className="text-xs font-semibold text-rp-text-muted">Romaji</p>
-                <p lang="ja-Latn" className="mt-1 whitespace-pre-wrap break-words text-base leading-7 text-rp-brand-strong">
-                  {!practiceText.trim() ? '—' : romajiSource !== practiceText || romajiLoading ? tr('Đang chuyển sang Romaji…') : romajiError ? tr('Chưa chuyển được Romaji. Hãy thử nhập lại đoạn văn.') : romaji || '—'}
-                </p>
-              </div>
-            </div>
-
-            <div className="border-y border-rp-line bg-white px-5 py-4 sm:px-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
+          <Card padded={false} className="overflow-hidden p-6 sm:p-8">
+            {/* Flow Steps Indicator */}
+            <ol
+              aria-label={tr('Quy trình luyện nói với Riki AI')}
+              className="mb-6 flex flex-wrap items-center justify-center gap-1.5 text-xs"
+            >
+              {flowSteps.map((item, idx) => (
+                <li key={item.step} className="inline-flex items-center gap-1.5">
                   <span
-                    aria-hidden="true"
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-                      isListening ? 'bg-rp-brand-strong text-white' : 'bg-rp-brand-soft text-rp-brand-strong'
-                    }`}
+                    className={cx(
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold transition-colors',
+                      item.done
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : item.active
+                          ? 'border-rp-brand/30 bg-rp-brand-tint text-rp-brand-strong'
+                          : 'border-rp-line bg-rp-bg-2 text-rp-text-muted',
+                    )}
                   >
-                    <Icon name={isListening ? 'graphic_eq' : 'mic_none'} className="text-[22px]" />
+                    {item.done && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
+                    <span>{item.label}</span>
                   </span>
+                  {idx < flowSteps.length - 1 && (
+                    <ChevronRight aria-hidden="true" className="hidden h-3.5 w-3.5 text-rp-text-muted sm:inline" />
+                  )}
+                </li>
+              ))}
+            </ol>
 
-                  <div role="status">
-                    <p className="text-sm font-semibold text-rp-text">
-                      {loading
-                        ? tr('Đang xử lý…')
-                        : isListening
-                          ? trf('Đang ghi âm · {0}', { 0: formatTimer(recordingSeconds) })
-                          : audioFile
-                            ? tr('Đã thu âm xong · Nghe lại hoặc gửi chấm')
-                            : tr('Sẵn sàng luyện nói')}
-                    </p>
-                    <p className="mt-0.5 text-xs text-rp-text-muted">
-                      {isListening
-                        ? tr('Đọc rõ ràng ở tốc độ tự nhiên, nhấn Dừng khi xong.')
-                        : tr('Cho phép trình duyệt sử dụng micro khi được hỏi.')}
-                    </p>
+            {/* 1. Centered Sakura Microphone Studio */}
+            <div className="flex flex-col items-center text-center">
+              <div className="rp-mic-stage" data-recording={isListening ? 'true' : 'false'}>
+                <span aria-hidden="true" className="rp-mic-halo" />
+                <span aria-hidden="true" className="rp-mic-ripple" />
+                <span aria-hidden="true" className="rp-mic-ripple rp-mic-ripple--delayed" />
+                <button
+                  type="button"
+                  data-recording={isListening ? 'true' : 'false'}
+                  aria-label={micAriaLabel}
+                  aria-pressed={isListening}
+                  aria-describedby={statusId}
+                  disabled={(loading && !isListening) || isTranscribing || isGrading}
+                  onClick={handleToggleListening}
+                  className="rp-mic-button rp-focus text-white"
+                >
+                  {isListening ? (
+                    <Square aria-hidden="true" className="h-7 w-7 fill-current" />
+                  ) : (
+                    <Mic aria-hidden="true" className="h-9 w-9" strokeWidth={2.2} />
+                  )}
+                </button>
+              </div>
+
+              {(isListening || audioFile) && (
+                <div className="mt-3 w-full space-y-2.5">
+                  {isListening && <SpeakingWaveform stream={mediaStream} isRecording={isListening} />}
+
+                  <div className="inline-flex items-center gap-2 rounded-full border border-rp-line bg-rp-bg-2 px-3.5 py-1 text-xs font-semibold tabular-nums text-rp-text">
+                    {isListening && (
+                      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rp-brand" />
+                    )}
+                    <span>{formatTimer(durationSeconds)}</span>
                   </div>
                 </div>
+              )}
 
-                <Button
-                  type="button"
-                  variant={isListening ? 'danger' : 'primary'}
-                  onClick={handleToggleListening}
-                  disabled={(loading && !isListening) || (!isListening && (!/[぀-ヿ㐀-鿿]/u.test(practiceText) || practiceText.length > 500))}
-                  loading={loading && !isListening}
-                  aria-pressed={isListening}
-                  icon={isListening ? Square : Mic}
-                >
-                  {isListening ? tr('Dừng nói') : loading ? tr('Đang xử lý…') : tr('Bắt đầu nói')}
-                </Button>
+              <div id={statusId} role="status" className="mt-4 max-w-md space-y-1.5">
+                <p className="text-base font-bold text-rp-text">{statusHeadline}</p>
+                {!isListening && !audioFile && recognitionStatus === 'idle' && (
+                  <p className="text-xs leading-5 text-rp-text-2">
+                    {tr('Nói tiếng Nhật tự nhiên (tối đa 30 giây). Hệ thống sẽ tự động nhận diện nội dung và hiển thị Romaji.')}
+                  </p>
+                )}
               </div>
             </div>
 
-            <div className="space-y-4 px-5 py-5 sm:px-6">
-              {audioPreviewUrl && (
-                <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3">
-                  <p className="mb-1.5 text-xs font-medium text-rp-text-muted">{tr('Nghe lại bản thu âm')}</p>
-                  <audio controls src={audioPreviewUrl} className="h-9 w-full" />
-                  <Button as="a" href={audioPreviewUrl} download="rikipath-speaking.wav" variant="secondary" size="sm" icon={Download} className="mt-3">
-                    {tr('Tải bản ghi WAV')}
-                  </Button>
-                </div>
-              )}
+            {/* 2. Audio Playback & Download (available after recording completes) */}
+            {audioPreviewUrl && !isListening && (
+              <div className="mt-6">
+                <SpeakingAudioPlayer
+                  key={audioPreviewUrl}
+                  audioUrl={audioPreviewUrl}
+                  fallbackDuration={durationSeconds}
+                  downloadFileName="rikipath-speaking.wav"
+                />
+              </div>
+            )}
 
-              <div>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-rp-text">{tr('Bản chép lời từ AWS')}</h3>
-                  {audioFile && (
-                    <Button type="button" variant="secondary" size="sm" onClick={transcribeRecording} disabled={transcriptionLoading || loading} loading={transcriptionLoading}>
-                      {transcriptionLoading ? tr('AWS đang nhận dạng…') : tr('Chuyển bản ghi thành chữ')}
-                    </Button>
+            {/* 3. Automatic Speech Recognition Output + Romaji */}
+            {showRecognitionBox && (
+              <div className="mt-6 border-t border-rp-line pt-5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-rp-text">
+                    {tr('Nội dung nhận diện từ giọng nói')}
+                  </h2>
+                  {recognitionBadge && (
+                    <Badge tone={recognitionBadge.tone} size="sm" icon={false}>
+                      {recognitionBadge.label}
+                    </Badge>
                   )}
                 </div>
-                <div aria-live="polite" className="min-h-[84px] rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3">
-                  {transcript ? (
-                    <p lang="ja" className="whitespace-pre-wrap break-words font-['Noto_Sans_JP',sans-serif] text-lg leading-8 text-rp-text">{transcript}</p>
+
+                <div
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="min-h-[92px] rounded-rp-card border border-rp-line bg-rp-bg-2 px-4 py-3.5"
+                >
+                  {recognitionStatus === 'transcribing' ? (
+                    <div className="flex items-center gap-2.5 py-1 text-sm text-rp-text-2">
+                      <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-rp-brand" />
+                      <span>{tr('Đang nhận diện nội dung từ bản thu âm…')}</span>
+                    </div>
+                  ) : recognitionStatus === 'recognized' && hasRecognizedJapanese ? (
+                    <div>
+                      <p
+                        lang="ja"
+                        className="whitespace-pre-wrap break-words font-['Noto_Sans_JP',sans-serif] text-[17px] leading-8 text-rp-text"
+                      >
+                        {recognizedJapanese}
+                      </p>
+
+                      <div className="mt-3 border-t border-rp-line pt-2.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-rp-text-muted">
+                          Romaji
+                        </p>
+                        <p lang="ja-Latn" className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-rp-brand-strong">
+                          {romajiState.source !== recognizedJapanese || romajiState.loading
+                            ? tr('Đang chuyển sang Romaji…')
+                            : romajiState.error
+                              ? tr('Chưa tạo được phiên âm Romaji.')
+                              : romajiState.text || '—'}
+                        </p>
+                      </div>
+                    </div>
+                  ) : recognitionStatus === 'failed' ? (
+                    <div className="space-y-2">
+                      <p className="text-sm font-semibold text-rp-warning">
+                        {tr('Chưa nhận diện được nội dung giọng nói')}
+                      </p>
+                      <p className="text-xs leading-5 text-rp-text-2">
+                        {transcriptionErrorDetail ||
+                          tr('Hãy nói rõ hơn bằng tiếng Nhật ở nơi yên tĩnh rồi ghi âm lại.')}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {isTranscriptionQuotaError ? (
+                          <Link
+                            to="/plans/"
+                            state={plansLocationState}
+                            className="rp-link text-xs font-semibold"
+                          >
+                            {tr('Mua gói ngay')}
+                          </Link>
+                        ) : (
+                          audioFile && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="xs"
+                              icon={RotateCcw}
+                              disabled={loading || isTranscribing || isGrading}
+                              onClick={transcribeRecording}
+                            >
+                              {tr('Thử nhận diện lại')}
+                            </Button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  ) : isListening && hasLiveText ? (
+                    <p
+                      lang="ja"
+                      className="whitespace-pre-wrap break-words font-['Noto_Sans_JP',sans-serif] text-[17px] leading-8 text-rp-text"
+                    >
+                      <span>{transcript}</span>
+                      {interimTranscript && (
+                        <span className="text-rp-brand-strong">
+                          {transcript ? ' ' : ''}
+                          {interimTranscript}
+                        </span>
+                      )}
+                      {!transcript && !interimTranscript && fullText}
+                    </p>
                   ) : (
                     <p className="text-xs leading-6 text-rp-text-muted">
-                      {audioFile ? tr('Bấm chuyển bản ghi thành chữ để so sánh với đoạn gốc và nghe lại chỗ cần sửa.') : tr('Bản chép lời sẽ có sau khi bạn thu âm và yêu cầu AWS nhận dạng.')}
+                      {tr('Đang lắng nghe…')}
                     </p>
                   )}
                 </div>
-                {transcriptionError && (
-                  <Banner tone="danger" className="mt-3">
-                    {typeof transcriptionError === 'string' ? transcriptionError : formatApiError(transcriptionError, tr('AWS chưa nhận dạng được bản ghi.'))}
-                  </Banner>
-                )}
               </div>
+            )}
 
-              {errorMessage && (
+            {/* 4. Microphone / Recording Error Banner */}
+            {errorMessage && (
+              <div className="mt-5">
                 <Banner
                   tone="danger"
                   actions={
-                    isQuotaError ? (
+                    isErrorQuota ? (
                       <Link
                         to="/plans/"
-                        state={{ from: { pathname }, requiredFeatureLabel: tr('Luyện nói AI') }}
+                        state={plansLocationState}
                         className="rp-link text-xs font-semibold"
                       >
                         {tr('Mua gói ngay')}
@@ -358,49 +519,129 @@ export default function SpeakingPracticePage() {
                 >
                   {errorMessage}
                 </Banner>
-              )}
+              </div>
+            )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rp-line pt-4">
-                <p className="max-w-md text-xs leading-5 text-rp-text-muted">
-                  {tr('Nội dung nhận dạng có thể khác nhẹ lời nói thực tế; AI đánh giá dựa trên bản ghi và câu mẫu.')}
-                </p>
-
-                <ControlGroup>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    onClick={resetTranscript}
-                    disabled={loading || isListening || transcriptionLoading || (!audioFile && !grading)}
-                    icon={RotateCcw}
-                  >
-                    {tr('Xóa và luyện lại')}
-                  </Button>
-
-                  {audioFile && !grading && (
+            {/* 5. Compact Centered Action Buttons & AI Credit Notice */}
+            {audioFile && !isListening && (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-rp-line pt-5">
+                {!grading ? (
+                  <>
                     <Button
                       type="button"
                       variant="primary"
                       size="md"
-                      disabled={loading || isListening || !/[぀-ヿ㐀-鿿]/u.test(practiceText)}
-                      onClick={() => gradeRecording(practiceText, lesson.level)}
+                      icon={Sparkles}
+                      disabled={!canRequestEvaluation}
+                      onClick={handleRequestEvaluation}
                     >
-                      {loading ? tr('Đang chấm…') : trf('Chấm bài nói · {0} lượt AI', { 0: speakingCost })}
+                      {trf('Nhận đánh giá AI · {0} lượt AI', { 0: speakingCost })}
                     </Button>
-                  )}
-                </ControlGroup>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      icon={RotateCcw}
+                      disabled={loading || isTranscribing || isGrading}
+                      onClick={handleRecordAgain}
+                    >
+                      {tr('Ghi âm lại')}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      icon={RotateCcw}
+                      disabled={loading || isTranscribing || isGrading}
+                      onClick={handleRecordAgain}
+                    >
+                      {tr('Ghi âm lại lượt mới')}
+                    </Button>
+                    {submissionId && (
+                      <Button
+                        as={Link}
+                        to={`/ai-scoring/?submissionId=${submissionId}`}
+                        variant="secondary"
+                        size="md"
+                      >
+                        {tr('Xem trong lịch sử')}
+                      </Button>
+                    )}
+                  </>
+                )}
               </div>
-            </div>
+            )}
+
+            <p className="mt-5 flex items-center justify-center gap-1.5 border-t border-rp-line pt-4 text-center text-xs text-rp-text-2">
+              <Ticket aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
+              <span>
+                {trf('Ghi âm và nhận diện giọng nói miễn phí. Sử dụng Đánh giá AI sẽ trừ {0} lượt AI mỗi lần chấm.', {
+                  0: speakingCost,
+                })}
+              </span>
+            </p>
           </Card>
 
-          <GradingFeedback grading={grading} skill={tr('nói')} />
-          <PronunciationFeedback assessment={grading?.pronunciation} audioFeedback={grading?.speakingAudioFeedback} />
-          {submissionId && (
-            <Link to={`/ai-scoring/?submissionId=${submissionId}`} className="rp-link text-sm font-semibold">
-              Xem bài đã lưu và nghe lại bản thu →
-            </Link>
+          {grading && (
+            <div ref={feedbackRef} className="space-y-5">
+              <PronunciationFeedback
+                assessment={grading?.pronunciation}
+                audioFeedback={grading?.speakingAudioFeedback}
+              />
+              <GradingFeedback grading={grading} skill={tr('luyện nói')} />
+            </div>
           )}
         </div>
+
+        {/* Riki AI Mascot Analyzing Modal */}
+        <SpeakingAiGradingModal
+          open={isGrading || gradingPhase === 'failed'}
+          phase={isGrading ? 'running' : gradingPhase}
+          error={gradingError}
+          isQuotaError={isGradingQuotaError}
+          creditsPreserved={creditsPreserved}
+          plansState={plansLocationState}
+          onRetry={handleRequestEvaluation}
+          onClose={dismissGradingModal}
+        />
+
+        {/* Guide Modal (fixed header & footer, scrollable body) */}
+        <Modal
+          open={guideOpen}
+          onClose={() => setGuideOpen(false)}
+          size="md"
+          variant="info"
+          title={tr('Hướng dẫn luyện nói tiếng Nhật')}
+          footer={
+            <Button variant="primary" size="md" onClick={() => setGuideOpen(false)}>
+              {tr('Đã hiểu')}
+            </Button>
+          }
+        >
+          <div className="space-y-4 text-sm leading-6 text-rp-text-2">
+            <div>
+              <h3 className="font-semibold text-rp-text">{tr('Quy trình luyện nói với Riki AI')}</h3>
+              <ol className="mt-2 list-decimal space-y-2 pl-5">
+                <li>{tr('Nhấn nút micro ở trung tâm và nói tiếng Nhật tự nhiên (tối đa 30 giây).')}</li>
+                <li>{tr('Sau khi dừng ghi âm, hệ thống tự động nhận diện lời nói tiếng Nhật và hiển thị Romaji tương ứng.')}</li>
+                <li>{tr('Nghe lại bản thu âm đã lọc tạp âm, tải về hoặc nhấn “Ghi âm lại” hoàn toàn miễn phí.')}</li>
+                <li>{tr('Khi nội dung nhận diện đã chính xác, nhấn “Nhận đánh giá AI” để xem điểm phát âm, lỗi sai và gợi ý cải thiện.')}</li>
+              </ol>
+            </div>
+
+            <div className="rounded-rp-card border border-rp-line bg-rp-bg-2 p-3.5 text-xs leading-5 text-rp-text-muted">
+              <p className="font-semibold text-rp-text">{tr('Lưu ý minh bạch khi đánh giá')}</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                <li>{tr('Hệ thống chỉ hiển thị văn bản thực tế nhận diện được từ giọng nói của bạn; không tạo sẵn câu mẫu.')}</li>
+                <li>{tr('AI đánh giá phát âm và diễn đạt dựa trực tiếp trên bản thu âm cùng nội dung vừa nhận diện.')}</li>
+                <li>{tr('Ghi âm, nhận diện giọng nói và nghe lại không tốn lượt; lượt AI chỉ tính khi trả về đánh giá hợp lệ.')}</li>
+              </ul>
+            </div>
+          </div>
+        </Modal>
       </PageContainer>
     </LearnerShell>
   );

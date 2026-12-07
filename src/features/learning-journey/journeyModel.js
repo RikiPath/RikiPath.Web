@@ -58,6 +58,11 @@ export function stageKey(stage) {
   return String(stage?.stageId ?? stage?.title ?? '');
 }
 
+/** A stage check counts once it is submitted at any score (`isCompleted`); `isPassed` only describes mastery. */
+export function isCheckpointDone(checkpoint) {
+  return Boolean(checkpoint?.isCompleted || checkpoint?.isPassed);
+}
+
 export function resolveStageState(stage) {
   const lessons = Array.isArray(stage?.lessons) ? stage.lessons : [];
   const status = String(stage?.status ?? '').trim();
@@ -66,7 +71,7 @@ export function resolveStageState(stage) {
   if (status === 'NeedsReview') return STAGE_STATE.NEEDS_REVIEW;
   if (lessons.length > 0 && lessons.every((lesson) => lesson.isLocked)) return STAGE_STATE.LOCKED;
   if (status === 'InProgress') return STAGE_STATE.IN_PROGRESS;
-  if (!status && progress.isCompleted && (!stage?.groupQuiz || stage.groupQuiz.isPassed)) return STAGE_STATE.COMPLETED;
+  if (!status && progress.isCompleted && (!stage?.groupQuiz || isCheckpointDone(stage.groupQuiz))) return STAGE_STATE.COMPLETED;
   if (!status && lessons.some((lesson) => lesson.isStudied || lesson.isCompleted)) return STAGE_STATE.IN_PROGRESS;
   return STAGE_STATE.READY;
 }
@@ -132,7 +137,7 @@ export function findNextLessonInStage(stage, lessonId) {
 
 /**
  * Explanation for a lesson the Backend reported as locked. The roadmap is strictly sequential on the server
- * (a step opens when every earlier lesson is completed and every earlier stage check is passed), so the
+ * (a step opens when every earlier lesson and stage check is completed, at any score), so the
  * explanation names the first earlier step that is still open — the prerequisite only when it is the blocker.
  * Never decides the lock itself.
  */
@@ -155,8 +160,8 @@ export function lessonLockReason(stages, lesson) {
       if (!item.isCompleted) return { template: 'Hoàn thành bài “{0}” để mở bài này.', value: item.title };
     }
     for (const checkpoint of [stage.groupQuiz, stage.stageAssessment]) {
-      if (checkpoint && checkpoint.questionCount > 0 && !checkpoint.isPassed) {
-        return { template: 'Vượt qua “{0}” để mở bài này.', value: checkpoint.title };
+      if (checkpoint && checkpoint.questionCount > 0 && !isCheckpointDone(checkpoint)) {
+        return { template: 'Hoàn thành “{0}” để mở bài này.', value: checkpoint.title };
       }
     }
   }
@@ -182,7 +187,7 @@ export function journeyOverview(roadmap) {
 
 /**
  * The single next step for "Tiếp tục học": the Backend's checkpoint recommendation (nextActionType) first,
- * then the recommended lesson, then any unlocked checkpoint that is not passed yet.
+ * then the recommended lesson, then any unlocked checkpoint that is not completed yet.
  */
 export function resolveNextStep(roadmap, overview) {
   const stages = overview?.stages ?? [];
@@ -219,7 +224,7 @@ export function resolveNextStep(roadmap, overview) {
   }
 
   for (const stage of stages) {
-    const open = stageCheckpoints(stage).find((cp) => cp.isUnlocked !== false && !cp.isPassed);
+    const open = stageCheckpoints(stage).find((cp) => cp.isUnlocked !== false && !isCheckpointDone(cp));
     if (open) return checkpointStep(stage, open);
   }
   return null;
@@ -227,9 +232,12 @@ export function resolveNextStep(roadmap, overview) {
 
 // ── Discovery catalog (LessonProgress catalog) ────────────────────────────────────────────────────
 
-/** A catalog lesson counts as cleared exactly like Backend `LessonPracticeProgress` (passed QuickCheck, or studied when no QuickCheck). */
+/**
+ * A catalog lesson counts as completed exactly like Backend `LessonPracticeProgress`: its QuickCheck was submitted
+ * at any score, or it was studied when it has no QuickCheck. The score never locks the next lesson.
+ */
 export function isCatalogLessonCleared(lesson) {
-  return Boolean(lesson?.practicePassed || (lesson?.isCompleted && !lesson?.hasPracticeExercise));
+  return Boolean(lesson?.practiceAttempted || lesson?.practicePassed || (lesson?.isCompleted && !lesson?.hasPracticeExercise));
 }
 
 /**
@@ -253,7 +261,7 @@ export function catalogLessonState(lesson, practiceLocked) {
   if (lesson?.isCompleted && lesson?.hasPracticeExercise) {
     return practiceLocked
       ? { code: 'practice_locked', label: 'Đã học · chờ mở luyện tập', tone: 'neutral' }
-      : { code: 'pending_quiz', label: 'Chờ kiểm tra nhanh', tone: 'brand' };
+      : { code: 'pending_quiz', label: 'Đang học', tone: 'brand' };
   }
   if (Number(lesson?.progressPercent) > 0) return { code: 'in_progress', label: 'Đang học', tone: 'brand' };
   return { code: 'new', label: 'Chưa học', tone: 'neutral' };
@@ -276,7 +284,7 @@ export function toJourneyStageView(stage) {
     unit: 'lesson',
     state: resolveStageState(stage),
     minutes: stageMinutes(stage),
-    checkpoint: checkpoints.length > 0 ? { passed: checkpoints.every((cp) => cp.isPassed) } : null,
+    checkpoint: checkpoints.length > 0 ? { passed: checkpoints.every(isCheckpointDone) } : null,
     to: stageDetailPath(stageKey(stage)),
   };
 }
