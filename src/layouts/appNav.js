@@ -83,6 +83,7 @@ export const ROLE_NAV = {
               { to: '/mentors', label: 'Tìm Giáo viên', icon: UsersRound, tone: 'mentor', prefix: true },
             ],
           },
+          { to: '/learning-topics', label: 'Học theo chủ đề', icon: BookOpenText, tone: 'lesson', prefix: true },
         ],
       },
       {
