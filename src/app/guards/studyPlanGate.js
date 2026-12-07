@@ -23,6 +23,22 @@ const FEATURE_CATALOG = {
     featureLabel: 'Luyện đọc hiểu',
     description: 'Đoạn văn đọc hiểu JLPT theo cấp độ và câu hỏi luyện tập.',
   },
+  '/riki/essay': {
+    featureLabel: 'Luyện viết',
+    description: 'Soạn bài viết tiếng Nhật, quét chữ viết tay và nhận chấm điểm, sửa lỗi chi tiết bằng AI.',
+  },
+  '/sentence-studio': {
+    featureLabel: 'Luyện viết câu',
+    description: 'Viết câu, đoạn văn tiếng Nhật và nhận góp ý ngữ pháp chi tiết bằng AI.',
+  },
+  '/speech': {
+    featureLabel: 'Luyện nói',
+    description: 'Ghi âm tiếng Nhật, nhận diện giọng nói tự động và chấm phát âm, ngữ điệu bằng AI.',
+  },
+  '/riki/speaking': {
+    featureLabel: 'Luyện nói',
+    description: 'Ghi âm tiếng Nhật, nhận diện giọng nói tự động và chấm phát âm, ngữ điệu bằng AI.',
+  },
 };
 
 export function normalizeGuardPath(pathname = '/') {

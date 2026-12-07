@@ -3,17 +3,23 @@ import { getCertificateTypes, getLevelsByCertificate } from '@/features/learning
 
 export async function getPracticeLevelId(levelCode) {
   if (!levelCode) {
-    const { result: profile } = await api.get('/UserProfile/me');
-    if (!profile?.targetJlptLevelId) throw new Error('Hãy chọn mục tiêu JLPT trước khi chấm bài.');
-    return profile.targetJlptLevelId;
+    try {
+      const { result: profile } = await api.get('/UserProfile/me');
+      return profile?.targetJlptLevelId || profile?.currentStudyLevelId || null;
+    } catch {
+      return null;
+    }
   }
 
-  const types = await getCertificateTypes();
-  const jlpt = types.find(type => type.name?.trim().toUpperCase() === 'JLPT');
-  const levels = jlpt ? await getLevelsByCertificate(jlpt.id) : [];
-  const level = levels.find(item => item.code?.trim().toUpperCase() === levelCode);
-  if (!level) throw new Error('Cấp độ ' + levelCode + ' chưa khả dụng để chấm bài.');
-  return level.id;
+  try {
+    const types = await getCertificateTypes();
+    const jlpt = types.find(type => type.name?.trim().toUpperCase() === 'JLPT');
+    const levels = jlpt ? await getLevelsByCertificate(jlpt.id) : [];
+    const level = levels.find(item => item.code?.trim().toUpperCase() === levelCode);
+    return level?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function gradeSpeaking(audioFile, certificateLevelId, topic, referenceText) {

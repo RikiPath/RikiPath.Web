@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpenText, Check, Image as ImageIcon, Maximize2, PanelLeftOpen, Plus, ScanText, Ticket } from 'lucide-react';
+import { BookOpenText, Check, Image as ImageIcon, Maximize2, PanelLeftOpen, PenLine, Plus, ScanText, Ticket } from 'lucide-react';
 
 import { api } from '@/api/client.js';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
@@ -23,6 +23,7 @@ import Icon from '@/components/ui/Icon.jsx';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
 import { confirmAction, notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { useStudyUnlock } from '@/features/entitlements/studyUnlock.js';
 import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import { getPracticeLevelId } from '@/features/practice/api/practiceGradingApi.js';
 import GradingFeedback from '@/features/practice/components/GradingFeedback.jsx';
@@ -87,9 +88,8 @@ export default function LearnerEssayPage() {
   const [scanDrawerOpen, setScanDrawerOpen] = useState(false);
 
   const studyAccess = useStudyAccess();
+  const unlock = useStudyUnlock();
   const subscription = studyAccess.data;
-  // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
-  const temporaryAiAccess = studyAccess.featureByCode?.AI_WRITING?.accessSource === 'TEST_FREE';
   const writingQuotaInfo = resolveFeatureAiQuota(subscription, 'AI_WRITING', 'writing');
   const writingQuota = writingQuotaInfo ? writingQuotaInfo.remaining : null;
   const writingCost = writingQuotaInfo ? writingQuotaInfo.cost : 1;
@@ -263,18 +263,23 @@ export default function LearnerEssayPage() {
       const needsUpgrade = QUOTA_ERROR_CODES.has(code) || err?.status === 403;
       setGradeQuotaError(needsUpgrade);
       setError(formatApiError(err, tr('Không thể nhận dạng văn bản.')));
-      notify.apiError(err, tr('Không thể nhận dạng văn bản từ ảnh'), {
-        key: toastKey,
-        replace: true,
-        ...(needsUpgrade
-          ? {
-              action: {
-                label: tr('Mua gói ngay'),
-                onClick: () => navigate('/plans/', { state: { from: { pathname }, requiredFeatureLabel: tr('Nhận dạng chữ viết tay') } }),
-              },
-            }
-          : {}),
-      });
+      if (needsUpgrade && unlock?.requestUnlock) {
+        notify.dismiss(toastKey);
+        unlock.requestUnlock('/riki/essay', 'Luyện viết', PenLine);
+      } else {
+        notify.apiError(err, tr('Không thể nhận dạng văn bản từ ảnh'), {
+          key: toastKey,
+          replace: true,
+          ...(needsUpgrade
+            ? {
+                action: {
+                  label: tr('Mua gói ngay'),
+                  onClick: () => navigate('/plans/', { state: { from: { pathname }, requiredFeatureLabel: tr('Nhận dạng chữ viết tay') } }),
+                },
+              }
+            : {}),
+        });
+      }
     } finally {
       setOperation('');
       await queryClient.invalidateQueries({ queryKey: ['study-subscription'] });
@@ -283,6 +288,10 @@ export default function LearnerEssayPage() {
 
   async function gradeEssay() {
     if (!text.trim() || operation) return;
+    if (writingQuota === 0 && unlock?.requestUnlock) {
+      unlock.requestUnlock('/riki/essay', 'Luyện viết', PenLine);
+      return;
+    }
     setOperation('grade');
     clearMessages();
     setGrade(null);
@@ -293,7 +302,7 @@ export default function LearnerEssayPage() {
       const { result } = await api.post('/PracticeSubmission/submit', {
         type: 'Writing',
         textContent: text,
-        certificateLevelId: levelId,
+        ...(levelId != null && Number(levelId) > 0 ? { certificateLevelId: levelId } : {}),
         gradeWithAi: true,
       });
       if (result?.grading) {
@@ -310,18 +319,24 @@ export default function LearnerEssayPage() {
       const needsUpgrade = QUOTA_ERROR_CODES.has(code) || err?.status === 403;
       setGradeQuotaError(needsUpgrade);
       setError(formatApiError(err, tr('Không chấm được bài viết.')));
-      notify.apiError(err, tr('Không chấm được bài viết'), {
-        key: toastKey,
-        replace: true,
-        ...(needsUpgrade
-          ? {
-              action: {
-                label: tr('Mua gói ngay'),
-                onClick: () => navigate('/plans/', { state: { from: { pathname }, requiredFeatureLabel: tr('Luyện viết AI') } }),
-              },
-            }
-          : {}),
-      });
+      if (needsUpgrade && unlock?.requestUnlock) {
+        notify.dismiss(toastKey);
+        unlock.requestUnlock('/riki/essay', 'Luyện viết', PenLine);
+      } else {
+        notify.apiError(err, tr('Không chấm được bài viết'), {
+          key: toastKey,
+          replace: true,
+          ...(needsUpgrade
+            ? {
+                action: {
+                  label: tr('Mua gói ngay'),
+                  onClick: () => navigate('/plans/', { state: { from: { pathname }, requiredFeatureLabel: tr('Luyện viết AI') } }),
+                },
+              }
+            : {}),
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['study-subscription'] });
     } finally {
       setOperation('');
     }
@@ -409,7 +424,7 @@ export default function LearnerEssayPage() {
               <Button as={Link} to="/learning-topics/?practice=writing" variant="secondary" size="md" icon={BookOpenText}>
                 {tr('Tìm bài theo chủ đề')}
               </Button>
-              {!temporaryAiAccess && writingQuota !== null && (
+              {writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI còn lại: {0}', { 0: writingQuota })}
                 </CounterPill>
@@ -447,7 +462,7 @@ export default function LearnerEssayPage() {
           }
         />
 
-        {!temporaryAiAccess && writingQuota === 0 && (
+        {writingQuota === 0 && (
           <Banner
             tone="warning"
             className="mb-4"
