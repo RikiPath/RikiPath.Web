@@ -59,25 +59,23 @@ export function formatSkillProfileItem(item) {
 
 export function formatLessonCompletionState(lesson, requiresPlan = false) {
   if (lesson?.isLocked) {
-    return { code: 'LOCKED', label: 'Chờ đạt bài trước', tone: 'neutral' };
+    return { code: 'LOCKED', label: 'Chờ hoàn thành bài trước', tone: 'neutral' };
   }
   if (requiresPlan) {
     return { code: 'PLAN_REQUIRED', label: 'Cần gói tự học', tone: 'warning' };
   }
   const state = String(lesson?.completionState ?? '').trim();
+  // Completion is separate from mastery: "Cần ôn lại" (needsReview) is advisory and never replaces "Đã hoàn thành".
   if (lesson?.isCompleted || state === 'Completed') {
-    return { code: 'COMPLETED', label: 'Đã hoàn thành', tone: 'success' };
-  }
-  if (state === 'NeedsReview') {
-    return { code: 'NEEDS_REVIEW', label: 'Cần ôn lại', tone: 'warning' };
+    return { code: 'COMPLETED', label: 'Đã hoàn thành', tone: 'success', needsReview: Boolean(lesson?.needsReview) };
   }
   if (state === 'StudiedPendingQuiz' || (lesson?.isStudied && lesson?.hasPracticeExercise)) {
-    return { code: 'STUDIED_PENDING_QUIZ', label: 'Chờ đạt kiểm tra nhanh', tone: 'brand' };
+    return { code: 'STUDIED_PENDING_QUIZ', label: 'Đang học', tone: 'brand' };
   }
-  if (lesson?.isStudied && !lesson?.hasPracticeExercise) {
-    return { code: 'STUDIED', label: 'Đã xem nội dung', tone: 'brand' };
+  if (lesson?.isStudied || state === 'Viewed' || state === 'Studied' || Number(lesson?.progressPercent) > 0) {
+    return { code: 'STUDIED', label: 'Đang học', tone: 'brand' };
   }
-  return { code: 'READY', label: 'Sẵn sàng', tone: 'brand' };
+  return { code: 'READY', label: 'Chưa học', tone: 'neutral' };
 }
 
 export function formatCheckpointScopeLabel(scope) {

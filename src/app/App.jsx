@@ -37,6 +37,7 @@ const PAGES = {
   Dashboard: page(() => import('@/pages/learner/Dashboard.jsx')),
   RoadmapJLPT: page(() => import('@/pages/learner/RoadmapJLPT.jsx')),
   RoadmapStageDetail: page(() => import('@/pages/learner/RoadmapStageDetail.jsx')),
+  RoadmapCheckpointPage: page(() => import('@/pages/learner/RoadmapCheckpointPage.jsx')),
   PlacementTest: page(() => import('@/pages/learner/PlacementTest.jsx')),
   PlacementExam: page(() => import('@/pages/learner/PlacementExam.jsx')),
   PlacementResult: page(() => import('@/pages/learner/PlacementResult.jsx')),

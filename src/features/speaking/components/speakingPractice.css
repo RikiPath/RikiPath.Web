@@ -1,0 +1,146 @@
+/* Speaking Practice — Circular Sakura mic stage & audio scrubber styles.
+ * Uses only CSS design tokens (--color-rp-*) and GPU-only transform/opacity keyframes
+ * with full prefers-reduced-motion support (docs/standards/INTERACTION_AND_MOTION.md). */
+
+.rp-mic-stage {
+  position: relative;
+  display: inline-flex;
+  width: 128px;
+  height: 128px;
+  align-items: center;
+  justify-content: center;
+}
+
+.rp-mic-halo {
+  position: absolute;
+  inset: 8px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    var(--color-rp-brand-soft) 0%,
+    var(--color-rp-brand-tint) 55%,
+    transparent 74%
+  );
+  opacity: 0.7;
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+
+.rp-mic-stage[data-recording='true'] .rp-mic-halo {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.rp-mic-ripple {
+  position: absolute;
+  inset: 22px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-rp-brand-border);
+  background: radial-gradient(circle, var(--color-rp-brand-soft) 0%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rp-mic-stage[data-recording='true'] .rp-mic-ripple {
+  animation: rp-mic-ripple-expand 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.rp-mic-stage[data-recording='true'] .rp-mic-ripple--delayed {
+  animation: rp-mic-ripple-expand 1.9s cubic-bezier(0.22, 1, 0.36, 1) 0.95s infinite;
+}
+
+.rp-mic-button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: 84px;
+  height: 84px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background-color: var(--color-rp-brand);
+  box-shadow: 0 10px 26px -6px color-mix(in srgb, var(--color-rp-brand) 48%, transparent);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.rp-mic-button:hover:not(:disabled) {
+  background-color: var(--color-rp-brand-pressed);
+  transform: translateY(-1px) scale(1.03);
+}
+
+.rp-mic-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.rp-mic-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.rp-mic-button[data-recording='true'] {
+  background-color: var(--color-rp-brand-pressed);
+  box-shadow: 0 12px 30px -4px color-mix(in srgb, var(--color-rp-brand) 60%, transparent);
+}
+
+@keyframes rp-mic-ripple-expand {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.78;
+  }
+  75% {
+    opacity: 0.16;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+.rp-audio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  cursor: pointer;
+  outline: none;
+}
+
+.rp-audio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-rp-brand);
+  border: 2px solid var(--color-rp-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  transition: transform 150ms ease;
+}
+
+.rp-audio-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.rp-audio-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-rp-brand);
+  border: 2px solid var(--color-rp-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-mic-stage[data-recording='true'] .rp-mic-ripple,
+  .rp-mic-stage[data-recording='true'] .rp-mic-ripple--delayed {
+    animation: none !important;
+  }
+  .rp-mic-halo,
+  .rp-mic-button {
+    transition: none !important;
+  }
+}

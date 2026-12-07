@@ -29,7 +29,6 @@ export const extraJa = {
   'Thao tác': '操作',
   'Không có từ khớp bộ lọc.': '条件に合う単語はありません。',
   'Bỏ chọn': '選択を解除',
-  'Cần ôn': '要復習',
   'Đang ôn': '復習中',
   'Nhớ sâu': '定着',
   'Mới lưu': '新しく保存',

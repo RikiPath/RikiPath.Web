@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
@@ -7,7 +6,6 @@ import {
   BackButton, Banner, Button, Card, ContextualErrorState, EmptyState, SakuraLoader,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
-import RoadmapCheckpointModal from '@/features/learning-path/components/RoadmapCheckpointModal.jsx';
 import { RoadmapSetupState } from '@/features/learning-path/components/RoadmapSetupState.jsx';
 import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import { useJourneyRoadmap } from '@/features/learning-journey/useJourneyRoadmap.js';
@@ -23,9 +21,8 @@ import {
   stageDisplayTitle,
   stageProgress,
 } from '@/features/learning-journey/journeyModel.js';
-import { lessonPlayerPath, stageDetailPath } from '@/features/learning-journey/lessonNavigation.js';
+import { checkpointPagePath, lessonPlayerPath, stageDetailPath } from '@/features/learning-journey/lessonNavigation.js';
 import LessonTimeline from '@/features/learning-journey/components/LessonTimeline.jsx';
-import RoadmapMilestoneDialog from '@/features/learning-journey/components/RoadmapMilestoneDialog.jsx';
 import {
   StageDetailLayout,
   StageHeaderCard,
@@ -40,13 +37,11 @@ export default function RoadmapStageDetail() {
   const { tr, trf } = useLocale();
   const { stageId: rawStageId } = useParams();
   const stageId = decodeURIComponent(rawStageId ?? '');
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const roadmapAccess = useLearningPathAccess();
   const journey = useJourneyRoadmap({ enabled: !roadmapAccess.isPending && roadmapAccess.standardRoadmapEligible });
-  const { roadmapQuery, roadmap, overview, requiresPlan, subscriptionQuery, refresh, errorCode, isPreview } = journey;
-  const [activeCheckpoint, setActiveCheckpoint] = useState(null);
-  const [milestone, setMilestone] = useState(null);
+  const { roadmapQuery, roadmap, overview, requiresPlan, subscriptionQuery, errorCode, isPreview } = journey;
 
   const stages = overview.stages;
   const stage = findStageByKey(stages, stageId);
@@ -56,28 +51,17 @@ export default function RoadmapStageDetail() {
   const checkpoints = stageCheckpoints(stage);
   const requestedCheckpoint = searchParams.get('checkpoint');
 
-  // Deep link from "Tiếp tục học" (?checkpoint=ID) opens the recommended checkpoint when the Backend reports it unlocked.
-  const [dismissedDeepLink, setDismissedDeepLink] = useState(null);
-  const deepLinked = requestedCheckpoint && requestedCheckpoint !== dismissedDeepLink && !requiresPlan
-    ? checkpoints.find((cp) => String(checkpointId(cp)) === requestedCheckpoint && cp.isUnlocked !== false) ?? null
-    : null;
-  const shownCheckpoint = activeCheckpoint ?? deepLinked;
-  const closeCheckpoint = () => {
-    setActiveCheckpoint(null);
-    if (requestedCheckpoint) {
-      setDismissedDeepLink(requestedCheckpoint);
-      const next = new URLSearchParams(searchParams);
-      next.delete('checkpoint');
-      setSearchParams(next, { replace: true });
-    }
-  };
+  // Old links (?checkpoint=ID) now land on the checkpoint's own page.
+  const legacyCheckpointHref = requestedCheckpoint ? checkpointPagePath(stageId, requestedCheckpoint) : null;
+  const openCheckpoint = (checkpoint) => navigate(checkpointPagePath(stageId, checkpointId(checkpoint)));
 
   const breadcrumb = tr('Chi tiết chặng');
   const backLink = (
-    <BackButton fallbackTo="/roadmap/" label="Về lộ trình của tôi" restoreListKey="/roadmap" variant="ghost" />
+    <BackButton fallbackTo="/roadmap/" label="Về lộ trình của tôi" restoreListKey="/roadmap" variant="link" />
   );
 
   let body;
+  if (legacyCheckpointHref) return <Navigate to={legacyCheckpointHref} replace />;
   if (isPreview) {
     body = <Card><p className="text-sm text-rp-text-muted">{tr('Lộ trình thích ứng theo năng lực hiển thị khi đăng nhập bằng tài khoản học viên.')}</p></Card>;
   } else if ((roadmapAccess.isPending && roadmapAccess.enabled) || (roadmapQuery.isPending && journey.enabled)) {
@@ -131,7 +115,7 @@ export default function RoadmapStageDetail() {
     const lockedCheckpoint = checkpoints.find((cp) => cp.isUnlocked === false);
     const buildLessonHref = (lesson, step) => lessonPlayerPath(lesson.lessonId, { from: 'roadmap', stageId: key, step });
 
-    const nextCheckpoint = checkpoints.find((cp) => cp.isUnlocked !== false && !cp.isPassed) ?? null;
+    const nextCheckpoint = checkpoints.find((cp) => cp.isUnlocked !== false && !cp.isCompleted && !cp.isPassed) ?? null;
     let nextStep;
     if (nextLesson) {
       nextStep = {
@@ -146,7 +130,7 @@ export default function RoadmapStageDetail() {
       nextStep = {
         message: tr('Bạn đã học xong các bài của chặng. Hãy làm bài kiểm tra cuối chặng.'),
         action: requiresPlan ? null : (
-          <Button variant="primary" size="md" className="w-full" onClick={() => setActiveCheckpoint(nextCheckpoint)}>
+          <Button variant="primary" size="md" className="w-full" onClick={() => openCheckpoint(nextCheckpoint)}>
             {tr('Làm bài kiểm tra')}
           </Button>
         ),
@@ -220,7 +204,7 @@ export default function RoadmapStageDetail() {
                   stages={stages}
                   requiresPlan={requiresPlan}
                   buildLessonHref={buildLessonHref}
-                  onOpenCheckpoint={setActiveCheckpoint}
+                  onOpenCheckpoint={openCheckpoint}
                 />
               )}
             </StageTimelineCard>
@@ -246,21 +230,6 @@ export default function RoadmapStageDetail() {
         {backLink}
         {body}
       </main>
-      <RoadmapCheckpointModal
-        open={Boolean(shownCheckpoint)}
-        checkpoint={shownCheckpoint}
-        onClose={closeCheckpoint}
-        onCompleted={async (data) => {
-          await refresh();
-          const progression = data?.progression;
-          // Stage / roadmap completion: close the attempt dialog first so two modals never stack.
-          if (progression && ['STAGE_COMPLETED', 'ROADMAP_COMPLETED', 'STAGE_CHECKPOINT_UNLOCKED'].includes(progression.milestone)) {
-            closeCheckpoint();
-            setMilestone({ progression, scorePercent: data.scorePercent, passingScorePercent: data.minimumPassingScorePercent });
-          }
-        }}
-      />
-      <RoadmapMilestoneDialog milestone={milestone} onClose={() => setMilestone(null)} />
     </LearnerShell>
   );
 }

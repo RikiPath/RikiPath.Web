@@ -13,8 +13,8 @@ const pct = (value) => `${Math.round(Number(value) || 0)}%`;
 
 /**
  * One dialog per roadmap milestone, driven only by the server's `progression` (computed after the attempt was
- * saved). Milestones are transitions (first pass), so a refresh, a refetch or a retake never shows them again.
- *   NOT_PASSED                → "Cùng củng cố kiến thức nhé!" (no celebration effects)
+ * saved). Milestones are transitions (first completed attempt, at any score), so a refresh, a refetch or a retake
+ * never shows them again. A low score never produces a failure dialog: completion is separate from mastery.
  *   LESSON_COMPLETED          → "Hoàn thành bài học!" (check reveal)
  *   STAGE_CHECKPOINT_UNLOCKED → "Sẵn sàng chinh phục chặng này!" (last lesson done + stage check opened, one popup)
  *   STAGE_COMPLETED           → "Chinh phục chặng N!" (Premium Unlock: next stage opens)
@@ -22,7 +22,7 @@ const pct = (value) => `${Math.round(Number(value) || 0)}%`;
  * Reuses the Learning Moments dialogs and the shared celebration gate (one modal at a time). When the server
  * names a Learning Moment for the same event, it is claimed here so the Dashboard does not replay it.
  */
-export default function RoadmapMilestoneDialog({ milestone, onClose, onReview, onRetry }) {
+export default function RoadmapMilestoneDialog({ milestone, onClose }) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const releaseRef = useRef(null);
@@ -52,31 +52,6 @@ export default function RoadmapMilestoneDialog({ milestone, onClose, onReview, o
   };
   const stageKeyValue = progression.stageId;
   const toRoadmap = () => go(stageKeyValue != null ? stageDetailPath(stageKeyValue) : '/roadmap/');
-
-  if (kind === 'NOT_PASSED') {
-    const chips = [
-      { label: trf('Điểm của bạn: {0}', { 0: pct(milestone.scorePercent) }), icon: ClipboardCheck },
-      milestone.passingScorePercent != null ? { label: trf('Cần đạt: {0}', { 0: pct(milestone.passingScorePercent) }), icon: Target } : null,
-    ].filter(Boolean);
-    return (
-      <CelebrationDialog
-        open
-        accent="amber"
-        visual="book"
-        animation="badge-pop"
-        eyebrow={tr('Kiểm tra nhanh')}
-        title={tr('Cùng củng cố kiến thức nhé!')}
-        description={tr('Bạn đã hoàn thành bài kiểm tra. Hãy ôn lại một số nội dung để sẵn sàng cho bài học tiếp theo.')}
-        chips={chips}
-        ctaLabel={tr('Ôn lại bài học')}
-        onCta={() => { close(); onReview?.(); }}
-        extraAction={onRetry ? { label: tr('Làm lại bài kiểm tra'), onClick: () => { close(); onRetry(); } } : null}
-        secondaryLabel={tr('Về lộ trình')}
-        onSecondary={toRoadmap}
-        onClose={close}
-      />
-    );
-  }
 
   if (kind === 'LESSON_COMPLETED') {
     const chips = [

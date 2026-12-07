@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Award,
   BookOpen,
   CalendarCheck2,
   CalendarOff,
@@ -13,7 +12,6 @@ import {
   Pencil,
   RefreshCw,
   Rocket,
-  SlidersHorizontal,
   Sprout,
   Target,
   Zap,
@@ -23,8 +21,6 @@ import {
   Badge,
   Banner,
   Button,
-  Checkbox,
-  CustomSelect,
   EmptyState,
   Input,
   SakuraLoader,
@@ -230,16 +226,8 @@ export function Step2LevelPanel({
   loadingLevels,
   levelsError,
   busy,
-  heldOptions,
-  targetCode,
-  comparisonLevel,
-  hasCertificate,
-  heldCode,
-  needsCertificateChoice,
   onSelectLevel,
   onRefetchLevels,
-  onToggleHasCertificate,
-  onSelectHeldCode,
 }) {
   const { tr, trf } = useLocale();
   const groupRef = useRef(null);
@@ -404,62 +392,6 @@ export function Step2LevelPanel({
         </div>
       )}
 
-      {heldOptions.length > 0 && (
-        <div className="rp-onboarding-reveal rounded-2xl border border-rp-line bg-rp-bg-2 p-4">
-          <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rp-brand-soft text-rp-brand-strong">
-              <Award className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <Checkbox
-                checked={hasCertificate}
-                disabled={busy}
-                onChange={(event) => onToggleHasCertificate(event.target.checked)}
-                label={
-                  targetCode === 'N4'
-                    ? tr('Bạn đã có chứng chỉ JLPT N5 chưa?')
-                    : tr('Bạn đã có chứng chỉ JLPT chưa?')
-                }
-              />
-
-              {hasCertificate && (
-                <div className="rp-onboarding-reveal space-y-1.5 pt-1">
-                  <label htmlFor="held-jlpt-cert-select" className="block text-[12px] font-semibold text-rp-text-2">
-                    {tr('Bạn đã có chứng chỉ nào? Chọn cấp cao nhất.')}
-                  </label>
-                  <CustomSelect
-                    id="held-jlpt-cert-select"
-                    value={heldCode}
-                    disabled={busy}
-                    invalid={needsCertificateChoice}
-                    onChange={(val) => onSelectHeldCode(val)}
-                    placeholder={tr('Chọn chứng chỉ')}
-                    options={[
-                      { value: '', label: tr('Chọn chứng chỉ') },
-                      ...heldOptions.map((code) => ({ value: code, label: `JLPT ${code}` })),
-                    ]}
-                  />
-                  {needsCertificateChoice && (
-                    <p className="text-[12px] font-medium text-rp-danger" role="alert">
-                      {tr('Vui lòng chọn chứng chỉ JLPT cao nhất bạn đã có.')}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <p className="text-[12px] leading-5 text-rp-text-muted">
-                {tr('Bài đánh giá')}
-                {heldCode ? tr(' rút gọn') : ''}{' '}
-                {tr('gồm câu hỏi')}{' '}
-                {comparisonLevel}{' '}
-                {tr('và')}{' '}
-                {targetCode}{' '}
-                {tr('cho cả bốn kỹ năng.')}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -476,19 +408,6 @@ export function Step3StudyPlanPanel({
 }) {
   const { tr } = useLocale();
   const groupRef = useRef(null);
-  const customInputRef = useRef(null);
-
-  const numericMin = Number(minutes);
-  const matchingPreset = STUDY_TIME_PRESETS.find((item) => item.minutes === numericMin);
-  const [customPanelOpen, setCustomPanelOpen] = useState(() => Boolean(minutes && !matchingPreset));
-
-  const showCustomInput = timeMode === 'fixed' && (customPanelOpen || !matchingPreset);
-
-  useEffect(() => {
-    if (customPanelOpen && timeMode === 'fixed') {
-      customInputRef.current?.focus();
-    }
-  }, [customPanelOpen, timeMode]);
 
   return (
     <div className="space-y-4">
@@ -529,7 +448,7 @@ export function Step3StudyPlanPanel({
             className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
           >
             {STUDY_TIME_PRESETS.map((preset, index) => {
-              const isSelected = !customPanelOpen && Number(minutes) === preset.minutes;
+              const isSelected = Number(minutes) === preset.minutes;
               const tone = PRESET_ICONS[preset.icon] || PRESET_ICONS.zap;
               const ToneIcon = tone.Icon;
 
@@ -540,24 +459,13 @@ export function Step3StudyPlanPanel({
                   role="radio"
                   aria-checked={isSelected}
                   disabled={busy}
-                  onClick={() => {
-                    setCustomPanelOpen(false);
-                    onChangeMinutes(preset.minutes);
-                  }}
+                  onClick={() => onChangeMinutes(preset.minutes)}
                   onKeyDown={(e) => {
-                    const totalCards = STUDY_TIME_PRESETS.length + 1;
                     handleRadioGroupKeyDown(
                       e,
-                      totalCards,
+                      STUDY_TIME_PRESETS.length,
                       index,
-                      (nextIdx) => {
-                        if (nextIdx < STUDY_TIME_PRESETS.length) {
-                          setCustomPanelOpen(false);
-                          onChangeMinutes(STUDY_TIME_PRESETS[nextIdx].minutes);
-                        } else {
-                          setCustomPanelOpen(true);
-                        }
-                      },
+                      (nextIdx) => onChangeMinutes(STUDY_TIME_PRESETS[nextIdx].minutes),
                       groupRef,
                     );
                   }}
@@ -609,94 +517,7 @@ export function Step3StudyPlanPanel({
               );
             })}
 
-            {/* Custom time option card */}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={showCustomInput}
-              disabled={busy}
-              onClick={() => setCustomPanelOpen(true)}
-              onKeyDown={(e) => {
-                const totalCards = STUDY_TIME_PRESETS.length + 1;
-                handleRadioGroupKeyDown(
-                  e,
-                  totalCards,
-                  STUDY_TIME_PRESETS.length,
-                  (nextIdx) => {
-                    if (nextIdx < STUDY_TIME_PRESETS.length) {
-                      setCustomPanelOpen(false);
-                      onChangeMinutes(STUDY_TIME_PRESETS[nextIdx].minutes);
-                    } else {
-                      setCustomPanelOpen(true);
-                    }
-                  },
-                  groupRef,
-                );
-              }}
-              className={cx(
-                'rp-focus flex flex-col justify-between rounded-2xl border p-3.5 text-left transition-all duration-200',
-                showCustomInput
-                  ? 'border-rp-brand bg-rp-brand-tint shadow-rp-xs'
-                  : 'border-rp-line bg-white hover:-translate-y-0.5 hover:border-rp-brand-border hover:bg-rp-brand-tint/40',
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rp-brand-soft text-rp-brand-strong">
-                  <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors',
-                    showCustomInput
-                      ? 'rp-onboarding-check-pop bg-rp-brand-pressed text-white'
-                      : 'border border-[#DCD1D6] bg-white',
-                  )}
-                >
-                  {showCustomInput && <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
-                </span>
-              </div>
-
-              <div className="mt-2.5">
-                <span className="text-[14px] font-bold text-rp-text">
-                  {tr('Tự nhập số phút')}
-                </span>
-                <p className="mt-1 text-[12px] leading-4 text-rp-text-muted">
-                  {tr('Từ 15 đến 480 phút/ngày')}
-                </p>
-              </div>
-            </button>
           </div>
-
-          {showCustomInput && (
-            <div className="rp-onboarding-reveal rounded-2xl border border-rp-brand-border/70 bg-rp-bg-2 p-4">
-              <label htmlFor="study-minutes" className="block text-[13px] font-semibold text-rp-text">
-                {tr('Số phút học mỗi ngày')}
-              </label>
-              <div className="mt-2 flex items-center gap-3">
-                <Input
-                  ref={customInputRef}
-                  id="study-minutes"
-                  type="number"
-                  min={15}
-                  max={480}
-                  step="1"
-                  icon={Clock}
-                  disabled={busy}
-                  invalid={Boolean(validationMessage)}
-                  value={minutes}
-                  onChange={(event) => onChangeMinutes(event.target.value)}
-                  className="max-w-[200px]"
-                />
-                <span className="text-sm font-medium text-rp-text-muted">
-                  {tr('phút/ngày')}
-                </span>
-              </div>
-              <p className="mt-2 text-[12px] text-rp-text-muted">
-                {tr('Tự nhập số phút bạn có thể học mỗi ngày, từ 15 đến 480 phút.')}
-              </p>
-            </div>
-          )}
         </div>
       ) : (
         <div className="rp-onboarding-reveal space-y-4">
@@ -730,48 +551,8 @@ export function Step3StudyPlanPanel({
             })}
           </div>
 
-          <div className="grid gap-3 rounded-2xl border border-rp-line bg-rp-bg-2 p-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="study-minutes" className="block text-[13px] font-semibold text-rp-text">
-                {tr('Từ (phút/ngày)')}
-              </label>
-              <Input
-                id="study-minutes"
-                type="number"
-                min={15}
-                max={480}
-                step="1"
-                icon={Clock}
-                disabled={busy}
-                invalid={Boolean(validationMessage)}
-                value={minutes}
-                onChange={(event) => onChangeMinutes(event.target.value)}
-                className="mt-2"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="study-minutes-max" className="block text-[13px] font-semibold text-rp-text">
-                {tr('Đến (phút/ngày)')}
-              </label>
-              <Input
-                id="study-minutes-max"
-                type="number"
-                min={15}
-                max={480}
-                step="1"
-                icon={Clock}
-                disabled={busy}
-                invalid={Boolean(validationMessage)}
-                value={maxMinutes}
-                onChange={(event) => onChangeMaxMinutes(event.target.value)}
-                className="mt-2"
-              />
-            </div>
-          </div>
-
           <p className="text-[12px] leading-5 text-rp-text-muted">
-            {tr('Tự nhập khoảng thời gian từ 15 đến 480 phút. Hệ thống dùng mức tối thiểu cho nội dung cốt lõi và phần còn lại cho ôn luyện tùy chọn.')}
+            {tr('Hệ thống dùng mức tối thiểu cho nội dung cốt lõi và phần còn lại cho ôn luyện tùy chọn.')}
           </p>
         </div>
       )}
@@ -845,8 +626,6 @@ export function Step4ExamSchedulePanel({
 export function Step5ReviewPanel({
   selectedCert,
   selectedLevel,
-  hasHeldCertificate,
-  heldCode,
   timeMode,
   minutes,
   maxMinutes,
@@ -878,7 +657,7 @@ export function Step5ReviewPanel({
       toneCls: 'bg-rp-brand-tint text-rp-brand-pressed',
       label: tr('Cấp độ mục tiêu'),
       value: selectedLevel ? `${certName} ${levelCode}` : '—',
-      sub: hasHeldCertificate && heldCode ? trf('Đã có JLPT {0}', { 0: heldCode }) : null,
+      sub: null,
       highlight: true,
     },
     {

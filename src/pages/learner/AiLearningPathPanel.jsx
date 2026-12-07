@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, BarChart3, BookOpen, Info, Play, RotateCcw, Sparkles } from 'lucide-react';
@@ -204,23 +204,26 @@ export default function AiLearningPathPanel({
         totalCount,
       });
     },
-    onError: (err) => {
-      const code = err?.errorCode || err?.data?.errorCode;
-      if (code === 'LEARNING_PATH_PRACTICE_PASS_REQUIRED') {
-        notify.warning(
-          tr('Chưa thể hoàn thành ngày học'),
-          tr('Hãy đạt bài kiểm tra nhanh của từng bài học trong ngày này rồi xác nhận lại.'),
-          { key: 'ai-day-complete' },
-        );
-        return;
-      }
-      notify.apiError(err, tr('Chưa ghi nhận hoàn thành ngày học'), { key: 'ai-day-complete' });
-    },
+    // Silent: the day simply stays open until every lesson of it has passed its Quick Check.
+    onError: () => {},
   });
+
+  // A started day completes on its own once every lesson in it has passed its Quick Check (the Backend
+  // verifies this) — there is no manual "complete day" confirmation. Tried once per day per visit.
+  const autoCompleteTried = useRef(new Set());
+  const { mutate: completeDay, isPending: completingAnyDay } = completeDayMutation;
+  useEffect(() => {
+    if (!path?.pathId || isDraftPreview || completingAnyDay) return;
+    const due = (path.dailySchedules || []).find((d) => d.isStarted && !d.isCompleted && d.canStart);
+    if (!due) return;
+    const key = `${path.pathId}:${due.day}`;
+    if (autoCompleteTried.current.has(key)) return;
+    autoCompleteTried.current.add(key);
+    completeDay(due.day);
+  }, [path, isDraftPreview, completingAnyDay, completeDay]);
 
   const startDay = (day) => startDayMutation.mutateAsync(day);
   const startingDay = startDayMutation.isPending ? startDayMutation.variables : null;
-  const completingDay = completeDayMutation.isPending ? completeDayMutation.variables : null;
 
   // Stage changes are history entries (browser back returns to the overview); day/week moves replace.
   const openStage = (stageId, dayNumber = null) => {
@@ -279,12 +282,6 @@ export default function AiLearningPathPanel({
 
   return (
     <div id="ai-roadmap-panel" className="mb-5 scroll-mt-4 space-y-4" data-roadmap-type="ai">
-      {path.isTestFixture && (
-        <Banner tone="warning" title={tr('Dữ liệu kiểm thử nội bộ')}>
-          {tr('Lộ trình này được tạo trong môi trường kiểm thử, không phải đề xuất của Riki AI. Nội dung ngày học chỉ dùng để kiểm tra hệ thống.')}
-        </Banner>
-      )}
-
       {isDraftPreview && (
         <Banner
           tone="info"
@@ -314,9 +311,7 @@ export default function AiLearningPathPanel({
           onSelectStage={(stageId) => openStage(stageId)}
           onSelectDay={selectDay}
           onStartDay={startDay}
-          onCompleteDay={(day) => completeDayMutation.mutate(day)}
           startingDay={startingDay}
-          completingDay={completingDay}
         />
       ) : (
         <div className="space-y-4" data-roadmap-view="overview">

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { searchJapaneseDictionary } from '@/features/vocabulary/api/japaneseDictionaryApi.js';
 import { isRomajiKey, romajiToHiragana } from '@/utils/romaji.js';
-import { useSpeechToText } from '@/features/speaking/hooks/useSpeechToText.js';
-import { Mic, MicOff } from 'lucide-react';
-import { Button, CustomSelect } from '@/components/ui';
+import { CustomSelect } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
-export default function RomajiJapaneseInput({ value = '', onChange, disabled = false, onSpeechBusyChange }) {
+export default function RomajiJapaneseInput({ value = '', onChange, disabled = false }) {
   const { tr, trf } = useLocale();
   const containerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -21,10 +19,6 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const bufferRange = useRef(null);
-  const speech = useSpeechToText({ language: 'ja-JP', onTranscript: replaceBuffer });
-  const listening = speech.isListening;
-  const speechBusy = listening || speech.loading;
-  useEffect(() => { onSpeechBusyChange?.(speechBusy); }, [onSpeechBusyChange, speechBusy]);
 
   function closeCandidates() {
     setCandidates([]);
@@ -55,23 +49,6 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
       textarea?.focus();
       textarea?.setSelectionRange(start + text.length, start + text.length);
     });
-  }
-
-  function startSpeechRecognition() {
-    setRomaji('');
-    closeCandidates();
-    setError('');
-    const current = latestValueRef.current || '';
-    bufferRange.current = {
-      start: textareaRef.current?.selectionStart ?? current.length,
-      end: textareaRef.current?.selectionEnd ?? current.length,
-    };
-    speech.resetTranscript();
-    void speech.startListening();
-  }
-
-  function stopSpeechRecognition() {
-    void speech.stopListening();
   }
 
   async function showCandidates(kana = romajiToHiragana(romaji)) {
@@ -182,22 +159,12 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-sm font-semibold text-rp-text">{tr('Nội dung bài viết')}</span>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant={listening ? 'danger' : 'secondary'}
-            size="sm"
-            onClick={listening ? stopSpeechRecognition : startSpeechRecognition}
-            disabled={disabled || speech.loading}
-            icon={listening ? MicOff : Mic}
-          >
-            {speech.loading ? tr('Đang xử lý…') : listening ? tr('Dừng ghi') : tr('Nhập bằng giọng nói')}
-          </Button>
           <div className="w-52">
             <CustomSelect
               size="sm"
               aria-label={tr('Kiểu gõ tiếng Nhật')}
               value={mode}
-              disabled={disabled || speechBusy}
+              disabled={disabled}
               onChange={(nextMode) => {
                 setMode(nextMode);
                 setRomaji('');
@@ -214,7 +181,7 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={handleKeyDown}
-        disabled={disabled || speechBusy}
+        disabled={disabled}
         className="rp-focus min-h-[280px] w-full rounded-rp-card border border-rp-line bg-rp-bg-2 p-4 text-[15px] leading-8 text-rp-text placeholder:text-rp-text-muted focus:border-rp-brand-border focus:bg-rp-surface disabled:opacity-60"
         placeholder={mode === 'romaji' ? tr('Gõ watashi wa rồi nhấn Space để chọn 私は...') : tr('Nhập tiếng Nhật bằng IME hệ điều hành...')}
       />
@@ -254,8 +221,8 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
           )}
         </div>
       )}
-      {(error || speech.error) && (
-        <p role="alert" className="mt-2 text-xs font-medium text-rp-danger">{error || speech.error}</p>
+      {error && (
+        <p role="alert" className="mt-2 text-xs font-medium text-rp-danger">{error}</p>
       )}
     </div>
   );

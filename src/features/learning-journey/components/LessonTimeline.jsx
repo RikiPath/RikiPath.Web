@@ -12,7 +12,7 @@ import { TIMELINE_NODE_TONE } from '../timelineNodeTone.js';
 function lessonCta(lesson, current) {
   const state = formatLessonCompletionState(lesson);
   if (state.code === 'COMPLETED') return { label: 'Xem lại', step: null, variant: 'secondary' };
-  if (state.code === 'STUDIED_PENDING_QUIZ' || state.code === 'NEEDS_REVIEW') {
+  if (state.code === 'STUDIED_PENDING_QUIZ') {
     return { label: 'Làm kiểm tra nhanh', step: 'practice', variant: current ? 'primary' : 'soft' };
   }
   if (lesson.completionState === 'Viewed' || lesson.completionState === 'Studied') {
@@ -55,19 +55,15 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
   const completed = state.code === 'COMPLETED';
   const lock = lessonLockReason(stages, lesson);
   const cta = lessonCta(lesson, current);
-  // Passing score comes from the Quick Check configuration on the server (never a frontend constant).
-  const passScore = Number.isFinite(Number(lesson.quickCheckPassingScorePercent)) && lesson.quickCheckPassingScorePercent != null
-    ? Number(lesson.quickCheckPassingScorePercent)
-    : null;
+  // "Cần ôn lại" is advisory (Quick Check completed below its passing score): it never locks the next lesson.
+  const needsReview = completed && state.needsReview;
   const nodeTone = completed
     ? TIMELINE_NODE_TONE.completed
     : locked
       ? TIMELINE_NODE_TONE.locked
-      : state.code === 'NEEDS_REVIEW'
-        ? TIMELINE_NODE_TONE.review
-        : current
-          ? TIMELINE_NODE_TONE.current
-          : TIMELINE_NODE_TONE.ready;
+      : current
+        ? TIMELINE_NODE_TONE.current
+        : TIMELINE_NODE_TONE.ready;
 
   return (
     <li
@@ -79,8 +75,7 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
         <TimelineNode tone={nodeTone}>
           {completed ? <Check className="h-4 w-4" strokeWidth={2.6} />
             : locked ? <Lock className="h-3.5 w-3.5" />
-              : state.code === 'NEEDS_REVIEW' ? <RotateCcw className="h-3.5 w-3.5" />
-                : <span className="rp-num-center leading-none">{index + 1}</span>}
+              : <span className="rp-num-center leading-none">{index + 1}</span>}
         </TimelineNode>
       </span>
       <div
@@ -103,18 +98,9 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
               </span>
             )}
             {lesson.bestPracticeScore != null && (
-              <span>
-                {!completed && passScore != null
-                  ? trf('Điểm cao nhất: {0}% · Cần đạt {1}%', { 0: Math.round(lesson.bestPracticeScore), 1: Math.round(passScore) })
-                  : trf('Điểm kiểm tra nhanh cao nhất: {0}%', { 0: Math.round(lesson.bestPracticeScore) })}
-              </span>
+              <span>{trf('Điểm kiểm tra nhanh cao nhất: {0}%', { 0: Math.round(lesson.bestPracticeScore) })}</span>
             )}
           </p>
-          {!locked && !completed && state.code === 'NEEDS_REVIEW' && passScore != null && (
-            <p className="mt-1.5 text-[12px] text-rp-text-2">
-              {trf('Đạt từ {0}% ở bài kiểm tra nhanh để hoàn thành bài này và mở bài tiếp theo.', { 0: Math.round(passScore) })}
-            </p>
-          )}
           {locked && lock && (
             <p className="mt-1.5 text-[12px] text-rp-text-2">
               {lock.value ? trf(lock.template, { 0: tr(lock.value) }) : tr(lock.template)}
@@ -127,6 +113,9 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
           <Badge tone={locked ? 'neutral' : state.tone} size="sm" icon={locked ? Lock : completed ? Check : false}>
             {tr(state.label)}
           </Badge>
+          {needsReview && (
+            <Badge tone="warning" size="sm" icon={RotateCcw}>{tr('Cần ôn lại')}</Badge>
+          )}
           {!locked && (
             requiresPlan ? (
               <Button as={Link} to="/plans/" variant="secondary" size="sm">{tr('Cần gói tự học')}</Button>
@@ -145,8 +134,9 @@ function LessonRow({ lesson, index, current, stages, requiresPlan, buildLessonHr
 function CheckpointRow({ checkpoint, requiresPlan, onOpen }) {
   const { tr, trf } = useLocale();
   const locked = checkpoint.isUnlocked === false;
-  const passed = Boolean(checkpoint.isPassed);
-  const needsReview = checkpoint.status === 'NeedsReview';
+  // Completed at any score; "Cần ôn lại" is only an advisory badge next to it.
+  const passed = Boolean(checkpoint.isCompleted || checkpoint.isPassed);
+  const needsReview = Boolean(checkpoint.needsReview);
   return (
     <li className="relative grid grid-cols-[36px_minmax(0,1fr)] gap-x-3">
       <span className="flex justify-center pt-3.5" aria-hidden="true">
@@ -172,7 +162,6 @@ function CheckpointRow({ checkpoint, requiresPlan, onOpen }) {
           <h3 className="mt-0.5 text-[14.5px] font-bold text-rp-text">{tr(checkpoint.title)}</h3>
           <p className="mt-1 flex flex-wrap gap-x-2 text-[12px] text-rp-text-muted">
             {checkpoint.questionCount > 0 && <span>{trf('{0} câu hỏi', { 0: checkpoint.questionCount })}</span>}
-            {checkpoint.passingScorePercent != null && <span>{trf('Điểm đạt {0}%', { 0: checkpoint.passingScorePercent })}</span>}
             {checkpoint.bestScorePercent != null && <span>{trf('Điểm cao nhất: {0}%', { 0: Math.round(checkpoint.bestScorePercent) })}</span>}
           </p>
           {locked && (
@@ -182,9 +171,12 @@ function CheckpointRow({ checkpoint, requiresPlan, onOpen }) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={passed ? 'success' : locked ? 'neutral' : needsReview ? 'warning' : 'brand'} size="sm" icon={locked ? Lock : false}>
-            {passed ? tr('Đã đạt') : locked ? tr('Chưa mở khóa') : needsReview ? tr('Cần ôn lại') : tr('Sẵn sàng')}
+          <Badge tone={passed ? 'success' : locked ? 'neutral' : 'brand'} size="sm" icon={locked ? Lock : passed ? Check : false}>
+            {passed ? tr('Đã hoàn thành') : locked ? tr('Chưa mở khóa') : tr('Sẵn sàng')}
           </Badge>
+          {passed && needsReview && (
+            <Badge tone="warning" size="sm" icon={RotateCcw}>{tr('Cần ôn lại')}</Badge>
+          )}
           {!locked && (
             requiresPlan ? (
               <Button as={Link} to="/plans/" variant="secondary" size="sm">{tr('Cần gói tự học')}</Button>

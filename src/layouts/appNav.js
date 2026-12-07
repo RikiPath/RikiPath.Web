@@ -68,28 +68,20 @@ export const ROLE_NAV = {
         items: [
           { to: '/app', label: 'Bảng học tập', icon: LayoutDashboard, tone: 'haru', end: true },
           { to: '/placement', label: 'Đánh giá năng lực', icon: ClipboardCheck, tone: 'mock', prefix: true },
-          {
-            id: 'group-learning',
-            to: '/my-courses',
-            label: 'Học cùng Giáo viên',
-            icon: GroupClassIcon,
-            tone: 'group',
-            defaultOpen: true,
-            children: [
-              { to: '/my-courses', label: 'Lớp của tôi', icon: GroupClassIcon, tone: 'group', prefix: true },
-              { to: '/homework', label: 'Bài tập về nhà', icon: ClipboardList, tone: 'writing', counterKey: SIDEBAR_COUNTER_KEYS.LEARNER_HOMEWORK_PENDING },
-              { to: '/calendar', label: 'Lịch học', icon: CalendarDays, tone: 'calendar' },
-              { to: '/cohorts', label: 'Khám phá lớp học', icon: Compass, tone: 'group' },
-              { to: '/mentors', label: 'Tìm Giáo viên', icon: UsersRound, tone: 'mentor', prefix: true },
-            ],
-          },
-          { to: '/learning-topics', label: 'Học theo chủ đề', icon: BookOpenText, tone: 'lesson', prefix: true },
         ],
       },
       {
-        label: 'Lộ trình học JLPT',
+        label: 'Học tập',
         items: [
-          { to: '/roadmap', label: 'Lộ trình của tôi', icon: JlptRoadmapIcon, tone: 'roadmap', alsoActive: ['/roadmap/stages'] },
+          {
+            to: '/roadmap',
+            label: 'Lộ trình của tôi',
+            icon: JlptRoadmapIcon,
+            tone: 'roadmap',
+            alsoActive: ['/roadmap/stages'],
+            // A lesson opened from the roadmap (JLPT or AI) belongs to the roadmap, not to "Khám phá bài học".
+            alsoActiveWithQuery: [{ path: '/lesson-player', query: { from: ['roadmap', 'ai'] } }],
+          },
           {
             id: 'lesson-discovery',
             to: '/lessons',
@@ -98,6 +90,7 @@ export const ROLE_NAV = {
             tone: 'lesson',
             defaultOpen: false,
             alsoActive: ['/lesson-player', '/lesson-practice', '/riki/listening', '/riki/reading'],
+            excludeQuery: { from: ['roadmap', 'ai'] },
             children: [
               {
                 to: '/lessons',
@@ -153,6 +146,22 @@ export const ROLE_NAV = {
                 alsoActive: ['/riki/reading'],
                 keywords: ['đọc hiểu', 'reading', 'bài học đọc hiểu'],
               },
+            ],
+          },
+          { to: '/learning-topics', label: 'Học theo chủ đề', icon: BookOpenText, tone: 'lesson', prefix: true },
+          {
+            id: 'group-learning',
+            to: '/my-courses',
+            label: 'Học cùng Giáo viên',
+            icon: GroupClassIcon,
+            tone: 'group',
+            defaultOpen: true,
+            children: [
+              { to: '/my-courses', label: 'Lớp của tôi', icon: GroupClassIcon, tone: 'group', prefix: true },
+              { to: '/homework', label: 'Bài tập về nhà', icon: ClipboardList, tone: 'writing', counterKey: SIDEBAR_COUNTER_KEYS.LEARNER_HOMEWORK_PENDING },
+              { to: '/calendar', label: 'Lịch học', icon: CalendarDays, tone: 'calendar' },
+              { to: '/cohorts', label: 'Khám phá lớp học', icon: Compass, tone: 'group' },
+              { to: '/mentors', label: 'Tìm Giáo viên', icon: UsersRound, tone: 'mentor', prefix: true },
             ],
           },
         ],
@@ -606,6 +615,16 @@ function excludeMatches(item, search) {
   });
 }
 
+function pathWithin(current, path) {
+  const base = clean(path);
+  return current === base || current.startsWith(`${base}/`);
+}
+
+function queryRuleMatches(rule, search) {
+  const current = new URLSearchParams(search || '');
+  return Object.entries(rule || {}).every(([k, v]) => (Array.isArray(v) ? v.includes(current.get(k)) : current.get(k) === v));
+}
+
 /** Active-state matching shared by the sidebar and breadcrumbs. */
 function isOwnNavItemActive(item, pathname, search = '') {
   if (excludeMatches(item, search)) return false;
@@ -614,6 +633,7 @@ function isOwnNavItemActive(item, pathname, search = '') {
   if (item.alsoMatch?.some((m) => clean(m) === current && queryMatches(m, search))) return true;
   if (current === target && queryMatches(item.to, search)) return true;
   if (item.alsoActive?.some((p) => clean(p) === current || current.startsWith(`${clean(p)}/`))) return true;
+  if (item.alsoActiveWithQuery?.some((rule) => pathWithin(current, rule.path) && queryRuleMatches(rule.query, search))) return true;
   if (item.prefix && target !== '/' && current.startsWith(`${target}/`)) return true;
   return false;
 }

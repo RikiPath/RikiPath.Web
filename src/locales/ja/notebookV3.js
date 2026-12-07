@@ -41,6 +41,7 @@ export const jaNotebookV3 = {
   'Thử từ khóa ngắn hơn hoặc tìm bằng tiếng Nhật / nghĩa tiếng Việt.': 'より短いキーワードや日本語・ベトナム語の意味でお試しください。',
   'Quay lại sổ tay': 'ノートに戻る',
   'Mục đã lưu': '保存された項目',
+  'Đang hiện {0}/{1} mục gần nhất · mở Sổ tay đầy đủ để xem tất cả.': '最近の{0}/{1}件を表示中・すべて見るにはマイノートを開いてください。',
   'Thư mục & Tệp ghi chú': 'フォルダとノートファイル',
 
   'Tạo thư mục mới': '新しいフォルダを作成',

@@ -15,8 +15,11 @@ import {
   Step5ReviewPanel,
 } from '@/features/auth/components/OnboardingStepPanels.jsx';
 import {
+  DEFAULT_RANGE_PRESET,
+  DEFAULT_STUDY_PRESET,
   ONBOARDING_STEPS,
   computeStepValidity,
+  resolveSavedStudyTime,
   formatExamSessionHeadline,
   formatStudySummaryText,
   getFurthestAccessibleStep,
@@ -92,7 +95,7 @@ export default function OnboardingSurvey() {
   } = useCertificateLevelsQuery(activeCertId);
 
   const levels = isJlpt
-    ? certificateLevels.filter((level) => ['N5', 'N4', 'N3', 'N2'].includes(level.code?.trim().toUpperCase()))
+    ? certificateLevels.filter((level) => ['N5', 'N4', 'N3'].includes(level.code?.trim().toUpperCase()))
     : certificateLevels;
 
   const [selectedLevelIdState, setSelectedLevelIdState] = useState(null);
@@ -101,31 +104,15 @@ export default function OnboardingSurvey() {
     : (selectedLevelIdState ?? profile?.targetJlptLevelId);
   const activeLevelId = levels.find((level) => level.id === preferredLevelId)?.id ?? null;
   const selectedLevel = levels.find((l) => l.id === activeLevelId) || null;
-  const targetCode = selectedLevel?.code?.trim().toUpperCase();
-
-  // Prior self-declared JLPT certificate dependency
-  const comparisonLevel = { N1: 'N2', N2: 'N3', N3: 'N4', N4: 'N5' }[targetCode];
-  const heldOptionsByTarget = { N1: ['N5', 'N4', 'N3', 'N2'], N2: ['N5', 'N4', 'N3'], N3: ['N5', 'N4'], N4: ['N5'] };
-  const heldOptions = isJlpt ? (heldOptionsByTarget[targetCode] ?? []) : [];
-  const [heldOverride, setHeldOverride] = useState(null);
-  const savedCertificate = profile?.declaredJlptCertificateCode;
-  const keepSavedCertificate = targetCode === 'N4' && heldOverride === null
-    && ['N4', 'N3', 'N2'].includes(savedCertificate);
-  const declaredCertificate = heldOverride ?? (keepSavedCertificate ? 'NONE' : savedCertificate) ?? 'NONE';
-  const hasCertificate = declaredCertificate !== 'NONE';
-  const heldCode = heldOptions.includes(declaredCertificate) ? declaredCertificate : '';
-  const needsCertificateChoice = heldOptions.length > 0 && hasCertificate && !heldCode;
 
   // 3. Daily study plan state (fixed vs range)
+  const savedStudyTime = resolveSavedStudyTime(profile);
   const [minutesOverride, setMinutes] = useState(null);
-  const minutes = minutesOverride ?? (profile?.dailyStudyMinutesMin || profile?.dailyStudyMinutes || 30);
+  const minutes = minutesOverride ?? savedStudyTime.minutes;
   const [timeModeOverride, setTimeMode] = useState(null);
-  const timeMode = timeModeOverride
-    ?? (profile?.dailyStudyMinutesMin != null && profile?.dailyStudyMinutesMax > profile.dailyStudyMinutesMin
-      ? 'range'
-      : 'fixed');
+  const timeMode = timeModeOverride ?? savedStudyTime.timeMode;
   const [maxMinutesOverride, setMaxMinutes] = useState(null);
-  const maxMinutes = maxMinutesOverride ?? (profile?.dailyStudyMinutesMax || profile?.dailyStudyMinutes || 60);
+  const maxMinutes = maxMinutesOverride ?? savedStudyTime.maxMinutes;
 
   // 4. Optional exam schedule state
   const [dateOverride, setExamDate] = useState(null);
@@ -154,7 +141,6 @@ export default function OnboardingSurvey() {
         typesError,
         loadingLevels,
         levelsError,
-        needsCertificateChoice,
         timeMode,
         minutes,
         maxMinutes,
@@ -169,7 +155,6 @@ export default function OnboardingSurvey() {
       typesError,
       loadingLevels,
       levelsError,
-      needsCertificateChoice,
       timeMode,
       minutes,
       maxMinutes,
@@ -201,7 +186,6 @@ export default function OnboardingSurvey() {
     if (certId !== activeCertId) {
       setSelectedCertIdState(certId);
       setSelectedLevelIdState(null);
-      setHeldOverride(null);
     }
     clearFeedback();
   }
@@ -246,9 +230,6 @@ export default function OnboardingSurvey() {
 
     let payload;
     try {
-      if (needsCertificateChoice) {
-        throw new Error('Vui lòng chọn chứng chỉ JLPT cao nhất bạn đã có.');
-      }
       payload = buildLearningGoal(
         {
           certificateTypeId: activeCertId,
@@ -261,9 +242,6 @@ export default function OnboardingSurvey() {
         },
         today,
       );
-      if (heldOptions.length && !keepSavedCertificate) {
-        payload.declaredJlptCertificateCode = hasCertificate ? heldCode : 'NONE';
-      }
       payload.confirmedFromOnboarding = true;
     } catch (validationError) {
       setError(tr(validationError.message));
@@ -487,22 +465,8 @@ export default function OnboardingSurvey() {
                   loadingLevels={loadingLevels}
                   levelsError={levelsError}
                   busy={Boolean(savingMode)}
-                  heldOptions={heldOptions}
-                  targetCode={targetCode}
-                  comparisonLevel={comparisonLevel}
-                  hasCertificate={hasCertificate}
-                  heldCode={heldCode}
-                  needsCertificateChoice={needsCertificateChoice}
                   onSelectLevel={handleSelectLevel}
                   onRefetchLevels={refetchLevels}
-                  onToggleHasCertificate={(checked) => {
-                    setHeldOverride(checked ? '' : 'NONE');
-                    clearFeedback();
-                  }}
-                  onSelectHeldCode={(code) => {
-                    setHeldOverride(code);
-                    clearFeedback();
-                  }}
                 />
               )}
 
@@ -515,6 +479,13 @@ export default function OnboardingSurvey() {
                   validationMessage={!currentValidity.valid ? currentValidity.message : ''}
                   onChangeTimeMode={(mode) => {
                     setTimeMode(mode);
+                    // Each mode starts on its recommended preset so a value is always selected.
+                    if (mode === 'range') {
+                      setMinutes(DEFAULT_RANGE_PRESET.min);
+                      setMaxMinutes(DEFAULT_RANGE_PRESET.max);
+                    } else {
+                      setMinutes(DEFAULT_STUDY_PRESET.minutes);
+                    }
                     clearFeedback();
                   }}
                   onChangeMinutes={(val) => {
@@ -546,8 +517,6 @@ export default function OnboardingSurvey() {
                 <Step5ReviewPanel
                   selectedCert={selectedCert}
                   selectedLevel={selectedLevel}
-                  hasHeldCertificate={hasCertificate}
-                  heldCode={heldCode}
                   timeMode={timeMode}
                   minutes={minutes}
                   maxMinutes={maxMinutes}

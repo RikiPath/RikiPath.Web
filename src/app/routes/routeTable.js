@@ -35,6 +35,7 @@ export const ROUTES = [
   { path: '/app', page: 'Dashboard', roles: L },
   { path: '/roadmap', page: 'RoadmapJLPT', roles: L },
   { path: '/roadmap/stages/:stageId', page: 'RoadmapStageDetail', roles: L },
+  { path: '/roadmap/stages/:stageId/checkpoints/:checkpointId', page: 'RoadmapCheckpointPage', roles: L },
   // One general assessment page for every entry point (Sidebar, Dashboard, links).
   { path: '/placement', page: 'ExamN3', roles: L },
   { path: '/placement/exam', page: 'PlacementExam', roles: L },
