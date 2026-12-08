@@ -31,6 +31,7 @@ import { fetchHomeworkAttachmentBlob, fetchHomeworkAttachmentPreview, generateHo
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import HomeworkSubmissionView from '@/features/homework/components/HomeworkSubmissionView.jsx';
 import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
+import HomeworkQuestionReviews from '@/features/homework/components/HomeworkQuestionReviews.jsx';
 import {
   HOMEWORK_FEEDBACK_MAX,
   HOMEWORK_SCORE_MAX,
@@ -156,6 +157,7 @@ export default function HomeworkGradingWorkspace({
   // can never be shown for (or applied to) another learner or a newer version of the work.
   const aiKey = item ? `${item.id}:${currentRevision}` : '';
   const ai = aiResults[aiKey] || null;
+  const aiQuestionReviews = Array.isArray(ai?.questionReviews) ? ai.questionReviews : [];
   const aiLoading = Boolean(aiKey) && aiLoadingKey === aiKey;
   const runAi = () => {
     if (!item || aiLoadingKey) return;
@@ -198,7 +200,9 @@ export default function HomeworkGradingWorkspace({
       setError('Học viên vừa cập nhật bài làm. Hãy xem lại bài làm mới trước khi công bố.');
       return;
     }
-    const check = buildGradePayload(draft, { expectedRevision: reviewedRevision });
+    const questionReviews = ai?.available && aiQuestionReviews.length > 0
+      ? aiQuestionReviews : item.submission?.grade?.questionReviews;
+    const check = buildGradePayload(draft, { expectedRevision: reviewedRevision, questionReviews });
     if (check.error) {
       setError(check.error);
       return;
@@ -368,6 +372,7 @@ export default function HomeworkGradingWorkspace({
                   </div>
                   <p className="m-0 text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(item.publishedGrade.score)}</p>
                   <p className="m-0 whitespace-pre-wrap text-[13px] leading-6 text-rp-text-2" lang="ja">{item.publishedGrade.feedback}</p>
+                  <HomeworkQuestionReviews reviews={item.submission?.grade?.questionReviews} />
                   <p className="m-0 text-[11.5px] text-rp-text-muted">
                     {trf('Đã công bố lúc {0}', { 0: formatVnDateTime(item.publishedGrade.publishedAtUtc, '—') })}
                   </p>
@@ -399,13 +404,23 @@ export default function HomeworkGradingWorkspace({
                         </p>
                       ) : (
                         <>
-                          <p className="m-0 font-semibold text-rp-text">
-                            {ai.score != null
-                              ? trf('Điểm tham khảo: {0}/10', { 0: scoreTo10(ai.score) })
-                              : tr('AI chưa đủ căn cứ để đề xuất điểm.')}
-                          </p>
-                          <p className="m-0 whitespace-pre-wrap leading-relaxed">{ai.feedback}</p>
-                          {Array.isArray(ai.corrections) && ai.corrections.length > 0 && (
+                          {aiQuestionReviews.length === 0 && (
+                            <>
+                              <p className="m-0 font-semibold text-rp-text">
+                                {ai.score != null
+                                  ? trf('Điểm tham khảo: {0}/10', { 0: scoreTo10(ai.score) })
+                                  : tr('AI chưa đủ căn cứ để đề xuất điểm.')}
+                              </p>
+                              <p className="m-0 whitespace-pre-wrap leading-relaxed">{ai.feedback}</p>
+                            </>
+                          )}
+                          <HomeworkQuestionReviews reviews={aiQuestionReviews} />
+                          {aiQuestionReviews.length > 0 && (
+                            <p className="m-0 text-xs leading-relaxed text-rp-text-muted">
+                              {tr('Lời giải sẽ được gửi cho học viên khi Giáo viên công bố kết quả. Giáo viên tự nhập điểm và nhận xét.')}
+                            </p>
+                          )}
+                          {aiQuestionReviews.length === 0 && Array.isArray(ai.corrections) && ai.corrections.length > 0 && (
                             <ul className="m-0 space-y-1.5 pl-4">
                               {ai.corrections.map((c, i) => (
                                 <li key={i}>
@@ -422,9 +437,11 @@ export default function HomeworkGradingWorkspace({
                               {ai.warnings.map((w, i) => <li key={i}>{w}</li>)}
                             </ul>
                           )}
-                          <Button variant="outline" size="sm" onClick={applySuggestion} disabled={busy}>
-                            {tr('Áp dụng gợi ý')}
-                          </Button>
+                          {aiQuestionReviews.length === 0 && (
+                            <Button variant="outline" size="sm" onClick={applySuggestion} disabled={busy}>
+                              {tr('Áp dụng gợi ý')}
+                            </Button>
+                          )}
                         </>
                       )}
                     </div>
