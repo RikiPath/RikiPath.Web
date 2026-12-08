@@ -521,7 +521,6 @@ export const ROLE_NAV = {
       {
         label: 'Quản lý nội dung',
         items: [
-          { to: '/admin/learning-content', label: 'Kho nội dung học tập', icon: Library, tone: 'sakura' },
           { to: '/bulk-import?mode=legacy-excel', label: 'Nhập Excel', icon: FolderUp, tone: 'sakura' },
           { to: '/admin/content-review', label: 'Duyệt nội dung', icon: ShieldCheck, tone: 'sakura', alsoActive: ['/admin/approval-content'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_CONTENT_REVIEW },
         ],

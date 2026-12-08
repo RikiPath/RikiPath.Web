@@ -2,7 +2,6 @@
 export const jaAdmin = {
   'Model nghe và góp ý bài nói': '発話音声の評価モデル',
   'Model nhận âm thanh, ví dụ gpt-audio-1.5; dùng để góp ý ngữ điệu định tính.': '音声入力対応モデル（例: gpt-audio-1.5）。イントネーションへの定性的な助言に使用します。',
-  'Kho nội dung học tập': '学習コンテンツ管理',
   'Công cụ nội dung khác': 'その他のコンテンツツール',
   'Lưu và duyệt': '保存して承認',
   'Tìm nội dung...': 'コンテンツを検索...',

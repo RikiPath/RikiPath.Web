@@ -111,7 +111,6 @@ const PAGES = {
   AdminUsers: page(() => import('@/pages/admin/AdminUsers.jsx')),
   AdminUserDetail: page(() => import('@/pages/admin/AdminUserDetail.jsx')),
   AdminContentReview: page(() => import('@/pages/admin/AdminContentReview.jsx')),
-  AdminLearningContent: page(() => import('@/pages/admin/AdminLearningContent.jsx')),
   AdminCertificateSections: page(() => import('@/pages/admin/AdminCertificateSections.jsx')),
   AdminStudyCatalog: page(() => import('@/pages/admin/AdminStudyCatalog.jsx')),
   AdminPlansWorkspace: page(() => import('@/pages/admin/AdminPlansWorkspace.jsx')),
