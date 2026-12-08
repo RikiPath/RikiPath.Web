@@ -9,6 +9,7 @@ import { useLocale } from '@/locales/locale.js';
 import { fetchHomeworkAttachmentBlob, getCohortHomework } from '@/features/cohorts/api/cohortApi';
 import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
 import HomeworkSubmissionView from '@/features/homework/components/HomeworkSubmissionView.jsx';
+import HomeworkQuestionReviews from '@/features/homework/components/HomeworkQuestionReviews.jsx';
 import { formatHomeworkScore } from '@/features/homework/utils/homeworkModel.js';
 import { formatQuizDateTime } from '@/features/class-quiz/classQuizModel.js';
 
@@ -81,6 +82,7 @@ export default function HomeworkRecordModal({ open, onClose, assignmentId, cohor
                   <span className="text-xl font-bold tabular-nums text-rp-brand-strong">{formatHomeworkScore(grade.score)}</span>
                 </div>
                 <p className="whitespace-pre-wrap text-[13.5px] leading-6 text-rp-text-2" lang="ja">{grade.feedback || '—'}</p>
+                <HomeworkQuestionReviews reviews={item.submission?.grade?.questionReviews} />
               </section>
             )}
           </div>

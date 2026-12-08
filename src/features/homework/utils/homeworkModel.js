@@ -39,7 +39,7 @@ export function formatHomeworkScore(score100) {
 }
 
 /** Score 0–10 (decimals allowed, 0 is valid) + non-empty feedback. Returns the 0–100 payload the API stores. */
-export function buildGradePayload(draft = {}, { expectedRevision } = {}) {
+export function buildGradePayload(draft = {}, { expectedRevision, questionReviews } = {}) {
   const feedback = String(draft.feedback ?? '').trim();
   const raw = typeof draft.score === 'string' ? draft.score.trim().replace(',', '.') : draft.score;
   const score10 = raw === '' || raw == null ? NaN : Number(raw);
@@ -59,6 +59,7 @@ export function buildGradePayload(draft = {}, { expectedRevision } = {}) {
       feedback,
       publishAiDraft: false,
       expectedRevision: expectedRevision ?? null,
+      questionReviews: Array.isArray(questionReviews) ? questionReviews : [],
     },
   };
 }

@@ -30,6 +30,7 @@ import {
 } from '@/features/cohorts/api/cohortApi';
 import HomeworkFileList from '@/features/homework/components/HomeworkFileList.jsx';
 import HomeworkSubmissionView from '@/features/homework/components/HomeworkSubmissionView.jsx';
+import HomeworkQuestionReviews from '@/features/homework/components/HomeworkQuestionReviews.jsx';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import { syncHomeworkNotificationState } from '@/features/notifications/hooks/useNotification.js';
 import {
@@ -382,6 +383,7 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
                   <span className="text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(grade.score)}</span>
                 </div>
                 <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-6 text-rp-text-2" lang="ja">{grade.feedback}</p>
+                <HomeworkQuestionReviews reviews={activeItem.submission?.grade?.questionReviews} />
               </OverlayCard>
             )}
 
