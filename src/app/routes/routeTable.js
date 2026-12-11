@@ -143,7 +143,6 @@ export const ROUTES = [
   { path: '/admin/users', page: 'AdminUsers', roles: A },
   { path: '/admin/users/detail', page: 'AdminUserDetail', roles: A },
   { path: '/admin/content-review', page: 'AdminContentReview', roles: A },
-  { path: '/admin/learning-content', page: 'AdminLearningContent', roles: A },
   { path: '/admin/approval-content', page: 'AdminContentReview', roles: A },
   { path: '/admin/certificate-sections', page: 'AdminCertificateSections', roles: A },
   { path: '/admin/study-catalog', page: 'AdminStudyCatalog', roles: A },
@@ -214,6 +213,8 @@ export const REDIRECTS = [
   ['/mentor-compensation', '/mentor-attendance-kpi'],
   ['/admin', '/admin/dashboard'],
   ['/admin/roles', '/admin/users'],
+  // Retired admin content repository: old bookmarks land on content review.
+  ['/admin/learning-content', '/admin/content-review'],
   ['/admin/packages', '/admin/study-courses'],
   ['/admin/operations', '/admin/study-courses'],
   ['/admin/group-courses', '/admin/study-courses'],
