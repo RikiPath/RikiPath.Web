@@ -197,7 +197,7 @@ export const jaAccountProfile = {
   'Cấp độ đang học': '現在学習中のレベル',
   'Hiện tại': '現在',
   'Cấp độ đang học trên lộ trình': 'ロードマップ上の学習レベル',
-  'Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ (hỗ trợ JLPT N5 đến N2).': '資格マスターから同期された最新のJLPTレベル一覧（N5〜N2対応）です。',
+  'Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ (hỗ trợ Nhập môn tiếng Nhật và JLPT N5 đến N3).': '資格マスターから同期されたレベル一覧です（日本語入門、JLPT N5〜N3に対応）。',
   'Chỉnh sửa mục tiêu đầy đủ': '目標設定を詳しく編集',
   'Thiết lập mục tiêu': '学習目標を設定',
   'Áp dụng cấp độ đang học': '学習レベルを適用',

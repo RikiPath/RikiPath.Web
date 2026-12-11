@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, Card, Field, Modal, SakuraLoader, Textarea, confirmAction, notify } from '@/components/ui';
+import { Banner, Button, Card, SakuraLoader, confirmAction, notify } from '@/components/ui';
 import {
   acceptCohortMentorInvitation,
-  declineCohortMentorInvitation,
   getCohortMentorInvitations,
 } from '@/features/cohorts/api/cohortApi.js';
 import { NOTIFICATION_EVENT } from '@/features/notifications/hooks/useNotification.js';
@@ -21,8 +20,6 @@ export default function MentorCohortInvitationPanel({ onChanged, showEmpty = fal
   const [invitations, setInvitations] = useState([]);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
-  const [declining, setDeclining] = useState(null);
-  const [reason, setReason] = useState('');
   const [initialLoading, setInitialLoading] = useState(true);
 
   const refresh = useCallback(async () => {
@@ -51,37 +48,32 @@ export default function MentorCohortInvitationPanel({ onChanged, showEmpty = fal
     };
   }, [refresh]);
 
-  const respond = async (invitation, declineReason = null) => {
+  const respond = async (invitation) => {
     if (!invitation) return;
-    if (declineReason === null) {
-      const schedule = summarizeInvitationSessions(invitation.sessions);
-      const confirmed = await confirmAction({
-        title: tr('Xác nhận đồng ý dạy lớp?'),
-        description: trf(
-          'Bạn sẽ phụ trách lớp "{0}" ({1}) · {2} · bắt đầu {3}. Sau khi xác nhận, lớp học sẽ mở đăng ký cho học viên.',
-          {
-            0: invitation.cohortName,
-            1: invitation.level,
-            2: `${schedule.weekdaysText} · ${schedule.timeRange}`,
-            3: schedule.firstStartUtc ? formatDateTime24(schedule.firstStartUtc) : '—',
-          },
-        ),
-        confirmLabel: tr('Đồng ý dạy'),
-        cancelLabel: tr('Quay lại'),
-        tone: 'brand',
-      });
-      if (!confirmed) return;
-    }
+    const schedule = summarizeInvitationSessions(invitation.sessions);
+    const confirmed = await confirmAction({
+      title: tr('Xác nhận đồng ý dạy lớp?'),
+      description: trf(
+        'Bạn sẽ phụ trách lớp "{0}" ({1}) · {2} · bắt đầu {3}. Sau khi xác nhận, lớp học sẽ mở đăng ký cho học viên.',
+        {
+          0: invitation.cohortName,
+          1: invitation.level,
+          2: `${schedule.weekdaysText} · ${schedule.timeRange}`,
+          3: schedule.firstStartUtc ? formatDateTime24(schedule.firstStartUtc) : '—',
+        },
+      ),
+      confirmLabel: tr('Đồng ý dạy'),
+      cancelLabel: tr('Quay lại'),
+      tone: 'brand',
+    });
+    if (!confirmed) return;
 
     setBusyId(invitation.id);
     let changed = false;
     try {
-      if (declineReason === null) await acceptCohortMentorInvitation(invitation.id);
-      else await declineCohortMentorInvitation(invitation.id, declineReason);
+      await acceptCohortMentorInvitation(invitation.id);
       changed = true;
-      setDeclining(null);
-      setReason('');
-      notify.success(tr(declineReason === null ? 'Đã nhận lớp học thành công.' : 'Đã từ chối lời mời dạy lớp.'));
+      notify.success(tr('Đã nhận lớp học thành công.'));
     } catch (responseError) {
       notify.apiError(responseError, tr('Chưa phản hồi được lời mời'));
     } finally {
@@ -99,7 +91,7 @@ export default function MentorCohortInvitationPanel({ onChanged, showEmpty = fal
   };
 
   if (initialLoading) return showEmpty ? <SakuraLoader variant="section" context="cohort" /> : null;
-  if (!error && invitations.length === 0 && !declining && !showEmpty) return null;
+  if (!error && invitations.length === 0 && !showEmpty) return null;
 
   return (
     <>
@@ -111,6 +103,11 @@ export default function MentorCohortInvitationPanel({ onChanged, showEmpty = fal
       )}
       {!error && showEmpty && invitations.length === 0 && (
         <Card className="p-5 text-sm text-rp-text-muted">{tr('Không có lời mời đang chờ.')}</Card>
+      )}
+      {!error && invitations.length > 0 && (
+        <Banner tone="info">
+          {tr('Lời mời dạy lớp do Quản trị viên phân công. Nếu lịch có vướng mắc, hãy liên hệ Quản trị viên để điều phối.')}
+        </Banner>
       )}
       {invitations.map((invitation) => {
         const schedule = summarizeInvitationSessions(invitation.sessions);
@@ -132,17 +129,6 @@ export default function MentorCohortInvitationPanel({ onChanged, showEmpty = fal
                 <Button size="sm" onClick={() => respond(invitation)} disabled={busyId !== null}>
                   {tr('Đồng ý dạy')}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setDeclining(invitation);
-                    setReason('');
-                  }}
-                  disabled={busyId !== null}
-                >
-                  {tr('Từ chối')}
-                </Button>
               </div>
             </div>
             <div className="max-h-40 overflow-y-auto rounded-lg border border-rp-line p-3 text-xs tabular-nums">
@@ -159,36 +145,6 @@ export default function MentorCohortInvitationPanel({ onChanged, showEmpty = fal
           </Card>
         );
       })}
-      <Modal
-        variant="form"
-        open={Boolean(declining)}
-        onClose={() => busyId === null && setDeclining(null)}
-        title={tr('Từ chối lời mời dạy lớp')}
-        footer={(
-          <>
-            <Button variant="ghost" onClick={() => setDeclining(null)} disabled={busyId !== null}>
-              {tr('Hủy')}
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => respond(declining, reason.trim())}
-              disabled={busyId !== null || reason.trim().length < 3}
-            >
-              {tr('Xác nhận từ chối')}
-            </Button>
-          </>
-        )}
-      >
-        <Field label={tr('Lý do từ chối')} required counter={`${reason.trim().length} / 1000`}>
-          <Textarea
-            value={reason}
-            minLength={3}
-            maxLength={1000}
-            rows={3}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </Field>
-      </Modal>
     </>
   );
 }

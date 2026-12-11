@@ -35,6 +35,11 @@ function formatWhen(value) {
   return formatDateTime(value, '');
 }
 
+function normalizePracticeSubmissionType(type) {
+  const value = String(type == null ? '' : type).trim().toLowerCase();
+  return value === '0' ? 'writing' : value === '2' ? 'speaking' : value;
+}
+
 export default function AIScoringResult() {
   const { tr, trf } = useLocale();
   const { pathname } = useLocation();
@@ -54,18 +59,29 @@ export default function AIScoringResult() {
     enabled: signedIn,
   });
 
-  const history = useMemo(() => Array.isArray(historyQuery.data) ? historyQuery.data : [], [historyQuery.data]);
+  const history = useMemo(() => {
+    const submissions = Array.isArray(historyQuery.data) ? historyQuery.data : [];
+    return submissions.filter((item) => {
+      const type = normalizePracticeSubmissionType(item?.type);
+      return type === 'writing' || type === 'speaking';
+    });
+  }, [historyQuery.data]);
 
   useEffect(() => {
-    if (!submissionId && history.length > 0 && history[0]?.id) {
+    if (!historyQuery.isSuccess) return;
+
+    const selectedInHistory = history.some((item) => Number(item.id) === submissionId);
+    if (history.length > 0 && (!submissionId || !selectedInHistory)) {
       setParams({ submissionId: String(history[0].id) }, { replace: true });
+    } else if (history.length === 0 && submissionId) {
+      setParams({}, { replace: true });
     }
-  }, [submissionId, history, setParams]);
+  }, [history, historyQuery.isSuccess, submissionId, setParams]);
 
   const detailQuery = useQuery({
     queryKey: ['practice-submission', uid, submissionId],
     queryFn: () => getPracticeSubmission(submissionId),
-    enabled: signedIn && submissionId > 0,
+    enabled: signedIn && submissionId > 0 && history.some((item) => Number(item.id) === submissionId),
   });
 
   const regrade = useMutation({
@@ -86,7 +102,7 @@ export default function AIScoringResult() {
 
   const detail = detailQuery.data;
   const grading = detail?.grading;
-  const isSpeaking = String(detail?.type || '').toLowerCase() === 'speaking';
+  const isSpeaking = normalizePracticeSubmissionType(detail?.type) === 'speaking';
   const activeQuotaInfo = detail
     ? resolveFeatureAiQuota(subscription, isSpeaking ? 'AI_SPEAKING' : 'AI_WRITING', isSpeaking ? 'speaking' : 'writing')
     : null;
@@ -101,7 +117,7 @@ export default function AIScoringResult() {
   );
 
   return (
-    <LearnerShell pathname="/ai-scoring" breadcrumb={tr('Kết quả chấm')}>
+    <LearnerShell pathname="/ai-scoring" breadcrumb={tr('Lịch sử luyện viết & nói')}>
       <PageContainer width="default" className="space-y-4">
         <DetailPageHeader
           compact
@@ -109,8 +125,8 @@ export default function AIScoringResult() {
           backLabel="Về Luyện viết"
           backOriginLabel="Quay lại"
           icon={Award}
-          title={tr('Kết quả luyện viết & nói')}
-          description={tr('Xem lại các bài đã nộp, tiêu chí đánh giá và yêu cầu chấm lại khi cần.')}
+          title={tr('Lịch sử luyện viết & nói')}
+          description={tr('Xem lại bài viết, bài nói, bản thu âm và nhận xét AI.')}
           actions={
             <ControlGroup>
               {displayAiQuota !== null && (
@@ -142,7 +158,7 @@ export default function AIScoringResult() {
               variant="card"
               illustration="homework"
               title={tr('Chưa có bài nào được nộp.')}
-              description={tr('Hãy hoàn thành một bài luyện viết hoặc luyện nói để nhận điểm và góp ý chi tiết từ AI.')}
+              description={tr('Hãy hoàn thành một bài luyện viết hoặc luyện nói để xem lại nội dung và góp ý từ AI.')}
               action={
                 <Button as={Link} to="/sentence-studio/" variant="primary" size="sm" icon={PenLine}>
                   {tr('Viết bài mới')}
@@ -188,7 +204,14 @@ export default function AIScoringResult() {
 
               <ul className="mt-3 max-h-[60vh] space-y-1.5 overflow-y-auto">
                 {history.map((item) => {
-                  const active = item.id === submissionId;
+                  const active = Number(item.id) === submissionId;
+                  const isSpeakingItem = normalizePracticeSubmissionType(item.type) === 'speaking';
+                  const hasWritingScore = item.overallScore != null && Number.isFinite(Number(item.overallScore));
+                  const resultLabel = !item.isGraded
+                    ? tr('Chưa chấm')
+                    : isSpeakingItem || !hasWritingScore
+                      ? tr('Đã nhận xét')
+                      : String(Math.round(Number(item.overallScore))) + '/100';
                   return (
                     <li key={item.id}>
                       <button
@@ -202,10 +225,11 @@ export default function AIScoringResult() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-xs font-semibold text-rp-text">
-                            {item.certificateLevelCode || tr(item.type)}
+                            {tr(isSpeakingItem ? 'Luyện nói' : 'Luyện viết')}
+                            {!isSpeakingItem && item.certificateLevelCode ? ' · ' + item.certificateLevelCode : ''}
                           </span>
                           <Badge tone={item.isGraded ? 'brand' : 'neutral'} size="sm" icon={false}>
-                            {item.isGraded ? `${Math.round(item.overallScore || 0)}/100` : tr('Chưa chấm')}
+                            {resultLabel}
                           </Badge>
                         </div>
                         <span className="mt-1 block text-[11px] text-rp-text-muted">{formatWhen(item.submittedAt)}</span>
@@ -221,7 +245,7 @@ export default function AIScoringResult() {
                 <ContextualEmptyState
                   illustration="clock"
                   title={tr('Chưa chọn bài luyện')}
-                  description={tr('Chọn một bài ở cột bên hoặc bắt đầu viết bài mới để xem nhận xét.')}
+                  description={tr('Chọn một bài ở cột bên để xem nội dung và nhận xét.')}
                   action={
                     <Button as={Link} to="/sentence-studio/" variant="primary" size="sm">
                       {tr('Viết bài mới')}
@@ -249,7 +273,7 @@ export default function AIScoringResult() {
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rp-line pb-4">
                     <div>
                       <Badge tone="brand" size="sm" icon={false}>
-                        {detail.certificateLevelCode || (isSpeaking ? tr('Nói') : tr('Viết'))}
+                        {isSpeaking ? tr('Luyện nói') : detail.certificateLevelCode || tr('Luyện viết')}
                       </Badge>
                       <h2 className="mt-2 text-lg font-semibold text-rp-text">
                         {isSpeaking ? tr('Nhận xét bài nói') : tr('Nhận xét bài viết')}
@@ -258,12 +282,14 @@ export default function AIScoringResult() {
                         <p className="mt-0.5 text-xs text-rp-text-muted">{formatWhen(detail.submittedAt)}</p>
                       )}
                     </div>
-                    <div className="text-right">
-                      <p className="text-xs text-rp-text-muted">{tr('Điểm tổng quan')}</p>
-                      <p className="text-3xl font-bold tabular-nums text-rp-brand">
-                        {grading ? `${Math.round(grading.overallScore)}/100` : '—'}
-                      </p>
-                    </div>
+                    {!isSpeaking && (
+                      <div className="text-right">
+                        <p className="text-xs text-rp-text-muted">{tr('Điểm tổng quan')}</p>
+                        <p className="text-3xl font-bold tabular-nums text-rp-brand">
+                          {grading?.overallScore != null ? String(Math.round(grading.overallScore)) + '/100' : '—'}
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   {detail.textContent && (
@@ -279,7 +305,7 @@ export default function AIScoringResult() {
 
                   {isSpeaking && detail.audioUrl && (
                     <div className="rounded-xl border border-rp-line bg-rp-bg-2 p-3.5">
-                      <p className="mb-2 text-xs font-semibold text-rp-text">Nghe lại bản thu đã lưu</p>
+                      <p className="mb-2 text-xs font-semibold text-rp-text">{tr('Nghe lại bản thu đã lưu')}</p>
                       <audio controls src={detail.audioUrl} className="w-full" />
                     </div>
                   )}

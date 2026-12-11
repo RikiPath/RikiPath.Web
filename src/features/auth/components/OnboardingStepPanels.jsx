@@ -314,7 +314,9 @@ export function Step2LevelPanel({
           {levels.map((level, index) => {
             const isSelected = activeLevelId === level.id;
             const codeLabel = level.code || level.name || '';
-            const fallback = LEVEL_FALLBACKS[codeLabel.toUpperCase()] || {};
+            const normalizedCode = codeLabel.trim().toUpperCase();
+            const isPreN5 = normalizedCode === 'PRE_N5';
+            const fallback = LEVEL_FALLBACKS[normalizedCode] || {};
             const title = fallback.title
               || (level.name && level.name !== codeLabel ? level.name : trf('Cấp độ {0}', { 0: codeLabel }));
             const rawDesc = level.description?.trim();
@@ -351,19 +353,20 @@ export function Step2LevelPanel({
                 <span
                   aria-hidden="true"
                   className={cx(
-                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold transition-colors duration-200',
+                    'flex h-11 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold transition-colors duration-200',
+                    isPreN5 ? 'min-w-12 px-1.5' : 'w-11',
                     isSelected
                       ? 'bg-rp-brand-pressed text-white shadow-xs'
                       : 'bg-rp-brand-soft text-rp-brand-strong',
                   )}
                 >
-                  {codeLabel}
+                  {isPreN5 ? tr('Nhập môn tiếng Nhật') : codeLabel}
                 </span>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[14px] font-semibold text-rp-text">
-                      {selectedCert?.name ? `${selectedCert.name} ${codeLabel}` : codeLabel}
+                      {isPreN5 ? tr('Nhập môn tiếng Nhật') : (selectedCert?.name ? `${selectedCert.name} ${codeLabel}` : codeLabel)}
                     </span>
                     <span
                       aria-hidden="true"
@@ -564,6 +567,10 @@ export function Step5ReviewPanel({
   const { tr, trf } = useLocale();
   const certName = selectedCert?.name || tr('Chứng chỉ');
   const levelCode = selectedLevel ? (selectedLevel.code || selectedLevel.name) : '—';
+  const isPreN5 = String(levelCode).trim().toUpperCase() === 'PRE_N5';
+  const targetLevelLabel = selectedLevel
+    ? (isPreN5 ? tr('Nhập môn tiếng Nhật') : `${certName} ${levelCode}`)
+    : '—';
   const studySummary = formatStudySummaryText({ minutes });
   const paceLabel = resolvePaceLabelForMinutes(minutes);
   const examHeadline = formatExamSessionHeadline(examDate);
@@ -581,7 +588,7 @@ export function Step5ReviewPanel({
       icon: Target,
       toneCls: 'bg-rp-brand-tint text-rp-brand-pressed',
       label: tr('Cấp độ mục tiêu'),
-      value: selectedLevel ? `${certName} ${levelCode}` : '—',
+      value: targetLevelLabel,
       sub: null,
       highlight: true,
     },
@@ -621,7 +628,9 @@ export function Step5ReviewPanel({
               </p>
               <h3 className="mt-0.5 text-[19px] font-bold tracking-tight text-rp-text sm:text-[21px]">
                 {selectedLevel
-                  ? trf('Mục tiêu {0} {1}', { 0: certName, 1: levelCode })
+                  ? (isPreN5
+                    ? trf('Mục tiêu {0}', { 0: tr('Nhập môn tiếng Nhật') })
+                    : trf('Mục tiêu {0} {1}', { 0: certName, 1: levelCode }))
                   : certName}
               </h3>
               <p className="mt-0.5 text-[12px] text-rp-text-muted">

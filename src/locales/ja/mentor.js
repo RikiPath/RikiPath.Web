@@ -18,6 +18,7 @@ export const jaMentor = {
   'Chưa tải được lời mời dạy lớp.': 'クラスの担当依頼を読み込めませんでした。',
   'Lời mời dạy lớp': 'クラスの担当依頼',
   'Đồng ý dạy': '担当を引き受ける',
+  'Lời mời dạy lớp do Quản trị viên phân công. Nếu lịch có vướng mắc, hãy liên hệ Quản trị viên để điều phối.': 'クラスの担当は管理者が割り当てます。日程に問題がある場合は、調整のため管理者にご連絡ください。',
   'Từ chối lời mời dạy lớp': 'クラスの担当依頼を辞退する',
   'Không có lời mời đang chờ.': '返答待ちの担当依頼はありません。',
   '{0} lời mời dạy lớp đang chờ': '返答待ちの担当依頼が{0}件あります',

@@ -69,7 +69,7 @@ function speakJapaneseItem({ audioUrl, character, kunYomi, onYomi }) {
  * Shared Character Practice Modal across Hiragana, Katakana, and Kanji:
  * - `guide`: StrokeOrderViewer (animated stroke order + numbered start markers + replay + individual stroke)
  * - `practice`: HanziWriter guided stroke practice (outline toggle, hint, restart)
- * Stroke practice is free and unlimited: nothing is scored or saved.
+ * Kanji writing completion is scored and saved to the learner's Kanji skill profile.
  */
 export default function CharacterPracticeModal({
   open,
@@ -83,6 +83,7 @@ export default function CharacterPracticeModal({
   hasNext = false,
   onPrev,
   onNext,
+  onPracticeComplete,
 }) {
   const { tr, trf } = useLocale();
   const isKana = script === 'hiragana' || script === 'katakana';
@@ -160,6 +161,18 @@ export default function CharacterPracticeModal({
 
   const handleWritingComplete = (mistakes) => {
     setCompletion({ mistakes });
+    if (!isKana) {
+      const totalMistakes = Math.max(0, Number(mistakes) || 0);
+      const correctStrokeCount = Math.max(0, totalStrokes - Math.min(totalStrokes, totalMistakes));
+      onPracticeComplete?.({
+        kanjiId: Number(item?.kanjiId ?? item?.id),
+        totalMistakes,
+        score: Math.round((correctStrokeCount / totalStrokes) * 100),
+        correctStrokeCount,
+        totalStrokeCount: totalStrokes,
+        practiceMode: 'guided',
+      });
+    }
   };
 
   const event = progress.event;

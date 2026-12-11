@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Gauge, KeyRound, Languages, RotateCcw, Save, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { Gauge, KeyRound, Languages, Plus, RotateCcw, Save, ShieldCheck, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import {
   Badge,
   Banner,
   Button,
   Card,
   ContextualErrorState,
+  CustomSelect,
   Field,
   Input,
   SakuraLoader,
@@ -22,6 +23,10 @@ import { AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx'
 import { ADMIN_KEYS } from '@/features/admin/api/adminQueryKeys.js';
 import {
   getAdminAiConfiguration,
+  getAdminCertificateLevels,
+  getAdminCertificateTypes,
+  getAdminLanguageSkills,
+  getCertificateSections,
   updateAdminAiConfiguration,
 } from '@/features/admin/api/adminApi.js';
 import { AdminShell } from '@/layouts';
@@ -30,6 +35,13 @@ import { formatVnDateTime } from '@/utils/vnDateTime.js';
 
 const EMPTY_KEYS = { openAi: '', openRouter: '', gemini: ['', ''] };
 const EMPTY_CLEAR_FLAGS = { openAi: false, openRouter: false, gemini: false };
+const CRITERIA_START_LEVELS = ['PRE_N5', 'N5', 'N4', 'N3', 'N2', 'N1'];
+const CRITERIA_GOAL_LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1'];
+const CRITERIA_LEVEL_RANK = { PRE_N5: 0, N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
+const MAX_CONFIGURABLE_CRITERIA_PAIRS = CRITERIA_START_LEVELS.reduce(
+  (total, starting) => total + CRITERIA_GOAL_LEVELS.filter((goal) => CRITERIA_LEVEL_RANK[goal] >= CRITERIA_LEVEL_RANK[starting] && (starting !== 'PRE_N5' || goal === 'N5')).length,
+  0,
+);
 
 const NUMBER_RULES = {
   'OpenAI.learningPathMaxOutputTokens': [1, 100000],
@@ -86,6 +98,65 @@ function listFromText(value) {
     .filter(Boolean);
 }
 
+function linesFromText(value) {
+  return String(value || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+}
+
+function normalizeSectionSkillCriteria(rule = {}) {
+  const source = rule || {};
+  const value = (camel, pascal, fallback) => firstDefined(source[camel], source[pascal], fallback);
+  const goalCriteria = value('goalCriteria', 'GoalCriteria', []);
+  return {
+    certificateSectionCode: value('certificateSectionCode', 'CertificateSectionCode', ''),
+    languageSkillCode: value('languageSkillCode', 'LanguageSkillCode', ''),
+    targetPlacementScorePercent: numberString(value('targetPlacementScorePercent', 'TargetPlacementScorePercent', '')),
+    goalCriteria: Array.isArray(goalCriteria) ? [...goalCriteria] : [],
+  };
+}
+
+function normalizeCriteriaSet(criteria = {}) {
+  const source = criteria || {};
+  const value = (camel, pascal, fallback) => firstDefined(source[camel], source[pascal], fallback);
+  const goalCriteria = value('goalCriteria', 'GoalCriteria', []);
+  const sectionSkillCriteria = value('sectionSkillCriteria', 'SectionSkillCriteria', []);
+  return {
+    startingLevelCode: value('startingLevelCode', 'StartingLevelCode', ''),
+    goalLevelCode: value('goalLevelCode', 'GoalLevelCode', ''),
+    goalDescription: value('goalDescription', 'GoalDescription', ''),
+    goalCriteria: Array.isArray(goalCriteria) ? [...goalCriteria] : [],
+    sectionSkillCriteria: Array.isArray(sectionSkillCriteria) ? sectionSkillCriteria.map(normalizeSectionSkillCriteria) : [],
+    adminSkillWeightInfluencePercent: value('adminSkillWeightInfluencePercent', 'AdminSkillWeightInfluencePercent', 30),
+    vocabularyWeightPercent: value('vocabularyWeightPercent', 'VocabularyWeightPercent', 25),
+    kanjiWeightPercent: value('kanjiWeightPercent', 'KanjiWeightPercent', 0),
+    grammarWeightPercent: value('grammarWeightPercent', 'GrammarWeightPercent', 25),
+    readingWeightPercent: value('readingWeightPercent', 'ReadingWeightPercent', 25),
+    listeningWeightPercent: value('listeningWeightPercent', 'ListeningWeightPercent', 25),
+    focusTopics: [...value('focusTopics', 'FocusTopics', [])],
+    avoidTopics: [...value('avoidTopics', 'AvoidTopics', [])],
+    additionalInstructions: value('additionalInstructions', 'AdditionalInstructions', ''),
+  };
+}
+
+function newCriteriaSet(startingLevelCode, goalLevelCode) {
+  return normalizeCriteriaSet({
+    startingLevelCode,
+    goalLevelCode,
+    vocabularyWeightPercent: 20,
+    kanjiWeightPercent: 20,
+    grammarWeightPercent: 20,
+    readingWeightPercent: 20,
+    listeningWeightPercent: 20,
+  });
+}
+
+function hasControlCharacters(value, allowLineBreaks = false) {
+  return [...String(value || '')].some((character) => {
+    const code = character.charCodeAt(0);
+    const allowedLineBreak = allowLineBreaks && (character === '\r' || character === '\n' || character === '\t');
+    return (code < 32 || code === 127) && !allowedLineBreak;
+  });
+}
+
 function formFromResponse(response) {
   const settings = response?.settings ?? response?.Settings ?? {};
   const openAi = firstDefined(settings.OpenAI, settings.openAI, settings.openAi, {});
@@ -93,6 +164,7 @@ function formFromResponse(response) {
   const gemini = firstDefined(settings.gemini, settings.Gemini, {});
   const translation = firstDefined(settings.translation, settings.Translation, {});
   const ai = firstDefined(settings.ai, settings.Ai, {});
+  const criteriaSets = firstDefined(settings.learningPathCriteria, settings.LearningPathCriteria, []);
   const rateLimit = firstDefined(ai.rateLimit, ai.RateLimit, {});
   const unlimitedUserEmails = firstDefined(rateLimit.unlimitedUserEmails, rateLimit.UnlimitedUserEmails, []);
   const rateLimitSettings = { ...rateLimit };
@@ -111,6 +183,7 @@ function formFromResponse(response) {
         unlimitedUserEmailsText: Array.isArray(unlimitedUserEmails) ? unlimitedUserEmails.join('\n') : '',
       },
     },
+    learningPathCriteria: Array.isArray(criteriaSets) ? criteriaSets.map(normalizeCriteriaSet) : [],
   };
 
   for (const path of Object.keys(NUMBER_RULES)) {
@@ -193,7 +266,194 @@ function validateConfiguration(draft, keys, clearFlags, tr, trf) {
     errors['keys.gemini'] = tr('Mỗi khóa API không vượt quá 4096 ký tự.');
   }
 
+  const criteriaSets = settings.learningPathCriteria;
+  if (!Array.isArray(criteriaSets) || criteriaSets.length > 16) {
+    errors.learningPathCriteria = tr('Danh sách tiêu chí lộ trình không hợp lệ.');
+  } else {
+    const pairs = new Set();
+    criteriaSets.forEach((criteria, index) => {
+      const prefix = `learningPathCriteria.${index}`;
+      const starting = String(criteria.startingLevelCode || '').trim().toUpperCase();
+      const goal = String(criteria.goalLevelCode || '').trim().toUpperCase();
+      const startingRank = CRITERIA_LEVEL_RANK[starting] ?? -1;
+      const goalRank = CRITERIA_LEVEL_RANK[goal] ?? -1;
+      const isPreN5Start = starting === 'PRE_N5';
+      if ((!isPreN5Start && startingRank < 1) || goalRank < 1 || (isPreN5Start && goal !== 'N5') || (!isPreN5Start && startingRank > goalRank)) {
+        errors[`${prefix}.levels`] = tr('Cấp độ bắt đầu phải thấp hơn hoặc bằng cấp độ mục tiêu.');
+      }
+      const pairKey = `${starting}:${goal}`;
+      if (pairs.has(pairKey)) errors[`${prefix}.levels`] = tr('Mỗi cặp cấp độ chỉ được có một bộ tiêu chí.');
+      pairs.add(pairKey);
+
+      const weightFields = [
+        'vocabularyWeightPercent',
+        'kanjiWeightPercent',
+        'grammarWeightPercent',
+        'readingWeightPercent',
+        'listeningWeightPercent',
+      ];
+      const weights = weightFields.map((field) => Number(criteria[field]));
+      weightFields.forEach((field, weightIndex) => {
+        if (String(criteria[field] ?? '').trim() === ''
+          || !Number.isInteger(weights[weightIndex]) || weights[weightIndex] < 0 || weights[weightIndex] > 100) {
+          errors[`${prefix}.${field}`] = tr('Nhập số nguyên từ 0 đến 100.');
+        }
+      });
+      if (weights.every((weight) => Number.isInteger(weight) && weight >= 0 && weight <= 100)
+        && weights.reduce((total, weight) => total + weight, 0) !== 100) {
+        errors[`${prefix}.weights`] = tr('Tổng tỷ trọng của năm kỹ năng phải bằng 100%.');
+      }
+
+      const influence = Number(criteria.adminSkillWeightInfluencePercent);
+      if (String(criteria.adminSkillWeightInfluencePercent ?? '').trim() === ''
+        || !Number.isInteger(influence) || influence < 0 || influence > 50) {
+        errors[`${prefix}.adminSkillWeightInfluencePercent`] = tr('Nhập số nguyên từ 0 đến 50.');
+      }
+      if (String(criteria.goalDescription || '').length > 500) {
+        errors[`${prefix}.goalDescription`] = tr('Mô tả mục tiêu không vượt quá 500 ký tự.');
+      }
+      if (hasControlCharacters(criteria.goalDescription)) {
+        errors[`${prefix}.goalDescription`] = tr('Mô tả mục tiêu chứa ký tự không hợp lệ.');
+      }
+      const goalCriteria = criteria.goalCriteria;
+      const uniqueGoalCriteria = new Set((goalCriteria || []).map((item) => String(item).trim().toLowerCase()));
+      if (!Array.isArray(goalCriteria) || goalCriteria.length < 1 || goalCriteria.length > 12 || goalCriteria.some((item) => (
+        String(item).trim().length < 8 || String(item).trim().length > 250 || hasControlCharacters(item)
+      )) || uniqueGoalCriteria.size !== goalCriteria.length) {
+        errors[`${prefix}.goalCriteria`] = tr('Nhập 1–12 tiêu chí mục tiêu, mỗi tiêu chí từ 8 đến 250 ký tự và không trùng nhau.');
+      }
+      const sectionSkillCriteria = criteria.sectionSkillCriteria;
+      if (!Array.isArray(sectionSkillCriteria) || sectionSkillCriteria.length > 60) {
+        errors[`${prefix}.sectionSkillCriteria`] = tr('Danh sách quy tắc phần thi và kỹ năng không hợp lệ.');
+      } else {
+        const uniqueSectionSkillPairs = new Set();
+        sectionSkillCriteria.forEach((rule, ruleIndex) => {
+          const rulePrefix = `${prefix}.sectionSkillCriteria.${ruleIndex}`;
+          const sectionCode = String(rule.certificateSectionCode || '').trim();
+          const skillCode = String(rule.languageSkillCode || '').trim();
+          const pairKey = `${sectionCode.toUpperCase()}:${skillCode.toUpperCase()}`;
+          if (!sectionCode || sectionCode.length > 50 || hasControlCharacters(sectionCode)
+            || !skillCode || skillCode.length > 30 || hasControlCharacters(skillCode)) {
+            errors[`${rulePrefix}.codes`] = tr('Chọn một phần thi và một kỹ năng còn hoạt động.');
+          }
+          if (sectionCode && skillCode && uniqueSectionSkillPairs.has(pairKey)) {
+            errors[`${rulePrefix}.codes`] = tr('Mỗi cặp phần thi và kỹ năng chỉ được cấu hình một lần.');
+          }
+          if (sectionCode && skillCode) uniqueSectionSkillPairs.add(pairKey);
+
+          const scoreText = String(rule.targetPlacementScorePercent ?? '').trim();
+          const score = Number(scoreText);
+          if (scoreText && (!Number.isInteger(score) || score < 1 || score > 100)) {
+            errors[`${rulePrefix}.targetPlacementScorePercent`] = tr('Ngưỡng Placement phải là số nguyên từ 1 đến 100%.');
+          }
+          const ruleCriteria = rule.goalCriteria;
+          const uniqueRuleCriteria = new Set((ruleCriteria || []).map((item) => String(item).trim().toLowerCase()));
+          if (!Array.isArray(ruleCriteria) || ruleCriteria.length > 8 || ruleCriteria.some((item) => (
+            String(item).trim().length < 8 || String(item).trim().length > 250 || hasControlCharacters(item)
+          )) || uniqueRuleCriteria.size !== ruleCriteria.length) {
+            errors[`${rulePrefix}.goalCriteria`] = tr('Nhập tối đa 8 tiêu chí, mỗi tiêu chí từ 8 đến 250 ký tự và không trùng nhau.');
+          }
+          if (!scoreText && Array.isArray(ruleCriteria) && ruleCriteria.length === 0) {
+            errors[`${rulePrefix}.evidence`] = tr('Mỗi quy tắc cần có ngưỡng Placement hoặc ít nhất một tiêu chí đạt.');
+          }
+        });
+      }
+      if (String(criteria.additionalInstructions || '').length > 1500 || hasControlCharacters(criteria.additionalInstructions, true)) {
+        errors[`${prefix}.additionalInstructions`] = tr('Hướng dẫn bổ sung vượt giới hạn hoặc chứa ký tự không hợp lệ.');
+      }
+      ['focusTopics', 'avoidTopics'].forEach((field) => {
+        const topics = criteria[field];
+        const unique = new Set((topics || []).map((topic) => String(topic).trim().toLowerCase()));
+        if (!Array.isArray(topics) || topics.length > 12 || topics.some((topic) => (
+          !String(topic).trim() || String(topic).length > 120 || hasControlCharacters(topic)
+        )) || unique.size !== topics.length) {
+          errors[`${prefix}.${field}`] = tr('Nhập tối đa 12 chủ đề, mỗi chủ đề không quá 120 ký tự và không trùng nhau.');
+        }
+      });
+    });
+  }
+
   return errors;
+}
+
+const VALIDATION_FIELD_LABELS = {
+  learningPathCriteria: 'Danh sách tiêu chí lộ trình',
+  'OpenAI.baseUrl': 'Endpoint OpenAI',
+  'OpenAI.learningPathModel': 'Model tạo lộ trình',
+  'OpenAI.contentModel': 'Model nội dung',
+  'OpenAI.reviewModel': 'Model duyệt bài',
+  'OpenAI.gradingModel': 'Model chấm bài',
+  'OpenAI.speakingAudioModel': 'Model nghe và góp ý bài nói',
+  'OpenAI.ocrModel': 'Model OCR',
+  'OpenAI.transcriptionModel': 'Model phiên âm',
+  'OpenAI.timeoutSeconds': 'Timeout OpenAI (giây)',
+  'OpenAI.maxOutputTokens': 'Token đầu ra tối đa',
+  'openRouter.baseUrl': 'Endpoint OpenRouter',
+  'openRouter.model': 'Model OpenRouter',
+  'openRouter.timeoutSeconds': 'Timeout OpenRouter (giây)',
+  'openRouter.maxOutputTokens': 'Token đầu ra OpenRouter',
+  'gemini.baseUrl': 'Endpoint Gemini',
+  'gemini.timeoutSeconds': 'Timeout Gemini (giây)',
+  'translation.maxTextLength': 'Độ dài văn bản tối đa',
+  'translation.dailyRequestsPerUser': 'Lượt dịch mỗi ngày / người dùng',
+  'translation.dailyTokensPerUser': 'Token dịch mỗi ngày / người dùng',
+  'translation.cacheHours': 'Thời gian lưu cache (giờ)',
+  'translation.providerTimeoutSeconds': 'Thời gian chờ dịch thuật (giây)',
+  'ai.rateLimit.maxRequestsPerUserPerDay': 'Lượt gọi mỗi ngày / người dùng',
+  'ai.rateLimit.maxTokensPerUserPerDay': 'Token mỗi ngày / người dùng',
+  'ai.rateLimit.unlimitedUserEmailsText': 'Danh sách email không giới hạn',
+  'keys.openAi': 'Khóa OpenAI',
+  'keys.openRouter': 'Khóa OpenRouter',
+  'keys.gemini': 'Khóa Gemini',
+};
+
+const CRITERIA_VALIDATION_FIELD_LABELS = {
+  levels: 'Cấp độ bắt đầu / mục tiêu',
+  weights: 'Tổng tỷ trọng kỹ năng',
+  vocabularyWeightPercent: 'Từ vựng (%)',
+  kanjiWeightPercent: 'Kanji (%)',
+  grammarWeightPercent: 'Ngữ pháp (%)',
+  readingWeightPercent: 'Đọc hiểu (%)',
+  listeningWeightPercent: 'Nghe hiểu (%)',
+  adminSkillWeightInfluencePercent: 'Mức ảnh hưởng tỷ trọng kỹ năng (%)',
+  goalDescription: 'Mô tả mục tiêu',
+  goalCriteria: 'Điều kiện đạt mục tiêu',
+  sectionSkillCriteria: 'Tiêu chí theo phần thi và kỹ năng',
+  additionalInstructions: 'Hướng dẫn bổ sung cho AI',
+  focusTopics: 'Chủ đề ưu tiên',
+  avoidTopics: 'Chủ đề cần tránh',
+};
+
+const SECTION_RULE_VALIDATION_FIELD_LABELS = {
+  codes: 'Phần thi và kỹ năng',
+  targetPlacementScorePercent: 'Ngưỡng đạt Placement (%)',
+  goalCriteria: 'Tiêu chí đạt riêng',
+  evidence: 'Ngưỡng Placement hoặc tiêu chí đạt',
+};
+
+function validationFieldLabel(path, criteriaSets, tr, trf) {
+  const criteriaMatch = path.match(/^learningPathCriteria\.(\d+)\.(.+)$/);
+  if (criteriaMatch) {
+    const criteriaIndex = Number(criteriaMatch[1]);
+    const criteria = criteriaSets?.[criteriaIndex];
+    const starting = String(criteria?.startingLevelCode || '').toUpperCase();
+    const goal = String(criteria?.goalLevelCode || '').toUpperCase();
+    const pairLabel = starting && goal
+      ? (starting === 'PRE_N5'
+        ? trf('Tiêu chí: {0} → JLPT {1}', { 0: tr('Nhập môn tiếng Nhật'), 1: goal })
+        : trf('Tiêu chí: JLPT {0} → JLPT {1}', { 0: starting, 1: goal }))
+      : trf('Bộ tiêu chí {0}', { 0: criteriaIndex + 1 });
+    const ruleMatch = criteriaMatch[2].match(/^sectionSkillCriteria\.(\d+)\.(.+)$/);
+    if (ruleMatch) {
+      const field = SECTION_RULE_VALIDATION_FIELD_LABELS[ruleMatch[2]] || ruleMatch[2];
+      return `${pairLabel} · ${trf('Quy tắc {0}', { 0: Number(ruleMatch[1]) + 1 })} · ${tr(field)}`;
+    }
+    const field = CRITERIA_VALIDATION_FIELD_LABELS[criteriaMatch[2]] || criteriaMatch[2];
+    return `${pairLabel} · ${tr(field)}`;
+  }
+
+  if (VALIDATION_FIELD_LABELS[path]) return tr(VALIDATION_FIELD_LABELS[path]);
+  return path.split('.').map((segment) => segment.replace(/([a-z0-9])([A-Z])/g, '$1 $2')).join(' · ');
 }
 
 function payloadFromDraft(draft, keys, clearFlags) {
@@ -203,6 +463,25 @@ function payloadFromDraft(draft, keys, clearFlags) {
   settings.OpenAI.apiKey = '';
   settings.openRouter.apiKey = '';
   settings.gemini.apiKey = [];
+  settings.learningPathCriteria = (settings.learningPathCriteria || []).map((criteria) => ({
+    ...criteria,
+    adminSkillWeightInfluencePercent: Number(criteria.adminSkillWeightInfluencePercent),
+    vocabularyWeightPercent: Number(criteria.vocabularyWeightPercent),
+    kanjiWeightPercent: Number(criteria.kanjiWeightPercent),
+    grammarWeightPercent: Number(criteria.grammarWeightPercent),
+    readingWeightPercent: Number(criteria.readingWeightPercent),
+    listeningWeightPercent: Number(criteria.listeningWeightPercent),
+    goalCriteria: [...criteria.goalCriteria],
+    sectionSkillCriteria: (criteria.sectionSkillCriteria || []).map((rule) => ({
+      ...rule,
+      targetPlacementScorePercent: String(rule.targetPlacementScorePercent ?? '').trim() === ''
+        ? null
+        : Number(rule.targetPlacementScorePercent),
+      goalCriteria: [...rule.goalCriteria],
+    })),
+    focusTopics: [...criteria.focusTopics],
+    avoidTopics: [...criteria.avoidTopics],
+  }));
 
   for (const path of Object.keys(NUMBER_RULES)) {
     settings[path.split('.')[0]] = writePath(
@@ -347,10 +626,29 @@ export default function AdminAiConfiguration() {
   const [editor, setEditor] = useState(null);
   const [revisionConflictBaseline, setRevisionConflictBaseline] = useState(null);
   const [activeTab, setActiveTab] = useState('openai');
+  const [selectedStartingLevel, setSelectedStartingLevel] = useState('N5');
+  const [selectedGoalLevel, setSelectedGoalLevel] = useState('N5');
 
   const configurationQuery = useQuery({
     queryKey: ADMIN_KEYS.aiConfiguration,
     queryFn: getAdminAiConfiguration,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+  const roadmapCatalogQuery = useQuery({
+    queryKey: ['admin-ai-roadmap-catalog'],
+    queryFn: async () => {
+      const [types, levels, skills, sections] = await Promise.all([
+        getAdminCertificateTypes({ includeArchived: true }),
+        getAdminCertificateLevels({ includeArchived: true }),
+        getAdminLanguageSkills({ includeArchived: true }),
+        getCertificateSections({ includeArchived: true }),
+      ]);
+      return { types, levels, skills, sections };
+    },
+    enabled: activeTab === 'criteria',
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: false,
   });
@@ -364,6 +662,76 @@ export default function AdminAiConfiguration() {
   const keys = editorIsCurrent ? editor.keys : EMPTY_KEYS;
   const clearFlags = editorIsCurrent ? editor.clearFlags : EMPTY_CLEAR_FLAGS;
   const revisionConflict = Boolean(baseline && revisionConflictBaseline === baseline);
+  const criteriaSets = draft?.settings.learningPathCriteria || [];
+  const visibleCriteriaCount = criteriaSets.filter((criteria) => (
+    CRITERIA_START_LEVELS.includes(String(criteria.startingLevelCode).toUpperCase())
+    && CRITERIA_GOAL_LEVELS.includes(String(criteria.goalLevelCode).toUpperCase())
+  )).length;
+  const availableGoalLevels = CRITERIA_GOAL_LEVELS.filter(
+    (level) => CRITERIA_LEVEL_RANK[level] >= CRITERIA_LEVEL_RANK[selectedStartingLevel]
+      && (selectedStartingLevel !== 'PRE_N5' || level === 'N5'),
+  );
+  const selectedCriteriaIndex = criteriaSets.findIndex((criteria) => (
+    String(criteria.startingLevelCode).toUpperCase() === selectedStartingLevel
+    && String(criteria.goalLevelCode).toUpperCase() === selectedGoalLevel
+  ));
+  const selectedCriteria = selectedCriteriaIndex >= 0 ? criteriaSets[selectedCriteriaIndex] : null;
+  const selectedCriteriaPrefix = `learningPathCriteria.${selectedCriteriaIndex}`;
+  const roadmapCatalog = roadmapCatalogQuery.data || { types: [], levels: [], skills: [], sections: [] };
+  const activeJlptTypeIds = useMemo(() => new Set((roadmapCatalog.types || [])
+    .filter((type) => String(type.code || '').trim().toUpperCase() === 'JLPT' && type.isActive && !type.isArchived)
+    .map((type) => Number(type.id))), [roadmapCatalog.types]);
+  const matchingGoalCatalogLevels = (roadmapCatalog.levels || []).filter((level) => (
+    String(level.code || '').trim().toUpperCase() === selectedGoalLevel
+    && activeJlptTypeIds.has(Number(level.certificateTypeId))
+  ));
+  const selectedGoalCatalogLevel = matchingGoalCatalogLevels.find((level) => !level.isArchived)
+    || matchingGoalCatalogLevels[0];
+  const sectionsForGoal = (roadmapCatalog.sections || []).filter((section) => (
+    selectedGoalCatalogLevel && Number(section.certificateLevelId) === Number(selectedGoalCatalogLevel.id)
+  ));
+  const sectionOptions = sectionsForGoal.map((section) => {
+    const code = String(section.code || '').trim();
+    const archived = Boolean(section.isArchived);
+    const missingCode = !code;
+    const status = archived ? tr('Đã lưu trữ') : missingCode ? tr('Thiếu mã phần thi') : '';
+    return {
+      value: code || `__missing-code-section-${section.id}`,
+      label: `${section.name || code || tr('Phần thi chưa có mã')} (${code || tr('Chưa có mã')})${status ? ` · ${status}` : ''}`,
+      disabled: archived || missingCode,
+    };
+  });
+  const skillOptions = (roadmapCatalog.skills || []).map((skill) => {
+    const code = String(skill.code || '').trim();
+    const archived = Boolean(skill.isArchived);
+    const missingCode = !code;
+    const status = archived ? tr('Đã lưu trữ') : missingCode ? tr('Thiếu mã kỹ năng') : '';
+    return {
+      value: code || `__missing-code-${skill.id}`,
+      label: `${skill.name || code || tr('Kỹ năng chưa có mã')} (${code || tr('Chưa có mã')})${status ? ` · ${status}` : ''}`,
+      disabled: archived || missingCode,
+    };
+  });
+  const hasUsableSection = sectionOptions.some((option) => !option.disabled);
+  const hasUsableSkill = skillOptions.some((option) => !option.disabled);
+  const canAddSectionSkillRule = hasUsableSection && hasUsableSkill;
+  const sectionSkillRuleCount = selectedCriteria?.sectionSkillCriteria?.length || 0;
+  let sectionSkillRuleBlockReason = '';
+  if (sectionSkillRuleCount >= 60) {
+    sectionSkillRuleBlockReason = tr('Đã đạt giới hạn 60 quy tắc cho cặp cấp độ này.');
+  } else if (!selectedGoalCatalogLevel) {
+    sectionSkillRuleBlockReason = trf('Không tìm thấy cấp JLPT {0} thuộc chứng chỉ JLPT đang hoạt động trong danh mục Chứng chỉ & cấp độ.', { 0: selectedGoalLevel });
+  } else if (selectedGoalCatalogLevel.isArchived) {
+    sectionSkillRuleBlockReason = trf('Cấp JLPT {0} đã lưu trữ. Hãy khôi phục cấp này trong Chứng chỉ & cấp độ trước khi thêm quy tắc.', { 0: selectedGoalLevel });
+  } else if (sectionsForGoal.length === 0) {
+    sectionSkillRuleBlockReason = trf('JLPT {0} chưa có phần thi. Hãy thêm phần thi cho cấp này trong Cấu trúc đề thi.', { 0: selectedGoalLevel });
+  } else if (!hasUsableSection) {
+    sectionSkillRuleBlockReason = trf('Các phần thi của JLPT {0} đều đã lưu trữ hoặc thiếu mã. Hãy khôi phục phần thi và bổ sung mã trong Cấu trúc đề thi.', { 0: selectedGoalLevel });
+  } else if (!hasUsableSkill) {
+    sectionSkillRuleBlockReason = skillOptions.length === 0
+      ? tr('Danh mục kỹ năng chưa có kỹ năng nào. Hãy thêm kỹ năng trong Chứng chỉ & cấp độ.')
+      : tr('Không có kỹ năng đang hoạt động có mã. Hãy khôi phục kỹ năng hoặc bổ sung mã trong Chứng chỉ & cấp độ.');
+  }
 
   const isDirty = Boolean(draft && baseline && (
     JSON.stringify(draft) !== JSON.stringify(baseline)
@@ -416,6 +784,66 @@ export default function AdminAiConfiguration() {
         settings: writePath(current.draft.settings, path, value),
       },
     }));
+  }
+
+  function selectStartingLevel(level) {
+    setSelectedStartingLevel(level);
+    if (level === 'PRE_N5') {
+      setSelectedGoalLevel('N5');
+    } else if (CRITERIA_LEVEL_RANK[selectedGoalLevel] < CRITERIA_LEVEL_RANK[level]) {
+      setSelectedGoalLevel(level);
+    }
+  }
+
+  function addCriteriaForSelectedPair() {
+    if (criteriaSets.length >= 16 || selectedCriteriaIndex >= 0) return;
+    updateSetting('learningPathCriteria', [
+      ...criteriaSets,
+      newCriteriaSet(selectedStartingLevel, selectedGoalLevel),
+    ]);
+  }
+
+  function updateSelectedCriteria(field, value) {
+    if (selectedCriteriaIndex < 0) return;
+    const next = criteriaSets.map((criteria, index) => {
+      if (index !== selectedCriteriaIndex) return criteria;
+      if (field === 'focusTopics' || field === 'avoidTopics' || field === 'goalCriteria') {
+        return { ...criteria, [field]: linesFromText(value) };
+      }
+      return { ...criteria, [field]: value };
+    });
+    updateSetting('learningPathCriteria', next);
+  }
+
+  function updateSectionSkillRule(ruleIndex, field, value) {
+    if (!selectedCriteria) return;
+    const rules = (selectedCriteria.sectionSkillCriteria || []).map((rule, index) => (
+      index === ruleIndex
+        ? { ...rule, [field]: field === 'goalCriteria' ? linesFromText(value) : value }
+        : rule
+    ));
+    updateSelectedCriteria('sectionSkillCriteria', rules);
+  }
+
+  function addSectionSkillRule() {
+    if (!selectedCriteria || !canAddSectionSkillRule || selectedCriteria.sectionSkillCriteria.length >= 60) return;
+    updateSelectedCriteria('sectionSkillCriteria', [
+      ...selectedCriteria.sectionSkillCriteria,
+      { certificateSectionCode: '', languageSkillCode: '', targetPlacementScorePercent: '', goalCriteria: [] },
+    ]);
+  }
+
+  function removeSectionSkillRule(ruleIndex) {
+    if (!selectedCriteria) return;
+    updateSelectedCriteria(
+      'sectionSkillCriteria',
+      selectedCriteria.sectionSkillCriteria.filter((_, index) => index !== ruleIndex),
+    );
+  }
+
+  function removeSelectedCriteria() {
+    if (selectedCriteriaIndex < 0) return;
+    updateSetting('learningPathCriteria', criteriaSets.filter((_, index) => index !== selectedCriteriaIndex));
   }
 
   function updateKey(provider, value, index) {
@@ -585,6 +1013,7 @@ export default function AdminAiConfiguration() {
                 { value: 'openai', label: 'OpenAI', count: errorCountFor(['OpenAI.', 'keys.openAi']) || undefined },
                 { value: 'providers', label: tr('OpenRouter & Gemini'), count: errorCountFor(['openRouter.', 'gemini.', 'keys.openRouter', 'keys.gemini']) || undefined },
                 { value: 'limits', label: tr('Hạn mức sử dụng'), count: errorCountFor(['translation.', 'ai.']) || undefined },
+                { value: 'criteria', label: tr('Tiêu chí lộ trình'), count: errorCountFor(['learningPathCriteria']) || undefined },
               ]}
             />
             {activeTab === 'openai' && (
@@ -703,9 +1132,335 @@ export default function AdminAiConfiguration() {
             </ConfigSection>
             </div>}
 
+            {activeTab === 'criteria' && (
+              <ConfigSection
+                title="Tiêu chí lộ trình AI"
+                description="Mỗi cặp cấp độ bắt đầu và mục tiêu có bộ tiêu chí riêng để AI cá nhân hóa lộ trình."
+                icon={Wand2}
+              >
+                <div className="space-y-4">
+                  <Banner tone="info" title={tr('AI tạo lộ trình dựa trên')}>
+                    <ul className="list-inside list-disc space-y-1">
+                      <li>{tr('Hồ sơ năng lực từ Placement và các bài đánh giá trong quá trình học, tách theo từng kỹ năng.')}</li>
+                      <li>{tr('Mục tiêu, ngày thi, thời lượng học và bộ rule riêng của cặp cấp độ bắt đầu → mục tiêu.')}</li>
+                      <li>{tr('Các bài học đã duyệt trong kho nội dung, được gắn đúng cấp độ và kỹ năng.')}</li>
+                    </ul>
+                  </Banner>
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-rp-text">{tr('Cấp độ bắt đầu')}</h3>
+                      <p className="mt-1 text-xs text-rp-text-muted">{tr('Chọn cấp độ hiện tại của người học.')}</p>
+                    </div>
+                    <span className="text-xs tabular-nums text-rp-text-muted">{trf('{0} / {1} cặp đã thiết lập', { 0: visibleCriteriaCount, 1: MAX_CONFIGURABLE_CRITERIA_PAIRS })}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Cấp độ bắt đầu')}>
+                    {CRITERIA_START_LEVELS.map((level) => (
+                      <Button
+                        key={level}
+                        type="button"
+                        size="sm"
+                        variant={selectedStartingLevel === level ? 'primary' : 'outline'}
+                        aria-pressed={selectedStartingLevel === level}
+                        onClick={() => selectStartingLevel(level)}
+                      >
+                        {level === 'PRE_N5' ? tr('Nhập môn tiếng Nhật') : `JLPT ${level}`}
+                      </Button>
+                    ))}
+                  </div>
+
+                  <p className="text-xs text-rp-text-muted">{tr('Nhập môn tiếng Nhật là trạng thái học nội bộ, không phải cấp hoặc chứng chỉ JLPT. Hệ thống dùng khi đủ mẫu Placement N5 nhưng kết quả dưới ngưỡng đạt 80%.')}</p>
+
+                  <div className="space-y-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-rp-text">{tr('Mục tiêu cần cấu hình')}</h3>
+                      <p className="mt-1 text-xs text-rp-text-muted">{tr('Chỉ chọn mục tiêu bằng hoặc cao hơn cấp độ bắt đầu.')}</p>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {availableGoalLevels.map((level) => {
+                        const isSelected = selectedGoalLevel === level;
+                        const isConfigured = criteriaSets.some((criteria) => (
+                          String(criteria.startingLevelCode).toUpperCase() === selectedStartingLevel
+                          && String(criteria.goalLevelCode).toUpperCase() === level
+                        ));
+                        return (
+                          <Button
+                            key={level}
+                            type="button"
+                            size="md"
+                            variant={isSelected ? 'primary' : 'outline'}
+                            className="flex min-h-16 w-full items-center justify-between gap-3 whitespace-normal text-left"
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedGoalLevel(level)}
+                          >
+                            <span className="font-semibold">JLPT {level}</span>
+                            <Badge tone={isConfigured ? 'success' : 'neutral'} size="sm" icon={false}>
+                              {isConfigured ? tr('Đã thiết lập') : tr('Chưa thiết lập')}
+                            </Badge>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {selectedCriteria ? (
+                    <Card className="space-y-4 bg-rp-bg-2/60">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rp-line pb-3">
+                        <div>
+                          <h3 className="text-base font-bold text-rp-text">
+                            {selectedStartingLevel === 'PRE_N5'
+                              ? trf('Tiêu chí: {0} → JLPT {1}', { 0: tr('Nhập môn tiếng Nhật'), 1: selectedGoalLevel })
+                              : trf('Tiêu chí: JLPT {0} → JLPT {1}', { 0: selectedStartingLevel, 1: selectedGoalLevel })}
+                          </h3>
+                          <p className="mt-1 text-xs text-rp-text-muted">{tr('Các tiêu chí này chỉ áp dụng cho đúng cặp cấp độ đang chọn.')}</p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" icon={Trash2} onClick={removeSelectedCriteria}>
+                          {tr('Xóa bộ tiêu chí')}
+                        </Button>
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <SettingField
+                          label="Mô tả mục tiêu"
+                          hint="Mô tả ngắn mục tiêu học tập cho cặp cấp độ này."
+                          value={selectedCriteria.goalDescription}
+                          error={validationErrors[`${selectedCriteriaPrefix}.goalDescription`]}
+                          onChange={(value) => updateSelectedCriteria('goalDescription', value)}
+                        />
+                        <SettingField
+                          label="Mức ảnh hưởng tỷ trọng kỹ năng (%)"
+                          hint="Từ 0 đến 50%; phần còn lại dựa trên kết quả đánh giá đầu vào."
+                          type="number"
+                          min={0}
+                          max={50}
+                          value={selectedCriteria.adminSkillWeightInfluencePercent}
+                          error={validationErrors[`${selectedCriteriaPrefix}.adminSkillWeightInfluencePercent`]}
+                          onChange={(value) => updateSelectedCriteria('adminSkillWeightInfluencePercent', value)}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div>
+                          <h4 className="text-sm font-semibold text-rp-text">{tr('Tỷ trọng kỹ năng')}</h4>
+                          <p className="mt-1 text-xs text-rp-text-muted">{tr('Tổng tỷ trọng của năm kỹ năng phải bằng 100%.')}</p>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                          {[
+                            ['vocabularyWeightPercent', 'Từ vựng (%)'],
+                            ['kanjiWeightPercent', 'Kanji (%)'],
+                            ['grammarWeightPercent', 'Ngữ pháp (%)'],
+                            ['readingWeightPercent', 'Đọc hiểu (%)'],
+                            ['listeningWeightPercent', 'Nghe hiểu (%)'],
+                          ].map(([field, label]) => (
+                            <SettingField
+                              key={field}
+                              label={label}
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={selectedCriteria[field]}
+                              error={validationErrors[`${selectedCriteriaPrefix}.${field}`]}
+                              onChange={(value) => updateSelectedCriteria(field, value)}
+                            />
+                          ))}
+                        </div>
+                        {validationErrors[`${selectedCriteriaPrefix}.weights`] && (
+                          <p role="alert" className="text-xs font-medium text-rp-danger">
+                            {validationErrors[`${selectedCriteriaPrefix}.weights`]}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 rounded-rp-input border border-rp-line bg-rp-bg-2/50 p-4">
+                        <div>
+                          <h4 className="text-sm font-semibold text-rp-text">{tr('Tiêu chí đạt mục tiêu')}</h4>
+                          <p className="mt-1 text-xs text-rp-text-muted">{tr('Mỗi dòng là một điều kiện đo được, dài từ 8 đến 250 ký tự.')}</p>
+                        </div>
+                        <ListSettingField
+                          label="Điều kiện đạt mục tiêu"
+                          hint="Nhập 1–12 điều kiện để AI biết thế nào là hoàn thành mục tiêu cấp độ."
+                          rows={4}
+                          value={selectedCriteria.goalCriteria.join('\n')}
+                          error={validationErrors[selectedCriteriaPrefix + '.goalCriteria']}
+                          onChange={(value) => updateSelectedCriteria('goalCriteria', value)}
+                        />
+                      </div>
+
+                      <div className="space-y-3 rounded-rp-input border border-rp-line bg-rp-bg-2/50 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h4 className="text-sm font-semibold text-rp-text">{tr('Tiêu chí theo phần thi và kỹ năng')}</h4>
+                            <p className="mt-1 text-xs leading-5 text-rp-text-muted">{tr('Tạo quy tắc riêng cho từng tổ hợp phần thi và kỹ năng trong cấp độ mục tiêu.')}</p>
+                            <p className="mt-1 text-xs leading-5 text-rp-text-muted">{tr('Danh sách kỹ năng lấy từ danh mục quản trị; kỹ năng lưu trữ hoặc chưa có mã sẽ bị khóa.')}</p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            icon={Plus}
+                            disabled={!canAddSectionSkillRule || (selectedCriteria.sectionSkillCriteria || []).length >= 60}
+                            onClick={addSectionSkillRule}
+                          >
+                            {tr('Thêm quy tắc')}
+                          </Button>
+                        </div>
+                        <p className="text-xs text-rp-text-muted">{tr('Ngưỡng Placement là tỷ lệ câu đúng trong bài đánh giá năng lực, không phải điểm JLPT.')}</p>
+                        {roadmapCatalogQuery.isError && (
+                          <Banner tone="warning" title={tr('Chưa tải được danh mục phần thi và kỹ năng.')}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span>{tr('Hãy tải lại danh mục để chọn đúng phần thi và kỹ năng đang hoạt động.')}</span>
+                              <Button type="button" size="sm" variant="outline" loading={roadmapCatalogQuery.isFetching} onClick={() => roadmapCatalogQuery.refetch()}>
+                                {tr('Tải lại danh mục')}
+                              </Button>
+                            </div>
+                          </Banner>
+                        )}
+                        {roadmapCatalogQuery.isLoading && (
+                          <p className="text-xs text-rp-text-muted">{tr('Đang tải danh mục phần thi và kỹ năng…')}</p>
+                        )}
+                        {!roadmapCatalogQuery.isLoading && !roadmapCatalogQuery.isError && sectionSkillRuleBlockReason && (
+                          <p role="status" className="rounded-rp-input border border-rp-line px-3 py-2 text-xs leading-5 text-rp-text-muted">{sectionSkillRuleBlockReason}</p>
+                        )}
+                        {validationErrors[selectedCriteriaPrefix + '.sectionSkillCriteria'] && (
+                          <p role="alert" className="text-xs font-medium text-rp-danger">{validationErrors[selectedCriteriaPrefix + '.sectionSkillCriteria']}</p>
+                        )}
+                        {(selectedCriteria.sectionSkillCriteria || []).length === 0 ? (
+                          <p className="rounded-rp-input border border-dashed border-rp-line px-3 py-3 text-xs text-rp-text-muted">{tr('Chưa có quy tắc riêng cho phần thi và kỹ năng.')}</p>
+                        ) : (
+                          <div className="space-y-3">
+                            {selectedCriteria.sectionSkillCriteria.map((rule, ruleIndex) => {
+                              const rulePrefix = selectedCriteriaPrefix + '.sectionSkillCriteria.' + ruleIndex;
+                              return (
+                                <Card key={ruleIndex} className="space-y-3 bg-rp-bg">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <h5 className="text-sm font-semibold text-rp-text">{trf('Quy tắc {0}', { 0: ruleIndex + 1 })}</h5>
+                                    <Button type="button" size="sm" variant="ghost" icon={Trash2} onClick={() => removeSectionSkillRule(ruleIndex)}>
+                                      {tr('Xóa quy tắc')}
+                                    </Button>
+                                  </div>
+                                  <div className="grid gap-3 md:grid-cols-2">
+                                    <Field label={tr('Phần thi')} error={validationErrors[rulePrefix + '.codes']}>
+                                      {({ id, describedBy }) => (
+                                        <CustomSelect
+                                          id={id}
+                                          aria-describedby={describedBy}
+                                          value={rule.certificateSectionCode}
+                                          options={sectionOptions}
+                                          placeholder={tr('Chọn phần thi')}
+                                          searchable
+                                          loading={roadmapCatalogQuery.isLoading}
+                                          disabled={roadmapCatalogQuery.isError}
+                                          onChange={(value) => updateSectionSkillRule(ruleIndex, 'certificateSectionCode', value)}
+                                        />
+                                      )}
+                                    </Field>
+                                    <Field label={tr('Kỹ năng')} error={validationErrors[rulePrefix + '.codes']}>
+                                      {({ id, describedBy }) => (
+                                        <CustomSelect
+                                          id={id}
+                                          aria-describedby={describedBy}
+                                          value={rule.languageSkillCode}
+                                          options={skillOptions}
+                                          placeholder={tr('Chọn kỹ năng')}
+                                          searchable
+                                          loading={roadmapCatalogQuery.isLoading}
+                                          disabled={roadmapCatalogQuery.isError}
+                                          onChange={(value) => updateSectionSkillRule(ruleIndex, 'languageSkillCode', value)}
+                                        />
+                                      )}
+                                    </Field>
+                                  </div>
+                                  <div className="grid gap-3 md:grid-cols-2">
+                                    <SettingField
+                                      label="Ngưỡng đạt Placement (%)"
+                                      hint="Để trống nếu chỉ dùng điều kiện đạt bằng mô tả."
+                                      type="number"
+                                      min={1}
+                                      max={100}
+                                      value={rule.targetPlacementScorePercent}
+                                      error={validationErrors[rulePrefix + '.targetPlacementScorePercent']}
+                                      onChange={(value) => updateSectionSkillRule(ruleIndex, 'targetPlacementScorePercent', value)}
+                                    />
+                                    <ListSettingField
+                                      label="Tiêu chí đạt riêng"
+                                      hint="Tùy chọn khi đã có ngưỡng; tối đa 8 dòng, mỗi dòng 8–250 ký tự."
+                                      rows={3}
+                                      value={(rule.goalCriteria || []).join('\n')}
+                                      error={validationErrors[rulePrefix + '.goalCriteria'] || validationErrors[rulePrefix + '.evidence']}
+                                      onChange={(value) => updateSectionSkillRule(ruleIndex, 'goalCriteria', value)}
+                                    />
+                                  </div>
+                                </Card>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <ListSettingField
+                          label="Chủ đề ưu tiên"
+                          hint="Mỗi dòng một chủ đề, tối đa 12 chủ đề; mỗi chủ đề tối đa 120 ký tự."
+                          rows={3}
+                          value={selectedCriteria.focusTopics.join('\n')}
+                          error={validationErrors[`${selectedCriteriaPrefix}.focusTopics`]}
+                          onChange={(value) => updateSelectedCriteria('focusTopics', value)}
+                        />
+                        <ListSettingField
+                          label="Chủ đề cần tránh"
+                          hint="Liệt kê nội dung AI không nên đưa vào lộ trình của cặp cấp độ này."
+                          rows={3}
+                          value={selectedCriteria.avoidTopics.join('\n')}
+                          error={validationErrors[`${selectedCriteriaPrefix}.avoidTopics`]}
+                          onChange={(value) => updateSelectedCriteria('avoidTopics', value)}
+                        />
+                      </div>
+                      <ListSettingField
+                        label="Hướng dẫn bổ sung cho AI"
+                        hint="Tối đa 1500 ký tự. AI sẽ áp dụng nội dung này khi gợi ý lộ trình cho cặp cấp độ đã chọn."
+                        rows={4}
+                        value={selectedCriteria.additionalInstructions}
+                        error={validationErrors[`${selectedCriteriaPrefix}.additionalInstructions`]}
+                        onChange={(value) => updateSelectedCriteria('additionalInstructions', value)}
+                      />
+                    </Card>
+                  ) : (
+                    <Card className="flex flex-wrap items-center justify-between gap-3 bg-rp-bg-2/60">
+                      <div>
+                        <h3 className="text-sm font-semibold text-rp-text">{tr('Cặp cấp độ này chưa có tiêu chí.')}</h3>
+                        <p className="mt-1 text-xs text-rp-text-muted">{tr('Thiết lập bộ tiêu chí riêng để AI dùng khi gợi ý mục tiêu này.')}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        icon={Plus}
+                        disabled={criteriaSets.length >= 16}
+                        onClick={addCriteriaForSelectedPair}
+                      >
+                        {tr('Thiết lập tiêu chí')}
+                      </Button>
+                    </Card>
+                  )}
+                  {validationErrors.learningPathCriteria && (
+                    <p role="alert" className="text-sm font-medium text-rp-danger">{validationErrors.learningPathCriteria}</p>
+                  )}
+                </div>
+              </ConfigSection>
+            )}
+
             {isDirty && Object.keys(validationErrors).length > 0 && (
-              <Banner tone="warning" title={tr('Cần sửa các trường chưa hợp lệ trước khi lưu.')}>
-                {tr('Các giới hạn ở đây được kiểm tra giống với máy chủ để tránh lưu cấu hình không được chấp nhận.')}
+              <Banner tone="warning" role="alert" title={tr('Cần sửa các trường chưa hợp lệ trước khi lưu.')}>
+                <div className="space-y-2">
+                  <p>{tr('Các giới hạn ở đây được kiểm tra giống với máy chủ để tránh lưu cấu hình không được chấp nhận.')}</p>
+                  <p className="font-semibold">{trf('Số trường cần sửa: {0}', { 0: Object.keys(validationErrors).length })}</p>
+                  <ul className="max-h-56 list-inside list-disc space-y-1 overflow-y-auto pr-2">
+                    {Object.entries(validationErrors).map(([path, message]) => (
+                      <li key={path}>
+                        <span className="font-semibold">{validationFieldLabel(path, criteriaSets, tr, trf)}:</span> {message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </Banner>
             )}
 

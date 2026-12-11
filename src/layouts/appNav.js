@@ -251,8 +251,9 @@ export const ROLE_NAV = {
       {
         label: 'Luyện tập & Thi thử',
         items: [
-          { to: '/riki/essay', label: 'Luyện viết', icon: PenLine, tone: 'writing', alsoActive: ['/sentence-studio', '/ai-scoring'] },
+          { to: '/riki/essay', label: 'Luyện viết', icon: PenLine, tone: 'writing', alsoActive: ['/sentence-studio'] },
           { to: '/speech', label: 'Luyện nói', icon: Mic, tone: 'speaking', alsoActive: ['/riki/speaking'] },
+          { to: '/ai-scoring', label: 'Lịch sử luyện viết & nói', icon: History, tone: 'neutral', keywords: ['lịch sử luyện viết', 'lịch sử luyện nói', 'kết quả AI'] },
           {
             id: 'practice-exam',
             to: '/practice-sets',

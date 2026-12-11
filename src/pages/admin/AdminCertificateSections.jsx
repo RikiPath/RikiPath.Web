@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Library, Plus } from 'lucide-react';
@@ -6,10 +6,12 @@ import { Library, Plus } from 'lucide-react';
 import {
   archiveCertificateSection,
   createCertificateSection,
+  getAdminCertificateLevels,
+  getAdminCertificateTypes,
   getCertificateSections,
+  restoreCertificateSection,
   updateCertificateSection,
 } from '@/features/admin/api/adminApi.js';
-import { courseGet } from '@/features/cohorts/api/cohortApi.js';
 import { AdminShell } from '@/layouts';
 import { describeApiError } from '@/api/apiErrors.js';
 import {
@@ -69,7 +71,7 @@ function normalizeSectionForm(form) {
   });
 }
 
-export default function AdminCertificateSections() {
+export default function AdminCertificateSections({ embedded = false }) {
   const { tr, trf } = useLocale();
   const { pathname } = useLocation();
   const queryClient = useQueryClient();
@@ -90,8 +92,14 @@ export default function AdminCertificateSections() {
   });
 
   const catalog = useQuery({
-    queryKey: ['admin-study-catalog-levels'],
-    queryFn: () => courseGet('/admin-catalog'),
+    queryKey: ['admin-study-catalog-levels-v2'],
+    queryFn: async () => {
+      const [types, levels] = await Promise.all([
+        getAdminCertificateTypes({ includeArchived: true }),
+        getAdminCertificateLevels({ includeArchived: true }),
+      ]);
+      return { types, levels };
+    },
     staleTime: 60_000,
   });
 
@@ -127,13 +135,26 @@ export default function AdminCertificateSections() {
     },
   });
 
+  const restore = useMutation({
+    mutationFn: restoreCertificateSection,
+    onSuccess: async () => {
+      setNotice('Đã khôi phục phần thi.');
+      notify.success('Đã khôi phục phần thi.', '', { key: 'admin-cert-section-restore' });
+      await queryClient.invalidateQueries({ queryKey: ['certificate-sections'] });
+    },
+    onError: (err) => notify.apiError(err, 'Không thể khôi phục phần thi', { key: 'admin-cert-section-restore-err' }),
+  });
+
   const allRows = useMemo(() => Array.isArray(sections.data) ? sections.data : [], [sections.data]);
 
   const levelOptions = useMemo(() => {
     const map = new Map();
     const catalogLevels = Array.isArray(catalog.data?.levels) ? catalog.data.levels : [];
+    const activeTypeIds = new Set((catalog.data?.types || [])
+      .filter((type) => type.isActive && !type.isArchived)
+      .map((type) => Number(type.id)));
     catalogLevels.forEach((lv) => {
-      if (lv.isActive !== false) {
+      if (!lv.isArchived && activeTypeIds.has(Number(lv.certificateTypeId))) {
         map.set(lv.id, lv.code || trf('Cấp {0}', { 0: lv.id }));
       }
     });
@@ -144,6 +165,15 @@ export default function AdminCertificateSections() {
     });
     return [...map.entries()].map(([id, code]) => ({ id, code }));
   }, [allRows, catalog.data, trf]);
+
+  const activeLevelIds = useMemo(() => {
+    const activeTypeIds = new Set((catalog.data?.types || [])
+      .filter((type) => type.isActive && !type.isArchived)
+      .map((type) => Number(type.id)));
+    return new Set((catalog.data?.levels || [])
+      .filter((level) => !level.isArchived && activeTypeIds.has(Number(level.certificateTypeId)))
+      .map((level) => Number(level.id)));
+  }, [catalog.data]);
 
   const filterLevelOptions = useMemo(
     () =>
@@ -362,11 +392,13 @@ export default function AdminCertificateSections() {
   const isRefreshingSections = (sections.isFetching && !sections.isLoading) || (catalog.isFetching && !catalog.isLoading);
   const showFilterToolbar = allRows.length > 0;
   const filtersActive = Boolean(levelId || query.trim());
+  const ShellFrame = embedded ? Fragment : AdminShell;
+  const WorkspaceFrame = embedded ? Fragment : AdminWorkspace;
 
   return (
-    <AdminShell pathname={pathname} breadcrumb={tr('Phần thi')}>
-      <AdminWorkspace viewportLocked page="AdminCertificateSections">
-        <AdminPageHeader icon={Library} title="Phần thi" className="mb-0 shrink-0" />
+    <ShellFrame {...(embedded ? {} : { pathname, breadcrumb: tr('Phần thi') })}>
+      <WorkspaceFrame {...(embedded ? {} : { viewportLocked: true, page: 'AdminCertificateSections' })}>
+        {!embedded && <AdminPageHeader icon={Library} title="Phần thi" className="mb-0 shrink-0" />}
 
         {/* One toolbar: level pills, search, archived toggle, refresh, create. Hidden while the dataset is empty. */}
         {showFilterToolbar && (
@@ -404,6 +436,18 @@ export default function AdminCertificateSections() {
         {archive.error && (
           <Banner tone="danger" role="alert" className="shrink-0">
             {tr(describeApiError(archive.error).message)}
+          </Banner>
+        )}
+
+        {restore.error && (
+          <Banner tone="danger" role="alert" className="shrink-0">
+            {tr(describeApiError(restore.error).message)}
+          </Banner>
+        )}
+
+        {catalog.error && (
+          <Banner tone="danger" role="alert" className="shrink-0">
+            {tr(describeApiError(catalog.error).message)}
           </Banner>
         )}
 
@@ -460,15 +504,17 @@ export default function AdminCertificateSections() {
             }
             rowActions={(row) => (!row.isArchived ? (
               <AdminRowActions className="w-full">
-                <AdminIconAction kind="edit" tone="brand" tooltip="Chỉnh sửa phần thi" onClick={() => openEdit(row)} />
+                <AdminIconAction kind="edit" tone="brand" tooltip={activeLevelIds.has(Number(row.certificateLevelId)) ? 'Chỉnh sửa phần thi' : 'Khôi phục cấp độ và chứng chỉ trước'} disabled={!activeLevelIds.has(Number(row.certificateLevelId))} onClick={() => openEdit(row)} />
                 <AdminIconAction kind="archive" tone="danger" tooltip="Lưu trữ phần thi" onClick={() => setArchiveTarget(row)} />
               </AdminRowActions>
             ) : (
-              <span className="block text-center text-xs text-rp-text-muted">—</span>
+              <AdminRowActions className="w-full">
+                <AdminIconAction kind="restore" tone="success" tooltip={activeLevelIds.has(Number(row.certificateLevelId)) ? 'Khôi phục phần thi' : 'Khôi phục cấp độ và chứng chỉ trước'} disabled={restore.isPending || !activeLevelIds.has(Number(row.certificateLevelId))} onClick={() => restore.mutate(row.id)} />
+              </AdminRowActions>
             ))}
           />
         </DataRefreshBoundary>
-      </AdminWorkspace>
+      </WorkspaceFrame>
 
       {/* Create / Edit Modal */}
       {modalState && (
@@ -671,6 +717,6 @@ export default function AdminCertificateSections() {
         onConfirm={() => archiveTarget && archive.mutate(archiveTarget.id)}
         onCancel={() => !archive.isPending && setArchiveTarget(null)}
       />
-    </AdminShell>
+    </ShellFrame>
   );
 }

@@ -51,6 +51,66 @@ export function unwrapApiList(response) {
   return [];
 }
 
+export async function getAdminCertificateTypes(params = {}) {
+  return unwrapApiList(await api.get('/admin/certificate-types', { params }));
+}
+
+export async function createAdminCertificateType(payload) {
+  return unwrapApiResult(await api.post('/admin/certificate-types', payload));
+}
+
+export async function updateAdminCertificateType(id, payload) {
+  return unwrapApiResult(await api.put(`/admin/certificate-types/${id}`, payload));
+}
+
+export async function archiveAdminCertificateType(id, expectedRevision) {
+  return unwrapApiResult(await api.delete(`/admin/certificate-types/${id}`, { params: { expectedRevision } }));
+}
+
+export async function restoreAdminCertificateType(id, expectedRevision) {
+  return unwrapApiResult(await api.post(`/admin/certificate-types/${id}/restore`, null, { params: { expectedRevision } }));
+}
+
+export async function getAdminCertificateLevels(params = {}) {
+  return unwrapApiList(await api.get('/admin/certificate-levels', { params }));
+}
+
+export async function createAdminCertificateLevel(payload) {
+  return unwrapApiResult(await api.post('/admin/certificate-levels', payload));
+}
+
+export async function updateAdminCertificateLevel(id, payload) {
+  return unwrapApiResult(await api.put(`/admin/certificate-levels/${id}`, payload));
+}
+
+export async function archiveAdminCertificateLevel(id, expectedRevision) {
+  return unwrapApiResult(await api.delete(`/admin/certificate-levels/${id}`, { params: { expectedRevision } }));
+}
+
+export async function restoreAdminCertificateLevel(id, expectedRevision) {
+  return unwrapApiResult(await api.post(`/admin/certificate-levels/${id}/restore`, null, { params: { expectedRevision } }));
+}
+
+export async function getAdminLanguageSkills(params = {}) {
+  return unwrapApiList(await api.get('/admin/language-skills', { params }));
+}
+
+export async function createAdminLanguageSkill(payload) {
+  return unwrapApiResult(await api.post('/admin/language-skills', payload));
+}
+
+export async function updateAdminLanguageSkill(id, payload) {
+  return unwrapApiResult(await api.put(`/admin/language-skills/${id}`, payload));
+}
+
+export async function archiveAdminLanguageSkill(id) {
+  return unwrapApiResult(await api.delete(`/admin/language-skills/${id}`));
+}
+
+export async function restoreAdminLanguageSkill(id) {
+  return unwrapApiResult(await api.post(`/admin/language-skills/${id}/restore`));
+}
+
 // Quản lý xác minh hồ sơ và mẫu lịch cố vấn
 export const getAdminMentorVerifications = (params) => api.get('/admin/mentors/verifications', { params });
 export const getAdminMentorProfile = (mentorId) => api.get(`/admin/mentors/${mentorId}/profile`);
@@ -159,6 +219,11 @@ export async function updateCertificateSection(id, body) {
 
 export async function archiveCertificateSection(id) {
   const data = await api.delete(`/admin/certificate-sections/${id}`);
+  return data?.result ?? data;
+}
+
+export async function restoreCertificateSection(id) {
+  const data = await api.post(`/admin/certificate-sections/${id}/restore`);
   return data?.result ?? data;
 }
 

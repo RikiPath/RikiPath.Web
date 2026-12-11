@@ -14,7 +14,7 @@ export const ONBOARDING_STEPS = [
     stepNumber: 2,
     shortTitle: 'Cấp độ',
     title: 'Mục tiêu cấp độ của bạn là gì?',
-    subtitle: 'Chọn cấp độ JLPT bạn đang hướng đến.',
+    subtitle: 'Chọn cấp độ học tập bạn đang hướng đến.',
     tip: 'Bạn có thể đổi cấp độ mục tiêu bất cứ lúc nào trong phần Cài đặt cá nhân.',
   },
   {
@@ -62,6 +62,10 @@ export function resolveSavedStudyTime(profile) {
 }
 
 export const LEVEL_FALLBACKS = {
+  PRE_N5: {
+    title: 'Nhập môn tiếng Nhật',
+    desc: 'Làm quen với bảng chữ, từ vựng và mẫu câu đầu tiên trước khi bắt đầu JLPT N5.',
+  },
   N5: { title: 'Nhập môn & sơ cấp', desc: 'Từ vựng, chữ Hán và mẫu câu tiếng Nhật nền tảng.' },
   N4: { title: 'Sơ cấp nâng cao', desc: 'Củng cố kiến thức cơ bản và tình huống giao tiếp quen thuộc.' },
   N3: { title: 'Trung cấp', desc: 'Mở rộng từ vựng học thuật, luyện đọc hiểu và nghe hiểu.' },

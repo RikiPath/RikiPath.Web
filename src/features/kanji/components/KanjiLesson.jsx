@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PenTool } from 'lucide-react';
+import { BookOpenCheck, PenTool } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanjiDetailStudio from './KanjiDetailStudio.jsx';
 import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
@@ -40,6 +40,7 @@ export default function KanjiLesson({
   onClearSelection,
   onOpenHandwritingSearch,
   onOpenPractice,
+  onOpenReadingAssessment,
 }) {
   const { tr, trf } = useLocale();
   const { items, summary, signedIn, loading, fetching, error, reload } = library;
@@ -168,6 +169,16 @@ export default function KanjiLesson({
         description={tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ ví dụ và luyện viết Hán tự JLPT N5–N2.')}
         actions={
           <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              icon={BookOpenCheck}
+              disabled={!signedIn || loading || !items.length}
+              onClick={() => onOpenReadingAssessment?.(filterKanjiCatalog(items, { level: levelFilter }))}
+            >
+              {tr('Đánh giá cách đọc')}
+            </Button>
             <SearchInput
               size="md"
               value={keyword}
