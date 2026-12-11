@@ -3,7 +3,6 @@ import {
   CalendarDays,
   CheckCircle2,
   MessageSquareText,
-  XCircle,
 } from 'lucide-react';
 import {
   Badge,
@@ -29,7 +28,6 @@ export default function MentorCohortInvitationDetailModal({
   onClose,
   invitation,
   onAccept,
-  onDecline,
   busy = false,
 }) {
   const { tr, trf } = useLocale();
@@ -69,25 +67,15 @@ export default function MentorCohortInvitationDetailModal({
             {tr('Đóng')}
           </Button>
           {isPending && (
-            <>
-              <Button
-                variant="outline"
-                icon={XCircle}
-                disabled={busy}
-                onClick={() => onDecline?.(invitation)}
-              >
-                {tr('Từ chối')}
-              </Button>
-              <Button
-                variant="primary"
-                icon={CheckCircle2}
-                loading={busy}
-                disabled={busy || !canAccept}
-                onClick={() => onAccept?.(invitation)}
-              >
-                {tr('Đồng ý dạy')}
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              icon={CheckCircle2}
+              loading={busy}
+              disabled={busy || !canAccept}
+              onClick={() => onAccept?.(invitation)}
+            >
+              {tr('Đồng ý dạy')}
+            </Button>
           )}
         </>
       )}
@@ -96,6 +84,11 @@ export default function MentorCohortInvitationDetailModal({
         {isPending && !allSessionsFuture && (
           <Banner tone="warning">
             {tr('Lịch giảng dạy dự kiến đã qua thời điểm bắt đầu nên không thể xác nhận nhận lớp này.')}
+          </Banner>
+        )}
+        {isPending && (
+          <Banner tone="info">
+            {tr('Lời mời do Quản trị viên phân công. Nếu lịch có vướng mắc, hãy liên hệ Quản trị viên để điều phối.')}
           </Banner>
         )}
 

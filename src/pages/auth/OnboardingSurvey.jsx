@@ -93,7 +93,7 @@ export default function OnboardingSurvey() {
   } = useCertificateLevelsQuery(activeCertId);
 
   const levels = isJlpt
-    ? certificateLevels.filter((level) => ['N5', 'N4', 'N3'].includes(level.code?.trim().toUpperCase()))
+    ? certificateLevels.filter((level) => ['PRE_N5', 'N5', 'N4', 'N3'].includes(level.code?.trim().toUpperCase()))
     : certificateLevels;
 
   const [selectedLevelIdState, setSelectedLevelIdState] = useState(null);
@@ -334,7 +334,9 @@ export default function OnboardingSurvey() {
                 </dt>
                 <dd className="truncate font-semibold text-white">
                   {selectedLevel
-                    ? `${selectedCert?.name ? `${selectedCert.name} ` : ''}${selectedLevel.code || selectedLevel.name}`
+                    ? (selectedLevel.code?.trim().toUpperCase() === 'PRE_N5'
+                      ? tr('Nhập môn tiếng Nhật')
+                      : `${selectedCert?.name ? `${selectedCert.name} ` : ''}${selectedLevel.code || selectedLevel.name}`)
                     : tr('Chưa chọn')}
                 </dd>
               </div>

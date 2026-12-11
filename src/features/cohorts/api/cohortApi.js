@@ -227,8 +227,6 @@ export const inviteCohortMentor = async (cohortId, body) =>
   (await api.post(`${root}/cohorts/${cohortId}/mentor-invitations`, body)).result;
 export const acceptCohortMentorInvitation = async (invitationId) =>
   (await api.post(`${root}/cohort-mentor-invitations/${invitationId}/accept`)).result;
-export const declineCohortMentorInvitation = async (invitationId, reason) =>
-  (await api.post(`${root}/cohort-mentor-invitations/${invitationId}/decline`, { reason })).result;
 export const cancelCohortMentorInvitation = async (invitationId) =>
   (await api.post(`${root}/cohort-mentor-invitations/${invitationId}/cancel`)).result;
 
