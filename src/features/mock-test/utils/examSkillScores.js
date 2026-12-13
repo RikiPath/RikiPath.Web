@@ -27,14 +27,68 @@ export const examSkills = [
 
 const NOT_ASSESSED_PRODUCTIVE_ALIASES = /speaking|writing|\bnoi\b|\bviet\b|会話|作文|表現/;
 
-export function classifyExamSkill(rawName) {
+/**
+ * Resolves the active chart skill list and minimum radar axis threshold from Backend `chartConfig`,
+ * falling back cleanly to the default 5-skill catalog for legacy results and mock tests.
+ */
+export function resolveChartSkills(chartConfig = null, showMissingKanjiAsZero = false) {
+  const configured = Array.isArray(chartConfig?.skills) ? chartConfig.skills : [];
+  const minSkillsForRadar = Math.max(3, Number(chartConfig?.minSkillsForRadarChart) || 3);
+
+  if (configured.length > 0) {
+    const skills = [...configured]
+      .sort((a, b) => (Number(a?.displayOrder) || 99) - (Number(b?.displayOrder) || 99))
+      .map((item) => {
+        const rawCode = String(item?.skillCode || '').trim().toLowerCase();
+        const builtin = examSkills.find((s) => s.code === rawCode);
+        return {
+          code: rawCode,
+          label: item?.label || builtin?.label || rawCode,
+          showAsZeroWhenMissing: Boolean(item?.showAsZeroWhenMissing),
+        };
+      })
+      .filter((item) => Boolean(item.code));
+
+    if (skills.length > 0) {
+      return { skills, minSkillsForRadar, fromConfig: true };
+    }
+  }
+
+  return {
+    skills: examSkills.map((skill) => ({
+      code: skill.code,
+      label: showMissingKanjiAsZero && skill.code === 'kanji' ? 'Kanji (Hán tự)' : skill.label,
+      showAsZeroWhenMissing: Boolean(showMissingKanjiAsZero && skill.code === 'kanji'),
+    })),
+    minSkillsForRadar: 3,
+    fromConfig: false,
+  };
+}
+
+export function classifyExamSkill(rawName, extraSkills = null) {
   const name = String(rawName || '')
     .trim()
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .replace(/đ/g, 'd');
-  if (!name || NOT_ASSESSED_PRODUCTIVE_ALIASES.test(name)) return null;
+  if (!name) return null;
+
+  if (Array.isArray(extraSkills) && extraSkills.length > 0) {
+    const customMatch = extraSkills.find((skill) => {
+      const code = String(skill?.code || skill?.skillCode || '').trim().toLowerCase();
+      const label = String(skill?.label || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .replace(/đ/g, 'd');
+      return (code && name === code) || (label && name === label);
+    });
+    if (customMatch) return String(customMatch.code || customMatch.skillCode).trim().toLowerCase();
+  }
+
+  if (NOT_ASSESSED_PRODUCTIVE_ALIASES.test(name)) return null;
   const matches = examSkills.filter((skill) => skill.aliases.test(name));
   return matches.length === 1 ? matches[0].code : null;
 }
@@ -95,8 +149,9 @@ export function extractUnevaluatedSkillNotes(sections = [], skillAssessments = n
   return notes;
 }
 
-export function summarizeSkills(sections = [], skillAssessments = null) {
+export function summarizeSkills(sections = [], skillAssessments = null, chartConfig = null) {
   const scores = {};
+  const extraSkills = Array.isArray(chartConfig?.skills) ? chartConfig.skills : null;
   const assessmentMap = buildAssessmentMap(skillAssessments);
 
   for (const section of sections || []) {
@@ -106,8 +161,9 @@ export function summarizeSkills(sections = [], skillAssessments = null) {
       continue;
     }
 
-    const code = classifyExamSkill(section.languageSkillName?.trim())
-      || classifyExamSkill(section.sectionTitle || section.sectionName);
+    const code = classifyExamSkill(section.languageSkillCode?.trim(), extraSkills)
+      || classifyExamSkill(section.languageSkillName?.trim(), extraSkills)
+      || classifyExamSkill(section.sectionTitle || section.sectionName, extraSkills);
     if (!code) continue;
     if (!hasValidAudioEvidence(section, code, assessmentMap)) continue;
 
@@ -142,19 +198,20 @@ export function splitPlacementScores(result) {
         summarizeSkills(
           sections.filter((section) => (sectionLevel(section) ?? singleLevel) === level),
           result?.skillAssessments ?? null,
+          result?.chartConfig ?? null,
         ),
       ])
       .filter(([, scores]) => Object.keys(scores).length),
   );
 }
 
-export function getEvaluatedSkills(series = []) {
-  return examSkills.filter((skill) => series.some((item) => isValidSkillScore(item?.scores?.[skill.code])));
+export function getEvaluatedSkills(series = [], skills = examSkills) {
+  return skills.filter((skill) => series.some((item) => isValidSkillScore(item?.scores?.[skill.code])));
 }
 
-export function getCommonEvaluatedSkills(series = []) {
+export function getCommonEvaluatedSkills(series = [], skills = examSkills) {
   if (!Array.isArray(series) || series.length < 2) return [];
-  return examSkills.filter((skill) => series.every((item) => isValidSkillScore(item?.scores?.[skill.code])));
+  return skills.filter((skill) => series.every((item) => isValidSkillScore(item?.scores?.[skill.code])));
 }
 
 export function skillPercentNumber(score) {
@@ -199,16 +256,17 @@ export function formatSkillDiffNumber(diff, signed = true, maxFractionDigits = 1
  *   - 1–2 evaluated      -> 'bars-single'
  *   - 0 evaluated        -> 'empty'
  */
-export function resolveComparisonChartMode(series = [], compare = false) {
+export function resolveComparisonChartMode(series = [], compare = false, skills = examSkills, minSkillsForRadar = 3) {
+  const radarThreshold = Math.max(3, Number(minSkillsForRadar) || 3);
   if (compare) {
-    const common = getCommonEvaluatedSkills(series);
-    if (common.length >= 3) return 'radar';
+    const common = getCommonEvaluatedSkills(series, skills);
+    if (common.length >= radarThreshold) return 'radar';
     if (common.length === 2) return 'bars-2';
-    if (common.length === 1) return 'bars-1';
+    if (common.length >= 1) return 'bars-1';
     return 'no-common';
   }
-  const evaluated = getEvaluatedSkills(series);
-  if (evaluated.length >= 3) return 'radar';
+  const evaluated = getEvaluatedSkills(series, skills);
+  if (evaluated.length >= radarThreshold) return 'radar';
   if (evaluated.length > 0) return 'bars-single';
   return 'empty';
 }

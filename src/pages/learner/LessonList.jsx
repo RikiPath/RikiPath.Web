@@ -51,6 +51,16 @@ function normalize(text) {
   return String(text ?? '').toLocaleLowerCase('vi-VN').normalize('NFC');
 }
 
+function getAvailableLanguageSkills(lessons) {
+  const skills = new Map();
+  for (const lesson of lessons ?? []) {
+    const id = Number(lesson?.languageSkillId);
+    const name = String(lesson?.languageSkillName ?? '').trim();
+    if (id > 0 && name && !skills.has(id)) skills.set(id, { id, name });
+  }
+  return [...skills.values()].sort((left, right) => left.name.localeCompare(right.name, 'vi'));
+}
+
 function LessonCard({ lesson, practiceLocked, href }) {
   const { tr, trf } = useLocale();
   const view = resolveCatalogCardView(lesson, practiceLocked);
@@ -124,7 +134,8 @@ function Catalog({ section, userId }) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeCategory = resolveLessonCategory({
+  const requestedSkillId = Number(searchParams.get('languageSkillId')) || 0;
+  const activeCategory = requestedSkillId > 0 ? 'all' : resolveLessonCategory({
     categoryParam: searchParams.get('category'),
     skillParam: searchParams.get('skill'),
     section,
@@ -155,7 +166,7 @@ function Catalog({ section, userId }) {
   });
   const level = DEFAULT_LEVELS.includes(requestedLevel) ? requestedLevel : storedLevel;
   const query = searchParams.get('q') ?? '';
-  const filterSignature = `${activeCategory}|${level}|${query}`;
+  const filterSignature = `${activeCategory}|${level}|${query}|${requestedSkillId}`;
   const [paginationState, setPaginationState] = useState({ sig: filterSignature, count: PAGE_SIZE });
   const visibleCount = paginationState.sig === filterSignature ? paginationState.count : PAGE_SIZE;
 
@@ -197,8 +208,17 @@ function Catalog({ section, userId }) {
   });
 
   const allLevelLessons = catalog.data?.lessons ?? [];
-  const categoryLessons = filterLessonsByCategory(allLevelLessons, activeCategory);
-  const practiceLocks = catalogPracticeLocks(backendCatalogLockScope(allLevelLessons, activeCategory));
+  const availableSkills = getAvailableLanguageSkills(allLevelLessons);
+  const selectedSkill = availableSkills.find((item) => item.id === requestedSkillId) ?? null;
+  const selectedSkillId = selectedSkill?.id ?? 0;
+  const lessonsInCategory = filterLessonsByCategory(allLevelLessons, activeCategory);
+  const categoryLessons = selectedSkillId
+    ? lessonsInCategory.filter((lesson) => Number(lesson.languageSkillId) === selectedSkillId)
+    : lessonsInCategory;
+  const lockScope = selectedSkillId
+    ? allLevelLessons.filter((lesson) => Number(lesson.languageSkillId) === selectedSkillId)
+    : backendCatalogLockScope(allLevelLessons, activeCategory);
+  const practiceLocks = catalogPracticeLocks(lockScope);
   const needle = normalize(query.trim());
   const filtered = categoryLessons.filter(
     (lesson) => !needle || normalize(lesson.title).includes(needle) || normalize(lesson.description).includes(needle),
@@ -206,6 +226,14 @@ function Catalog({ section, userId }) {
   const visible = filtered.slice(0, visibleCount);
   const doneCount = categoryLessons.filter(isCatalogLessonCleared).length;
   const backendSection = catalogBackendSectionForCategory(activeCategory);
+  const skillPracticeHref = selectedSkill && levelId
+    ? `/lesson-practice?${new URLSearchParams({
+      languageSkillId: String(selectedSkill.id),
+      certificateLevelId: String(levelId),
+      level,
+      skillName: selectedSkill.name,
+    }).toString()}`
+    : null;
 
   return (
     <PageContainer width="default" density="comfortable" className="space-y-4">
@@ -216,8 +244,10 @@ function Catalog({ section, userId }) {
         compact
         className="min-h-[104px]"
         eyebrow={trf('Khám phá bài học · JLPT {0}', { 0: level })}
-        title={tr(categoryMeta.title)}
-        description={tr(categoryMeta.description)}
+        title={selectedSkill ? `${tr('Bài học')} · ${selectedSkill.name}` : tr(categoryMeta.title)}
+        description={selectedSkill
+          ? tr('Danh sách bài học và bài luyện tập được gắn với kỹ năng này.')
+          : tr(categoryMeta.description)}
         actions={
           catalog.isSuccess && categoryLessons.length > 0 ? (
             <div className="flex h-11 min-w-[152px] flex-col justify-center rounded-xl border border-rp-line bg-white px-3 shadow-rp-xs">
@@ -253,6 +283,19 @@ function Catalog({ section, userId }) {
             }))}
           />
         </div>
+        {availableSkills.length > 0 && (
+          <div className="w-full sm:w-56">
+            <CustomSelect
+              size="md"
+              value={selectedSkillId ? String(selectedSkillId) : ''}
+              onChange={(value) => updateParams({ languageSkillId: value || null })}
+              placeholder={tr('Tất cả kỹ năng')}
+              aria-label={tr('Lọc theo kỹ năng')}
+              clearable
+              options={availableSkills.map((item) => ({ value: String(item.id), label: item.name }))}
+            />
+          </div>
+        )}
         <LevelTabs
           className="w-full overflow-x-auto sm:ml-auto sm:w-auto"
           label={tr('Cấp độ JLPT')}
@@ -260,6 +303,11 @@ function Catalog({ section, userId }) {
           onChange={chooseLevel}
           levels={availableLevels}
         />
+        {skillPracticeHref && (
+          <Button as={Link} to={skillPracticeHref} variant="primary" size="sm">
+            {tr('Luyện tập')} · {selectedSkill.name}
+          </Button>
+        )}
       </div>
 
       {(levelQuery.isPending || (levelId && catalog.isPending)) && (
@@ -293,7 +341,9 @@ function Catalog({ section, userId }) {
           <EmptyState
             variant="compact"
             illustration="book"
-            title={trf('Chưa có bài học {0} trong mục này', { 0: level })}
+            title={selectedSkill
+              ? trf('Chưa có bài học kỹ năng {0} ở cấp độ này', { 0: selectedSkill.name })
+              : trf('Chưa có bài học {0} trong mục này', { 0: level })}
             description={tr('Nội dung sẽ xuất hiện khi bài học được duyệt và công bố. Bạn có thể chọn cấp độ khác.')}
           />
         </Card>
@@ -331,6 +381,7 @@ function Catalog({ section, userId }) {
                   category: activeCategory,
                   section: backendSection,
                   q: query,
+                  languageSkillId: selectedSkillId || null,
                 })}
               />
             ))}

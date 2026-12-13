@@ -356,3 +356,21 @@ export async function getAdminAuditLogs(params = {}) {
   const data = await api.get('/admin/audit-logs', { params: cleanParams });
   return unwrapApiList(data);
 }
+
+// ── Placement & CourseFinal Assessment Configuration ────────────────────────
+
+export async function getAdminPlacementConfigs() {
+  return unwrapApiResult(await api.get('/admin/placement-configs'));
+}
+
+export async function createAdminPlacementConfig(payload) {
+  return unwrapApiResult(await api.post('/admin/placement-configs', payload));
+}
+
+export async function updateAdminPlacementConfig(id, payload) {
+  return unwrapApiResult(await api.put(`/admin/placement-configs/${id}`, payload));
+}
+
+export async function deleteAdminPlacementConfig(id) {
+  return unwrapApiResult(await api.delete(`/admin/placement-configs/${id}`));
+}

@@ -145,6 +145,7 @@ export const ROUTES = [
   { path: '/admin/content-review', page: 'AdminContentReview', roles: A },
   { path: '/admin/approval-content', page: 'AdminContentReview', roles: A },
   { path: '/admin/certificate-sections', page: 'AdminCertificateSections', roles: A },
+  { path: '/admin/placement-config', page: 'AdminPlacementConfig', roles: A },
   { path: '/admin/study-catalog', page: 'AdminStudyCatalog', roles: A },
   { path: '/admin/plans', page: 'AdminPlansWorkspace', roles: A },
   { path: '/admin/policies', page: 'AdminLearningPolicies', roles: A },

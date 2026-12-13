@@ -83,7 +83,13 @@ export default function PlacementComparisonView({ first, second, headerAside = n
             />
           )}
           <div key={active} className="rp-tab-enter min-h-0 flex-1">
-            <ExamSkillRadar compare chartOnly animate series={view.series.map((s) => ({ ...s, label: tr(s.label) }))} />
+            <ExamSkillRadar
+              compare
+              chartOnly
+              animate
+              chartConfig={second?.chartConfig || first?.chartConfig || null}
+              series={view.series.map((s) => ({ ...s, label: tr(s.label) }))}
+            />
           </div>
           </div>
         </div>

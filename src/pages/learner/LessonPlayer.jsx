@@ -134,7 +134,7 @@ function markReviewPromptShown(userId, attemptId) {
   }
 }
 
-function getPracticeApi(mode, skill) {
+function getPracticeApi(mode, skill, languageSkillId) {
   if (mode === 'roadmap') {
     return {
       list: getAssessmentRoadmapExercises,
@@ -144,7 +144,7 @@ function getPracticeApi(mode, skill) {
     };
   }
   return {
-    list: getLessonPracticeExercises,
+    list: (lessonId) => getLessonPracticeExercises(lessonId, languageSkillId),
     start: (id) => startPracticeExercise(id, mode === 'catalog' ? { fromCatalog: true, skill } : undefined),
     check: checkPracticeExerciseQuestion,
     submit: submitPracticeExerciseAttempt,
@@ -184,8 +184,8 @@ function LessonPlayerSession({
   const skillKind = resolveLessonSkillKind(skillName, detail, context);
 
   const exercisesQuery = useQuery({
-    queryKey: ['lesson-quickcheck', userId, lessonId, mode],
-    queryFn: () => getPracticeApi(mode, catalogSkill).list(lessonId),
+    queryKey: ['lesson-quickcheck', userId, lessonId, mode, mode === 'catalog' ? detail?.languageSkillId : null],
+    queryFn: () => getPracticeApi(mode, catalogSkill, mode === 'catalog' ? detail?.languageSkillId : null).list(lessonId),
     enabled: Boolean(lessonId && detail),
     retry: false,
   });
@@ -1021,7 +1021,6 @@ export default function LessonPlayer() {
   const lessonId = Number(routeParams.lessonId ?? searchParams.get('lessonId')) || null;
   const context = readLessonContext(searchParams);
   const mode = context.from;
-  const catalogSkill = CATALOG_SKILL[context.section];
 
   const sessionKey = `${lessonId}-${mode}`;
   const [sessionSplitMode, setSessionSplitMode] = useState(null);
@@ -1039,6 +1038,11 @@ export default function LessonPlayer() {
     retry: false,
   });
   const detail = detailQuery.data ?? null;
+  const requestedCatalogSkillId = Number(context.languageSkillId) || 0;
+  const catalogSkill = requestedCatalogSkillId > 0
+    && requestedCatalogSkillId === Number(detail?.languageSkillId)
+    ? detail?.languageSkillName ?? null
+    : CATALOG_SKILL[context.section];
 
   const journey = useJourneyRoadmap({ enabled: mode === 'roadmap' && Boolean(lessonId) });
   const stages = journey.overview.stages;
@@ -1063,14 +1067,17 @@ export default function LessonPlayer() {
     retry: false,
   });
   const catalogRawLessons = catalogQuery.data?.lessons ?? [];
-  const catalogLessons = filterLessonsByCategory(
-    catalogSkill ? catalogRawLessons.filter((item) => item.languageSkillName === catalogSkill) : catalogRawLessons,
-    context.category,
-  );
+  const catalogSkillLessons = requestedCatalogSkillId > 0
+    ? catalogRawLessons.filter((item) => Number(item.languageSkillId) === requestedCatalogSkillId)
+    : catalogSkill ? catalogRawLessons.filter((item) => item.languageSkillName === catalogSkill) : catalogRawLessons;
+  const catalogLessons = filterLessonsByCategory(catalogSkillLessons, context.category);
   const catalogLesson = catalogLessons.find((item) => Number(item.lessonId) === lessonId)
     ?? catalogRawLessons.find((item) => Number(item.lessonId) === lessonId)
     ?? null;
-  const catalogLocks = catalogPracticeLocks(backendCatalogLockScope(catalogRawLessons, context.category));
+  const catalogLockScope = requestedCatalogSkillId > 0
+    ? catalogRawLessons.filter((item) => Number(item.languageSkillId) === requestedCatalogSkillId)
+    : backendCatalogLockScope(catalogRawLessons, context.category);
+  const catalogLocks = catalogPracticeLocks(catalogLockScope);
   const catalogPracticeLocked = mode === 'catalog' && Boolean(catalogLocks.get(lessonId));
 
   // AI roadmap: the lessons of the plan day the learner opened (same cache as the roadmap page).

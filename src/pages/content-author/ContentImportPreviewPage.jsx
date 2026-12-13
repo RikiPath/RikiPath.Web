@@ -13,8 +13,9 @@ import ZipExcelImportPanel from '@/features/content-author/components/ZipExcelIm
 import { FilePlus2, History } from 'lucide-react';
 import { describeApiError } from '@/api/apiErrors.js';
 import {
-    CONTENT_IMPORT_TYPES, editExcelWorkbook, previewExcelWorkbook, submitAuthorImportBatch, uploadContentImage, uploadListeningAudio,
+    CONTENT_IMPORT_TYPES, editExcelWorkbook, previewExcelWorkbook, publishAdminImportBatch, submitAuthorImportBatch, uploadContentImage, uploadListeningAudio,
 } from '@/features/content-author/api/contentImportApi.js';
+import { invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
 import {
     usePreviewContentImportMutation,
     useConfirmContentImportMutation,
@@ -646,7 +647,8 @@ function ContentImportPreviewPage() {
     const navigate = useNavigate();
     const { pathname } = useLocation();
     const [routeParams, setRouteParams] = useSearchParams();
-    const { user } = useAuth();
+    const { user, hasAnyRole } = useAuth();
+    const isAdmin = hasAnyRole(['Admin']);
     const queryClient = useQueryClient();
     const [batchId, setBatchId] = useState(null);
     const inputRef = useRef(null);
@@ -681,22 +683,43 @@ function ContentImportPreviewPage() {
         void queryClient.invalidateQueries({ queryKey: ['manual-content-items', user?.userId] });
         void queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] });
         void queryClient.invalidateQueries({ queryKey: ['question-bank-v2'] });
+        if (isAdmin) void invalidateAdminDomains(queryClient, ['content']);
         void invalidateSidebarCounters(queryClient);
     }
 
     const submitReview = useMutation({
         mutationFn: (id) => {
-            notify.loading('Đang gửi nội dung để xét duyệt…', '', { key: 'import-submit-review', maxWaitMs: 30000 });
-            return submitAuthorImportBatch(id);
+            notify.loading(
+                isAdmin ? tr('Đang tải và tự động mapping nội dung…') : tr('Đang gửi nội dung để xét duyệt…'),
+                '',
+                { key: 'import-submit-review', maxWaitMs: 300000 },
+            );
+            return isAdmin
+                ? publishAdminImportBatch(id, {
+                    maxItems: 5,
+                    onProgress: ({ publishedCount, totalCount }) => {
+                        notify.loading(
+                            trf('Đang tải & mapping {0}/{1} mục', { 0: publishedCount, 1: totalCount }),
+                            '',
+                            { key: 'import-submit-review', maxWaitMs: 300000 },
+                        );
+                    },
+                })
+                : submitAuthorImportBatch(id);
         },
         onSuccess: (_, savedBatchId) => {
             refreshAuthorContent(savedBatchId);
-            notify.success('Đã gửi nội dung để Quản trị viên xét duyệt.', '', { key: 'import-submit-review', replace: true });
+            notify.success(
+                isAdmin ? tr('Đã tải nội dung và tự động mapping lên hệ thống.') : tr('Đã gửi nội dung để Quản trị viên xét duyệt.'),
+                '',
+                { key: 'import-submit-review', replace: true },
+            );
         },
-        onError: (err) => notify.apiError(err, 'Không gửi được nội dung để duyệt', {
-            key: 'import-submit-review',
-            replace: true,
-        }),
+        onError: (err) => notify.apiError(
+            err,
+            isAdmin ? tr('Không thể tự động mapping nội dung') : tr('Không gửi được nội dung để duyệt'),
+            { key: 'import-submit-review', replace: true },
+        ),
     });
     const applyWorkbook = useMutation({
         mutationFn: () => {
@@ -769,25 +792,65 @@ function ContentImportPreviewPage() {
         }
         if (!canSaveDraft) return;
         setConfirmError('');
-        notify.loading(tr('Đang xác nhận và gửi nội dung để xét duyệt…'), '', { key: 'import-confirm-save', maxWaitMs: 45000 });
+        notify.loading(
+            isAdmin ? tr('Đang tải và tự động mapping nội dung…') : tr('Đang xác nhận và gửi nội dung để xét duyệt…'),
+            '',
+            { key: 'import-confirm-save', maxWaitMs: 45000 },
+        );
         confirmImport.mutate(
             {
                 batchId,
                 sourceFileName: result.fileName || file.name,
-                submitForReview: true,
+                submitForReview: !isAdmin,
+                autoApprove: false,
                 rows: confirmableRows,
             },
             {
                 onSuccess: (data) => {
                     const saved = data?.result ?? data;
+                    if (isAdmin && saved?.batchId) {
+                        submitReview.mutate(saved.batchId, {
+                            onSuccess: (published) => {
+                                setConfirmResult({
+                                    ...saved,
+                                    publishedCount: published?.publishedCount ?? saved.publishedCount,
+                                    alreadyApprovedCount: published?.alreadyApprovedCount ?? saved.alreadyApprovedCount,
+                                    publishFailures: published?.failures ?? [],
+                                });
+                                notify.success(
+                                    tr('Đã tải nội dung và tự động mapping lên hệ thống.'),
+                                    '',
+                                    { key: 'import-confirm-save', replace: true },
+                                );
+                            },
+                            onError: (err) => {
+                                const msg = getErrorMessage(err);
+                                setConfirmError(msg);
+                                notify.apiError(
+                                    err,
+                                    tr('Chưa tải và mapping được nội dung'),
+                                    { key: 'import-confirm-save', replace: true },
+                                );
+                            },
+                        });
+                        return;
+                    }
                     setConfirmResult(saved);
                     refreshAuthorContent(saved.batchId);
-                    notify.success(tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.'), '', { key: 'import-confirm-save', replace: true });
+                    notify.success(
+                        tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.'),
+                        '',
+                        { key: 'import-confirm-save', replace: true },
+                    );
                 },
                 onError: (err) => {
                     const msg = getErrorMessage(err);
                     setConfirmError(msg);
-                    notify.apiError(err, tr('Chưa gửi duyệt được nội dung'), { key: 'import-confirm-save', replace: true });
+                    notify.apiError(
+                        err,
+                        isAdmin ? tr('Chưa tải và mapping được nội dung') : tr('Chưa gửi duyệt được nội dung'),
+                        { key: 'import-confirm-save', replace: true },
+                    );
                 },
             }
         );
@@ -1064,7 +1127,9 @@ function ContentImportPreviewPage() {
                             </p>
                         </div>
                         <span className="inline-flex items-center rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
-                            {(submitReview.isSuccess || confirmResult) ? tr('Đã gửi duyệt') : tr('Chưa gửi duyệt')}
+                            {(submitReview.isSuccess || confirmResult)
+                              ? (isAdmin ? tr('Đã xuất bản') : tr('Đã gửi duyệt'))
+                              : (isAdmin ? tr('Chưa tải lên') : tr('Chưa gửi duyệt'))}
                         </span>
                     </div>
 
@@ -1095,9 +1160,13 @@ function ContentImportPreviewPage() {
                     <div className="rounded-2xl border border-rp-line bg-white p-4 shadow-sm space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <h3 className="text-sm font-bold text-rp-text">{tr('Gửi Quản trị viên xét duyệt')}</h3>
+                                <h3 className="text-sm font-bold text-rp-text">
+                                  {isAdmin ? tr('Tải nội dung lên hệ thống') : tr('Gửi Quản trị viên xét duyệt')}
+                                </h3>
                                 <p className="mt-1 text-xs text-rp-text-muted">
-                                   {trf('{0} dòng mới hoặc thay đổi đủ điều kiện gửi duyệt. Các dòng lỗi và không đổi được bỏ qua.', { 0: confirmableRows.length })}
+                                   {isAdmin
+                                     ? trf('{0} dòng mới hoặc thay đổi sẵn sàng tải lên và tự động mapping. Các dòng lỗi và không đổi được bỏ qua.', { 0: confirmableRows.length })
+                                     : trf('{0} dòng mới hoặc thay đổi đủ điều kiện gửi duyệt. Các dòng lỗi và không đổi được bỏ qua.', { 0: confirmableRows.length })}
                                 </p>
                             </div>
                             <div className="flex flex-wrap gap-2">
@@ -1109,7 +1178,7 @@ function ContentImportPreviewPage() {
                                         disabled={!canSendForReview}
                                         onClick={submitImportedRows}
                                     >
-                                        {tr('Xác nhận & gửi duyệt')}
+                                        {isAdmin ? tr('Tải nội dung') : tr('Xác nhận & gửi duyệt')}
                                     </Button>
                                 )}
                             </div>
@@ -1125,7 +1194,9 @@ function ContentImportPreviewPage() {
                         {confirmResult && (
                             <Banner tone="success">
                                 <p className="font-semibold">
-                                    {tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.')}
+                                    {isAdmin
+                                      ? tr('Đã tải nội dung và tự động mapping lên hệ thống.')
+                                      : tr('Đã nhập dữ liệu và gửi Quản trị viên xét duyệt.')}
                                     {confirmResult.skippedCount > 0 && ` ${trf('Đã bỏ qua {0} dòng không hợp lệ.', { 0: confirmResult.skippedCount })}`}
                                 </p>
                                 <Link to={'?view=history&batchId=' + confirmResult.batchId} className="mt-2 inline-block font-semibold underline">
