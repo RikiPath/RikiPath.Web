@@ -48,6 +48,7 @@ export const ROUTES = [
   { path: '/lesson-practice', page: 'LessonPractice', roles: L },
   { path: '/riki/listening', page: 'LessonList', props: { section: 'listening' }, roles: L, study: true },
   { path: '/riki/reading', page: 'LessonList', props: { section: 'reading' }, roles: L, study: true },
+  { path: '/riki/writing', page: 'LessonList', props: { section: 'writing' }, roles: L, study: true },
   { path: '/riki/speaking', page: 'SpeakingPracticePage', roles: L },
   { path: '/speech', page: 'SpeakingPracticePage', roles: L },
   { path: '/learning-topics', page: 'TopicLearningPage', roles: L, study: true },

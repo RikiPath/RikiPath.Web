@@ -1,4 +1,4 @@
-// Pure view-model helpers for unified Learner Lesson Discovery across all 6 categories.
+// Pure view-model helpers for unified Learner Lesson Discovery across all 8 categories.
 // Kept JSX-free so Node contract tests verify filtering, status mapping, and lock scope directly.
 
 import { isCatalogLessonCleared } from './journeyModel.js';
@@ -10,6 +10,8 @@ export const LESSON_CATEGORY_IDS = Object.freeze([
   'kanji',
   'listening',
   'reading',
+  'writing',
+  'speaking',
 ]);
 
 export const LESSON_CATEGORIES = Object.freeze([
@@ -73,6 +75,26 @@ export const LESSON_CATEGORIES = Object.freeze([
     tone: 'navy',
     to: '/lessons?category=reading',
   },
+  {
+    id: 'writing',
+    skill: 'Writing',
+    navLabel: 'Luyện viết',
+    title: 'Bài luyện viết',
+    description: 'Chọn bài luyện viết theo cấp độ JLPT rồi làm bài kiểm tra ngay trong bài học.',
+    icon: 'writing',
+    tone: 'peach',
+    to: '/lessons?category=writing',
+  },
+  {
+    id: 'speaking',
+    skill: 'Speaking',
+    navLabel: 'Luyện nói',
+    title: 'Bài luyện nói',
+    description: 'Chọn bài luyện nói theo cấp độ JLPT rồi làm bài kiểm tra ngay trong bài học.',
+    icon: 'speaking',
+    tone: 'mint',
+    to: '/lessons?category=speaking',
+  },
 ]);
 
 export const LESSON_CATEGORY_MAP = Object.freeze(
@@ -85,6 +107,8 @@ const SKILL_TO_CATEGORY = Object.freeze({
   kanji: 'kanji',
   listening: 'listening',
   reading: 'reading',
+  writing: 'writing',
+  speaking: 'speaking',
 });
 
 /** Resolves the active discovery category from `?category=...`, legacy `?skill=...`, or route `section`. */
@@ -92,6 +116,8 @@ export function resolveLessonCategory({ categoryParam, skillParam, section } = {
   const normalizedSection = String(section ?? '').trim().toLowerCase();
   if (normalizedSection === 'listening') return 'listening';
   if (normalizedSection === 'reading') return 'reading';
+  if (normalizedSection === 'writing') return 'writing';
+  if (normalizedSection === 'speaking') return 'speaking';
 
   const normalizedCategory = String(categoryParam ?? '').trim().toLowerCase();
   if (LESSON_CATEGORY_IDS.includes(normalizedCategory)) return normalizedCategory;
@@ -115,23 +141,22 @@ export function filterLessonsByCategory(lessons, categoryId) {
 }
 
 /**
- * Matches Backend `PracticeQuizService.CATALOG_LESSON_LOCKED`: Listening/Reading check preceding lessons
- * within the same skill, while general catalog routes check across all lessons in the selected level.
+ * Matches Backend `PracticeQuizService.CATALOG_LESSON_LOCKED`: Listening/Reading/Writing/Speaking
+ * check preceding lessons within the same skill, while general catalog routes check across all
+ * lessons in the selected level.
  */
 export function backendCatalogLockScope(lessons, categoryId) {
   const list = Array.isArray(lessons) ? lessons : [];
-  if (categoryId === 'listening') {
-    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'listening');
-  }
-  if (categoryId === 'reading') {
-    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'reading');
+  if (categoryId === 'listening' || categoryId === 'reading' || categoryId === 'writing' || categoryId === 'speaking') {
+    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === categoryId);
   }
   return list;
 }
 
 export function catalogBackendSectionForCategory(categoryId) {
-  if (categoryId === 'listening') return 'listening';
-  if (categoryId === 'reading') return 'reading';
+  if (categoryId === 'listening' || categoryId === 'reading' || categoryId === 'writing' || categoryId === 'speaking') {
+    return categoryId;
+  }
   return 'lessons';
 }
 

@@ -82,7 +82,12 @@ export default function LessonQuickCheck({
     onSuccess: (value) => {
       setAttempt(value);
       const saved = Array.isArray(value?.savedAnswers) ? value.savedAnswers : [];
-      setAnswers(Object.fromEntries(saved.filter((item) => item?.selectedOptionId).map((item) => [item.questionId, item.selectedOptionId])));
+      setAnswers(Object.fromEntries(saved.flatMap((item) => {
+        if (!item?.questionId) return [];
+        if (item.selectedOptionId) return [[item.questionId, item.selectedOptionId]];
+        if (String(item.textAnswer ?? '').trim()) return [[item.questionId, item.textAnswer]];
+        return [];
+      })));
     },
     onError: (err) => notify.apiError(err, tr('Không mở được bài kiểm tra nhanh'), { key: 'lesson-quickcheck-start' }),
   });
@@ -90,10 +95,15 @@ export default function LessonQuickCheck({
   const submit = useMutation({
     mutationFn: () => {
       notify.loading(tr('Đang nộp bài kiểm tra…'), '', { key: 'lesson-quickcheck-submit', maxWaitMs: 30000 });
-      return api.submit(attempt.attemptId, attempt.questions.map((question) => ({
-        questionId: question.questionId,
-        selectedOptionId: answers[question.questionId] ?? null,
-      })));
+      return api.submit(attempt.attemptId, attempt.questions.map((question) => {
+        const value = answers[question.questionId];
+        const hasOptions = (question.options ?? []).length > 0;
+        return {
+          questionId: question.questionId,
+          selectedOptionId: hasOptions ? (value ?? null) : null,
+          ...(!hasOptions && String(value ?? '').trim() ? { textAnswer: String(value).trim() } : {}),
+        };
+      }));
     },
     onSuccess: async (value) => {
       // Any score completes the lesson; a low score only leads to review suggestions.

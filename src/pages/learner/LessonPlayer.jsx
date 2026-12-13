@@ -54,7 +54,7 @@ import LessonQuickCheck from '@/features/learning-journey/components/LessonQuick
 import RoadmapMilestoneDialog from '@/features/learning-journey/components/RoadmapMilestoneDialog.jsx';
 import { claimLearningMoment, learningMomentsKey } from '@/features/learning-moments/learningMomentsApi.js';
 
-const CATALOG_SKILL = { listening: 'Listening', reading: 'Reading' };
+const CATALOG_SKILL = { listening: 'Listening', reading: 'Reading', writing: 'Writing', speaking: 'Speaking' };
 
 // Stage-level transitions keep their own celebration dialog; a single lesson completion is shown by the
 // completion screen below.

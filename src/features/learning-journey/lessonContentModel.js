@@ -40,10 +40,10 @@ export function isSummaryOnlyBody(detail) {
   return text.length <= SUMMARY_MAX_CHARS;
 }
 
-// Listening and Reading lessons are practice lessons: the Quick Check carries the audio and the passages,
-// so the player opens them straight on the questions instead of showing the material first.
+// Listening, Reading, Writing and Speaking lessons are practice lessons: the Quick Check carries
+// the exercise, so the player opens them straight on the questions instead of showing material first.
 export function isPracticeFirstSkill(skillName) {
-  return skillName === 'Listening' || skillName === 'Reading';
+  return skillName === 'Listening' || skillName === 'Reading' || skillName === 'Writing' || skillName === 'Speaking';
 }
 
 export function buildLearnPages(detail) {
@@ -65,6 +65,38 @@ export function knowledgeSummary(detail) {
   return ['vocab', 'kanji', 'grammar']
     .map((part) => ({ part, label: LEARN_PARTS[part].label, count: (detail[LEARN_PARTS[part].key] ?? []).length }))
     .filter((entry) => entry.count > 0);
+}
+
+const TRANSCRIPT_MARKER = /bản chép lời\s*:/iu;
+
+/**
+ * Separate a short goal from the passage learners actually study.
+ * Some lessons store both in one description: "…ngữ cảnh. Bản chép lời: …".
+ * A short Vietnamese line stays the goal. Japanese or a long body is the passage.
+ */
+export function splitLessonCopy(text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return { goal: '', passage: '' };
+  const match = TRANSCRIPT_MARKER.exec(raw);
+  if (match?.index != null) {
+    return {
+      goal: raw.slice(0, match.index).trim(),
+      passage: raw.slice(match.index + match[0].length).trim(),
+    };
+  }
+  if (/[\u3040-\u30ff]/.test(raw) || raw.length > 280) return { goal: '', passage: raw };
+  return { goal: raw, passage: '' };
+}
+
+/** Authored objective wins; the lesson body supplies the passage and a fallback goal. */
+export function resolveLessonCopy(detail, authoredObjective) {
+  const body = splitLessonCopy(detail?.content);
+  const authored = splitLessonCopy(authoredObjective);
+  const goal = authored.goal || body.goal || '';
+  let passage = body.passage || '';
+  if (!passage && authored.passage && authored.passage !== goal) passage = authored.passage;
+  if (passage && passage === goal) passage = '';
+  return { goal, passage };
 }
 
 // ── Per-learner "where was I" bookmark (browser only; progress itself is saved by the Backend) ────

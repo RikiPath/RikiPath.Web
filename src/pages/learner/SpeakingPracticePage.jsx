@@ -11,6 +11,7 @@ import {
   cx,
 } from '@/components/ui';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
+import SkillPracticeSwitch from '@/features/learning-journey/components/SkillPracticeSwitch.jsx';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { LearnerShell } from '@/layouts';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
@@ -264,7 +265,8 @@ export default function SpeakingPracticePage() {
 
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Luyện nói')}>
-      <PageContainer data-page="SpeakingPracticePage" width="default">
+      <PageContainer data-page="SpeakingPracticePage" width="default" className="space-y-4">
+        <SkillPracticeSwitch skill="speaking" active="studio" />
         <IllustratedPageHeader
           icon="speaking"
           tone="mint"

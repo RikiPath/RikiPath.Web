@@ -35,6 +35,7 @@ import {
   resolveLessonCategory,
 } from '@/features/learning-journey/lessonCatalogModel.js';
 import { catalogPath, lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
+import SkillPracticeSwitch from '@/features/learning-journey/components/SkillPracticeSwitch.jsx';
 import { useLocale } from '@/locales/locale.js';
 
 const DEFAULT_LEVELS = SUPPORTED_JLPT_LEVELS;
@@ -206,6 +207,10 @@ function Catalog({ section, userId }) {
 
   return (
     <PageContainer width="default" density="comfortable" className="space-y-4">
+      {(activeCategory === 'writing' || activeCategory === 'speaking') && (
+        <SkillPracticeSwitch skill={activeCategory} active="practice" />
+      )}
+
       <IllustratedPageHeader
         icon={categoryMeta.icon}
         iconSize="md"

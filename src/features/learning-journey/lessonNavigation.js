@@ -9,7 +9,7 @@ import {
 } from './lessonCatalogModel.js';
 
 export const LESSON_SOURCES = Object.freeze(['roadmap', 'ai', 'catalog']);
-const CATALOG_SECTIONS = Object.freeze(['lessons', 'listening', 'reading']);
+const CATALOG_SECTIONS = Object.freeze(['lessons', 'listening', 'reading', 'writing', 'speaking']);
 const PLAYER_STEPS = Object.freeze(['overview', 'learn', 'practice', 'result']);
 
 function clean(value, max = 80) {
