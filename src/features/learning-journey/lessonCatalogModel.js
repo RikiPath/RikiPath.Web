@@ -80,7 +80,7 @@ export const LESSON_CATEGORIES = Object.freeze([
     skill: 'Writing',
     navLabel: 'Luyện viết',
     title: 'Bài luyện viết',
-    description: 'Chọn bài luyện viết theo cấp độ JLPT rồi làm bài kiểm tra ngay trong bài học.',
+    description: 'Chọn bài luyện viết rồi làm bài kiểm tra ngay trong bài học.',
     icon: 'writing',
     tone: 'peach',
     to: '/lessons?category=writing',
@@ -90,7 +90,7 @@ export const LESSON_CATEGORIES = Object.freeze([
     skill: 'Speaking',
     navLabel: 'Luyện nói',
     title: 'Bài luyện nói',
-    description: 'Chọn bài luyện nói theo cấp độ JLPT rồi làm bài kiểm tra ngay trong bài học.',
+    description: 'Chọn bài luyện nói rồi làm bài kiểm tra ngay trong bài học.',
     icon: 'speaking',
     tone: 'mint',
     to: '/lessons?category=speaking',
@@ -130,6 +130,11 @@ export function resolveLessonCategory({ categoryParam, skillParam, section } = {
 
 export function getLessonCategoryMeta(categoryId) {
   return LESSON_CATEGORY_MAP[categoryId] ?? LESSON_CATEGORY_MAP.all;
+}
+
+/** Writing and Speaking practice lists are skill catalogs, not JLPT-level lesson catalogs. */
+export function isLevelIndependentCatalog(categoryId) {
+  return categoryId === 'writing' || categoryId === 'speaking';
 }
 
 export function filterLessonsByCategory(lessons, categoryId) {

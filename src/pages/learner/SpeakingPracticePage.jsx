@@ -298,7 +298,7 @@ export default function SpeakingPracticePage() {
           icon="speaking"
           tone="mint"
           className="mb-5"
-          eyebrow={tr('JLPT N5 – N2')}
+          eyebrow={tr('Luyện nói')}
           title={tr('Luyện nói tiếng Nhật')}
           description={tr('Ghi âm giọng nói tiếng Nhật để tự động nhận diện văn bản, xem Romaji và nhận góp ý phát âm chi tiết từ AI.')}
           actions={

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, Info, Lock } from 'lucide-react';
@@ -31,6 +31,7 @@ import {
   catalogBackendSectionForCategory,
   filterLessonsByCategory,
   getLessonCategoryMeta,
+  isLevelIndependentCatalog,
   resolveCatalogCardView,
   resolveLessonCategory,
 } from '@/features/learning-journey/lessonCatalogModel.js';
@@ -50,6 +51,36 @@ async function loadJlptLevels() {
 
 function normalize(text) {
   return String(text ?? '').toLocaleLowerCase('vi-VN').normalize('NFC');
+}
+
+async function loadIndependentSkillCatalog(levelIds, categoryId) {
+  const settled = await Promise.allSettled(levelIds.map((id) => getLessonCatalog(id)));
+  const lessons = [];
+  const locks = new Map();
+  const seen = new Set();
+  let anySuccess = false;
+  let firstError = null;
+
+  for (const item of settled) {
+    if (item.status === 'rejected') {
+      firstError ??= item.reason;
+      continue;
+    }
+    anySuccess = true;
+    const levelLessons = item.value?.lessons ?? [];
+    const scoped = filterLessonsByCategory(levelLessons, categoryId);
+    for (const lesson of scoped) {
+      const id = Number(lesson.lessonId);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      lessons.push(lesson);
+    }
+    const scopeLocks = catalogPracticeLocks(backendCatalogLockScope(levelLessons, categoryId));
+    for (const [id, locked] of scopeLocks) locks.set(id, locked);
+  }
+
+  if (!anySuccess && firstError) throw firstError;
+  return { lessons, locks };
 }
 
 function getAvailableLanguageSkills(lessons) {
@@ -142,6 +173,7 @@ function Catalog({ section, userId }) {
     section,
   });
   const categoryMeta = getLessonCategoryMeta(activeCategory);
+  const independentSkill = isLevelIndependentCatalog(activeCategory);
   const preferenceKey = ['rikipath', 'study-level', userId ?? 'guest', 'catalog'].join(':');
 
   const levelQuery = useQuery({
@@ -167,7 +199,9 @@ function Catalog({ section, userId }) {
   });
   const level = DEFAULT_LEVELS.includes(requestedLevel) ? requestedLevel : storedLevel;
   const query = searchParams.get('q') ?? '';
-  const filterSignature = `${activeCategory}|${level}|${query}|${requestedSkillId}`;
+  const filterSignature = independentSkill
+    ? `${activeCategory}|${query}`
+    : `${activeCategory}|${level}|${query}|${requestedSkillId}`;
   const [paginationState, setPaginationState] = useState({ sig: filterSignature, count: PAGE_SIZE });
   const visibleCount = paginationState.sig === filterSignature ? paginationState.count : PAGE_SIZE;
 
@@ -194,32 +228,53 @@ function Catalog({ section, userId }) {
   function chooseCategory(nextCategory) {
     const target = catalogPath({
       category: nextCategory,
-      level,
+      level: isLevelIndependentCatalog(nextCategory) ? undefined : level,
       q: query,
     });
     navigate(target);
   }
 
   const levelId = levelQuery.data?.find((item) => item.code?.trim().toUpperCase() === level)?.id;
+  const catalogLevelIds = (levelQuery.data || [])
+    .filter((item) => DEFAULT_LEVELS.includes((item.code || item.name || '').trim().toUpperCase()))
+    .map((item) => Number(item.id))
+    .filter((id) => id > 0);
   const catalog = useQuery({
-    queryKey: ['self-study-catalog', userId, levelId],
-    queryFn: () => getLessonCatalog(levelId),
-    enabled: Boolean(levelId),
+    queryKey: independentSkill
+      ? ['self-study-skill-catalog', userId, activeCategory, catalogLevelIds.join(',')]
+      : ['self-study-catalog', userId, levelId],
+    queryFn: independentSkill
+      ? () => loadIndependentSkillCatalog(catalogLevelIds, activeCategory)
+      : () => getLessonCatalog(levelId),
+    enabled: independentSkill ? catalogLevelIds.length > 0 : Boolean(levelId),
     retry: false,
   });
 
+  useEffect(() => {
+    if (!independentSkill) return;
+    if (!searchParams.get('level') && !searchParams.get('languageSkillId')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('level');
+    next.delete('languageSkillId');
+    setSearchParams(next, { replace: true });
+  }, [independentSkill, searchParams, setSearchParams]);
+
   const allLevelLessons = catalog.data?.lessons ?? [];
-  const availableSkills = getAvailableLanguageSkills(allLevelLessons);
+  const availableSkills = independentSkill ? [] : getAvailableLanguageSkills(allLevelLessons);
   const selectedSkill = availableSkills.find((item) => item.id === requestedSkillId) ?? null;
   const selectedSkillId = selectedSkill?.id ?? 0;
-  const lessonsInCategory = filterLessonsByCategory(allLevelLessons, activeCategory);
+  const lessonsInCategory = independentSkill
+    ? allLevelLessons
+    : filterLessonsByCategory(allLevelLessons, activeCategory);
   const categoryLessons = selectedSkillId
     ? lessonsInCategory.filter((lesson) => Number(lesson.languageSkillId) === selectedSkillId)
     : lessonsInCategory;
   const lockScope = selectedSkillId
     ? allLevelLessons.filter((lesson) => Number(lesson.languageSkillId) === selectedSkillId)
     : backendCatalogLockScope(allLevelLessons, activeCategory);
-  const practiceLocks = catalogPracticeLocks(lockScope);
+  const practiceLocks = independentSkill
+    ? (catalog.data?.locks ?? new Map())
+    : catalogPracticeLocks(lockScope);
   const needle = normalize(query.trim());
   const filtered = categoryLessons.filter(
     (lesson) => !needle || normalize(lesson.title).includes(needle) || normalize(lesson.description).includes(needle),
@@ -248,7 +303,7 @@ function Catalog({ section, userId }) {
         tone={categoryMeta.tone}
         compact
         className="min-h-[104px]"
-        eyebrow={trf('Khám phá bài học · JLPT {0}', { 0: level })}
+        eyebrow={independentSkill ? tr(categoryMeta.navLabel) : trf('Khám phá bài học · JLPT {0}', { 0: level })}
         title={selectedSkill ? `${tr('Bài học')} · ${selectedSkill.name}` : tr(categoryMeta.title)}
         description={selectedSkill
           ? tr('Danh sách bài học và bài luyện tập được gắn với kỹ năng này.')
@@ -257,12 +312,19 @@ function Catalog({ section, userId }) {
           catalog.isSuccess && categoryLessons.length > 0 ? (
             <div className="flex h-11 min-w-[152px] flex-col justify-center rounded-xl border border-rp-line bg-white px-3 shadow-rp-xs">
               <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                <span className="font-semibold text-rp-text-muted">{trf('Tiến độ {0}', { 0: level })}</span>
+                <span className="font-semibold text-rp-text-muted">
+                  {independentSkill ? tr('Tiến độ') : trf('Tiến độ {0}', { 0: level })}
+                </span>
                 <span className="font-extrabold tabular-nums text-rp-navy">
                   {trf('{0}/{1} bài', { 0: doneCount, 1: categoryLessons.length })}
                 </span>
               </div>
-              <ProgressBar value={doneCount} max={categoryLessons.length} label={trf('Tiến độ {0}', { 0: level })} className="mt-1" />
+              <ProgressBar
+                value={doneCount}
+                max={categoryLessons.length}
+                label={independentSkill ? tr('Tiến độ') : trf('Tiến độ {0}', { 0: level })}
+                className="mt-1"
+              />
             </div>
           ) : null
         }
@@ -288,7 +350,7 @@ function Catalog({ section, userId }) {
             }))}
           />
         </div>
-        {availableSkills.length > 0 && (
+        {!independentSkill && availableSkills.length > 0 && (
           <div className="w-full sm:w-56">
             <CustomSelect
               size="md"
@@ -301,29 +363,38 @@ function Catalog({ section, userId }) {
             />
           </div>
         )}
-        <LevelTabs
-          className="w-full overflow-x-auto sm:ml-auto sm:w-auto"
-          label={tr('Cấp độ JLPT')}
-          value={level}
-          onChange={chooseLevel}
-          levels={availableLevels}
-        />
-        {skillPracticeHref && (
+        {!independentSkill && (
+          <LevelTabs
+            className="w-full overflow-x-auto sm:ml-auto sm:w-auto"
+            label={tr('Cấp độ JLPT')}
+            value={level}
+            onChange={chooseLevel}
+            levels={availableLevels}
+          />
+        )}
+        {!independentSkill && skillPracticeHref && (
           <Button as={Link} to={skillPracticeHref} variant="primary" size="sm">
             {tr('Luyện tập')} · {selectedSkill.name}
           </Button>
         )}
       </div>
 
-      {(levelQuery.isPending || (levelId && catalog.isPending)) && (
-        <SakuraLoader variant="section" context="lesson" label={trf('Đang tải bài học {0}', { 0: level })} delay={160} />
+      {(levelQuery.isPending || ((independentSkill ? catalogLevelIds.length > 0 : levelId) && catalog.isPending)) && (
+        <SakuraLoader
+          variant="section"
+          context="lesson"
+          label={independentSkill
+            ? (activeCategory === 'speaking' ? tr('Đang tải bài luyện nói') : tr('Đang tải bài luyện viết'))
+            : trf('Đang tải bài học {0}', { 0: level })}
+          delay={160}
+        />
       )}
       <RefreshingIndicator active={!catalog.isPending && catalog.isFetching} />
       {levelQuery.isError && (
         <Card>
           <ErrorState
             error={levelQuery.error}
-            title={tr('Chưa tải được cấp độ JLPT')}
+            title={independentSkill ? tr('Chưa tải được danh sách bài luyện') : tr('Chưa tải được cấp độ JLPT')}
             onRetry={() => levelQuery.refetch()}
             retrying={levelQuery.isFetching}
             compact
@@ -334,22 +405,26 @@ function Catalog({ section, userId }) {
         <Card>
           <ErrorState
             error={catalog.error}
-            title={tr('Chưa tải được danh sách bài học')}
+            title={independentSkill ? tr('Chưa tải được danh sách bài luyện') : tr('Chưa tải được danh sách bài học')}
             onRetry={() => catalog.refetch()}
             retrying={catalog.isFetching}
             compact
           />
         </Card>
       )}
-      {((levelQuery.isSuccess && !levelId) || (catalog.isSuccess && categoryLessons.length === 0)) && (
+      {((!independentSkill && levelQuery.isSuccess && !levelId) || (catalog.isSuccess && categoryLessons.length === 0) || (independentSkill && levelQuery.isSuccess && catalogLevelIds.length === 0)) && (
         <Card>
           <EmptyState
             variant="compact"
             illustration="book"
-            title={selectedSkill
-              ? trf('Chưa có bài học kỹ năng {0} ở cấp độ này', { 0: selectedSkill.name })
-              : trf('Chưa có bài học {0} trong mục này', { 0: level })}
-            description={tr('Nội dung sẽ xuất hiện khi bài học được duyệt và công bố. Bạn có thể chọn cấp độ khác.')}
+            title={independentSkill
+              ? (activeCategory === 'speaking' ? tr('Chưa có bài luyện nói') : tr('Chưa có bài luyện viết'))
+              : selectedSkill
+                ? trf('Chưa có bài học kỹ năng {0} ở cấp độ này', { 0: selectedSkill.name })
+                : trf('Chưa có bài học {0} trong mục này', { 0: level })}
+            description={independentSkill
+              ? tr('Nội dung sẽ xuất hiện khi bài luyện được duyệt và công bố.')
+              : tr('Nội dung sẽ xuất hiện khi bài học được duyệt và công bố. Bạn có thể chọn cấp độ khác.')}
           />
         </Card>
       )}
@@ -382,7 +457,7 @@ function Catalog({ section, userId }) {
                 practiceLocked={Boolean(practiceLocks.get(Number(lesson.lessonId)))}
                 href={lessonPlayerPath(lesson.lessonId, {
                   from: 'catalog',
-                  level,
+                  level: independentSkill ? null : level,
                   category: activeCategory,
                   section: backendSection,
                   q: query,

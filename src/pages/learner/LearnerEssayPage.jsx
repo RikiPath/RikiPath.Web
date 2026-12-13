@@ -418,7 +418,7 @@ export default function LearnerEssayPage() {
         <IllustratedPageHeader
           icon="writing"
           tone="peach"
-          eyebrow="JLPT N5 – N2"
+          eyebrow={tr('Luyện viết')}
           title={tr('Luyện viết tiếng Nhật')}
           description={tr('Soạn bài trực tiếp hoặc quét chữ từ ảnh viết tay, lưu bản nháp và nhận chấm điểm AI.')}
           actions={
