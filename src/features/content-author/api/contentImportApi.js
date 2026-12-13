@@ -128,6 +128,55 @@ export async function submitAuthorImportBatch(batchId) {
   return response.result;
 }
 
+export async function publishAdminImportBatch(batchId, options = {}) {
+  const { maxItems = 5, onProgress } = options;
+  const failedIds = new Set();
+  const allFailures = [];
+  let totalCount = 0;
+  let totalPublished = 0;
+  let initialAlreadyApproved = null;
+  let remainingCount = 1;
+
+  while (remainingCount > 0) {
+    const params = { maxItems };
+    if (failedIds.size > 0) {
+      params.excludeIds = Array.from(failedIds).join(',');
+    }
+    const response = await api.post('/content-import/admin/publish-batch/' + batchId, null, {
+      params,
+      timeout: 300000,
+    });
+    const step = response?.result ?? response;
+    totalCount = Number(step?.totalCount ?? totalCount);
+    if (initialAlreadyApproved === null) {
+      initialAlreadyApproved = Number(step?.alreadyApprovedCount || 0);
+    }
+    const stepPublished = Number(step?.publishedCount || 0);
+    totalPublished += stepPublished;
+    const stepFailures = Array.isArray(step?.failures) ? step.failures : [];
+    for (const failure of stepFailures) {
+      allFailures.push(failure);
+      if (failure?.requestId) failedIds.add(failure.requestId);
+    }
+    remainingCount = Number(step?.remainingCount ?? 0);
+    onProgress?.({
+      publishedCount: totalPublished + (initialAlreadyApproved || 0),
+      totalCount,
+      remainingCount,
+    });
+    if (stepPublished === 0 && stepFailures.length === 0) break;
+  }
+
+  return {
+    batchId,
+    totalCount,
+    publishedCount: totalPublished,
+    alreadyApprovedCount: initialAlreadyApproved || 0,
+    remainingCount,
+    failures: allFailures,
+  };
+}
+
 export async function getAudioTranscript(audioUrl) {
   const response = await api.get('/content-import/listening-audio/transcript', { params: { audioUrl } });
   return response.result ?? null;

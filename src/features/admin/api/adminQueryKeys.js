@@ -31,6 +31,7 @@ export const ADMIN_KEYS = {
   studyCatalog: ['admin-study-catalog'],
   studyLevels: ['admin-study-catalog-levels'],
   certificateSections: ['certificate-sections'],
+  placementConfigs: ['admin-placement-configs'],
 };
 
 export function invalidateAdminDomains(queryClient, domains = []) {

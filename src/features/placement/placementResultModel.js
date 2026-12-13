@@ -3,6 +3,7 @@ import {
   classifyExamSkill,
   examSkills,
   isValidSkillScore,
+  resolveChartSkills,
   splitPlacementScores,
   summarizeSkills,
 } from '@/features/mock-test/utils/examSkillScores.js';
@@ -52,12 +53,15 @@ export function levelResults(result) {
 /** Skills the attempt planned but could not grade (shown as "Chưa đánh giá", no reason text). */
 export function unevaluatedSkills(result) {
   const graded = new Set(Object.values(scoresByLevel(result)).flatMap((s) => Object.keys(s)));
+  const { skills } = resolveChartSkills(result?.chartConfig);
   const planned = new Set((result?.skillAssessments || []).map((a) => a.skillCode).filter(Boolean));
   (result?.sections || []).forEach((s) => {
-    const code = classifyExamSkill(s.languageSkillName) || classifyExamSkill(s.sectionTitle);
+    const code = classifyExamSkill(s.languageSkillCode, skills)
+      || classifyExamSkill(s.languageSkillName, skills)
+      || classifyExamSkill(s.sectionTitle, skills);
     if (code) planned.add(code);
   });
-  return examSkills.filter((k) => planned.has(k.code) && !graded.has(k.code)).map((k) => k.code);
+  return skills.filter((k) => planned.has(k.code) && !graded.has(k.code)).map((k) => k.code);
 }
 
 const PRIORITY_ORDER = { high: 0, needs_assessment: 1, medium: 2, low: 3, maintenance: 4 };
@@ -177,10 +181,12 @@ export function compareAttempts(first, second) {
   const perLevel = {};
   let c1 = 0; let n1 = 0; let c2 = 0; let n2 = 0;
   const skillAgg = {};
+  const { skills: configuredSkills } = resolveChartSkills(second?.chartConfig || first?.chartConfig);
+  const compareSkills = configuredSkills.length > 0 ? configuredSkills : examSkills;
   levels.forEach((lvl) => {
     const rows = [];
     const gaps = [];
-    examSkills.forEach(({ code }) => {
+    compareSkills.forEach(({ code }) => {
       const s1 = a[lvl][code];
       const s2 = b[lvl][code];
       const v1 = isValidSkillScore(s1);

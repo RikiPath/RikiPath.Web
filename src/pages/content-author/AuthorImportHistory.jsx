@@ -14,8 +14,10 @@ import {
   CONTENT_IMPORT_TYPES,
   getAuthorImportBatch,
   getAuthorImportBatches,
+  publishAdminImportBatch,
   submitAuthorImportBatch,
 } from '@/features/content-author/api/contentImportApi.js';
+import { invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
 import {
   ContentForm,
   ContentPreviewPanel,
@@ -59,6 +61,8 @@ const endpoint = '/content-author/manual';
 
 function BatchContents({ batchId, batch, userId, importPath, onBack }) {
   const { tr, trf } = useLocale();
+  const { hasAnyRole } = useAuth();
+  const isAdmin = hasAnyRole(['Admin']);
   const navigate = useNavigate();
   const formId = useId();
   const [modalState, setModalState] = useState(null); // { item, mode: 'detail' | 'edit' }
@@ -89,6 +93,7 @@ function BatchContents({ batchId, batch, userId, importPath, onBack }) {
       queryClient.invalidateQueries({ queryKey: ['author-import-batches', userId] }),
       queryClient.invalidateQueries({ queryKey: ['manual-content-items', userId] }),
       queryClient.invalidateQueries({ queryKey: ['content-approvals-mine'] }),
+      ...(isAdmin ? [invalidateAdminDomains(queryClient, ['content'])] : []),
       invalidateSidebarCounters(queryClient),
     ]);
 
@@ -108,24 +113,52 @@ function BatchContents({ batchId, batch, userId, importPath, onBack }) {
 
   const submit = useMutation({
     mutationFn: () => {
-      notify.loading(tr('Đang gửi lô nhập liệu để xét duyệt…'), '', { key: `author-batch-submit-${batchId}`, maxWaitMs: 30000 });
-      return submitAuthorImportBatch(batchId);
+      notify.loading(
+        isAdmin ? tr('Đang tải và tự động mapping lô nhập liệu…') : tr('Đang gửi lô nhập liệu để xét duyệt…'),
+        '',
+        { key: `author-batch-submit-${batchId}`, maxWaitMs: 30000 },
+      );
+      return isAdmin
+        ? publishAdminImportBatch(batchId, {
+            maxItems: 5,
+            onProgress: ({ publishedCount, totalCount }) => {
+              notify.loading(
+                trf('Đang tải & mapping {0}/{1} mục', { 0: publishedCount, 1: totalCount }),
+                '',
+                { key: `author-batch-submit-${batchId}`, maxWaitMs: 300000 },
+              );
+            },
+          })
+        : submitAuthorImportBatch(batchId);
     },
     onSuccess: async () => {
-      notify.success(tr('Đã gửi lô nhập liệu để Quản trị viên xét duyệt.'), '', { key: `author-batch-submit-${batchId}`, replace: true });
+      notify.success(
+        isAdmin ? tr('Đã tải và tự động mapping lô nhập liệu lên hệ thống.') : tr('Đã gửi lô nhập liệu để Quản trị viên xét duyệt.'),
+        '',
+        { key: `author-batch-submit-${batchId}`, replace: true },
+      );
       setConfirmSubmit(false);
       await refresh();
     },
     onError: (err) =>
-      notify.apiError(err, tr('Không gửi được lô nhập liệu để duyệt'), {
-        key: `author-batch-submit-${batchId}`,
-        replace: true,
-      }),
+      notify.apiError(
+        err,
+        isAdmin ? tr('Không thể tự động mapping lô nhập liệu') : tr('Không gửi được lô nhập liệu để duyệt'),
+        {
+          key: `author-batch-submit-${batchId}`,
+          replace: true,
+        },
+      ),
   });
 
   const legacyDraftCount = useMemo(
-    () => (items.data || []).filter((item) => matchesAuthorStatusFilter(item.status, 'Draft')).length,
-    [items.data],
+    () =>
+      (items.data || []).filter((item) =>
+        isAdmin
+          ? matchesAuthorStatusFilter(item.status, 'Draft') || matchesAuthorStatusFilter(item.status, 'PendingReview')
+          : matchesAuthorStatusFilter(item.status, 'Draft'),
+      ).length,
+    [items.data, isAdmin],
   );
 
   const query = search.trim().toLocaleLowerCase('vi');
@@ -281,7 +314,7 @@ function BatchContents({ batchId, batch, userId, importPath, onBack }) {
                 disabled={saveAndSubmit.isPending || submit.isPending}
                 onClick={() => setConfirmSubmit(true)}
               >
-                {trf('Gửi toàn bộ ({0})', { 0: legacyDraftCount })}
+                {isAdmin ? trf('Tải toàn bộ ({0})', { 0: legacyDraftCount }) : trf('Gửi toàn bộ ({0})', { 0: legacyDraftCount })}
               </Button>
             )}
             <Button variant="secondary" size="md" icon={FileSpreadsheet} onClick={() => navigate(importPath)}>
@@ -512,9 +545,13 @@ function BatchContents({ batchId, batch, userId, importPath, onBack }) {
         onConfirm={() => submit.mutate()}
         loading={submit.isPending}
         tone="success"
-        title={tr('Gửi toàn bộ lô nhập liệu để xét duyệt?')}
-        description={trf('{0} mục chưa gửi trong lô này sẽ được chuyển sang trạng thái Chờ duyệt.', { 0: legacyDraftCount })}
-        confirmLabel={tr('Xác nhận gửi')}
+        title={isAdmin ? tr('Tải và tự động mapping toàn bộ lô nhập liệu?') : tr('Gửi toàn bộ lô nhập liệu để xét duyệt?')}
+        description={
+          isAdmin
+            ? trf('{0} mục chưa tải trong lô này sẽ được tự động mapping và xuất bản lên hệ thống.', { 0: legacyDraftCount })
+            : trf('{0} mục chưa gửi trong lô này sẽ được chuyển sang trạng thái Chờ duyệt.', { 0: legacyDraftCount })
+        }
+        confirmLabel={isAdmin ? tr('Tải nội dung') : tr('Xác nhận gửi')}
         cancelLabel={tr('Quay lại')}
       />
     </div>

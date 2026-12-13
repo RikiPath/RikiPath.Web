@@ -522,16 +522,64 @@ export const ROLE_NAV = {
       {
         label: 'Quản lý nội dung',
         items: [
-          { to: '/bulk-import?mode=legacy-excel', label: 'Nhập Excel', icon: FolderUp, tone: 'sakura' },
+          {
+            to: '/bulk-import',
+            label: 'Nhập học liệu',
+            icon: FolderUp,
+            tone: 'sakura',
+            alsoActive: ['/content-studio'],
+            excludeQuery: { view: 'history' },
+          },
           { to: '/admin/content-review', label: 'Duyệt nội dung', icon: ShieldCheck, tone: 'sakura', alsoActive: ['/admin/approval-content'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_CONTENT_REVIEW },
+          {
+            id: 'admin-content-library',
+            to: '/vocabulary-editor',
+            label: 'Học liệu',
+            icon: Library,
+            tone: 'sakura',
+            defaultOpen: true,
+            children: [
+              { to: '/vocabulary-editor', label: 'Từ vựng', icon: Languages, tone: 'vocabulary' },
+              { to: '/kanji-editor', label: 'Hán tự', icon: KanjiBrushIcon, tone: 'kanji' },
+              { to: '/content-library', label: 'Ngữ pháp', icon: SpellCheck, tone: 'grammar' },
+              { to: '/reading-passages', label: 'Bài đọc', icon: BookOpenText, tone: 'reading' },
+              { to: '/listening-passages', label: 'Bài nghe', icon: Headphones, tone: 'listening' },
+            ],
+          },
+          {
+            id: 'admin-lessons-srs',
+            to: '/lesson-cms',
+            label: 'Bài học & ôn tập',
+            icon: BookOpen,
+            tone: 'sakura',
+            defaultOpen: true,
+            children: [
+              { to: '/lesson-cms', label: 'Bài học', icon: BookOpen, tone: 'lesson' },
+              { to: '/srs-templates', label: 'Thẻ ôn tập', icon: Repeat, tone: 'srs' },
+            ],
+          },
+          {
+            id: 'admin-practice-exams',
+            to: '/question-bank',
+            label: 'Luyện tập & thi thử',
+            icon: FileCheck2,
+            tone: 'sakura',
+            defaultOpen: true,
+            children: [
+              { to: '/question-bank', label: 'Ngân hàng câu hỏi', icon: FileQuestion, tone: 'mock' },
+              { to: '/practice-builder', label: 'Bộ đề luyện tập', icon: Layers, tone: 'mock' },
+              { to: '/exam-builder', label: 'Đề thi thử JLPT', icon: FileCheck2, tone: 'mock' },
+            ],
+          },
         ],
       },
       {
         label: 'Cấu hình hệ thống',
         items: [
-          { to: '/admin/study-catalog', label: 'Chứng chỉ & cấp độ', icon: GraduationCap, tone: 'neutral' },
+          { to: '/admin/study-catalog', label: 'Chứng chỉ, cấp độ & kỹ năng', icon: GraduationCap, tone: 'neutral' },
           { to: '/admin/ai-configuration', label: 'Cấu hình AI', icon: Wand2, tone: 'neutral' },
           { to: '/admin/certificate-sections', label: 'Cấu trúc đề thi', icon: Library, tone: 'neutral' },
+          { to: '/admin/placement-config', label: 'Cấu hình đánh giá năng lực', icon: ClipboardCheck, tone: 'neutral' },
           { to: '/admin/plans', label: 'Gói học & học phí', icon: Package, tone: 'neutral' },
           {
             to: '/admin/policies',

@@ -252,13 +252,13 @@ export default function PlacementResultView({
           {/* Left: radar */}
           <div className="relative min-w-0">
             <div className="h-[320px] lg:absolute lg:inset-0 lg:h-auto">
-              <ExamSkillRadar series={series} animate={animate} chartOnly />
+              <ExamSkillRadar series={series} animate={animate} chartOnly showMissingKanjiAsZero={!result?.chartConfig} chartConfig={result?.chartConfig} />
             </div>
           </div>
 
           {/* Right: 6-tier table + synthesized multi-dimensional diagnostic panel */}
           <div className="flex min-w-0 flex-col gap-3">
-            <ExamSkillRadar series={series} tableOnly />
+            <ExamSkillRadar series={series} tableOnly showMissingKanjiAsZero={!result?.chartConfig} chartConfig={result?.chartConfig} />
 
             <section
               aria-label={tr('Chẩn đoán năng lực tổng hợp')}

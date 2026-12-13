@@ -26,7 +26,7 @@ export function checkpointPagePath(stageId, checkpointId) {
   return `/roadmap/stages/${encodeURIComponent(String(stageId))}/checkpoints/${encodeURIComponent(String(checkpointId))}/`;
 }
 
-export function catalogPath({ category, section = 'lessons', level, q, skill } = {}) {
+export function catalogPath({ category, section = 'lessons', level, q, skill, languageSkillId } = {}) {
   const effectiveCategory = resolveLessonCategory({
     categoryParam: category,
     skillParam: skill,
@@ -37,6 +37,9 @@ export function catalogPath({ category, section = 'lessons', level, q, skill } =
   if (effectiveCategory !== 'all') params.set('category', effectiveCategory);
   if (SUPPORTED_JLPT_LEVELS.includes(level)) params.set('level', level);
   if (clean(q)) params.set('q', clean(q));
+  if (Number.isInteger(Number(languageSkillId)) && Number(languageSkillId) > 0) {
+    params.set('languageSkillId', String(Number(languageSkillId)));
+  }
   const qs = params.toString();
   return qs ? `${base}?${qs}` : base;
 }
@@ -48,6 +51,9 @@ export function lessonPlayerPath(lessonId, context = {}) {
   if (context.stageId != null && context.stageId !== '') params.set('stage', String(context.stageId));
   if (Number.isInteger(Number(context.day)) && Number(context.day) > 0) params.set('day', String(Number(context.day)));
   if (SUPPORTED_JLPT_LEVELS.includes(context.level)) params.set('level', context.level);
+  if (Number.isInteger(Number(context.languageSkillId)) && Number(context.languageSkillId) > 0) {
+    params.set('languageSkillId', String(Number(context.languageSkillId)));
+  }
   const resolvedCategory = resolveLessonCategory({
     categoryParam: context.category,
     skillParam: context.skill,
@@ -76,6 +82,8 @@ export function readLessonContext(searchParams) {
     section,
   });
   const level = SUPPORTED_JLPT_LEVELS.includes(get('level')) ? get('level') : null;
+  const rawLanguageSkillId = Number(get('languageSkillId'));
+  const languageSkillId = Number.isInteger(rawLanguageSkillId) && rawLanguageSkillId > 0 ? rawLanguageSkillId : null;
   const step = PLAYER_STEPS.includes(get('step')) ? get('step') : null;
   return {
     from,
@@ -86,6 +94,7 @@ export function readLessonContext(searchParams) {
     section,
     q: clean(get('q')) || null,
     skill,
+    languageSkillId,
     step,
   };
 }

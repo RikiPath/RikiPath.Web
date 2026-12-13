@@ -6,6 +6,10 @@ export function getLessonExercises(lessonId) {
   return api.get(`/PracticeExercise/lesson/${lessonId}`).then(result);
 }
 
+export function getSkillExercises(languageSkillId, certificateLevelId) {
+  return api.get('/PracticeExercise/skill', { params: { languageSkillId, certificateLevelId } }).then(result);
+}
+
 export function startLessonExercise(practiceExerciseId) {
   return api.post(`/PracticeExercise/${practiceExerciseId}/start`).then(result);
 }

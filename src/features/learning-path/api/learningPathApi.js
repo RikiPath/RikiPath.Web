@@ -103,8 +103,9 @@ export async function completeLesson(lessonId) {
   return response?.result ?? response;
 }
 
-export async function getLessonPracticeExercises(lessonId) {
-  const response = await api.get(`/practice-exercises/lessons/${lessonId}`);
+export async function getLessonPracticeExercises(lessonId, languageSkillId) {
+  const params = Number(languageSkillId) > 0 ? { languageSkillId: Number(languageSkillId) } : undefined;
+  const response = await api.get(`/practice-exercises/lessons/${lessonId}`, { params });
   return response?.result ?? [];
 }
 
