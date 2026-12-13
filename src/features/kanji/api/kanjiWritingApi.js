@@ -66,6 +66,11 @@ export async function submitKanjiWritingResult(data) {
     return response?.result ?? response;
 }
 
+export async function submitKanjiReadingAssessment(data) {
+    const response = await api.post('/kanjiwritingpractice/reading-assessment', data);
+    return response?.result ?? response;
+}
+
 export async function getKanjiWritingScores() {
     const response = await api.get('/kanjiwritingpractice/scores');
     return response?.result ?? response;

@@ -9,11 +9,13 @@ import {
   getCommonEvaluatedSkills,
   getEvaluatedSkills,
   isValidSkillScore,
+  resolveChartSkills,
   resolveComparisonChartMode,
   scoreDifference,
   skillPercentNumber,
 } from '@/features/mock-test/utils/examSkillScores.js';
 import { useLocale } from '@/locales/locale.js';
+import { resolveSkillDiagnosticTier } from '@/utils/diagnostics/placementDiagnosticEngine.js';
 
 const CENTER = { x: 0, y: 0 };
 const RADIUS = 150;
@@ -74,10 +76,12 @@ function polygonString(points) {
   return points.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }
 
-function ScoreSeries({ axes, scores, color, fillId, isBaseline, animate = false, activeCode, onHoverAxis }) {
+function ScoreSeries({ axes, scores, color, fillId, isBaseline, animate = false, activeCode, onHoverAxis, missingAsZeroCodes = null }) {
   const marks = axes.map((axis) => {
     const score = scores?.[axis.code];
-    const pct = skillPercentNumber(score);
+    const pct = isValidSkillScore(score)
+      ? skillPercentNumber(score)
+      : (missingAsZeroCodes?.has(axis.code) ? 0 : null);
     return pct != null ? { axis, pct, ...radarPoint(axis, pct) } : null;
   });
   const activeMarks = marks.filter(Boolean);
@@ -137,19 +141,38 @@ function ScoreSeries({ axes, scores, color, fillId, isBaseline, animate = false,
   );
 }
 
+// Missing skills flagged with showAsZeroWhenMissing render as a display-only 0% fallback.
+function displaySkillPercentText(score, skillCode, missingAsZeroCodes, tr) {
+  if (isValidSkillScore(score)) return formatSkillPercent(score);
+  return missingAsZeroCodes?.has(skillCode) ? '0%' : tr('Chưa đánh giá');
+}
+
 // Learners only see "Chưa đánh giá"; technical causes (e.g. missing audio) stay in diagnostics, never in the UI.
-function ScoreCell({ value }) {
+function ScoreCell({ value, missingAsZero = false }) {
   const { tr, trf } = useLocale();
-  return isValidSkillScore(value) ? (
-    <div className="space-y-0.5">
-      <strong className="whitespace-nowrap text-[13px] font-bold tabular-nums text-rp-text">
-        {formatSkillPercent(value)}
-      </strong>
-      <span className="block whitespace-nowrap text-[11.5px] font-medium leading-4 tabular-nums text-rp-text-2">
-        {trf('{0}/{1} câu đúng', { 0: String(value.correct), 1: String(value.count) })}
-      </span>
-    </div>
-  ) : (
+  if (isValidSkillScore(value)) {
+    return (
+      <div className="space-y-0.5">
+        <strong className="whitespace-nowrap text-[13px] font-bold tabular-nums text-rp-text">
+          {formatSkillPercent(value)}
+        </strong>
+        <span className="block whitespace-nowrap text-[11.5px] font-medium leading-4 tabular-nums text-rp-text-2">
+          {trf('{0}/{1} câu đúng', { 0: String(value.correct), 1: String(value.count) })}
+        </span>
+      </div>
+    );
+  }
+  if (missingAsZero) {
+    return (
+      <div className="space-y-0.5">
+        <strong className="whitespace-nowrap text-[13px] font-bold tabular-nums text-rp-text">0%</strong>
+        <span className="block whitespace-nowrap text-[11.5px] font-medium leading-4 text-rp-text-2">
+          {tr('Chưa đánh giá')}
+        </span>
+      </div>
+    );
+  }
+  return (
     <span className="inline-flex flex-col items-center gap-0.5 text-xs text-rp-text-muted">
       <Badge tone="neutral" size="sm" icon={false}>{tr('Chưa đánh giá')}</Badge>
     </span>
@@ -158,19 +181,19 @@ function ScoreCell({ value }) {
 
 function resolveSkillRowStatus(scores = []) {
   const valid = scores.filter(isValidSkillScore);
-  if (valid.length === 0) return { tone: 'neutral', label: 'Chưa đánh giá' };
-  const totals = valid.reduce(
-    (acc, item) => ({
-      correct: acc.correct + BigInt(item.correct),
-      count: acc.count + BigInt(item.count),
-    }),
-    { correct: 0n, count: 0n },
-  );
-  if (totals.count <= 0n) return { tone: 'neutral', label: 'Chưa đánh giá' };
-  const pct = Number((totals.correct * 100n + totals.count / 2n) / totals.count);
-  if (pct >= 80) return { tone: 'success', label: 'Nền tảng vững' };
-  if (pct >= 50) return { tone: 'warning', label: 'Trung bình' };
-  return { tone: 'danger', label: 'Cần củng cố' };
+  if (valid.length === 0) return resolveSkillDiagnosticTier({ evaluated: false });
+  const toPct = (item) => {
+    const count = BigInt(item.count);
+    if (count <= 0n) return null;
+    return Number((BigInt(item.correct) * 100n + count / 2n) / count);
+  };
+  if (scores.length >= 2) {
+    const basePct = isValidSkillScore(scores[0]) ? toPct(scores[0]) : null;
+    const targetPct = isValidSkillScore(scores[scores.length - 1]) ? toPct(scores[scores.length - 1]) : null;
+    return resolveSkillDiagnosticTier({ basePct, targetPct, evaluated: basePct != null || targetPct != null });
+  }
+  const singlePct = isValidSkillScore(scores[0]) ? toPct(scores[0]) : null;
+  return resolveSkillDiagnosticTier({ targetPct: singlePct, evaluated: singlePct != null });
 }
 
 function ChartLegend({ lines, tr }) {
@@ -193,7 +216,7 @@ function ChartLegend({ lines, tr }) {
   );
 }
 
-function RadarTooltipStrip({ activeSkill, lines, compare, tr, trf }) {
+function RadarTooltipStrip({ activeSkill, lines, compare, tr, trf, missingAsZeroCodes = null }) {
   if (!activeSkill) return null;
   const s0 = lines[0]?.scores?.[activeSkill.code];
   const s1 = lines[1]?.scores?.[activeSkill.code];
@@ -220,7 +243,7 @@ function RadarTooltipStrip({ activeSkill, lines, compare, tr, trf }) {
             <strong className="text-rp-text">
               {isValidSkillScore(sc)
                 ? `${formatSkillPercent(sc)} (${String(sc.correct)}/${String(sc.count)})`
-                : tr('Chưa đánh giá')}
+                : displaySkillPercentText(sc, activeSkill.code, missingAsZeroCodes, tr)}
             </strong>
           </span>
         );
@@ -243,7 +266,7 @@ function RadarTooltipStrip({ activeSkill, lines, compare, tr, trf }) {
   );
 }
 
-function GroupedHorizontalBars({ skills, lines, compare, tr, trf }) {
+function GroupedHorizontalBars({ skills, lines, compare, tr, trf, missingAsZeroCodes = null }) {
   return (
     <div
       data-testid="comparison-bar-chart"
@@ -286,10 +309,11 @@ function GroupedHorizontalBars({ skills, lines, compare, tr, trf }) {
                   const score = item.scores?.[skill.code];
                   const valid = isValidSkillScore(score);
                   const pct = valid ? skillPercentNumber(score) : null;
-                  const pctText = valid ? formatSkillPercent(score) : tr('Chưa đánh giá');
+                  const missingAsZero = Boolean(missingAsZeroCodes?.has(skill.code) && !valid);
+                  const pctText = valid ? formatSkillPercent(score) : (missingAsZero ? '0%' : tr('Chưa đánh giá'));
                   const detailText = valid
                     ? `${pctText} — ${trf('{0}/{1} câu đúng', { 0: String(score.correct), 1: String(score.count) })}`
-                    : tr('Chưa đánh giá');
+                    : missingAsZero ? `${pctText} — ${tr('Chưa đánh giá')}` : tr('Chưa đánh giá');
                   const barWidth = pct != null ? Math.max(pct > 0 ? 3 : 0, Math.min(100, pct)) : 0;
 
                   return (
@@ -379,6 +403,8 @@ export default function ExamSkillRadar({
   hideSummary = false,
   chartOnly = false,
   tableOnly = false,
+  showMissingKanjiAsZero = false,
+  chartConfig = null,
 }) {
   const { tr, trf } = useLocale();
   const gradientPrefix = useId().replace(/:/g, '');
@@ -397,31 +423,46 @@ export default function ExamSkillRadar({
     };
   });
 
-  const evaluatedSkills = getEvaluatedSkills(series);
-  const commonSkills = compare ? getCommonEvaluatedSkills(series) : evaluatedSkills;
-  const chartMode = resolveComparisonChartMode(series, compare);
+  const { skills: configuredSkills, minSkillsForRadar, fromConfig } = resolveChartSkills(chartConfig, showMissingKanjiAsZero);
+  const missingAsZeroCodes = !compare
+    ? new Set(configuredSkills.filter((skill) => skill.showAsZeroWhenMissing).map((skill) => skill.code))
+    : new Set();
 
-  // Determine table rows from the exact same normalized skill dataset:
-  // - In compare mode: display every skill evaluated in at least one attempt (compact, zero bloated empty rows).
-  // - In single-series mode: display core JLPT skills + kanji if evaluated.
+  const evaluatedSkills = getEvaluatedSkills(series, configuredSkills);
+  const commonSkills = compare ? getCommonEvaluatedSkills(series, configuredSkills) : evaluatedSkills;
+  const evaluatedSkillCodes = new Set(evaluatedSkills.map((skill) => skill.code));
+  const displaySkills = !compare && missingAsZeroCodes.size > 0
+    ? configuredSkills.filter((skill) => missingAsZeroCodes.has(skill.code) || evaluatedSkillCodes.has(skill.code))
+    : evaluatedSkills;
+  const resolvedChartMode = resolveComparisonChartMode(series, compare, configuredSkills, minSkillsForRadar);
+  const chartMode = !compare && missingAsZeroCodes.size > 0 && displaySkills.length >= minSkillsForRadar
+    ? 'radar'
+    : !compare && missingAsZeroCodes.size > 0 && displaySkills.length > 0
+      ? 'bars-single'
+      : resolvedChartMode;
+
+  // Compare stays evidence-based. Single result follows Admin chartConfig when present, else legacy Kanji handling.
   const tableSkills = compare
-    ? (evaluatedSkills.length > 0 ? evaluatedSkills : examSkills.filter((s) => s.code !== 'kanji'))
-    : examSkills.filter((s) => s.code !== 'kanji' || evaluatedSkills.some((e) => e.code === 'kanji'));
+    ? (evaluatedSkills.length > 0 ? evaluatedSkills : configuredSkills.filter((s) => s.code !== 'kanji'))
+    : fromConfig || showMissingKanjiAsZero
+      ? configuredSkills
+      : examSkills.filter((s) => s.code !== 'kanji' || evaluatedSkills.some((e) => e.code === 'kanji'));
 
   const rows = tableSkills.map((skill) => {
     const scores = series.map((item) => item.scores?.[skill.code]);
     return {
       skill,
       scores,
+      missingAsZero: !compare && missingAsZeroCodes.has(skill.code),
       status: !compare ? resolveSkillRowStatus(scores) : null,
       difference: compare ? scoreDifference(scores[0], scores[1]) : null,
       unevaluatedReason: unevaluatedNotes?.[skill.code]?.reason ?? null,
     };
   });
 
-  // Overlay only on axes valid in EVERY compared series (no polygon silently skipping a missing axis).
+  // Overlay only on axes valid in EVERY compared series; Placement's missing Kanji axis is a display-only zero.
   const radarSkills = chartMode === 'radar'
-    ? (compare ? commonSkills : evaluatedSkills)
+    ? (compare ? commonSkills : displaySkills)
     : [];
   const axes = chartMode === 'radar' ? buildAxes(radarSkills) : [];
   const radarFrame = chartMode === 'radar' ? buildRadarFrame(axes) : null;
@@ -488,12 +529,15 @@ export default function ExamSkillRadar({
                   const labelPos = axisLabelPlacement(axis);
                   const isHovered = hoveredCode === axis.code;
                   const singleScore = lines.length === 1 ? lines[0].scores?.[axis.code] : null;
+                  const singleScoreText = lines.length === 1
+                    ? displaySkillPercentText(singleScore, axis.code, missingAsZeroCodes, tr)
+                    : null;
                   return (
                     <g
                       key={axis.code}
                       tabIndex={0}
                       role="button"
-                      aria-label={`${tr(axis.label)}: ${lines.map((item) => `${tr(item.label)} ${isValidSkillScore(item.scores?.[axis.code]) ? formatSkillPercent(item.scores[axis.code]) : tr('Chưa đánh giá')}`).join(', ')}`}
+                      aria-label={`${tr(axis.label)}: ${lines.map((item) => `${tr(item.label)} ${displaySkillPercentText(item.scores?.[axis.code], axis.code, missingAsZeroCodes, tr)}`).join(', ')}`}
                       className="cursor-pointer"
                       onMouseEnter={() => setHoveredCode(axis.code)}
                       onMouseLeave={() => setHoveredCode(null)}
@@ -530,7 +574,7 @@ export default function ExamSkillRadar({
                       >
                         {tr(axis.label)}
                       </text>
-                      {singleScore && isValidSkillScore(singleScore) && (
+                      {singleScoreText && (
                         <text
                           x={labelPos.x}
                           y={axis.y < -0.9 ? labelPos.y - 17 : labelPos.y + 17}
@@ -545,7 +589,7 @@ export default function ExamSkillRadar({
                           strokeLinejoin="round"
                           className="tabular-nums"
                         >
-                          {formatSkillPercent(singleScore)}
+                          {singleScoreText}
                         </text>
                       )}
                     </g>
@@ -586,6 +630,7 @@ export default function ExamSkillRadar({
                     animate={animate}
                     activeCode={hoveredCode}
                     onHoverAxis={setHoveredCode}
+                    missingAsZeroCodes={missingAsZeroCodes}
                   />
                 ))}
               </svg>
@@ -599,6 +644,7 @@ export default function ExamSkillRadar({
                   compare={compare}
                   tr={tr}
                   trf={trf}
+                  missingAsZeroCodes={missingAsZeroCodes}
                 />
               </div>
             )}
@@ -609,11 +655,12 @@ export default function ExamSkillRadar({
           </figure>
         ) : chartMode === 'bars-1' || chartMode === 'bars-2' || chartMode === 'bars-single' ? (
           <GroupedHorizontalBars
-            skills={compare ? commonSkills : evaluatedSkills}
+            skills={compare ? commonSkills : displaySkills}
             lines={lines}
             compare={compare}
             tr={tr}
             trf={trf}
+            missingAsZeroCodes={missingAsZeroCodes}
           />
         ) : chartMode === 'no-common' ? (
           <div
@@ -682,7 +729,7 @@ export default function ExamSkillRadar({
               </tr>
             </thead>
             <tbody className="divide-y divide-rp-line/80">
-              {rows.map(({ skill, scores, status, difference }) => {
+              {rows.map(({ skill, scores, status, difference, missingAsZero }) => {
                 const diffText = difference ? formatSkillDiffNumber(difference, true, 1) : null;
                 return (
                   <tr
@@ -701,6 +748,7 @@ export default function ExamSkillRadar({
                       <td key={series[index].label} className="px-3 py-2 align-middle">
                         <ScoreCell
                           value={value}
+                          missingAsZero={missingAsZero}
                         />
                       </td>
                     ))}

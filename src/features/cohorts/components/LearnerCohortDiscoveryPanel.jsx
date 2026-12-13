@@ -526,7 +526,7 @@ export default function LearnerCohortDiscoveryPanel({
       ) : (
         <div className="space-y-4">
           <div className="@container">
-            <div className="grid grid-cols-1 gap-4 @[940px]:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 @[940px]:grid-cols-2">
               {pagedCohorts.map((cohort) => {
                 const statusInfo = statusByCohortId.get(Number(cohort.id)) || cohortDiscoveryStatusOf(cohort, { nowMs });
                 const isHighlighted = targetCohortId > 0 && Number(cohort.id) === targetCohortId;

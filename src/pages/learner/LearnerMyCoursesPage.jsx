@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, CheckCircle2, Clock, Eye, Star } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { LearnerShell } from '@/layouts';
 import HoldCountdown from '@/features/checkout/components/HoldCountdown.jsx';
 import { holdSecondsLeft } from '@/features/checkout/utils/hold.js';
@@ -46,6 +46,12 @@ import CohortDetailModal from '@/features/cohorts/components/CohortDetailModal.j
 import MentorReviewModal from '@/features/cohorts/components/MentorReviewModal.jsx';
 import { getMentorReviewPrompts, mentorReviewPromptKeys } from '@/features/cohorts/api/mentorReviewPrompts.js';
 import { IllustratedPageHeader } from '@/features/learner-ui';
+import { competencyKeys, getCourseFinalAssessment } from '@/features/competency/competencyApi.js';
+import {
+  COURSE_LIFECYCLE_STATES,
+  finalAssessmentPath,
+  getCourseLifecycleState,
+} from '@/features/cohorts/utils/courseLifecycleState.js';
 
 const PAYOS_RETURN_KEYS = ['code', 'id', 'cancel', 'status', 'orderCode', 'paymentReturn', 'paymentCancel'];
 const COHORT_ORDER_PREFIX = 700_000_000;
@@ -138,6 +144,24 @@ export default function LearnerMyCoursesPage() {
     () => courses.filter((c) => isVisibleInMyCourses(c, nowMs) || (c.status === 'PaymentReview' && c.paymentStatus === 'Paid')),
     [courses, nowMs],
   );
+
+  // Completed classes only: one final-assessment status per card (shared cache with the class workspace).
+  const completedCourseIds = useMemo(
+    () => visibleCourses
+      .filter((c) => isConfirmedCourseAccess(c)
+        && resolveCourseLifecycle(c, nowMs, cohortById.get(Number(c.cohortId)) || null).id === 'Completed')
+      .map((c) => Number(c.id)),
+    [visibleCourses, nowMs, cohortById],
+  );
+  const finalStatusQueries = useQueries({
+    queries: completedCourseIds.map((id) => ({
+      queryKey: competencyKeys.final(id),
+      queryFn: () => getCourseFinalAssessment(id),
+      staleTime: 30_000,
+      retry: false,
+    })),
+  });
+  const finalStatusByCourse = new Map(completedCourseIds.map((id, index) => [id, finalStatusQueries[index]?.data || null]));
 
   // Khi đồng hồ giữ chỗ vừa về 0, tự động đối soát với Backend để giải phóng chỗ & cập nhật toàn bộ workspace không cần reload.
   useEffect(() => {
@@ -546,7 +570,7 @@ export default function LearnerMyCoursesPage() {
           </Card>
         ) : (
           <div className="@container">
-            <div className="grid grid-cols-1 items-stretch gap-4 @[760px]:grid-cols-2 @[1200px]:grid-cols-3">
+            <div className="grid grid-cols-1 items-start gap-4 @[760px]:grid-cols-2 @[1200px]:grid-cols-3">
               {visibleCourses.map((course) => {
                 const matchedCohort = cohortById.get(Number(course.cohortId)) || null;
                 const title = displayCourseTitle(course, tr('Lớp học nhóm'));
@@ -586,13 +610,18 @@ export default function LearnerMyCoursesPage() {
                 const operationalBadge = confirmed && lifecycle.id !== 'Transferred'
                   ? resolveContextualClassBadge(lifecycle, { context: 'learner-enrolled' })
                   : confirmed ? null : lifecycle;
+                const courseState = confirmed
+                  ? getCourseLifecycleState({ lifecycleId: lifecycle.id, finalStatus: finalStatusByCourse.get(Number(course.id)) || null })
+                  : COURSE_LIFECYCLE_STATES.ACTIVE;
+                const pendingFinal = courseState === COURSE_LIFECYCLE_STATES.COMPLETED_PENDING_FINAL;
+                const finalized = courseState === COURSE_LIFECYCLE_STATES.COMPLETED_FINALIZED;
 
                 return (
                   <Card
                     key={course.id}
                     padded={false}
                     className={cx(
-                      '@container flex h-full min-w-0 flex-col p-4 sm:p-5 transition-colors hover:border-rp-brand-border/75',
+                      '@container flex min-w-0 flex-col p-4 sm:p-5 transition-colors hover:border-rp-brand-border/75',
                       confirmed && 'rp-card-hover',
                     )}
                   >
@@ -635,6 +664,10 @@ export default function LearnerMyCoursesPage() {
 
                       {!confirmed && lifecycle.id !== 'Transferred' ? (
                         <StatusBadge tone={lifecycle.tone} label={lifecycle.label} className="shrink-0" />
+                      ) : pendingFinal ? (
+                        <StatusBadge tone="warning" label="Chờ kiểm tra cuối khóa" className="shrink-0" />
+                      ) : finalized ? (
+                        <StatusBadge tone="success" label="Đã hoàn thành" className="shrink-0" />
                       ) : operationalBadge ? (
                         <ClassStatusBadge lifecycle={lifecycle} context="learner-enrolled" className="shrink-0" />
                       ) : null}
@@ -739,10 +772,7 @@ export default function LearnerMyCoursesPage() {
 
                         {/* 4. Cấp độ & Tiến trình khóa học: dùng cùng trục cột với hàng ngày bắt đầu/kết thúc */}
                         {(levelCode || (showCourseProgress && totalSessionsCount > 0)) && (
-                          <div className={cx(
-                            'mt-2.5 grid grid-cols-1 divide-y divide-rp-line/60 border-t border-rp-line/65 pt-2.5 @[320px]:grid-cols-2 @[320px]:divide-x @[320px]:divide-y-0',
-                            showCourseProgress && totalSessionsCount > 0 && 'pb-2.5',
-                          )}>
+                          <div className="mt-2.5 grid grid-cols-1 divide-y divide-rp-line/60 border-t border-rp-line/65 pt-2.5 @[320px]:grid-cols-2 @[320px]:divide-x @[320px]:divide-y-0">
                             {levelCode && (
                               <div
                                 className={cx(
@@ -794,7 +824,7 @@ export default function LearnerMyCoursesPage() {
                     )}
 
                     {/* 5. Footer đồng bộ kích thước nút với CohortDiscoveryCard */}
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-rp-line/70 pt-3">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-rp-line/70 pt-3">
                       {!confirmed ? (
                         pendingPayment ? (
                           <PendingPaymentAction
@@ -834,15 +864,26 @@ export default function LearnerMyCoursesPage() {
                             </Button>
                           )}
                           <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
-                            <Button
-                              as={Link}
-                              to={`/my-courses/${course.id}`}
-                              variant="primary"
-                              size="sm"
-                              iconRight={ArrowRight}
-                            >
-                              {tr('Mở không gian lớp')}
-                            </Button>
+                            {pendingFinal ? (
+                              <>
+                                <Button as={Link} to={`/my-courses/${course.id}`} variant="secondary" size="sm">
+                                  {tr('Xem lớp')}
+                                </Button>
+                                <Button as={Link} to={finalAssessmentPath(course.id)} variant="primary" size="sm" iconRight={ArrowRight}>
+                                  {tr('Làm bài cuối khóa')}
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                as={Link}
+                                to={`/my-courses/${course.id}`}
+                                variant="primary"
+                                size="sm"
+                                iconRight={ArrowRight}
+                              >
+                                {tr(finalized ? 'Xem tổng kết khóa học' : 'Mở không gian lớp')}
+                              </Button>
+                            )}
                           </div>
                         </>
                       )}

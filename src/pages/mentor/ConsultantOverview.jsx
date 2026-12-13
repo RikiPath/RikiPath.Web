@@ -31,7 +31,6 @@ import { useLocale } from '@/locales/locale.js';
 const QUICK_ACTIONS = [
   { to: '/mentor-study-courses/', label: 'Quản lý lớp nhóm', note: 'Lớp phụ trách, buổi học, điểm danh', feature: 'mentor' },
   { to: '/mentor-homework/', label: 'Bài tập & chấm điểm', note: 'Giao bài, xem bài nộp, chấm điểm', feature: 'writing' },
-  { to: '/mentor-grading/', label: 'Chấm bài luyện tập', note: 'Đánh giá nhanh bài viết & nói JLPT', feature: 'mock' },
   { to: '/work-schedule/', label: 'Lịch làm việc', note: 'Buổi dạy sắp diễn ra & đã hoàn thành', feature: 'calendar' },
   { to: '/mentor/cohort-invitations/', label: 'Lời mời dạy lớp', note: 'Xem và phản hồi lời mời phân công lớp học', feature: 'mentor' },
   { to: '/mentor-attendance-kpi/', label: 'Điểm danh & KPI', note: 'Chỉ số giảng dạy thực tế', feature: 'reading' },

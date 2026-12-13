@@ -28,8 +28,6 @@ import {
 } from '@/features/cohorts/api/cohortApi.js';
 import OccupancyProgressBar from '@/features/cohorts/components/OccupancyProgressBar.jsx';
 import CohortHeaderFacts from './CohortHeaderFacts.jsx';
-import AdminCohortPreparationZipPanel from './AdminCohortPreparationZipPanel.jsx';
-import CohortPreparationMaterialsReadonlyList from './CohortPreparationMaterialsReadonlyList.jsx';
 import {
   cohortWeeksOf,
   frequencyLabelOf,
@@ -755,21 +753,6 @@ export default function CohortDetailDrawer({
                 )}
               </div>
             )}
-            {isAdminMode && (
-              <AdminCohortPreparationZipPanel
-                key={`level-zip-${cohort.id}`}
-                cohortId={cohort.id}
-                level={cohort.level}
-              />
-            )}
-            <CohortPreparationMaterialsReadonlyList
-              key={`prep-materials-${cohort.id}`}
-              cohortId={cohort.id}
-              variant="drawer-card"
-              title="Tài liệu chuẩn bị trước buổi học"
-              showWhenEmpty={isAdminMode}
-              enabled={Boolean(cohort?.id)}
-            />
           </div>
   );
 

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, FileArchive, RefreshCw, Send, UsersRound } from 'lucide-react';
+import { CalendarDays, RefreshCw, Send, UsersRound } from 'lucide-react';
 import {
   Banner,
   Button,
@@ -14,12 +13,10 @@ import {
 import MentorCandidateGrid from './MentorCandidateGrid.jsx';
 import {
   getAdminCohortMentorCandidates,
-  getCohortPreparationMaterials,
   inviteCohortMentor,
 } from '@/features/cohorts/api/cohortApi.js';
 import { getAdminMentors, unwrapApiList } from '@/features/admin/api/adminApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
-import { formatAttachmentSize } from '@/features/scheduling/utils/attachmentHelpers.js';
 import { useLocale } from '@/locales/locale.js';
 import {
   classifyMentorsForCohort,
@@ -156,11 +153,15 @@ export default function CohortAssignMentorModal({ open, onClose, row, onAssigned
     setPending(true);
     setSubmitError('');
     try {
+      const fromSessionNumber = row.cohortStatus === 'Published'
+        ? row.sessions.map((session) => Number(session.number)).filter((number) => Number.isInteger(number) && number > 0).sort((a, b) => a - b)[0] ?? null
+        : null;
       await inviteCohortMentor(row.cohortId, {
         mentorId: Number(selectedMentorId),
         reason: trimmedReason,
         idempotencyKey: idempotencyKeyRef.current,
         expectedCohortRevision: row.cohortRevision,
+        fromSessionNumber,
       });
       idempotencyKeyRef.current = null;
       notify.success(tr('Đã gửi lời mời phân công cho Giáo viên mới.'));
@@ -176,16 +177,6 @@ export default function CohortAssignMentorModal({ open, onClose, row, onAssigned
       setPending(false);
     }
   };
-
-  const materialsQuery = useQuery({
-    queryKey: ['cohort-preparation-materials', row?.cohortId],
-    queryFn: () => getCohortPreparationMaterials(row.cohortId),
-    enabled: Boolean(open && row?.cohortId),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const preservedCount = Number(materialsQuery.data?.totalCount || 0);
-  const preservedBytes = Number(materialsQuery.data?.totalSizeBytes || 0);
 
   if (!row) {
     return <Modal open={false} onClose={onClose} title={tr('Phân công giáo viên')} />;
@@ -240,21 +231,11 @@ export default function CohortAssignMentorModal({ open, onClose, row, onAssigned
           </span>
         </div>
 
-        {preservedCount > 0 && (
-          <div className="flex items-center gap-2 rounded-rp-input border border-rp-line bg-rp-surface px-3.5 py-2 text-xs text-rp-text-2">
-            <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0 text-rp-brand" />
-            <span>
-              {trf('Tài liệu chuẩn bị của lớp được giữ nguyên ({0} tệp · {1}), không cần tải lên lại.', {
-                0: preservedCount,
-                1: formatAttachmentSize(preservedBytes) || '—',
-              })}
-            </span>
-          </div>
-        )}
-
         {blockedPastSchedule && (
           <Banner tone="warning">
-            {tr('Lịch học của lớp nháp đã qua thời điểm bắt đầu nên không thể gửi lại lời mời. Hãy tạo lớp mới với lịch học phù hợp.')}
+            {row.cohortStatus === 'Published'
+              ? tr('Không còn buổi học tương lai để phân công giáo viên thay thế.')
+              : tr('Lịch học của lớp nháp đã qua thời điểm bắt đầu nên không thể gửi lại lời mời. Hãy tạo lớp mới với lịch học phù hợp.')}
           </Banner>
         )}
 

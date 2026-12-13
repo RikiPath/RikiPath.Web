@@ -53,8 +53,6 @@ function shortDayLabel(ymd) {
 export function buildActionQueueItems(stats = {}, extras = {}) {
   const openComplaints = Number(stats.openComplaints || 0);
   const paymentReview = Number(stats.paymentReviewCourses || 0);
-  const slotChanges = Number(stats.pendingCohortScheduleRequests || 0);
-  const pendingVerifs = Number(stats.pendingVerifications || 0);
   const pendingRetakes = Number(extras.pendingRetakes || 0);
   const pendingContent = Number(stats.pendingContent || 0);
 
@@ -76,24 +74,6 @@ export function buildActionQueueItems(stats = {}, extras = {}) {
       hint: 'Đơn đã nhận thanh toán chờ kích hoạt hoặc đối soát',
       count: paymentReview,
       to: '/admin/payments/',
-    },
-    {
-      id: 'scheduleRequests',
-      priority: 3,
-      severity: 'high',
-      label: 'Yêu cầu dời/hủy lịch lớp học',
-      hint: 'Xem và xử lý yêu cầu dời lịch hoặc hủy lớp trống',
-      count: slotChanges,
-      to: '/admin/schedule-requests/',
-    },
-    {
-      id: 'verifications',
-      priority: 4,
-      severity: 'high',
-      label: 'Hồ sơ Giáo viên chờ duyệt',
-      hint: 'Kiểm tra chứng chỉ JLPT và cấp quyền giảng dạy',
-      count: pendingVerifs,
-      to: '/admin/mentor-verifications/?status=Pending',
     },
     {
       id: 'retakes',

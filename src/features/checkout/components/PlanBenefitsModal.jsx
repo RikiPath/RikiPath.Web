@@ -4,6 +4,7 @@ import { useLocale } from '@/locales/locale.js';
 import {
   featureDisplayName,
   formatVnd,
+  planBenefitFeatures,
   isAiPackKind,
   isUsageBased,
   productAccentOf,
@@ -36,7 +37,7 @@ export default function PlanBenefitsModal({
   const aiPack = isAiPackKind(group.kind);
   const usageBased = isUsageBased(plan);
   const variantLabel = variantDurationLabel(plan, { tr, trf });
-  const features = Array.isArray(plan.features) ? plan.features.filter((f) => featureDisplayName(f)) : [];
+  const features = planBenefitFeatures(plan.features);
   const aiFeatures = features.filter((f) => String(f?.category || '').toLowerCase() === 'ai_services');
   const selfStudyFeatures = features.filter((f) => String(f?.category || '').toLowerCase() !== 'ai_services');
 

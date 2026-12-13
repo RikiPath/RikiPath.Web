@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   CopyCheck,
   FilePlus2,
   Plus,
@@ -35,8 +37,11 @@ import {
   Checkbox,
   CustomSelect,
   IconActionButton,
+  IconButton,
   Input,
+  Radio,
   Textarea,
+  cx,
   notify,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
@@ -57,12 +62,14 @@ export default function SkillQuestionEditor({
   lockSkill = false,
 }) {
   const { tr, trf } = useLocale();
+  const radioBaseId = useId();
   const [editorMode, setEditorMode] = useState(mode);
   const [question, setQuestion] = useState(() => initialQuestion || createBlankCanonicalQuestion());
   const [group, setGroup] = useState(() => initialPassageGroup || createBlankPassageGroup(mode === 'passage' ? 'Reading' : 'Listening'));
   const [aiOpen, setAiOpen] = useState(false);
   const [duplicates, setDuplicates] = useState(null);
   const [activeGroupQuestionIdx, setActiveGroupQuestionIdx] = useState(0);
+  const [collapsedGroupQuestions, setCollapsedGroupQuestions] = useState(() => ({}));
 
   const [baselineSnapshot, setBaselineSnapshot] = useState(() =>
     JSON.stringify({
@@ -221,45 +228,57 @@ export default function SkillQuestionEditor({
     }));
   };
 
-  const renderSingleQuestionFields = (qObj, onChangeQ, onChangeMeta) => (
-    <div className="space-y-4">
-      <div className="grid gap-3 pt-1 sm:grid-cols-3">
-        <CustomSelect
-          size="sm"
-          label={tr('Mẫu kỹ năng')}
-          value={qObj.templateKind}
-          onChange={(v) => onChangeQ({ templateKind: v })}
-          options={(SKILL_TEMPLATES[qObj.skillName] || SKILL_TEMPLATES.Vocabulary).map((t) => ({ value: t.value, label: tr(t.label) }))}
-        />
+  const renderSingleQuestionFields = (qObj, onChangeQ, onChangeMeta, { showTopicField = true, groupKey = 'single' } = {}) => {
+    const isSingleChoice = qObj.questionType === 'SingleChoice' || qObj.questionType === 'VisualMultipleChoice';
+    return (
+      <div className="space-y-4">
+        <div className={cx('grid gap-3 pt-1', showTopicField ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+          <CustomSelect
+            size="sm"
+            label={tr('Mẫu kỹ năng')}
+            value={qObj.templateKind}
+            onChange={(v) => onChangeQ({ templateKind: v })}
+            options={(SKILL_TEMPLATES[qObj.skillName] || SKILL_TEMPLATES.Vocabulary).map((t) => ({ value: t.value, label: tr(t.label) }))}
+          />
 
-        <CustomSelect
-          size="sm"
-          label={tr('Dạng câu hỏi')}
-          value={qObj.questionType}
-          onChange={(v) => onChangeQ({ questionType: v })}
-          options={[
-            { value: 'SingleChoice', label: tr('Trắc nghiệm 1 đáp án') },
-            { value: 'MultipleChoice', label: tr('Trắc nghiệm nhiều đáp án') },
-            ...(qObj.skillName === 'Vocabulary' || qObj.skillName === 'Grammar'
-              ? [{ value: 'FillBlank', label: tr('Điền vào chỗ trống') }]
-              : []),
-            ...(qObj.skillName === 'Grammar'
-              ? [{ value: 'Ordering', label: tr('Sắp xếp thứ tự câu') }]
-              : []),
-            ...(qObj.skillName === 'Listening'
-              ? [{ value: 'VisualMultipleChoice', label: tr('Trắc nghiệm hình ảnh') }]
-              : []),
-          ]}
-        />
+          <CustomSelect
+            size="sm"
+            label={tr('Dạng câu hỏi')}
+            value={qObj.questionType}
+            onChange={(v) => {
+              const patch = { questionType: v };
+              if ((v === 'SingleChoice' || v === 'VisualMultipleChoice') && Array.isArray(qObj.options) && qObj.options.length > 0) {
+                const firstCorrect = qObj.options.findIndex((o) => o.isCorrect);
+                const keepIdx = firstCorrect >= 0 ? firstCorrect : 0;
+                patch.options = qObj.options.map((o, idx) => ({ ...o, isCorrect: idx === keepIdx }));
+              }
+              onChangeQ(patch);
+            }}
+            options={[
+              { value: 'SingleChoice', label: tr('Trắc nghiệm 1 đáp án') },
+              { value: 'MultipleChoice', label: tr('Trắc nghiệm nhiều đáp án') },
+              ...(qObj.skillName === 'Vocabulary' || qObj.skillName === 'Grammar'
+                ? [{ value: 'FillBlank', label: tr('Điền vào chỗ trống') }]
+                : []),
+              ...(qObj.skillName === 'Grammar'
+                ? [{ value: 'Ordering', label: tr('Sắp xếp thứ tự câu') }]
+                : []),
+              ...(qObj.skillName === 'Listening'
+                ? [{ value: 'VisualMultipleChoice', label: tr('Trắc nghiệm hình ảnh') }]
+                : []),
+            ]}
+          />
 
-        <Input
-          size="sm"
-          label={tr('Chủ đề')}
-          value={qObj.topic || ''}
-          onChange={(e) => onChangeQ({ topic: e.target.value })}
-          placeholder={tr('VD: Đời sống, Công sở…')}
-        />
-      </div>
+          {showTopicField && (
+            <Input
+              size="sm"
+              label={tr('Chủ đề')}
+              value={qObj.topic || ''}
+              onChange={(e) => onChangeQ({ topic: e.target.value })}
+              placeholder={tr('VD: Đời sống, Công sở…')}
+            />
+          )}
+        </div>
 
       {/* Skill-specific fields */}
       {qObj.skillName === 'Vocabulary' && (
@@ -342,8 +361,13 @@ export default function SkillQuestionEditor({
 
       {(qObj.questionType === 'SingleChoice' || qObj.questionType === 'MultipleChoice' || qObj.questionType === 'VisualMultipleChoice') && (
         <div className="space-y-2 rounded-xl border border-rp-line p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-rp-text">{tr('Các phương án trả lời')}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-rp-text">{tr('Các phương án trả lời')}</span>
+              <span className="text-[11px] text-rp-text-muted">
+                {isSingleChoice ? tr('(Chọn 1 đáp án đúng)') : tr('(Có thể chọn nhiều đáp án đúng)')}
+              </span>
+            </div>
             <Button
               type="button"
               variant="secondary"
@@ -355,20 +379,43 @@ export default function SkillQuestionEditor({
             </Button>
           </div>
           {(qObj.options || []).map((opt, idx) => (
-            <div key={idx} className="flex flex-wrap items-center gap-2">
-              <Checkbox
-                checked={Boolean(opt.isCorrect)}
-                onChange={() => {
-                  const isSingle = qObj.questionType === 'SingleChoice' || qObj.questionType === 'VisualMultipleChoice';
-                  onChangeQ({
-                    options: qObj.options.map((o, oIdx) => ({
-                      ...o,
-                      isCorrect: isSingle ? oIdx === idx : oIdx === idx ? !o.isCorrect : o.isCorrect,
-                    })),
-                  });
-                }}
-                label={`${String.fromCharCode(65 + idx)}`}
-              />
+            <div
+              key={idx}
+              className={cx(
+                'flex flex-wrap items-center gap-2.5 rounded-xl border px-3 py-2 transition-colors',
+                opt.isCorrect
+                  ? 'border-rp-success-line bg-rp-success-bg/55'
+                  : 'border-rp-line/80 bg-rp-surface',
+              )}
+            >
+              {isSingleChoice ? (
+                <Radio
+                  name={`${radioBaseId}-${groupKey}`}
+                  checked={Boolean(opt.isCorrect)}
+                  onChange={() => {
+                    onChangeQ({
+                      options: qObj.options.map((o, oIdx) => ({
+                        ...o,
+                        isCorrect: oIdx === idx,
+                      })),
+                    });
+                  }}
+                  label={String.fromCharCode(65 + idx)}
+                />
+              ) : (
+                <Checkbox
+                  checked={Boolean(opt.isCorrect)}
+                  onChange={() => {
+                    onChangeQ({
+                      options: qObj.options.map((o, oIdx) => ({
+                        ...o,
+                        isCorrect: oIdx === idx ? !o.isCorrect : o.isCorrect,
+                      })),
+                    });
+                  }}
+                  label={String.fromCharCode(65 + idx)}
+                />
+              )}
               <div className="min-w-[200px] flex-1">
                 <Input
                   size="sm"
@@ -431,7 +478,8 @@ export default function SkillQuestionEditor({
         />
       </div>
     </div>
-  );
+    );
+  };
 
   const validateAndEmit = (handler) => {
     if (isPassageMode) {
@@ -479,49 +527,70 @@ export default function SkillQuestionEditor({
   const editorBody = (
     <div className="space-y-4">
       {/* Classification + Quick Assist Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rp-line pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <CustomSelect
-            size="sm"
-            label={tr('Kỹ năng')}
-            disabled={lockSkill}
-            value={activeSkill}
-            onChange={(nextSkill) => {
-              if (nextSkill === 'Reading' || nextSkill === 'Listening') {
-                setEditorMode('passage');
-                setGroup(createBlankPassageGroup(nextSkill, activeLevel));
-              } else {
-                setEditorMode('question');
-                setQuestion(createBlankCanonicalQuestion(nextSkill, activeLevel));
-              }
-            }}
-            options={[
-              { value: 'Vocabulary', label: tr('Từ vựng') },
-              { value: 'Kanji', label: tr('Hán tự') },
-              { value: 'Grammar', label: tr('Ngữ pháp') },
-              { value: 'Reading', label: tr('Đọc hiểu (theo đoạn văn)') },
-              { value: 'Listening', label: tr('Nghe hiểu (theo tệp âm thanh)') },
-            ]}
-          />
-          <CustomSelect
-            size="sm"
-            label={tr('Cấp độ')}
-            value={activeLevel}
-            onChange={(lvl) => {
-              if (isPassageMode) setGroupPassageField({ certificateLevelCode: lvl });
-              else setQuestionField({ certificateLevelCode: lvl });
-            }}
-            options={['N5', 'N4', 'N3', 'N2', 'N1'].map((c) => ({ value: c, label: c }))}
-          />
+      <div className="grid gap-3 border-b border-rp-line pb-3.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(88px,0.55fr)_minmax(0,1fr)_auto] lg:items-end">
+        <CustomSelect
+          size="sm"
+          label={tr('Kỹ năng')}
+          disabled={lockSkill}
+          value={activeSkill}
+          onChange={(nextSkill) => {
+            if (nextSkill === 'Reading' || nextSkill === 'Listening') {
+              setEditorMode('passage');
+              setGroup(createBlankPassageGroup(nextSkill, activeLevel));
+            } else {
+              setEditorMode('question');
+              setQuestion(createBlankCanonicalQuestion(nextSkill, activeLevel));
+            }
+          }}
+          options={[
+            { value: 'Vocabulary', label: tr('Từ vựng') },
+            { value: 'Kanji', label: tr('Hán tự') },
+            { value: 'Grammar', label: tr('Ngữ pháp') },
+            { value: 'Reading', label: tr('Đọc hiểu (theo đoạn văn)') },
+            { value: 'Listening', label: tr('Nghe hiểu (theo tệp âm thanh)') },
+          ]}
+        />
+        <CustomSelect
+          size="sm"
+          label={tr('Cấp độ')}
+          value={activeLevel}
+          onChange={(lvl) => {
+            if (isPassageMode) setGroupPassageField({ certificateLevelCode: lvl });
+            else setQuestionField({ certificateLevelCode: lvl });
+          }}
+          options={['N5', 'N4', 'N3', 'N2'].map((c) => ({ value: c, label: c }))}
+        />
+        <Input
+          size="sm"
+          label={isPassageMode && activeSkill === 'Listening' ? tr('Mục đề Nghe hiểu') : tr('Chủ đề')}
+          value={
+            isPassageMode
+              ? activeSkill === 'Listening'
+                ? group.passage.listeningSection || ''
+                : group.passage.topic || ''
+              : question.topic || ''
+          }
+          onChange={(e) => {
+            if (isPassageMode) {
+              setGroupPassageField(
+                activeSkill === 'Listening'
+                  ? { listeningSection: e.target.value }
+                  : { topic: e.target.value },
+              );
+            } else {
+              setQuestionField({ topic: e.target.value });
+            }
+          }}
+          placeholder={isPassageMode && activeSkill === 'Listening' ? 'Mondai 1' : tr('VD: Đời sống, Công sở…')}
+        />
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-1 lg:flex-nowrap lg:justify-end">
           {!embedded && <AdminStatusBadge tone={statusMeta.tone} label={statusMeta.label} />}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="secondary"
             size="sm"
             icon={CopyCheck}
+            className="h-9 whitespace-nowrap"
             loading={dupCheck.isPending}
             onClick={() => dupCheck.mutate()}
           >
@@ -532,6 +601,7 @@ export default function SkillQuestionEditor({
             variant={aiOpen ? 'primary' : 'secondary'}
             size="sm"
             icon={Sparkles}
+            className="h-9 whitespace-nowrap"
             onClick={() => setAiOpen((v) => !v)}
           >
             {tr('AI hỗ trợ biên soạn')}
@@ -584,7 +654,7 @@ export default function SkillQuestionEditor({
         )}
 
         {/* Single Skill Mode: Vocabulary / Kanji / Grammar */}
-        {!isPassageMode && renderSingleQuestionFields(question, setQuestionField, setMetaField)}
+        {!isPassageMode && renderSingleQuestionFields(question, setQuestionField, setMetaField, { showTopicField: false, groupKey: 'single' })}
 
         {/* Group Mode: Reading Passage OR Listening Audio + Linked Questions */}
         {isPassageMode && (
@@ -601,21 +671,15 @@ export default function SkillQuestionEditor({
                 )}
               </div>
 
-              <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              <div className="pt-1">
                 <Input size="sm" label={tr('Tiêu đề đoạn / bài nghe')} value={group.passage.title} onChange={(e) => setGroupPassageField({ title: e.target.value })} placeholder={tr('VD: Thông báo nhà ga N4')} />
-                <Input
-                  size="sm"
-                  label={activeSkill === 'Reading' ? tr('Chủ đề') : tr('Mục đề Nghe hiểu')}
-                  value={activeSkill === 'Reading' ? (group.passage.topic || '') : (group.passage.listeningSection || '')}
-                  onChange={(e) => setGroupPassageField(activeSkill === 'Reading' ? { topic: e.target.value } : { listeningSection: e.target.value })}
-                  placeholder={activeSkill === 'Reading' ? tr('Đời sống / Thông báo…') : 'Mondai 1'}
-                />
               </div>
 
               {activeSkill === 'Reading' ? (
                 <>
                   <Textarea
-                    rows={5}
+                    rows={6}
+                    className="min-h-[140px]"
                     label={tr('Toàn văn đoạn đọc (dùng chung cho nhóm câu hỏi)')}
                     value={group.passage.passageText || ''}
                     onChange={(e) => setGroupPassageField({ passageText: e.target.value })}
@@ -716,45 +780,88 @@ export default function SkillQuestionEditor({
                   variant="secondary"
                   size="sm"
                   icon={Plus}
-                  onClick={() =>
+                  onClick={() => {
+                    const nextIdx = group.questions.length;
                     setGroup((prev) => ({
                       ...prev,
                       questions: [...prev.questions, createBlankCanonicalQuestion(activeSkill, activeLevel)],
-                    }))
-                  }
+                    }));
+                    setActiveGroupQuestionIdx(nextIdx);
+                    setCollapsedGroupQuestions((prev) => ({ ...prev, [nextIdx]: false }));
+                  }}
                 >
                   {tr('Thêm câu hỏi trong nhóm')}
                 </Button>
               </div>
 
-              {group.questions.map((gq, qIdx) => (
-                <div
-                  key={qIdx}
-                  onClick={() => setActiveGroupQuestionIdx(qIdx)}
-                  className={`space-y-3 rounded-xl border p-3.5 ${
-                    activeGroupQuestionIdx === qIdx ? 'border-rp-brand-border bg-rp-surface' : 'border-rp-line bg-rp-bg-2/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-rp-brand-strong">{trf('Câu hỏi {0}', { 0: qIdx + 1 })}</span>
-                    {group.questions.length > 1 && (
-                      <IconActionButton
-                        kind="delete"
-                        tone="danger"
-                        tooltip="Xóa câu hỏi"
-                        onClick={() =>
-                          setGroup((prev) => ({ ...prev, questions: prev.questions.filter((_, i) => i !== qIdx) }))
-                        }
-                      />
+              {group.questions.map((gq, qIdx) => {
+                const isCollapsed = Boolean(collapsedGroupQuestions[qIdx]);
+                return (
+                  <div
+                    key={qIdx}
+                    onClick={() => setActiveGroupQuestionIdx(qIdx)}
+                    className={cx(
+                      'rounded-xl border p-3.5 transition-colors',
+                      activeGroupQuestionIdx === qIdx
+                        ? 'border-rp-brand-border bg-rp-surface'
+                        : 'border-rp-line bg-rp-bg-2/50',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveGroupQuestionIdx(qIdx);
+                          setCollapsedGroupQuestions((prev) => ({ ...prev, [qIdx]: !prev[qIdx] }));
+                        }}
+                        className="rp-focus flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left"
+                      >
+                        <span className="shrink-0 text-xs font-bold text-rp-brand-strong">
+                          {trf('Câu hỏi {0}', { 0: qIdx + 1 })}
+                        </span>
+                        {isCollapsed && (
+                          <span className="rp-jp truncate text-xs text-rp-text-muted">
+                            {gq.questionText?.trim() || tr('Chưa nhập nội dung câu hỏi')}
+                          </span>
+                        )}
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <IconButton
+                          icon={isCollapsed ? ChevronDown : ChevronUp}
+                          size="xs"
+                          variant="ghost"
+                          label={isCollapsed ? tr('Mở rộng câu hỏi') : tr('Thu gọn câu hỏi')}
+                          onClick={() => {
+                            setActiveGroupQuestionIdx(qIdx);
+                            setCollapsedGroupQuestions((prev) => ({ ...prev, [qIdx]: !prev[qIdx] }));
+                          }}
+                        />
+                        {group.questions.length > 1 && (
+                          <IconActionButton
+                            kind="delete"
+                            tone="danger"
+                            tooltip="Xóa câu hỏi"
+                            onClick={() =>
+                              setGroup((prev) => ({ ...prev, questions: prev.questions.filter((_, i) => i !== qIdx) }))
+                            }
+                          />
+                        )}
+                      </div>
+                    </div>
+                    {!isCollapsed && (
+                      <div className="mt-3">
+                        {renderSingleQuestionFields(
+                          gq,
+                          (patch) => updateGroupQuestion(qIdx, patch),
+                          (metaPatch) => updateGroupQuestion(qIdx, { skillMetadata: { ...(gq.skillMetadata || {}), ...metaPatch } }),
+                          { showTopicField: true, groupKey: `grp-${qIdx}` },
+                        )}
+                      </div>
                     )}
                   </div>
-                  {renderSingleQuestionFields(
-                    gq,
-                    (patch) => updateGroupQuestion(qIdx, patch),
-                    (metaPatch) => updateGroupQuestion(qIdx, { skillMetadata: { ...(gq.skillMetadata || {}), ...metaPatch } }),
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

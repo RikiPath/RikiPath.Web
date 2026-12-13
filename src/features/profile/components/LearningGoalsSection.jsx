@@ -9,6 +9,16 @@ import { useLocale } from '@/locales/locale.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { setStudyLevel } from '../api/profileApi.js';
 
+function formatLearningLevel(value, tr) {
+  const raw = typeof value === 'object'
+    ? (value?.code ?? value?.jlptLevelCode ?? value?.levelCode ?? value?.level ?? value?.name ?? value?.displayName ?? '')
+    : value;
+  if (/PRE[\s_-]*N5|NỀN TẢNG TRƯỚC N5|NHẬP MÔN TIẾNG NHẬT/i.test(String(raw ?? '').trim())) {
+    return tr('Nhập môn tiếng Nhật');
+  }
+  return formatJlptLevel(value);
+}
+
 export default function LearningGoalsSection({ profile, onProfileUpdated }) {
   const { tr, trf, locale } = useLocale();
   const qc = useQueryClient();
@@ -24,7 +34,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
 
   const sortedLevels = useMemo(() => {
     return [...levels]
-      .filter((lvl) => ['N5', 'N4', 'N3', 'N2'].includes(lvl.code?.trim().toUpperCase()))
+      .filter((lvl) => ['PRE_N5', 'N5', 'N4', 'N3'].includes(lvl.code?.trim().toUpperCase()))
       .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
   }, [levels]);
 
@@ -86,7 +96,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             {tr('Mục tiêu đang chọn')}
           </div>
           <p className="mt-2 text-[22px] font-semibold text-rp-brand">
-            {targetLevelLabel ? formatJlptLevel(targetLevelLabel) : tr('Chưa thiết lập')}
+            {targetLevelLabel ? formatLearningLevel(targetLevelLabel, tr) : tr('Chưa thiết lập')}
           </p>
           <p className="mt-1 text-[11.5px] text-rp-text-muted">
             {profile?.targetExamDate
@@ -140,7 +150,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
         </div>
       </div>
 
-      {/* Dynamic Study Level Selector (N5 - N2 from Backend) */}
+      {/* Dynamic Study Level Selector (Nhập môn tiếng Nhật and JLPT N5–N3 from Backend) */}
       <section aria-label={tr('Cấp độ đang học')} className="rounded-xl border border-[#EAE3E4] bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -150,7 +160,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             <div>
               <h4 className="text-[14.5px] font-semibold text-rp-text">{tr('Cấp độ đang học trên lộ trình')}</h4>
               <p className="mt-0.5 text-[12px] text-rp-text-muted">
-                {tr('Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ (hỗ trợ JLPT N5 đến N2).')}
+                {tr('Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ (hỗ trợ Nhập môn tiếng Nhật và JLPT N5 đến N3).')}
               </p>
             </div>
           </div>
@@ -183,7 +193,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
                         : 'border-[#EAE3E4] bg-white text-rp-text-2 hover:bg-[#FFF9FA]',
                     )}
                   >
-                    {lvl.code}
+                    {formatLearningLevel(lvl, tr)}
                     {lvl.id === currentStudyLevelId && (
                       <span className="rounded bg-white/90 px-1.5 py-0.5 text-[10px] font-medium text-rp-text-muted">
                         {tr('Hiện tại')}
@@ -218,7 +228,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
         busy={saveLevelMutation.isPending}
         tone="success"
         title="Chuyển cấp độ đang học?"
-        description={`Lộ trình hiển thị trên bảng học tập sẽ ưu tiên cấp độ ${selectedLevelObj?.code || ''}. Tiến độ bài đã học trước đó vẫn được bảo toàn.`}
+        description={`Lộ trình hiển thị trên bảng học tập sẽ ưu tiên cấp độ ${formatLearningLevel(selectedLevelObj, tr)}. Tiến độ bài đã học trước đó vẫn được bảo toàn.`}
         confirmLabel="Xác nhận chuyển"
         cancelLabel="Giữ nguyên"
       />

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, Headphones, LockKeyhole, NotebookPen, PauseCircle, Ticket } from 'lucide-react';
-import { Button, Modal, cx } from '@/components/ui';
+import { BookOpen, Headphones, LockKeyhole, Mic, NotebookPen, PauseCircle, PenLine, Sparkles, Ticket } from 'lucide-react';
+import { Button, Modal, Tooltip, cx } from '@/components/ui';
 import { LearningPathUnlockGuide } from '@/features/learning-path/components/LearningPathUnlockGuide.jsx';
 import { useLocale } from '@/locales/locale.js';
 import { ACCESS, ACCESS_REASON, LOCK_KIND, accessReasonForKind, featureLockKind } from '../featureAccess.js';
@@ -17,9 +17,16 @@ const BENEFITS = [
   { icon: Ticket, text: 'Lượt góp ý AI đi kèm theo từng gói' },
 ];
 
+const CREDIT_BENEFITS = [
+  { icon: PenLine, text: 'Chấm điểm bài viết, sửa lỗi ngữ pháp & từ vựng chi tiết bằng AI' },
+  { icon: Mic, text: 'Đánh giá phát âm, ngữ điệu và độ trôi chảy từ bản thu âm' },
+  { icon: Sparkles, text: 'Gợi ý cách diễn đạt tự nhiên giống người bản xứ' },
+  { icon: Ticket, text: 'Lượt AI dùng linh hoạt cho Luyện viết, Luyện nói và Lộ trình AI' },
+];
+
 const PLAN_DESCRIPTION = 'Bạn cần mua gói tự học để mở khóa tính năng này và bắt đầu học tập.';
-const CREDIT_DESCRIPTION = 'Bạn cần có lượt AI để sử dụng tính năng này.';
-const CREDIT_NOTE = 'Lượt AI được cộng vào tài khoản sau khi thanh toán thành công.';
+const CREDIT_DESCRIPTION = 'Bạn chưa có lượt AI nào. Mua gói lượt AI hoặc gói học kèm lượt AI để mở khóa tính năng này.';
+const CREDIT_NOTE = 'Lượt AI được cộng vào tài khoản ngay sau khi thanh toán thành công.';
 /** Purchase CTA: AI credits are sold as plans on /plans too, so both lock causes lead to the same page. */
 const BUY_LABEL = 'Mua gói ngay';
 
@@ -34,8 +41,10 @@ const CONDITION = {
 function accessCopy({ reason, featureLabel, description, status, tr, trf }) {
   if (reason === ACCESS_REASON.CREDIT) {
     return {
-      heading: trf('Sử dụng {0}', { 0: tr(featureLabel) }),
+      heading: trf('Mở khóa {0}', { 0: tr(featureLabel) }),
       description: CREDIT_DESCRIPTION,
+      detail: description && description !== CREDIT_DESCRIPTION ? description : undefined,
+      benefits: CREDIT_BENEFITS,
       note: CREDIT_NOTE,
       noteIcon: 'check',
     };
@@ -191,24 +200,26 @@ export function FeatureLink({ to, label, className, children, showLock = true, s
     ? ctx.requestUnlock(to, label)
     : setLocalTarget({ ...unlockInfoFor(to, label), kind: featureLockKind(to, access.features) ?? LOCK_KIND.PLAN }));
   const lockReason = access.lockReasonFor?.(to) || LOCK_REASON;
+  const translatedReason = tr(lockReason);
   return (
     <>
-      <button
-        type="button"
-        onClick={open}
-        aria-haspopup="dialog"
-        data-locked="true"
-        aria-label={label ? `${tr(label)} — ${tr(lockReason)}` : undefined}
-        title={tr(lockReason)}
-        className={cx(className, 'group relative cursor-pointer text-left')}
-      >
-        {children}
-        {showLock && (
-          <span aria-hidden="true" className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-rp-surface/90 text-rp-text-muted ring-1 ring-rp-line transition-colors group-hover:text-rp-brand-strong group-hover:ring-rp-brand-border">
-            <LockKeyhole className="h-3 w-3" />
-          </span>
-        )}
-      </button>
+      <Tooltip content={translatedReason} side="top" block>
+        <button
+          type="button"
+          onClick={open}
+          aria-haspopup="dialog"
+          data-locked="true"
+          aria-label={label ? `${tr(label)} — ${translatedReason}` : translatedReason}
+          className={cx(className, 'group relative cursor-pointer text-left')}
+        >
+          {children}
+          {showLock && (
+            <span aria-hidden="true" className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-rp-surface/90 text-rp-text-muted ring-1 ring-rp-line transition-colors group-hover:text-rp-brand-strong group-hover:ring-rp-brand-border">
+              <LockKeyhole className="h-3 w-3" />
+            </span>
+          )}
+        </button>
+      </Tooltip>
       {!ctx && <StudyUnlockDialog target={localTarget} status={access.status} onClose={() => setLocalTarget(null)} />}
     </>
   );

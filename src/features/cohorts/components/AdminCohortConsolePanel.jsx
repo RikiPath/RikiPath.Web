@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileArchive, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   Button,
   ContextualEmptyState,
@@ -16,7 +16,6 @@ import {
 import { cohortWeeksOf, schedulePatternText } from '@/features/cohorts/utils/cohortCardModel.js';
 import AdminLearnerProfileModal from './AdminLearnerProfileModal.jsx';
 import CohortDetailDrawer from './CohortDetailDrawer.jsx';
-import CohortPreparationMaterialsModal from './CohortPreparationMaterialsModal.jsx';
 import { EnrollmentCapacityCell } from './OccupancyProgressBar.jsx';
 import ClassStatusBadge from './ClassStatusBadge.jsx';
 import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation.js';
@@ -177,7 +176,6 @@ export default function AdminCohortConsolePanel({
   const [levelFilter, setLevelFilter] = useState('ALL');
   const [mentorFilter, setMentorFilter] = useState('ALL');
   const [detailCohortId, setDetailCohortId] = useState(null);
-  const [materialsCohort, setMaterialsCohort] = useState(null);
   const [selectedLearnerCourse, setSelectedLearnerCourse] = useState(null);
   const [appliedInitialCohortId, setAppliedInitialCohortId] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -592,14 +590,6 @@ export default function AdminCohortConsolePanel({
                 tooltip="Xem chi tiết lớp"
                 onClick={() => setDetailCohortId(row.id)}
               />
-              {row.status !== 'Cancelled' && row.status !== 'Completed' && (
-                <AdminIconAction
-                  icon={FileArchive}
-                  tone="neutral"
-                  tooltip="Quản lý tài liệu chuẩn bị"
-                  onClick={() => setMaterialsCohort(row)}
-                />
-              )}
             </AdminRowActions>
           )}
         />
@@ -616,14 +606,6 @@ export default function AdminCohortConsolePanel({
           setSelectedLearnerCourse(null);
         }}
         onSelectLearner={(course) => setSelectedLearnerCourse(course)}
-      />
-
-      <CohortPreparationMaterialsModal
-        open={Boolean(materialsCohort)}
-        onClose={() => setMaterialsCohort(null)}
-        cohortId={materialsCohort?.id}
-        cohortName={materialsCohort?.name}
-        level={materialsCohort?.level}
       />
 
       <AdminLearnerProfileModal

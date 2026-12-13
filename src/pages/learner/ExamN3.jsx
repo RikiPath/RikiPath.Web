@@ -328,14 +328,14 @@ export default function ExamN3() {
           </div>
         ) : status && tab === 'results' ? (
           <div className="space-y-3.5">
-            <Card className="space-y-2 p-4 sm:p-5">
+            <Card className="flex flex-col gap-3.5 p-4 sm:p-5">
               <ResultCardHeader
                 title={headerTitle}
                 chip={headerScope ? <Badge tone="brand" icon={false} size="sm">{headerScope}</Badge> : null}
                 aside={subTabs}
                 date={headerDate}
               />
-              <div key={view || 'single'} className="rp-tab-enter space-y-3.5">
+              <div key={view || 'single'} className="rp-tab-enter flex flex-col gap-4">
                 {view === 'compare' ? (
                   resultA.data && resultB.data ? (
                     <PlacementComparisonView first={resultA.data} second={resultB.data} embedded />
@@ -348,6 +348,9 @@ export default function ExamN3() {
                   <PlacementResultView
                     result={resultA.data}
                     attemptNumber={selectedAttempt?.attemptNumber ?? null}
+                    targetLevel={target}
+                    canSupplement={canSupplement}
+                    onSupplement={start}
                     animate={resultA.isFetchedAfterMount}
                     embedded
                   />

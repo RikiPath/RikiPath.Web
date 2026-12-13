@@ -40,6 +40,7 @@ export default function AiAnalysisModal({ open, onClose, path, targetLevelLabel 
   const totalDays = Number(path.totalStudyDays) || (Array.isArray(path.dailySchedules) ? path.dailySchedules.length : 0);
   const planFacts = [
     targetLevelLabel ? trf('Mục tiêu: JLPT {0}', { 0: formatJlptLevel(targetLevelLabel) }) : null,
+    path.startingStudyLevelCode === 'PRE_N5' ? tr('Bắt đầu từ nhập môn tiếng Nhật') : null,
     totalDays > 0 ? trf('{0} ngày học', { 0: totalDays }) : null,
     Number(path.dailyStudyMinutes) > 0 ? trf('{0} phút mỗi ngày', { 0: path.dailyStudyMinutes }) : null,
     path.isAlternativePlan && path.planningExamDate
@@ -117,7 +118,9 @@ export default function AiAnalysisModal({ open, onClose, path, targetLevelLabel 
                       <span className="font-semibold text-rp-text">{label}</span>
                       <span className="tabular-nums text-rp-text-muted">
                         {trf('{0}/{1} câu đúng', { 0: item.correctCount, 1: item.totalCount })}
-                        {item.estimatedLevelCode ? ` · ${formatJlptLevel(item.estimatedLevelCode)}` : ''}
+                        {item.estimatedLevelBand === 'PRE_N5'
+                          ? ` · ${tr('Nhập môn tiếng Nhật')}`
+                          : item.estimatedLevelCode ? ` · ${formatJlptLevel(item.estimatedLevelCode)}` : ''}
                       </span>
                     </div>
                     <ProgressBar value={percent} max={100} size="sm" className="mt-1.5" label={label} />

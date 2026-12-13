@@ -107,10 +107,6 @@ export function computeEndClock(startTime, sessionMinutes) {
 export function formatDurationLabel(totalMinutes) {
   const mins = Number(totalMinutes);
   if (!Number.isFinite(mins) || mins <= 0) return '—';
-  const hours = Math.floor(mins / 60);
-  const rem = mins % 60;
-  if (hours > 0 && rem > 0) return `${hours} giờ ${rem} phút (${mins} phút)`;
-  if (hours > 0) return `${hours} giờ (${mins} phút)`;
   return `${mins} phút`;
 }
 
@@ -559,7 +555,13 @@ export function groupInvitationsByCohort(invitations = []) {
   const nowMs = Date.now();
   return [...byCohort.values()].map((history) => {
     const latest = history[0];
-    const sessions = Array.isArray(latest.sessions) ? latest.sessions : [];
+    const invitationSessions = Array.isArray(latest.sessions) ? latest.sessions : [];
+    const futureSessions = invitationSessions.filter(
+      (session) => (parseBusinessDate(session.startsAtUtc)?.getTime() ?? 0) > nowMs,
+    );
+    const isPublishedReassignment = latest.cohortStatus === 'Published'
+      && ['Declined', 'Cancelled'].includes(latest.status);
+    const sessions = isPublishedReassignment ? futureSessions : invitationSessions;
     const scheduleSummary = summarizeInvitationSessions(sessions);
     const declinedMentorIds = new Set(
       history
@@ -568,6 +570,9 @@ export function groupInvitationsByCohort(invitations = []) {
     );
     const allSessionsFuture = sessions.length > 0
       && sessions.every((s) => (parseBusinessDate(s.startsAtUtc)?.getTime() ?? 0) > nowMs);
+    const canReassign = ['Draft', 'Published'].includes(latest.cohortStatus)
+      && ['Declined', 'Cancelled'].includes(latest.status)
+      && sessions.length > 0;
 
     return {
       ...latest,
@@ -579,7 +584,7 @@ export function groupInvitationsByCohort(invitations = []) {
       declinedMentorIds,
       allSessionsFuture,
       canCancel: latest.status === 'Pending',
-      canReassign: latest.cohortStatus === 'Draft' && ['Declined', 'Cancelled'].includes(latest.status),
+      canReassign,
     };
   });
 }

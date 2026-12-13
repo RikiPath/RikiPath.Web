@@ -11,6 +11,7 @@ import { Badge, Button, Modal, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import {
   featureDisplayName,
+  planBenefitFeatures,
   formatVnd,
   isAiPackKind,
   isUsageBased,
@@ -55,7 +56,7 @@ export default function PlanGroupCard({
   const accent = productAccentOf(group.kind);
   const Icon = PLAN_GROUP_ICONS[meta?.icon] ?? AI_CREDIT_ICON;
   const title = group.customTitle ? group.title : (meta ? tr(meta.title) : selected.name);
-  const features = Array.isArray(selected.features) ? selected.features.filter((f) => featureDisplayName(f)) : [];
+  const features = planBenefitFeatures(selected.features);
   const aiPack = isAiPackKind(group.kind);
   const usageBased = isUsageBased(selected);
   const isCurrent = Boolean(
@@ -138,11 +139,11 @@ export default function PlanGroupCard({
 
         {/* Description */}
         {description && (
-          <p className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-[13px] leading-5 text-rp-text-2">{tr(description)}</p>
+          <p className="mt-2.5 line-clamp-2 text-[13px] leading-5 text-rp-text-2">{tr(description)}</p>
         )}
 
         {/* Highlighted benefits */}
-        <div className="mt-3 flex-1">
+        <div className="mt-2.5 flex-1">
           {highlightedFeatures.length > 0 ? (
             <ul className="space-y-1.5 text-[12.5px] leading-5 text-rp-text-2">
               {highlightedFeatures.map((f, idx) => (

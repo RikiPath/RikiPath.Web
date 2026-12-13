@@ -5,7 +5,6 @@ import { getPendingMentorSlots } from '@/features/admin/api/adminApi.js';
 import { ADMIN_KEYS } from '@/features/admin/api/adminQueryKeys.js';
 import {
   courseGet,
-  getAdminCohortScheduleRequests,
   getCohortHomework,
   getCohorts,
 } from '@/features/cohorts/api/cohortApi.js';
@@ -172,14 +171,6 @@ export function useWorkspaceCalendar({
     retry: shouldRetry,
   });
 
-  const adminRequestsQuery = useQuery({
-    queryKey: ['workspace-calendar', 'admin-cohort-requests', uid],
-    queryFn: () => getAdminCohortScheduleRequests('Pending'),
-    enabled: enabled && isAdmin,
-    staleTime: 60_000,
-    retry: shouldRetry,
-  });
-
   const adminPendingSlotsQuery = useQuery({
     queryKey: ADMIN_KEYS.pendingSlots,
     queryFn: getPendingMentorSlots,
@@ -217,7 +208,6 @@ export function useWorkspaceCalendar({
   );
   const changeRequests = useMemo(() => (Array.isArray(changeRequestsQuery.data) ? changeRequestsQuery.data : []), [changeRequestsQuery.data]);
   const notifications = useMemo(() => normalizeNotificationList(notificationsQuery.data), [notificationsQuery.data]);
-  const adminCohortRequests = useMemo(() => (Array.isArray(adminRequestsQuery.data) ? adminRequestsQuery.data : []), [adminRequestsQuery.data]);
   const adminPendingSlots = useMemo(() => (Array.isArray(adminPendingSlotsQuery.data) ? adminPendingSlotsQuery.data : []), [adminPendingSlotsQuery.data]);
 
   const srsState = useMemo(
@@ -295,9 +285,6 @@ export function useWorkspaceCalendar({
     if (isMentor && mentorHomeworkQuery.isError) {
       list.push({ id: 'mentorHomework', label: tr('Bài tập cần chấm'), error: mentorHomeworkQuery.error, retry: mentorHomeworkQuery.refetch });
     }
-    if (isAdmin && adminRequestsQuery.isError) {
-      list.push({ id: 'adminRequests', label: tr('Yêu cầu điều chỉnh lịch lớp'), error: adminRequestsQuery.error, retry: adminRequestsQuery.refetch });
-    }
     if (isAdmin && adminPendingSlotsQuery.isError) {
       list.push({ id: 'adminPendingSlots', label: tr('Khung giờ Giáo viên chờ duyệt'), error: adminPendingSlotsQuery.error, retry: adminPendingSlotsQuery.refetch });
     }
@@ -321,9 +308,6 @@ export function useWorkspaceCalendar({
     mentorHomeworkQuery.isError,
     mentorHomeworkQuery.error,
     mentorHomeworkQuery.refetch,
-    adminRequestsQuery.isError,
-    adminRequestsQuery.error,
-    adminRequestsQuery.refetch,
     adminPendingSlotsQuery.isError,
     adminPendingSlotsQuery.error,
     adminPendingSlotsQuery.refetch,
@@ -335,7 +319,7 @@ export function useWorkspaceCalendar({
     : isMentor
       ? coursesQuery.isLoading && cohortsQuery.isLoading
       : isAdmin
-        ? adminRequestsQuery.isLoading && changeRequestsQuery.isLoading && adminPendingSlotsQuery.isLoading
+        ? changeRequestsQuery.isLoading && adminPendingSlotsQuery.isLoading
         : false);
 
   const isFetching = coursesQuery.isFetching
@@ -344,7 +328,6 @@ export function useWorkspaceCalendar({
     || srsSummaryQuery.isFetching
     || srsQuery.isFetching
     || cohortsQuery.isFetching
-    || adminRequestsQuery.isFetching
     || adminPendingSlotsQuery.isFetching;
 
   const hardError = isLearner
@@ -352,7 +335,7 @@ export function useWorkspaceCalendar({
     : isMentor
       ? coursesQuery.isError && cohortsQuery.isError && events.length === 0
       : isAdmin
-        ? adminRequestsQuery.isError && changeRequestsQuery.isError && adminPendingSlotsQuery.isError
+        ? changeRequestsQuery.isError && adminPendingSlotsQuery.isError
         : false;
 
   const refetchAll = () => {
@@ -374,7 +357,6 @@ export function useWorkspaceCalendar({
       mentorCalendarQuery.refetch();
     }
     if (isAdmin) {
-      adminRequestsQuery.refetch();
       changeRequestsQuery.refetch();
       adminPendingSlotsQuery.refetch();
     }
@@ -396,7 +378,6 @@ export function useWorkspaceCalendar({
     srsState,
     srsDueCount: extractSrsDueCount(srsQuery.data, srsSummaryQuery.data),
     notifications,
-    adminCohortRequests,
     adminPendingSlots,
     pendingScheduleChanges: changeRequests.filter((r) => r.status === 'Pending'),
     mentorCalendar: mentorCalendarQuery.data || null,

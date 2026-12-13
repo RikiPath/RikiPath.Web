@@ -12,7 +12,7 @@ const SKILL_ITEMS = [
     icon: 'vocabulary',
     tone: 'mint',
     title: 'Từ vựng',
-    sub: 'Sổ tay & flashcard JLPT',
+    sub: 'Sổ tay & lật thẻ JLPT',
     to: '/kanji-notebook/',
     cardBg: 'border-rp-mint-line/80 bg-rp-mint-bg/55 hover:bg-rp-mint-bg',
     titleColor: 'text-rp-mint',

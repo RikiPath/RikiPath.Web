@@ -69,7 +69,7 @@ function speakJapaneseItem({ audioUrl, character, kunYomi, onYomi }) {
  * Shared Character Practice Modal across Hiragana, Katakana, and Kanji:
  * - `guide`: StrokeOrderViewer (animated stroke order + numbered start markers + replay + individual stroke)
  * - `practice`: HanziWriter guided stroke practice (outline toggle, hint, restart)
- * Stroke practice is free and unlimited: nothing is scored or saved.
+ * Kanji writing completion is scored and saved to the learner's Kanji skill profile.
  */
 export default function CharacterPracticeModal({
   open,
@@ -83,6 +83,7 @@ export default function CharacterPracticeModal({
   hasNext = false,
   onPrev,
   onNext,
+  onPracticeComplete,
 }) {
   const { tr, trf } = useLocale();
   const isKana = script === 'hiragana' || script === 'katakana';
@@ -102,8 +103,8 @@ export default function CharacterPracticeModal({
   const [attempt, setAttempt] = useState(0);
   const [resolvedStrokeCount, setResolvedStrokeCount] = useState(item?.strokeCount || 1);
   const [charDataError, setCharDataError] = useState(false);
-  const [progress, setProgress] = useState({ done: 0, mistakes: 0, event: null });
-  const [completion, setCompletion] = useState(null); // { mistakes }
+  const [progress, setProgress] = useState({ done: 0, mistakes: 0, wrongStrokes: [], event: null });
+  const [completion, setCompletion] = useState(null); // { mistakes, wrongStrokes }
 
   const character = item?.character || '';
   const totalStrokes = Math.max(1, resolvedStrokeCount || item?.strokeCount || 1);
@@ -124,7 +125,7 @@ export default function CharacterPracticeModal({
     setAttempt((n) => n + 1);
     setOutline(activeMode === 'practice');
     setCharDataError(false);
-    setProgress({ done: 0, mistakes: 0, event: null });
+    setProgress({ done: 0, mistakes: 0, wrongStrokes: [], event: null });
     setCompletion(null);
     setResolvedStrokeCount(item?.strokeCount || 1);
   }
@@ -148,7 +149,7 @@ export default function CharacterPracticeModal({
 
   const restartWriting = () => {
     setAttempt((n) => n + 1);
-    setProgress({ done: 0, mistakes: 0, event: null });
+    setProgress({ done: 0, mistakes: 0, wrongStrokes: [], event: null });
     setCompletion(null);
   };
 
@@ -159,24 +160,51 @@ export default function CharacterPracticeModal({
   };
 
   const handleWritingComplete = (mistakes) => {
-    setCompletion({ mistakes });
+    const totalMistakes = Math.max(0, Number(mistakes) || 0);
+    const wrongStrokes = [...(progress.wrongStrokes || [])].sort((left, right) => left - right);
+    setCompletion({ mistakes: totalMistakes, wrongStrokes });
+    if (!isKana) {
+      const correctStrokeCount = Math.max(0, totalStrokes - wrongStrokes.length);
+      onPracticeComplete?.({
+        kanjiId: Number(item?.kanjiId ?? item?.id),
+        totalMistakes,
+        score: Math.round((correctStrokeCount / totalStrokes) * 100),
+        correctStrokeCount,
+        totalStrokeCount: totalStrokes,
+        practiceMode: 'guided',
+      });
+    }
   };
 
   const event = progress.event;
   let feedback;
   if (completion) {
     feedback = {
-      tone: 'success',
-      icon: CheckCircle2,
+      tone: completion.mistakes === 0 ? 'success' : 'warn',
+      icon: completion.mistakes === 0 ? CheckCircle2 : TriangleAlert,
       text: completion.mistakes === 0
-        ? tr('Hoàn thành luyện viết, không sai nét nào!')
-        : trf('Hoàn thành luyện viết với {0} lần chưa đúng.', { 0: completion.mistakes }),
+        ? trf('Đúng: hoàn thành đủ {0} nét, không có lỗi.', { 0: totalStrokes })
+        : trf('Đã hoàn thành sau khi sửa {0} nét sai ({1}); tổng {2} lần thử sai.', {
+            0: completion.wrongStrokes.length,
+            1: completion.wrongStrokes.join(', '),
+            2: completion.mistakes,
+          }),
     };
   } else if (event?.type === 'mistake') {
     feedback = {
       tone: 'warn',
       icon: TriangleAlert,
-      text: event.backwards ? tr('Ngược chiều nét. Hãy thử lại.') : tr('Nét chưa đúng. Hãy thử lại.'),
+      text: event.backwards
+        ? trf('Nét {0}/{1} đang đi ngược chiều. Tổng số lần vẽ sai: {2}. Hãy thử lại.', {
+            0: event.stroke,
+            1: totalStrokes,
+            2: event.mistakes,
+          })
+        : trf('Nét {0}/{1} chưa đúng. Tổng số lần vẽ sai: {2}. Hãy thử lại.', {
+            0: event.stroke,
+            1: totalStrokes,
+            2: event.mistakes,
+          }),
     };
   } else if (event?.type === 'correct') {
     feedback = {
@@ -305,19 +333,25 @@ export default function CharacterPracticeModal({
                   writerRef.current = writer;
                 }}
                 onCorrectStroke={(strokeNum, data) => {
-                  setProgress({
+                  setProgress((prev) => ({
+                    ...prev,
                     done: strokeNum + 1,
-                    mistakes: data?.totalMistakes ?? 0,
+                    mistakes: data?.totalMistakes ?? prev.mistakes,
                     event: { type: 'correct', stroke: strokeNum + 1 },
-                  });
+                  }));
                 }}
                 onMistake={(data) => {
+                  const strokeNumber = data.strokeNum + 1;
                   setProgress((prev) => ({
                     ...prev,
                     mistakes: data.totalMistakes,
+                    wrongStrokes: prev.wrongStrokes.includes(strokeNumber)
+                      ? prev.wrongStrokes
+                      : [...prev.wrongStrokes, strokeNumber],
                     event: {
                       type: 'mistake',
-                      stroke: data.strokeNum + 1,
+                      stroke: strokeNumber,
+                      mistakes: data.totalMistakes,
                       backwards: data.isBackwards,
                     },
                   }));

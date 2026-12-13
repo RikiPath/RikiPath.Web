@@ -16,26 +16,28 @@ export function useAuthorLookups() {
 
   const levels = useMemo(
     () =>
-      [...rawLevels].sort(
-        (a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || (a.id ?? 0) - (b.id ?? 0),
-      ),
+      [...rawLevels]
+        .filter((lvl) => String(lvl?.code || '').trim().toUpperCase() !== 'N1')
+        .sort(
+          (a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || (a.id ?? 0) - (b.id ?? 0),
+        ),
     [rawLevels],
   );
 
   const levelById = useMemo(() => {
     const map = new Map();
-    levels.forEach((lvl) => map.set(Number(lvl.id), lvl));
+    rawLevels.forEach((lvl) => map.set(Number(lvl.id), lvl));
     return map;
-  }, [levels]);
+  }, [rawLevels]);
 
   const levelByCode = useMemo(() => {
     const map = new Map();
-    levels.forEach((lvl) => {
+    rawLevels.forEach((lvl) => {
       const code = String(lvl.code || '').trim().toUpperCase();
       if (!map.has(code)) map.set(code, lvl);
     });
     return map;
-  }, [levels]);
+  }, [rawLevels]);
 
   const sectionsForLevel = useMemo(
     () => (levelId) =>

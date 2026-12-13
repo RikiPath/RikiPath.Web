@@ -2,25 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  BookOpen,
-  Download,
-  FileArchive,
-  FileSpreadsheet,
-  FileText,
   GitBranch,
   Layers,
   MessageSquareWarning,
   Pencil,
   Plus,
+  Save,
   Search,
-  Send,
-  ShieldCheck,
-  Trash2,
 } from 'lucide-react';
-import { useAuth } from '@/app/auth/authContext.js';
 import { ContentAuthorShell } from '@/layouts';
 import {
   ActionMenu,
@@ -29,43 +18,34 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
-  Checkbox,
   ContextualEmptyState,
   ContextualErrorState,
-  CustomSelect,
   DataRefreshBoundary,
-  Field,
   FilterChip,
   FilterPopover,
   FilterPopoverSection,
-  IconButton,
-  Input,
   Modal,
   OverlayCard,
-  RichQuestionText,
   RowActions,
   SakuraLoader,
-  SearchInput,
-  Textarea,
   UnifiedToolbar,
   confirmAction,
   notify,
 } from '@/components/ui';
 import { AdminDataTable, AdminStatusBadge, AdminWorkspace } from '@/features/admin/components/AdminPrimitives.jsx';
 import { useAuthorLookups } from '@/features/content-author/hooks/useAuthorLookups.js';
-import { useAuthorSessionDraft } from '@/features/content-author/hooks/useAuthorSessionDraft.js';
 import {
   deleteExamDraftV2,
   exportExamFile,
   getAuthorExamDetailV2,
   listAuthorExamsV2,
   saveAndSubmitExamV2,
-  searchQuestionBankV2,
   submitExamV2,
   triggerBlobDownload,
   validateExamBlueprintV2,
 } from '@/features/content-author/api/contentAuthoringV2Api.js';
+import PracticeSetEditorDrawer from '@/features/content-author/components/PracticeSetEditorDrawer.jsx';
+import QuestionBankPickerModal from '@/features/content-author/components/QuestionBankPickerModal.jsx';
 import SkillQuestionEditor from '@/features/content-author/components/SkillQuestionEditor.jsx';
 import {
   createBlankCanonicalQuestion,
@@ -75,8 +55,6 @@ import {
   PRIMARY_AUTHOR_STATUS_OPTIONS,
   formatDisplayTitle,
   formatExamKindLabel,
-  formatSkillLabel,
-  formatTemplateKindLabel,
   getAuthorStatusMeta,
   isAuthorApprovedStatus,
   isAuthorNeedsRevisionStatus,
@@ -195,8 +173,6 @@ export default function ExamWorkspace({
   extraHeaderAction = null,
 }) {
   const { tr, trf } = useLocale();
-  const { user } = useAuth();
-  const userId = user?.userId ?? user?.id;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const isPracticeMode = mode === 'practice';
@@ -218,35 +194,20 @@ export default function ExamWorkspace({
 
   const [editingExam, setEditingExam] = useState(null);
   const [editorBaseline, setEditorBaseline] = useState('');
-  const [restoreDismissed, setRestoreDismissed] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
   const [previewExamRow, setPreviewExamRow] = useState(null);
   const [submitTargetId, setSubmitTargetId] = useState(null);
   const [bankPickerTarget, setBankPickerTarget] = useState(null);
-  const [pickerKeyword, setPickerKeyword] = useState('');
-  const [inlineModalTarget, setInlineModalTarget] = useState(null); // { sectionIdx, editorMode, question?, passageGroup? }
+  const [inlineModalTarget, setInlineModalTarget] = useState(null); // { sectionIdx, editSlotIdx?, editorMode, question?, passageGroup? }
   const [inlineDirty, setInlineDirty] = useState(false);
 
+  const drawerBodyRef = useRef(null);
   const handledDeepLinkRef = useRef('');
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
     return () => window.clearTimeout(timer);
   }, [keyword]);
-
-  const createSessionScope = isPracticeMode ? 'practice-create' : 'mocktest-create';
-  const sessionEnabled = !editingExam || (!editingExam.id && !editingExam.parentExamId);
-  const {
-    hasRestorable,
-    saveStatusLabel,
-    saveSnapshot,
-    restoreSnapshot,
-    clearSnapshot,
-  } = useAuthorSessionDraft({
-    userId,
-    scopeKey: createSessionScope,
-    enabled: sessionEnabled,
-  });
 
   const serverExamKind = isPracticeMode
     ? (filterKind !== 'ALL' ? filterKind : undefined)
@@ -262,18 +223,6 @@ export default function ExamWorkspace({
         pageSize: 50,
       }),
     placeholderData: (prev) => prev,
-  });
-
-  const bankPickerQuery = useQuery({
-    queryKey: ['exam-bank-picker', bankPickerTarget !== null, editingExam?.certificateLevelId, pickerKeyword.trim()],
-    queryFn: () =>
-      searchQuestionBankV2({
-        certificateLevelId: editingExam?.certificateLevelId || undefined,
-        keyword: pickerKeyword.trim() || undefined,
-        page: 1,
-        pageSize: 50,
-      }),
-    enabled: bankPickerTarget !== null && Boolean(editingExam),
   });
 
   const previewDetailQuery = useQuery({
@@ -296,7 +245,6 @@ export default function ExamWorkspace({
     setBankPickerTarget(null);
     setInlineModalTarget(null);
     setInlineDirty(false);
-    setRestoreDismissed(false);
   };
 
   useEffect(() => {
@@ -393,7 +341,6 @@ export default function ExamWorkspace({
     },
     onSuccess: (submitted) => {
       const wasRevision = Boolean(editingExam?.parentExamId) || isAuthorNeedsRevisionStatus(editingExam?.publishStatus);
-      clearSnapshot();
       setEditingExam(submitted);
       setEditorBaseline(JSON.stringify(submitted));
       setSubmitTargetId(null);
@@ -489,11 +436,7 @@ export default function ExamWorkspace({
   const mutateEditingExam = (updater) => {
     setEditingExam((prev) => {
       if (!prev) return prev;
-      const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
-      if (!prev.id && !prev.parentExamId) {
-        saveSnapshot(next);
-      }
-      return next;
+      return typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
     });
   };
 
@@ -540,39 +483,68 @@ export default function ExamWorkspace({
       sections: prev.sections.filter((_, i) => i !== idx).map((s, i) => ({ ...s, sortOrder: i + 1 })),
     }));
 
-  const addBankQuestionsToSection = (sectionIdx, bankRow) => {
-    const clonedInline = {
-      ...bankRow,
-      id: null,
-      passage: bankRow.passage ? { ...bankRow.passage, id: null } : null,
-    };
+  const scrollToQuestionSlot = (sectionIdx, slotIdx) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const node = drawerBodyRef.current?.querySelector(`[data-question-slot="s${sectionIdx}-q${slotIdx}"]`);
+        node?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  };
+
+  const getSectionDisplayLabel = (sectionIdx) => {
+    const sec = editingExam?.sections?.[sectionIdx];
+    const cleanTitle = String(sec?.title || '').trim();
+    if (!cleanTitle || /^phần\s*\d+$/i.test(cleanTitle)) {
+      return trf('Phần {0}', { 0: sectionIdx + 1 });
+    }
+    return `${trf('Phần {0}', { 0: sectionIdx + 1 })} · ${cleanTitle}`;
+  };
+
+  const addBankQuestionsBatchToSection = (sectionIdx, bankRows) => {
+    const list = Array.isArray(bankRows) ? bankRows : bankRows ? [bankRows] : [];
+    if (list.length === 0) return;
+    const prevCount = editingExam?.sections?.[sectionIdx]?.questions?.length || 0;
+    const newSlots = list.map((bankRow, offset) => ({
+      questionBankItemId: null,
+      sortOrder: prevCount + offset + 1,
+      inlineQuestion: {
+        ...bankRow,
+        id: null,
+        sourceQuestionId: bankRow.id ?? null,
+        passage: bankRow.passage ? { ...bankRow.passage, id: null } : null,
+      },
+    }));
     mutateEditingExam((prev) => ({
       ...prev,
       sections: prev.sections.map((sec, i) => {
         if (i !== sectionIdx) return sec;
         return {
           ...sec,
-          questions: [
-            ...(sec.questions || []),
-            {
-              questionBankItemId: null,
-              sortOrder: (sec.questions?.length || 0) + 1,
-              inlineQuestion: clonedInline,
-            },
-          ],
+          questions: [...(sec.questions || []), ...newSlots],
         };
       }),
     }));
-    notify.success(tr('Đã thêm câu hỏi vào phần thi.'), '', { key: 'pick-ok' });
+    setBankPickerTarget(null);
+    scrollToQuestionSlot(sectionIdx, prevCount);
+    notify.success(
+      trf('Đã thêm {0} câu hỏi vào {1}.', {
+        0: list.length,
+        1: getSectionDisplayLabel(sectionIdx),
+      }),
+      '',
+      { key: 'pick-ok' },
+    );
   };
 
-  const applyLocalEditorOutput = (sectionIdx, payload) => {
+  const applyLocalEditorOutput = (sectionIdx, payload, editSlotIdx = null) => {
     const targetSec = editingExam?.sections?.[sectionIdx];
     const levelObj = levels.find((lv) => Number(lv.id) === Number(editingExam?.certificateLevelId));
     const skillObj = skills.find((sk) => Number(sk.id) === Number(targetSec?.languageSkillId));
 
     if (payload.mode === 'passage' && payload.group) {
       const grp = payload.group;
+      const prevCount = targetSec?.questions?.length || 0;
       const passageCopy = {
         ...grp.passage,
         id: null,
@@ -584,7 +556,7 @@ export default function ExamWorkspace({
       };
       const newSlots = (grp.questions || []).map((q, idx) => ({
         questionBankItemId: null,
-        sortOrder: (targetSec?.questions?.length || 0) + idx + 1,
+        sortOrder: prevCount + idx + 1,
         inlineQuestion: {
           ...q,
           id: null,
@@ -607,38 +579,80 @@ export default function ExamWorkspace({
             : sec,
         ),
       }));
+      scrollToQuestionSlot(sectionIdx, prevCount);
       notify.success(trf('Đã thêm {0} câu hỏi thuộc bài đọc / bài nghe vào phần thi.', { 0: newSlots.length }), '', { key: 'inline-add-ok' });
     } else if (payload.question) {
       const q = payload.question;
-      mutateEditingExam((prev) => ({
-        ...prev,
-        sections: prev.sections.map((sec, i) =>
-          i === sectionIdx
-            ? {
-                ...sec,
-                questions: [
-                  ...(sec.questions || []),
-                  {
-                    questionBankItemId: null,
-                    sortOrder: (sec.questions?.length || 0) + 1,
-                    inlineQuestion: {
-                      ...q,
-                      id: null,
-                      certificateLevelId: editingExam.certificateLevelId,
-                      certificateLevelCode: levelObj?.code || q.certificateLevelCode,
-                      languageSkillId: targetSec?.languageSkillId || q.languageSkillId,
-                      skillName: skillObj?.name || q.skillName,
+      const updatedInline = {
+        ...q,
+        id: null,
+        certificateLevelId: editingExam.certificateLevelId,
+        certificateLevelCode: levelObj?.code || q.certificateLevelCode,
+        languageSkillId: q.languageSkillId || targetSec?.languageSkillId,
+        skillName: q.skillName || skillObj?.name,
+      };
+      if (editSlotIdx !== null && editSlotIdx !== undefined) {
+        mutateEditingExam((prev) => ({
+          ...prev,
+          sections: prev.sections.map((sec, i) =>
+            i === sectionIdx
+              ? {
+                  ...sec,
+                  questions: (sec.questions || []).map((slot, sI) =>
+                    sI === editSlotIdx
+                      ? { ...slot, inlineQuestion: updatedInline }
+                      : slot,
+                  ),
+                }
+              : sec,
+          ),
+        }));
+        notify.success(tr('Đã cập nhật câu hỏi trong phần thi.'), '', { key: 'inline-edit-ok' });
+      } else {
+        const prevCount = targetSec?.questions?.length || 0;
+        mutateEditingExam((prev) => ({
+          ...prev,
+          sections: prev.sections.map((sec, i) =>
+            i === sectionIdx
+              ? {
+                  ...sec,
+                  questions: [
+                    ...(sec.questions || []),
+                    {
+                      questionBankItemId: null,
+                      sortOrder: (sec.questions?.length || 0) + 1,
+                      inlineQuestion: updatedInline,
                     },
-                  },
-                ],
-              }
-            : sec,
-        ),
-      }));
-      notify.success(tr('Đã thêm câu hỏi vào phần thi.'), '', { key: 'inline-add-ok' });
+                  ],
+                }
+              : sec,
+          ),
+        }));
+        scrollToQuestionSlot(sectionIdx, prevCount);
+        notify.success(tr('Đã thêm câu hỏi vào phần thi.'), '', { key: 'inline-add-ok' });
+      }
     }
     setInlineDirty(false);
     setInlineModalTarget(null);
+  };
+
+  const moveQuestionSlot = (sectionIdx, slotIdx, delta) => {
+    const sec = editingExam?.sections?.[sectionIdx];
+    const targetIdx = slotIdx + delta;
+    if (!sec || targetIdx < 0 || targetIdx >= (sec.questions?.length || 0)) return;
+    mutateEditingExam((prev) => ({
+      ...prev,
+      sections: prev.sections.map((s, i) => {
+        if (i !== sectionIdx) return s;
+        const copy = [...(s.questions || [])];
+        const [moved] = copy.splice(slotIdx, 1);
+        copy.splice(targetIdx, 0, moved);
+        return {
+          ...s,
+          questions: copy.map((q, k) => ({ ...q, sortOrder: k + 1 })),
+        };
+      }),
+    }));
   };
 
   const removeQuestionSlot = (sectionIdx, slotIdx) =>
@@ -660,21 +674,7 @@ export default function ExamWorkspace({
   );
   const examDirty = Boolean(editingExam && !isLocked && JSON.stringify(editingExam) !== editorBaseline);
 
-  const closeExamModal = async () => {
-    if (validateMutation.isPending || saveAndSubmitMutation.isPending) return false;
-    if (examDirty) {
-      const ok = await confirmAction({
-        title: 'Bỏ thay đổi chưa gửi?',
-        description: 'Nội dung chưa gửi duyệt sẽ không được lưu lên hệ thống.',
-        confirmLabel: 'Bỏ thay đổi',
-        cancelLabel: 'Tiếp tục chỉnh sửa',
-        tone: 'brand',
-      });
-      if (!ok) return false;
-    }
-    if (!editingExam?.id && !editingExam?.parentExamId) {
-      clearSnapshot();
-    }
+  const finalizeCloseExam = () => {
     if (paramEditId || paramCreate) {
       const next = new URLSearchParams(searchParams);
       next.delete('editId');
@@ -682,7 +682,21 @@ export default function ExamWorkspace({
       setSearchParams(next, { replace: true });
     }
     setOpenedExam(null);
-    return true;
+  };
+
+  const requestCloseExamDrawer = async () => {
+    if (validateMutation.isPending || saveAndSubmitMutation.isPending) return;
+    if (examDirty) {
+      const ok = await confirmAction({
+        title: tr('Bỏ thay đổi chưa gửi?'),
+        description: tr('Nội dung chưa gửi duyệt sẽ không được lưu lại nếu bạn đóng lúc này.'),
+        confirmLabel: tr('Bỏ thay đổi'),
+        cancelLabel: tr('Tiếp tục soạn'),
+        tone: 'brand',
+      });
+      if (!ok) return;
+    }
+    finalizeCloseExam();
   };
 
   const closeInlineModal = async () => {
@@ -1144,72 +1158,15 @@ export default function ExamWorkspace({
         </DataRefreshBoundary>
       </AdminWorkspace>
 
-      {/* Unified Detail / Editor / Subview Modal */}
+      {/* Read-only Detail Preview Modal */}
       <Modal
-        open={Boolean(previewExamRow || editingExam)}
-        onClose={() => {
-          setPreviewExamRow(null);
-          setOpenedExam(null);
-        }}
-        beforeClose={async () => {
-          if (editingExam) {
-            if (inlineModalTarget) {
-              const ok = await closeInlineModal();
-              if (!ok) return false;
-            }
-            return closeExamModal();
-          }
-          setPreviewExamRow(null);
-          return true;
-        }}
-        dismissible={!validateMutation.isPending && !saveAndSubmitMutation.isPending}
-        variant={
-          editingExam
-            ? bankPickerTarget !== null
-              ? 'detail'
-              : inlineModalTarget
-                ? 'form'
-                : isLocked
-                  ? 'detail'
-                  : 'form'
-            : 'detail'
-        }
-        size={
-          editingExam
-            ? bankPickerTarget !== null || inlineModalTarget
-              ? 'xl'
-              : isPracticeMode
-                ? '2xl'
-                : '3xl'
-            : isPracticeMode
-              ? 'lg'
-              : 'xl'
-        }
-        title={
-          editingExam
-            ? bankPickerTarget !== null
-              ? tr('Chọn câu hỏi từ Ngân hàng')
-              : inlineModalTarget
-                ? inlineModalTarget.editorMode === 'passage'
-                  ? tr(inlineModalTarget.passageGroup?.skill === 'Listening' ? 'Tạo bài nghe mới' : 'Tạo bài đọc mới')
-                  : tr('Tạo câu hỏi mới')
-                : editingExam.title?.trim() || formatExamKindLabel(editingExam.examKind, tr)
-            : previewExamRow
-              ? formatDisplayTitle(previewExamRow.title, tr)
-              : ''
-        }
+        open={Boolean(!editingExam && previewExamRow)}
+        onClose={() => setPreviewExamRow(null)}
+        variant="detail"
+        size={isPracticeMode ? 'lg' : 'xl'}
+        title={previewExamRow ? formatDisplayTitle(previewExamRow.title, tr) : ''}
         titleBadge={
-          editingExam ? (
-            bankPickerTarget === null && !inlineModalTarget ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone="brand" size="sm" icon={false}>{formatExamKindLabel(editingExam.examKind, tr)}</Badge>
-                <AdminStatusBadge
-                  tone={getAuthorStatusMeta(isProposedRevision ? 'Approved' : editingExam.publishStatus).tone}
-                  label={tr(isProposedRevision ? 'Đề xuất chỉnh sửa' : getAuthorStatusMeta(editingExam.publishStatus).label)}
-                />
-              </div>
-            ) : null
-          ) : previewExamRow ? (
+          previewExamRow ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone="brand" size="sm" icon={false}>{formatExamKindLabel(previewExamRow.examKind, tr)}</Badge>
               <AdminStatusBadge
@@ -1219,137 +1176,8 @@ export default function ExamWorkspace({
             </div>
           ) : null
         }
-        subheader={
-          editingExam ? (
-            bankPickerTarget !== null ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  icon={ArrowLeft}
-                  onClick={() => setBankPickerTarget(null)}
-                >
-                  {tr('Quay lại danh sách phần thi')}
-                </Button>
-                <span className="text-xs text-rp-text-muted">
-                  {tr('Chọn câu hỏi có sẵn để sao chép nhanh vào phần thi.')}
-                </span>
-              </div>
-            ) : inlineModalTarget ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  icon={ArrowLeft}
-                  onClick={() => void closeInlineModal()}
-                >
-                  {tr('Quay lại danh sách phần thi')}
-                </Button>
-                <span className="text-xs text-rp-text-muted">
-                  {editingExam.title?.trim() || formatExamKindLabel(editingExam.examKind, tr)}
-                </span>
-              </div>
-            ) : editingExam?.id ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-rp-text-muted">
-                  {tr('Bạn có thể kiểm tra cấu trúc hoặc xuất tệp dữ liệu bất kỳ lúc nào.')}
-                </span>
-                <ActionMenu
-                  label="Xuất dữ liệu"
-                  icon={Download}
-                  variant="secondary"
-                  size="sm"
-                  testId="exam-editor-export-menu"
-                  items={[
-                    {
-                      key: 'exp-xlsx',
-                      label: 'Xuất bảng tính Excel',
-                      icon: FileSpreadsheet,
-                      onClick: () => handleExportExam(editingExam.id, 'xlsx', false),
-                    },
-                    {
-                      key: 'exp-json',
-                      label: 'Xuất tệp dữ liệu cấu trúc',
-                      icon: Download,
-                      onClick: () => handleExportExam(editingExam.id, 'json', true),
-                    },
-                    {
-                      key: 'exp-zip',
-                      label: 'Xuất gói đề thi kèm tệp',
-                      icon: FileArchive,
-                      onClick: () => handleExportExam(editingExam.id, 'zip', true),
-                    },
-                    {
-                      key: 'exp-pdf-exam',
-                      label: 'Xuất PDF đề thi',
-                      icon: FileText,
-                      onClick: () => handleExportExam(editingExam.id, 'pdf', false),
-                    },
-                    {
-                      key: 'exp-pdf-ans',
-                      label: 'Xuất PDF đáp án',
-                      icon: FileText,
-                      onClick: () => handleExportExam(editingExam.id, 'pdf', true),
-                    },
-                  ]}
-                />
-              </div>
-            ) : null
-          ) : null
-        }
         footer={
-          editingExam ? (
-            bankPickerTarget !== null ? (
-              <div className="flex w-full justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={() => setBankPickerTarget(null)}>
-                  {tr('Quay lại')}
-                </Button>
-              </div>
-            ) : inlineModalTarget ? (
-              <div className="flex w-full justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={() => void closeInlineModal()}>
-                  {tr('Hủy')}
-                </Button>
-                <Button type="submit" form={inlineComposerFormId} variant="primary" icon={Plus}>
-                  {tr('Thêm vào phần thi')}
-                </Button>
-              </div>
-            ) : (
-              <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-rp-text-muted">
-                  {sessionEnabled && examDirty && saveStatusLabel ? tr(saveStatusLabel) : ''}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="ghost" onClick={closeExamModal} disabled={saveAndSubmitMutation.isPending}>
-                    {isLocked ? tr('Đóng') : tr('Hủy')}
-                  </Button>
-                  {!isLocked && (
-                    <>
-                      <Button
-                        variant="outline"
-                        icon={ShieldCheck}
-                        loading={validateMutation.isPending}
-                        onClick={() => validateMutation.mutate()}
-                      >
-                        {tr('Kiểm tra đề')}
-                      </Button>
-                      <Button
-                        variant="primary"
-                        icon={Send}
-                        loading={saveAndSubmitMutation.isPending}
-                        disabled={!editingExam.title?.trim()}
-                        onClick={() => saveAndSubmitMutation.mutate(editingExam)}
-                      >
-                        {submitFooterLabel}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            )
-          ) : previewExamRow ? (
+          previewExamRow ? (
             <div className="flex w-full flex-wrap items-center justify-end gap-2">
               {isAuthorApprovedStatus(previewExamRow.publishStatus) ? (
                 <Button
@@ -1393,7 +1221,7 @@ export default function ExamWorkspace({
           ) : null
         }
       >
-        {!editingExam && previewExamRow ? (
+        {previewExamRow && (
           previewDetailQuery.isPending ? (
             <SakuraLoader variant="section" label={tr('Đang tải chi tiết…')} />
           ) : previewDetailQuery.isError ? (
@@ -1446,424 +1274,166 @@ export default function ExamWorkspace({
               ))}
             </div>
           ) : null
-        ) : editingExam && bankPickerTarget !== null ? (
-          <div className="space-y-3">
-            <SearchInput
-              value={pickerKeyword}
-              onChange={(e) => setPickerKeyword(e.target.value)}
-              onClear={() => setPickerKeyword('')}
-              placeholder={tr('Tìm nội dung câu hỏi trong ngân hàng…')}
-              aria-label={tr('Tìm câu hỏi')}
-            />
+        )}
+      </Modal>
 
-            {bankPickerQuery.isPending ? (
-              <SakuraLoader variant="section" context="lesson" delay={120} />
-            ) : bankPickerQuery.isError ? (
-              <ContextualErrorState compact error={bankPickerQuery.error} onRetry={() => bankPickerQuery.refetch()} />
-            ) : (bankPickerQuery.data?.items || []).length === 0 ? (
-              <ContextualEmptyState
-                variant="search"
-                title={tr('Không tìm thấy câu hỏi phù hợp')}
-                description={tr('Thử từ khóa khác hoặc soạn câu hỏi mới trực tiếp vào phần thi.')}
-              />
-            ) : (
-              <div className="space-y-2">
-                {(bankPickerQuery.data?.items || []).map((q) => {
-                  const statusMeta = getAuthorStatusMeta(q.publishStatus);
-                  return (
-                    <Card key={q.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone="neutral" size="sm" icon={false}>{q.certificateLevelCode}</Badge>
-                          <Badge tone="info" size="sm" icon={false}>{formatSkillLabel(q.skillName, tr)}</Badge>
-                          <Badge tone="brand" size="sm" icon={false}>{formatTemplateKindLabel(q.templateKind || q.questionType, tr)}</Badge>
-                          <AdminStatusBadge tone={statusMeta.tone} label={tr(statusMeta.label)} />
-                        </div>
-                        <p className="rp-jp text-sm font-medium text-rp-text">{q.questionText}</p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => addBankQuestionsToSection(bankPickerTarget, q)}
-                      >
-                        {tr('Gắn vào phần thi')}
-                      </Button>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
+      {/* Layer 1: Right Slide-over Editor Drawer (Practice Sets & JLPT Mock Tests) */}
+      <PracticeSetEditorDrawer
+        open={Boolean(editingExam)}
+        editingExam={editingExam}
+        isPracticeMode={isPracticeMode}
+        isLocked={isLocked}
+        isProposedRevision={isProposedRevision}
+        validationResult={validationResult}
+        validating={validateMutation.isPending}
+        submitting={saveAndSubmitMutation.isPending}
+        submitFooterLabel={submitFooterLabel}
+        levels={levels}
+        skills={skills}
+        levelSections={levelSections}
+        bodyRef={drawerBodyRef}
+        onClose={() => void requestCloseExamDrawer()}
+        onMutateExam={mutateEditingExam}
+        onAddSection={addSection}
+        onUpdateSection={updateSection}
+        onMoveSection={moveSection}
+        onRemoveSection={removeSection}
+        onOpenBankPicker={(sIdx) => setBankPickerTarget(sIdx)}
+        onOpenCreateQuestion={(sIdx) => {
+          const section = editingExam?.sections?.[sIdx];
+          const skillObj = skills.find((sk) => Number(sk.id) === Number(section?.languageSkillId));
+          const levelObj = levels.find((lv) => Number(lv.id) === Number(editingExam?.certificateLevelId));
+          setInlineDirty(false);
+          setInlineModalTarget({
+            sectionIdx: sIdx,
+            editSlotIdx: null,
+            editorMode: 'question',
+            question: createBlankCanonicalQuestion(skillObj?.name || 'Vocabulary', levelObj?.code || 'N4'),
+          });
+        }}
+        onOpenCreatePassage={(sIdx) => {
+          const section = editingExam?.sections?.[sIdx];
+          const skillObj = skills.find((sk) => Number(sk.id) === Number(section?.languageSkillId));
+          const levelObj = levels.find((lv) => Number(lv.id) === Number(editingExam?.certificateLevelId));
+          const passageSkill = /listening|nghe/i.test(String(skillObj?.name || '')) ? 'Listening' : 'Reading';
+          setInlineDirty(false);
+          setInlineModalTarget({
+            sectionIdx: sIdx,
+            editSlotIdx: null,
+            editorMode: 'passage',
+            passageGroup: createBlankPassageGroup(passageSkill, levelObj?.code || 'N4'),
+          });
+        }}
+        onEditQuestionSlot={(sIdx, qIdx, slot) => {
+          const section = editingExam?.sections?.[sIdx];
+          const skillObj = skills.find((sk) => Number(sk.id) === Number(section?.languageSkillId));
+          const levelObj = levels.find((lv) => Number(lv.id) === Number(editingExam?.certificateLevelId));
+          const base = createBlankCanonicalQuestion(
+            slot?.inlineQuestion?.skillName || skillObj?.name || 'Vocabulary',
+            slot?.inlineQuestion?.certificateLevelCode || levelObj?.code || 'N4',
+          );
+          setInlineDirty(false);
+          setInlineModalTarget({
+            sectionIdx: sIdx,
+            editSlotIdx: qIdx,
+            editorMode: 'question',
+            question: { ...base, ...(slot?.inlineQuestion || {}) },
+          });
+        }}
+        onMoveQuestionSlot={moveQuestionSlot}
+        onRemoveQuestionSlot={removeQuestionSlot}
+        onValidate={() => validateMutation.mutate()}
+        onSaveAndSubmit={(exam) => saveAndSubmitMutation.mutate(exam)}
+        onStartRevisionCopy={startRevisionCopy}
+        onExportExam={handleExportExam}
+      />
+
+      {/* Layer 2A: Centered Multi-select Question Bank Picker Sub-Modal */}
+      <QuestionBankPickerModal
+        open={Boolean(editingExam && bankPickerTarget !== null)}
+        onClose={() => setBankPickerTarget(null)}
+        sectionLabel={bankPickerTarget !== null ? getSectionDisplayLabel(bankPickerTarget) : ''}
+        defaultLevelId={editingExam?.certificateLevelId || null}
+        defaultSkillId={
+          bankPickerTarget !== null
+            ? editingExam?.sections?.[bankPickerTarget]?.languageSkillId || null
+            : null
+        }
+        existingQuestions={
+          bankPickerTarget !== null
+            ? editingExam?.sections?.[bankPickerTarget]?.questions || []
+            : []
+        }
+        levels={levels}
+        skills={skills}
+        onConfirmAdd={(chosenQuestions) => {
+          if (bankPickerTarget !== null) {
+            addBankQuestionsBatchToSection(bankPickerTarget, chosenQuestions);
+          }
+        }}
+      />
+
+      {/* Layer 2B: Centered Create / Quick-Edit Question & Create Passage Sub-Modal */}
+      <Modal
+        open={Boolean(editingExam && inlineModalTarget)}
+        onClose={() => {
+          setInlineDirty(false);
+          setInlineModalTarget(null);
+        }}
+        beforeClose={closeInlineModal}
+        variant="form"
+        size="xl"
+        title={
+          inlineModalTarget
+            ? inlineModalTarget.editorMode === 'passage'
+              ? tr(inlineModalTarget.passageGroup?.passage?.skillName === 'Listening' ? 'Tạo bài nghe mới' : 'Tạo bài đọc mới')
+              : inlineModalTarget.editSlotIdx !== null && inlineModalTarget.editSlotIdx !== undefined
+                ? tr('Chỉnh sửa câu hỏi')
+                : tr('Soạn câu hỏi mới')
+            : ''
+        }
+        description={
+          inlineModalTarget
+            ? getSectionDisplayLabel(inlineModalTarget.sectionIdx)
+            : undefined
+        }
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => void closeInlineModal()}>
+              {tr('Hủy')}
+            </Button>
+            <Button
+              type="submit"
+              form={inlineComposerFormId}
+              variant="primary"
+              icon={inlineModalTarget?.editSlotIdx !== null && inlineModalTarget?.editSlotIdx !== undefined ? Save : Plus}
+            >
+              {inlineModalTarget?.editSlotIdx !== null && inlineModalTarget?.editSlotIdx !== undefined
+                ? tr('Lưu câu hỏi')
+                : tr('Thêm vào phần thi')}
+            </Button>
           </div>
-        ) : editingExam && inlineModalTarget ? (
-          <div className="rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card sm:p-5">
-            <SkillQuestionEditor
-              embedded
-              hideFooter
-              formId={inlineComposerFormId}
-              mode={inlineModalTarget.editorMode}
-              initialQuestion={inlineModalTarget.question || null}
-              initialPassageGroup={inlineModalTarget.passageGroup || null}
-              onDirtyChange={setInlineDirty}
-              onApplyLocal={(result) => applyLocalEditorOutput(inlineModalTarget.sectionIdx, result)}
-            />
-          </div>
-        ) : editingExam ? (
-          <div className="space-y-4">
-            {sessionEnabled && hasRestorable && !restoreDismissed && !examDirty && (
-              <Banner
-                tone="info"
-                title={tr('Phát hiện nội dung đang soạn dở ở phiên này')}
-                actions={
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        const snap = restoreSnapshot();
-                        if (snap) setEditingExam(snap);
-                        setRestoreDismissed(true);
-                      }}
-                    >
-                      {tr('Khôi phục')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        clearSnapshot();
-                        setRestoreDismissed(true);
-                      }}
-                    >
-                      {tr('Bỏ qua')}
-                    </Button>
-                  </div>
-                }
-              >
-                {tr('Bạn có thể tiếp tục phần nội dung vừa soạn dở trước đó hoặc bắt đầu mới.')}
-              </Banner>
-            )}
-
-            {editingExam.reviewNote && (
-              <Banner
-                tone={isAuthorNeedsRevisionStatus(editingExam.publishStatus) ? 'danger' : 'info'}
-                title={tr('Phản hồi từ Quản trị viên')}
-              >
-                {editingExam.reviewNote}
-              </Banner>
-            )}
-
-            {isLocked && (
-              <Banner
-                tone="info"
-                title={tr('Nội dung đang khóa chỉnh sửa trực tiếp')}
-                actions={
-                  isAuthorApprovedStatus(editingExam.publishStatus) ? (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      icon={GitBranch}
-                      onClick={() => startRevisionCopy(editingExam)}
-                    >
-                      {tr('Đề xuất chỉnh sửa')}
-                    </Button>
-                  ) : null
-                }
-              >
-                {tr('Nội dung đang chờ duyệt hoặc đã xuất bản không thể sửa trực tiếp để bảo vệ dữ liệu học viên.')}
-              </Banner>
-            )}
-
-            {validationResult && (
-              <Banner
-                tone={validationResult.isValid ? 'success' : 'warning'}
-                title={tr('Kết quả kiểm tra cấu trúc')}
-              >
-                <p className="text-sm">
-                  {trf('Tổng câu hỏi: {0} · Thiếu âm thanh nghe hiểu: {1} · Kỹ năng: {2}', {
-                    0: validationResult.totalQuestions ?? 0,
-                    1: validationResult.missingAudioCount ?? 0,
-                    2: (validationResult.coveredSkills || []).map((s) => formatSkillLabel(s, tr)).join(', ') || '—',
-                  })}
-                </p>
-                {validationResult.issues?.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-xs">
-                    {validationResult.issues.map((iss, i) => (
-                      <li key={i} className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone={iss.severity === 'Error' ? 'danger' : 'warning'} size="sm" icon={false}>
-                          {iss.severity === 'Error' ? tr('Bắt buộc') : tr('Lưu ý')}
-                        </Badge>
-                        <span>{iss.message}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Banner>
-            )}
-
-            <OverlayCard className="space-y-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-rp-text-muted">
-                {tr('Thông tin chung')}
-              </p>
-              <fieldset disabled={isLocked} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Field label={tr(isPracticeMode ? 'Tiêu đề bộ đề' : 'Tiêu đề đề thi')} required className="sm:col-span-2">
-                  <Input
-                    value={editingExam.title}
-                    onChange={(e) => mutateEditingExam({ title: e.target.value })}
-                    placeholder={tr(isPracticeMode ? 'VD: JLPT N4 Bộ luyện Ngữ pháp & Đọc hiểu' : 'VD: JLPT N3 Đề thi thử số 01')}
-                  />
-                </Field>
-                {isPracticeMode && (
-                  <Field label={tr('Loại bộ đề')} required>
-                    <CustomSelect
-                      value={editingExam.examKind}
-                      onChange={(v) => mutateEditingExam({ examKind: v })}
-                      options={PRACTICE_KIND_OPTIONS.map((k) => ({ value: k.value, label: tr(k.label) }))}
-                    />
-                  </Field>
-                )}
-                <Field label={tr('Cấp độ JLPT')} required>
-                  <CustomSelect
-                    value={String(editingExam.certificateLevelId)}
-                    onChange={(v) => mutateEditingExam({ certificateLevelId: Number(v) })}
-                    options={levels.map((l) => ({ value: String(l.id), label: `${l.certificate} · ${l.code}` }))}
-                  />
-                </Field>
-                <Field label={tr('Thời lượng tổng (phút)')} required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={300}
-                    value={editingExam.timeLimitMinutes}
-                    onChange={(e) => mutateEditingExam({ timeLimitMinutes: Number(e.target.value) || 20 })}
-                  />
-                </Field>
-                <Field label={tr('Cách tính điểm')}>
-                  <CustomSelect
-                    value={editingExam.blueprintPolicy?.scoringPolicy || (isPracticeMode ? 'Standard' : 'SimulatedJlpt')}
-                    onChange={(v) =>
-                      mutateEditingExam({
-                        blueprintPolicy: { ...(editingExam.blueprintPolicy || {}), scoringPolicy: v },
-                      })
-                    }
-                    options={[
-                      { value: 'SimulatedJlpt', label: tr('Tính điểm mô phỏng kỳ thi JLPT') },
-                      { value: 'Standard', label: tr('Luyện tập tiêu chuẩn') },
-                    ]}
-                  />
-                </Field>
-                <Field label={tr('Mô tả chi tiết')} className="sm:col-span-2 lg:col-span-3">
-                  <Textarea
-                    rows={2}
-                    value={editingExam.description || ''}
-                    onChange={(e) => mutateEditingExam({ description: e.target.value })}
-                  />
-                </Field>
-                <div className="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-3">
-                  <Checkbox
-                    label={tr('Cho xem đáp án sau khi nộp bài')}
-                    checked={editingExam.blueprintPolicy?.showAnswersAfterSubmit ?? true}
-                    onChange={(e) =>
-                      mutateEditingExam({
-                        blueprintPolicy: {
-                          ...(editingExam.blueprintPolicy || {}),
-                          showAnswersAfterSubmit: e.target.checked,
-                        },
-                      })
-                    }
-                  />
-                  <Checkbox
-                    label={tr('Hiển thị giải thích sau khi nộp bài')}
-                    checked={editingExam.blueprintPolicy?.showExplanationsAfterSubmit ?? true}
-                    onChange={(e) =>
-                      mutateEditingExam({
-                        blueprintPolicy: {
-                          ...(editingExam.blueprintPolicy || {}),
-                          showExplanationsAfterSubmit: e.target.checked,
-                        },
-                      })
-                    }
-                  />
-                </div>
-              </fieldset>
-            </OverlayCard>
-
-            {/* Sections */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-rp-text">
-                  {tr('Danh sách phần thi & câu hỏi')} ({editingExam.sections?.length || 0})
-                </h3>
-                {!isLocked && (
-                  <Button variant="secondary" size="sm" icon={Plus} onClick={addSection}>
-                    {tr('Thêm phần thi')}
-                  </Button>
-                )}
-              </div>
-
-              {(editingExam.sections || []).map((section, sIdx) => (
-                <OverlayCard key={sIdx} className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <Badge tone="brand" size="sm" icon={false}>{tr('Phần')} {sIdx + 1}</Badge>
-                      <span className="text-sm font-semibold text-rp-text">{section.title || '—'}</span>
-                      <Badge tone="neutral" size="sm" icon={false}>
-                        {trf('{0} câu', { 0: section.questions?.length || 0 })}
-                      </Badge>
-                    </div>
-                    {!isLocked && (
-                      <div className="flex items-center gap-1">
-                        <IconButton icon={ArrowUp} size="xs" variant="ghost" label={tr('Lên')} onClick={() => moveSection(sIdx, -1)} />
-                        <IconButton icon={ArrowDown} size="xs" variant="ghost" label={tr('Xuống')} onClick={() => moveSection(sIdx, 1)} />
-                        {editingExam.sections.length > 1 && (
-                          <IconButton icon={Trash2} size="xs" variant="ghost" label={tr('Xóa phần')} onClick={() => removeSection(sIdx)} />
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <fieldset disabled={isLocked} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <Field label={tr('Tên phần thi')}>
-                      <Input value={section.title || ''} onChange={(e) => updateSection(sIdx, { title: e.target.value })} />
-                    </Field>
-                    <Field label={tr('Kỹ năng')}>
-                      <CustomSelect
-                        value={section.languageSkillId ? String(section.languageSkillId) : ''}
-                        onChange={(v) => updateSection(sIdx, { languageSkillId: Number(v) })}
-                        options={skills.map((sk) => ({ value: String(sk.id), label: formatSkillLabel(sk.name, tr) }))}
-                      />
-                    </Field>
-                    <Field label={tr('Khung phần thi')}>
-                      <CustomSelect
-                        value={section.certificateSectionId ? String(section.certificateSectionId) : ''}
-                        onChange={(v) => {
-                          const found = levelSections.find((item) => Number(item.id) === Number(v));
-                          updateSection(sIdx, {
-                            certificateSectionId: Number(v),
-                            certificateSectionCode: found?.code || '',
-                          });
-                        }}
-                        options={levelSections.map((item) => ({
-                          value: String(item.id),
-                          label: `${item.name} (${item.code})`,
-                        }))}
-                      />
-                    </Field>
-                    <Field label={tr('Thời lượng phần (phút)')}>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={180}
-                        value={section.durationMinutes ?? 20}
-                        onChange={(e) => updateSection(sIdx, { durationMinutes: Number(e.target.value) || 15 })}
-                      />
-                    </Field>
-                  </fieldset>
-
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold uppercase tracking-wider text-rp-text-muted">{tr('Câu hỏi trong phần này')}</p>
-                      {!isLocked && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            icon={Layers}
-                            onClick={() => {
-                              setPickerKeyword('');
-                              setBankPickerTarget(sIdx);
-                            }}
-                          >
-                            {tr('Chọn từ Ngân hàng')}
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            icon={Plus}
-                            onClick={() => {
-                              const skillObj = skills.find((sk) => Number(sk.id) === Number(section.languageSkillId));
-                              const levelObj = levels.find((lv) => Number(lv.id) === Number(editingExam.certificateLevelId));
-                              setInlineDirty(false);
-                              setInlineModalTarget({
-                                sectionIdx: sIdx,
-                                editorMode: 'question',
-                                question: createBlankCanonicalQuestion(skillObj?.name || 'Vocabulary', levelObj?.code || 'N4'),
-                              });
-                            }}
-                          >
-                            {tr('Soạn câu hỏi mới')}
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            icon={BookOpen}
-                            onClick={() => {
-                              const skillObj = skills.find((sk) => Number(sk.id) === Number(section.languageSkillId));
-                              const levelObj = levels.find((lv) => Number(lv.id) === Number(editingExam.certificateLevelId));
-                              const passageSkill = /listening|nghe/i.test(String(skillObj?.name || '')) ? 'Listening' : 'Reading';
-                              setInlineDirty(false);
-                              setInlineModalTarget({
-                                sectionIdx: sIdx,
-                                editorMode: 'passage',
-                                passageGroup: createBlankPassageGroup(passageSkill, levelObj?.code || 'N4'),
-                              });
-                            }}
-                          >
-                            {tr('Soạn bài đọc / nghe')}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-
-                    {(!section.questions || section.questions.length === 0) ? (
-                      <p className="rounded-xl border border-dashed border-rp-line p-4 text-center text-xs text-rp-text-muted">
-                        {tr('Chưa có câu hỏi nào. Hãy chọn từ Ngân hàng câu hỏi hoặc soạn trực tiếp vào phần này.')}
-                      </p>
-                    ) : (
-                      <ul className="divide-y divide-rp-line rounded-xl border border-rp-line bg-rp-bg-2/60">
-                        {section.questions.map((slot, qIdx) => {
-                          const q = slot.inlineQuestion || {};
-                          return (
-                            <li key={qIdx} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <Badge tone="brand" size="sm" icon={false}>{trf('Câu {0}', { 0: qIdx + 1 })}</Badge>
-                                  {q.passage?.title && (
-                                    <Badge tone="info" size="sm" icon={BookOpen}>{q.passage.title}</Badge>
-                                  )}
-                                  {(q.templateKind || q.questionType) && (
-                                    <Badge tone="neutral" size="sm" icon={false}>
-                                      {formatTemplateKindLabel(q.templateKind || q.questionType, tr)}
-                                    </Badge>
-                                  )}
-                                </div>
-                                <p className="rp-jp truncate font-medium text-rp-text">
-                                  {q.questionText
-                                    ? <RichQuestionText text={q.questionText} />
-                                    : trf('Câu hỏi đã gắn (vị trí {0})', { 0: qIdx + 1 })}
-                                </p>
-                              </div>
-                              {!isLocked && (
-                                <IconButton
-                                  icon={Trash2}
-                                  size="xs"
-                                  variant="ghost"
-                                  label={tr('Gỡ khỏi phần thi')}
-                                  onClick={() => removeQuestionSlot(sIdx, qIdx)}
-                                />
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                </OverlayCard>
-              ))}
-            </div>
-          </div>
-        ) : null}
+        }
+      >
+        {inlineModalTarget && (
+          <SkillQuestionEditor
+            key={`${inlineModalTarget.sectionIdx}-${inlineModalTarget.editSlotIdx ?? 'new'}-${inlineModalTarget.editorMode}`}
+            embedded
+            hideFooter
+            formId={inlineComposerFormId}
+            mode={inlineModalTarget.editorMode}
+            initialQuestion={inlineModalTarget.question || null}
+            initialPassageGroup={inlineModalTarget.passageGroup || null}
+            onDirtyChange={setInlineDirty}
+            onApplyLocal={(result) =>
+              applyLocalEditorOutput(
+                inlineModalTarget.sectionIdx,
+                result,
+                inlineModalTarget.editSlotIdx,
+              )
+            }
+          />
+        )}
       </Modal>
 
       {/* Legacy Draft Quick-Submit Alert */}

@@ -90,7 +90,7 @@ function useIsNarrow() {
  * stay in sync without F5. Views: home (search, recent, favourites, highlights) → compose (new page) →
  * page (view & edit with the shared rich editor, revision-checked save).
  */
-export default function FloatingNotebookWidget() {
+export default function FloatingNotebookWidget({ hideLauncher = false }) {
   const { tr, trf } = useLocale();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -163,9 +163,9 @@ export default function FloatingNotebookWidget() {
   }, [nb?.pageHighlights]);
 
   const panelPlacement = useMemo(() => {
-    if (!rendered || !widgetManager || isNarrow) return null;
+    if (!rendered || !widgetManager || isNarrow || hideLauncher) return null;
     return widgetManager.getPanelPlacement('notebook', { width: PANEL_WIDTH, height: PANEL_HEIGHT });
-  }, [rendered, widgetManager, isNarrow]);
+  }, [rendered, widgetManager, isNarrow, hideLauncher]);
 
   const setOpen = nb?.setDrawerOpen;
 
@@ -201,7 +201,7 @@ export default function FloatingNotebookWidget() {
     const onDown = (event) => {
       const target = event.target;
       if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      if (target?.closest?.(`[data-rp-floating-portal="true"], ${blockingLayer}, [data-rp-toast]`)) return;
+      if (target?.closest?.(`[data-rp-floating-portal="true"], [data-notebook-trigger="true"], ${blockingLayer}, [data-rp-toast]`)) return;
       guardedClose({ returnFocus: false });
     };
     document.addEventListener('keydown', onKey);
@@ -273,7 +273,9 @@ export default function FloatingNotebookWidget() {
               ? 'rounded-2xl'
               : isNarrow
                 ? 'fixed inset-x-2 bottom-2 z-[68] h-[min(640px,86dvh)] rounded-2xl'
-                : 'fixed bottom-28 right-5 z-[68] h-[min(640px,80vh)] w-[420px] rounded-2xl',
+                : hideLauncher
+                  ? 'fixed top-24 right-5 z-[68] h-[min(600px,78vh)] w-[400px] rounded-2xl'
+                  : 'fixed bottom-28 right-5 z-[68] h-[min(640px,80vh)] w-[420px] rounded-2xl',
           )}
         >
           {/* Header */}
@@ -348,47 +350,49 @@ export default function FloatingNotebookWidget() {
       )}
 
       {/* Draggable Sakura 3D Notebook bubble */}
-      <DraggableFloatingDock
-        widgetId="notebook"
-        order={0}
-        zIndex={65}
-        fallbackClassName="fixed bottom-4 right-4 sm:bottom-5 sm:right-5"
-        ariaLabel={tr('Kéo để di chuyển nút Sổ tay')}
-        onDragStateChange={(isDragging) => {
-          if (isDragging && isOpen) nb.setDrawerOpen(false);
-        }}
-      >
-        {({ dragging }) => (
-          <button
-            ref={triggerRef}
-            type="button"
-            data-testid="floating-notebook-bubble"
-            aria-label={tr('Mở Sổ tay nhanh')}
-            aria-expanded={isOpen}
-            aria-controls={isOpen ? panelId : undefined}
-            aria-haspopup="dialog"
-            onClick={() => (isOpen ? guardedClose({ returnFocus: false }) : nb.setDrawerOpen(true))}
-            className={cx(
-              'rp-focus group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border bg-white transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none motion-reduce:transform-none sm:h-[72px] sm:w-[72px]',
-              isOpen ? 'border-rp-brand-border ring-2 ring-rp-brand-border/70' : 'border-rp-brand-border/50',
-              dragging
-                ? 'scale-105 shadow-[0_18px_36px_-10px_rgba(204,75,107,0.45)]'
-                : 'shadow-[0_10px_26px_-10px_rgba(204,75,107,0.38)] hover:scale-105 hover:shadow-[0_16px_34px_-10px_rgba(204,75,107,0.48)] active:scale-95',
-            )}
-          >
-            {/* Soft Sakura glow that blooms behind the notebook on hover/focus */}
-            <span aria-hidden="true" className="rp-notebook-bubble-glow pointer-events-none absolute inset-1 rounded-full" />
-            <StudyIllustration
-              name="notebook"
-              size={62}
-              className="rp-notebook-bubble-icon pointer-events-none relative h-12 w-12 select-none sm:h-[62px] sm:w-[62px]"
-            />
-            {dirty && !isOpen && (
-              <span aria-hidden="true" className="absolute right-1 top-1 h-3 w-3 rounded-full border-2 border-white bg-amber-500" />
-            )}
-          </button>
-        )}
-      </DraggableFloatingDock>
+      {!hideLauncher && (
+        <DraggableFloatingDock
+          widgetId="notebook"
+          order={0}
+          zIndex={65}
+          fallbackClassName="fixed bottom-4 right-4 sm:bottom-5 sm:right-5"
+          ariaLabel={tr('Kéo để di chuyển nút Sổ tay')}
+          onDragStateChange={(isDragging) => {
+            if (isDragging && isOpen) nb.setDrawerOpen(false);
+          }}
+        >
+          {({ dragging }) => (
+            <button
+              ref={triggerRef}
+              type="button"
+              data-testid="floating-notebook-bubble"
+              aria-label={tr('Mở Sổ tay nhanh')}
+              aria-expanded={isOpen}
+              aria-controls={isOpen ? panelId : undefined}
+              aria-haspopup="dialog"
+              onClick={() => (isOpen ? guardedClose({ returnFocus: false }) : nb.setDrawerOpen(true))}
+              className={cx(
+                'rp-focus group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border bg-white transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none motion-reduce:transform-none sm:h-[72px] sm:w-[72px]',
+                isOpen ? 'border-rp-brand-border ring-2 ring-rp-brand-border/70' : 'border-rp-brand-border/50',
+                dragging
+                  ? 'scale-105 shadow-[0_18px_36px_-10px_rgba(204,75,107,0.45)]'
+                  : 'shadow-[0_10px_26px_-10px_rgba(204,75,107,0.38)] hover:scale-105 hover:shadow-[0_16px_34px_-10px_rgba(204,75,107,0.48)] active:scale-95',
+              )}
+            >
+              {/* Soft Sakura glow that blooms behind the notebook on hover/focus */}
+              <span aria-hidden="true" className="rp-notebook-bubble-glow pointer-events-none absolute inset-1 rounded-full" />
+              <StudyIllustration
+                name="notebook"
+                size={62}
+                className="rp-notebook-bubble-icon pointer-events-none relative h-12 w-12 select-none sm:h-[62px] sm:w-[62px]"
+              />
+              {dirty && !isOpen && (
+                <span aria-hidden="true" className="absolute right-1 top-1 h-3 w-3 rounded-full border-2 border-white bg-amber-500" />
+              )}
+            </button>
+          )}
+        </DraggableFloatingDock>
+      )}
     </div>
   );
 }

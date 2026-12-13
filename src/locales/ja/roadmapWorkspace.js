@@ -61,6 +61,7 @@ export const jaRoadmapWorkspace = {
   'Học xong các bài của ngày, hãy đánh dấu hoàn thành để mở ngày tiếp theo.':
     'この日のレッスンを終えたら、完了にして次の日を開放しましょう。',
   'Quay lại ngày học': '学習日に戻る',
+  'Thoát bài học': 'レッスンを終了',
 
   // AI analysis modal
   'Phân tích AI về lộ trình của bạn': 'あなたのロードマップのAI分析',

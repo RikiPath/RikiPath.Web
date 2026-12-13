@@ -256,9 +256,10 @@ export default function MentorHomeworkBoard({
     },
   ];
 
-  const footer = detail && !readOnly && detail.submitted > 0 ? (
+  const detailReadOnly = Boolean(readOnly || detail?.classCompleted);
+  const footer = detail && detail.submitted > 0 ? (
     <div className="flex w-full justify-end">
-      {detail.pendingGrade > 0 ? (
+      {!detailReadOnly && detail.pendingGrade > 0 ? (
         <Button variant="primary" icon={ClipboardCheck} disabled={busy} onClick={() => openGrading(detail)}>
           {trf('Chấm bài ({0})', { 0: detail.pendingGrade })}
         </Button>
@@ -335,7 +336,7 @@ export default function MentorHomeworkBoard({
                 assignmentId={detail.id}
                 attachments={detail.attachments}
                 answerGuide={detail.answerGuide}
-                readOnly={readOnly}
+                readOnly={detailReadOnly}
                 busy={busy}
                 onRun={onRun}
                 onOpenPreview={onOpenPreview}

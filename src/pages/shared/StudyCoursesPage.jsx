@@ -20,14 +20,11 @@ import {
 } from '@/features/cohorts/api/cohortApi';
 import { getCurrentMentorGroupPolicy } from '@/features/admin/api/adminApi.js';
 import { describeApiError, paymentStateMessage } from '@/api/apiErrors';
-import { getSession } from '@/app/auth/session.js';
 import AdminCohortConsolePanel from '@/features/cohorts/components/AdminCohortConsolePanel';
-import AdminCohortScheduleRequestsPanel from '@/features/scheduling/components/AdminCohortScheduleRequestsPanel';
 import AdminCohortComplaintsPanel from '@/features/complaints/components/AdminCohortComplaintsPanel';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel';
 import CohortCompletionSummary from '@/features/cohorts/components/CohortCompletionSummary';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel';
-import CohortScheduleRequestPanel from '@/features/scheduling/components/CohortScheduleRequestPanel';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
 import LearnerCohortDiscoveryPanel from '@/features/cohorts/components/LearnerCohortDiscoveryPanel';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
@@ -148,7 +145,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   const [groupPolicy, setGroupPolicy] = useState(null);
   const [policyError, setPolicyError] = useState(null);
   const [completion, setCompletion] = useState(null); // { courseId, data, error }
-  const [sessionUserId] = useState(() => getSession()?.userId ?? null);
 
   useEffect(() => {
     if (!admin) return undefined;
@@ -291,12 +287,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
   }, [learner, current?.id, current?.cohortId, current?.status]);
 
   const activeCompletion = completion && current && completion.courseId === current.id ? completion : null;
-  const mentorCohorts = useMemo(() => {
-    if (!mentor) return [];
-    const ids = new Set(courses.map((c) => c.cohortId).filter(Boolean));
-    return cohorts.filter((c) => ids.has(c.id) || (sessionUserId && String(c.mentorId) === String(sessionUserId)));
-  }, [mentor, courses, cohorts, sessionUserId]);
-  const initialRequestCohortId = searchParams.get('cohortId');
 
   const hasAwaitingPayment = learner && courses.some((c) => c.paymentState === 'AwaitingPayment');
   const loadRef = useRef(load);
@@ -564,7 +554,6 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                   busy={busy}
                   onRefresh={load}
                 />
-                <AdminCohortScheduleRequestsPanel busy={busy} onRun={action} />
                 <AdminCohortComplaintsPanel busy={busy} onRun={action} />
               </>
             )}
@@ -610,15 +599,7 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                 </section>
 
                 {mentor && (
-                  <>
-                    <CohortComplaintPanel role="Mentor" busy={busy} onRun={action} />
-                    <CohortScheduleRequestPanel
-                      cohorts={mentorCohorts}
-                      initialCohortId={initialRequestCohortId}
-                      busy={busy}
-                      onRun={action}
-                    />
-                  </>
+                  <CohortComplaintPanel role="Mentor" busy={busy} onRun={action} />
                 )}
 
                 {current && (
@@ -818,6 +799,9 @@ export default function StudyCoursesPage({ role = 'Learner' }) {
                         <CohortHomeworkPanel
                           cohortId={current.cohortId}
                           cohortName={currentCohort?.name || ''}
+                          isClassCompleted={current.status === 'Completed' || currentCohort?.status === 'Completed'}
+                          canAssign={role === 'Mentor' && current.status !== 'Completed' && currentCohort?.status !== 'Completed' && Boolean(currentCohort?.canAssignHomework)}
+                          hideDisabledAssign={current.status === 'Completed' || currentCohort?.status === 'Completed'}
                           coursesInCohort={cohortCourses}
                           items={visibleCohortHomework}
                           role={role}

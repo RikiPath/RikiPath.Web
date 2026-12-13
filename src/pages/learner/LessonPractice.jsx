@@ -7,6 +7,7 @@ import { useLocale } from '@/locales/locale.js';
 import {
   getLessonExercises,
   getQuizExercises,
+  getSkillExercises,
   startLessonExercise,
   startQuizExercise,
   submitLessonExercise,
@@ -32,6 +33,7 @@ import {
   shouldPlayCelebration,
 } from '@/components/ui';
 import HighlightableText from '@/features/notebook/components/HighlightableText.jsx';
+import { lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
 
 export default function LessonPractice() {
   const { tr } = useLocale();
@@ -40,6 +42,12 @@ export default function LessonPractice() {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const lessonId = Number(params.get('lessonId')) || 0;
+  const languageSkillId = Number(params.get('languageSkillId')) || 0;
+  const certificateLevelId = Number(params.get('certificateLevelId')) || 0;
+  const skillNameFromUrl = params.get('skillName') || '';
+  const skillLevel = params.get('level') || 'N5';
+  const skillMode = !lessonId && languageSkillId > 0 && certificateLevelId > 0;
+  const skillListHref = `/lessons/?level=${encodeURIComponent(skillLevel)}&languageSkillId=${languageSkillId}`;
   const [attempt, setAttempt] = useState(null);
   const [source, setSource] = useState('lesson');
   const [picks, setPicks] = useState({});
@@ -55,6 +63,12 @@ export default function LessonPractice() {
     queryKey: ['lesson-quizzes', uid, lessonId],
     queryFn: () => getQuizExercises(lessonId),
     enabled: lessonId > 0 && listQuery.isSuccess && !(Array.isArray(listQuery.data) ? listQuery.data : []).length,
+  });
+  const skillQuery = useQuery({
+    queryKey: ['skill-practice-exercises', uid, languageSkillId, certificateLevelId],
+    queryFn: () => getSkillExercises(languageSkillId, certificateLevelId),
+    enabled: skillMode,
+    retry: false,
   });
 
   const start = useMutation({
@@ -111,10 +125,22 @@ export default function LessonPractice() {
 
   const primary = Array.isArray(listQuery.data) ? listQuery.data : [];
   const quizzes = Array.isArray(quizQuery.data) ? quizQuery.data : [];
-  const exercises = primary.length
-    ? primary.map((item) => ({ ...item, kind: 'lesson' }))
-    : quizzes.map((item) => ({ ...item, kind: 'quiz' }));
-  const loadError = listQuery.isError ? listQuery.error : quizQuery.isError ? quizQuery.error : null;
+  const skillExercises = Array.isArray(skillQuery.data) ? skillQuery.data : [];
+  const exercises = skillMode
+    ? skillExercises.map((item) => ({ ...item, kind: 'lesson' }))
+    : primary.length
+      ? primary.map((item) => ({ ...item, kind: 'lesson' }))
+      : quizzes.map((item) => ({ ...item, kind: 'quiz' }));
+  const loadError = skillMode
+    ? skillQuery.isError ? skillQuery.error : null
+    : listQuery.isError ? listQuery.error : quizQuery.isError ? quizQuery.error : null;
+  const exerciseListReady = skillMode ? skillQuery.isSuccess : listQuery.isSuccess && !quizQuery.isLoading && !quizQuery.isError;
+  const skillName = skillExercises[0]?.languageSkillName || skillNameFromUrl;
+  const refetchExercises = () => {
+    if (skillMode) return skillQuery.refetch();
+    void listQuery.refetch();
+    return quizQuery.refetch();
+  };
   const actionError = start.error || submit.error;
 
   const questionLookup = useMemo(() => {
@@ -128,13 +154,19 @@ export default function LessonPractice() {
       <PageContainer width="reading" density="comfortable" className="text-rp-text space-y-4">
         <div>
           <BackButton
-            fallbackTo={lessonId ? `/lesson-player/?lessonId=${lessonId}` : '/lessons/'}
-            label="Về bài học"
+            fallbackTo={skillMode ? skillListHref : lessonId ? `/lesson-player/?lessonId=${lessonId}` : '/lessons/'}
+            label={skillMode ? 'Về danh sách bài học' : 'Về bài học'}
             variant="ghost"
           />
           <header className="mt-3">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-rp-brand-strong">{tr('Bài tập của bài học')}</p>
-            <h1 className="mt-1 rp-type-page-title text-rp-text">{tr('Làm bài rồi xem đáp án')}</h1>
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-rp-brand-strong">
+              {skillMode ? tr('Bài tập theo kỹ năng') : tr('Bài tập của bài học')}
+            </p>
+            <h1 className="mt-1 rp-type-page-title text-rp-text">
+              {skillMode
+                ? skillName ? `${tr('Luyện tập')} · ${skillName}` : tr('Luyện tập theo kỹ năng')
+                : tr('Làm bài rồi xem đáp án')}
+            </h1>
           </header>
         </div>
 
@@ -144,13 +176,13 @@ export default function LessonPractice() {
           <ContextualErrorState
             variant="inline"
             error={loadError}
-            title={tr('Chưa tải được bài tập của bài học')}
-            onRetry={() => (listQuery.isError ? listQuery.refetch() : quizQuery.refetch())}
-            retrying={listQuery.isFetching || quizQuery.isFetching}
+            title={skillMode ? tr('Chưa tải được bài tập theo kỹ năng') : tr('Chưa tải được bài tập của bài học')}
+            onRetry={() => (skillMode ? skillQuery.refetch() : listQuery.isError ? listQuery.refetch() : quizQuery.refetch())}
+            retrying={skillMode ? skillQuery.isFetching : listQuery.isFetching || quizQuery.isFetching}
           />
         )}
 
-        {!lessonId && (
+        {!lessonId && !skillMode && (
           <Card>
             <ContextualEmptyState
               variant="compact"
@@ -162,17 +194,19 @@ export default function LessonPractice() {
           </Card>
         )}
 
-        {(listQuery.isLoading || quizQuery.isLoading) && lessonId > 0 && (
+        {(skillMode ? skillQuery.isLoading : listQuery.isLoading || quizQuery.isLoading) && (lessonId > 0 || skillMode) && (
           <SakuraLoader variant="section" context="homework" label={tr('Đang tải bài tập…')} delay={160} />
         )}
 
-        {!attempt && exercises.length === 0 && listQuery.isSuccess && !quizQuery.isLoading && !quizQuery.isError && (
+        {!attempt && exercises.length === 0 && exerciseListReady && (
           <Card>
             <ContextualEmptyState
               variant="compact"
               illustration="homework"
-              title="Bài học này chưa có bài tập"
-              description="Bạn có thể quay lại bài học để tiếp tục phần nội dung khác."
+              title={skillMode ? tr('Kỹ năng này chưa có bài luyện tập') : tr('Bài học này chưa có bài tập')}
+              description={skillMode
+                ? tr('Chưa có Practice Exercise nào được gắn với kỹ năng và cấp độ này.')
+                : tr('Bạn có thể quay lại bài học để tiếp tục phần nội dung khác.')}
             />
           </Card>
         )}
@@ -185,20 +219,34 @@ export default function LessonPractice() {
                   <div className="min-w-0 flex-1">
                     <Badge tone="brand" icon={false} size="sm">{exercise.languageSkillName || tr('Luyện tập')}</Badge>
                     <h2 className="mt-2 text-base font-semibold text-rp-text">{tr(exercise.title)}</h2>
+                    {skillMode && exercise.lessonTitle && (
+                      <p className="mt-1 text-xs font-medium text-rp-text-muted">{tr('Bài học')}: {tr(exercise.lessonTitle)}</p>
+                    )}
                     {exercise.description && <p className="mt-1 text-[13px] leading-6 text-rp-text-muted">{tr(exercise.description)}</p>}
                     <p className="mt-2 text-xs text-rp-text-muted">
                       {exercise.questionCount} {tr('câu')}
                       {typeof exercise.bestScorePercent === 'number' ? ` · ${tr('Điểm cao nhất')} ${Math.round(exercise.bestScorePercent)}%` : ''}
                     </p>
                   </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={start.isPending}
-                    onClick={() => start.mutate({ id: exercise.id, kind: exercise.kind })}
-                  >
-                    {exercise.latestAttempt && !exercise.latestAttempt.isCompleted ? tr('Làm tiếp') : tr('Bắt đầu')}
-                  </Button>
+                  {skillMode && !exercise.lessonStudied ? (
+                    <Button
+                      as={Link}
+                      to={lessonPlayerPath(exercise.lessonId, { from: 'catalog', languageSkillId, level: skillLevel })}
+                      variant="secondary"
+                      size="sm"
+                    >
+                      {tr('Học bài trước')}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={start.isPending}
+                      onClick={() => start.mutate({ id: exercise.id, kind: exercise.kind })}
+                    >
+                      {exercise.latestAttempt && !exercise.latestAttempt.isCompleted ? tr('Làm tiếp') : tr('Bắt đầu')}
+                    </Button>
+                  )}
                 </Card>
               </li>
             ))}
@@ -295,8 +343,7 @@ export default function LessonPractice() {
                       onClick={() => {
                         setAttempt(null);
                         setResult(null);
-                        listQuery.refetch();
-                        quizQuery.refetch();
+                        refetchExercises();
                       }}
                     >
                       {tr('Chọn bài khác')}
@@ -364,8 +411,7 @@ export default function LessonPractice() {
               onClick={() => {
                 setAttempt(null);
                 setResult(null);
-                listQuery.refetch();
-                quizQuery.refetch();
+                refetchExercises();
               }}
             >
               {tr('Chọn bài khác')}

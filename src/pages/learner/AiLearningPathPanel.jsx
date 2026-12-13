@@ -23,8 +23,10 @@ import RoadmapProgressCard from '@/features/learning-journey/components/RoadmapP
 import { RoadmapOverviewLayout } from '@/features/learning-journey/components/StageDetailLayout.jsx';
 import { toAiJourneyStageView } from '@/features/learning-journey/journeyModel.js';
 import { lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
+import { cleanAiDayTitle, sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
 import { getStudyStreak } from '@/features/progress/api/analyticsApi.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { diagnoseLearningRhythm } from '@/utils/diagnostics/roadmapInsightEngine.js';
 import {
   Banner,
   Button,
@@ -49,9 +51,19 @@ function scrollPanelIntoView() {
 }
 
 /** "Hôm nay nên học gì?" for the AI roadmap: the current plan day, its stage progress and start / continue. */
-function AiTodayCard({ tree, position, isDraftPreview, onOpenDay, onStartDay, startingDay, targetLevelLabel }) {
+function AiTodayCard({
+  tree,
+  position,
+  isDraftPreview,
+  onOpenDay,
+  onStartDay,
+  startingDay,
+  targetLevelLabel,
+  streakData = null,
+}) {
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
+  const [nowMs] = useState(() => Date.now());
   const stage = tree.branches.find((branch) => branch.id === position?.stageId) || null;
   const day = stage?.days.find((item) => Number(item.day) === Number(position?.dayNumber)) || null;
 
@@ -96,17 +108,57 @@ function AiTodayCard({ tree, position, isDraftPreview, onOpenDay, onStartDay, st
       </Button>
     ) : null;
 
+  const rawFocus = day?.focus && !/deterministic|test-only/i.test(String(day.focus)) ? sanitizeLearnerCopy(day.focus) : '';
+  const recentSkillCodes = [];
+  for (const b of tree.branches || []) {
+    for (const d of b.days || []) {
+      if (d.status === 'completed') {
+        for (const l of d.normalizedLessons || []) {
+          recentSkillCodes.push(l.skillName || l.title || '');
+        }
+      }
+    }
+  }
+  const lastActMs = streakData?.lastActivityDate ? Date.parse(streakData.lastActivityDate) : NaN;
+  const daysSinceLastActivity = Number.isFinite(lastActMs)
+    ? Math.max(0, Math.floor((nowMs - lastActMs) / 86400000))
+    : null;
+  const rhythm = diagnoseLearningRhythm(
+    {
+      completedCount: tree.stats?.completedDays ?? 0,
+      streakDays: streakData?.currentStreakDays ?? 0,
+      daysSinceLastActivity,
+      stageIndex: (stage?.index ?? 0) + 1,
+      totalStages: tree.branches?.length || 3,
+      stageCompletedCount: stageDone,
+      stageTotalCount: stageTotal,
+      remainingLessonsInStage: Math.max(1, stageTotal - stageDone),
+      recentSkillCodes: recentSkillCodes.slice(-5),
+      nextSkillCode: firstLesson?.skillName || firstLesson?.title,
+    },
+    { tr, trf },
+  );
+  const sanitizedReason = rawFocus || rhythm.message;
+  const displayDayTitle = day
+    ? cleanAiDayTitle(
+      lessonCount === 1 ? firstLesson?.title : day.title,
+      firstLesson?.title,
+      trf('Ngày {0}', { 0: day.day }),
+    )
+    : null;
+
   return (
     <NextLearningCard
       step={day ? {
         kind: lessonCount > 1 ? 'day' : 'lesson',
-        title: (lessonCount === 1 && firstLesson?.title) || day.title || trf('Ngày {0}', { 0: day.day }),
+        title: displayDayTitle,
         meta: [
           trf('Chặng {0} · Ngày {1}', { 0: stage.index + 1, 1: day.day }),
           lessonCount > 1 ? trf('{0} bài học', { 0: lessonCount }) : null,
           minutes > 0 ? trf('{0} phút', { 0: minutes }) : null,
         ],
-        reason: day.focus || null,
+        rhythmBadge: { label: rhythm.badgeLabel, tone: rhythm.tone },
+        reason: sanitizedReason,
       } : null}
       emptyMessage={tr('Lộ trình này chưa có chặng học nào.')}
       progress={stageTotal > 0 ? {
@@ -152,7 +204,8 @@ export default function AiLearningPathPanel({
   const streakQuery = useQuery({
     queryKey: ['learner', 'study-streak'],
     queryFn: getStudyStreak,
-    enabled: Boolean(dayCelebration),
+    enabled: Boolean(path?.pathId || dayCelebration),
+    staleTime: 60_000,
     retry: false,
   });
 
@@ -390,6 +443,7 @@ export default function AiLearningPathPanel({
                   onStartDay={startDay}
                   startingDay={startingDay}
                   targetLevelLabel={targetLevelLabel}
+                  streakData={streakQuery.data ?? null}
                 />
               )}
             />
@@ -425,8 +479,8 @@ export default function AiLearningPathPanel({
               : tr('Bạn làm tốt lắm! Thêm một bước tiến rồi!')
         }
         description={
-          dayCelebration?.phaseTitle
-            ? trf('Bạn đã khép lại chặng “{0}”. Sẵn sàng cho chặng tiếp theo!', { 0: dayCelebration.phaseTitle })
+          sanitizeLearnerCopy(dayCelebration?.phaseTitle)
+            ? trf('Bạn đã khép lại chặng “{0}”. Sẵn sàng cho chặng tiếp theo!', { 0: sanitizeLearnerCopy(dayCelebration.phaseTitle) })
             : tr('Tiến độ của bạn đã được ghi nhận.')
         }
         onClose={() => setDayCelebration(null)}

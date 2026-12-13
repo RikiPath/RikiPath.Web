@@ -38,11 +38,18 @@ import {
   filesFromClipboard,
 } from '@/features/homework/utils/homeworkModel';
 import { useLocale } from '@/locales/locale.js';
+import { toVnDateKey } from '@/features/scheduling/utils/calendarGeometry.js';
 
 function toIsoWithVnOffset(dateKey, timeClock) {
   if (!dateKey || !/^\d{2}:\d{2}$/.test(timeClock || '')) return null;
   const parsed = new Date(`${dateKey}T${timeClock}:00+07:00`);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+/** True when the chosen VN date + time is not at least `bufferMs` after now (past or too soon). */
+function isDueTooEarly(dateKey, timeClock, bufferMs = 0) {
+  const iso = toIsoWithVnOffset(dateKey, timeClock);
+  return Boolean(iso) && new Date(iso).getTime() <= Date.now() + bufferMs;
 }
 
 /**
@@ -267,13 +274,14 @@ export default function HomeworkCreateModal({
               />
             )}
           </Field>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Ngày hạn nộp" required>
               {({ id }) => (
                 <DatePicker
                   id={id}
                   value={dueDate}
                   onChange={setDueDate}
+                  min={toVnDateKey(new Date())}
                   disabled={busy}
                   placeholder={tr('Chọn ngày hạn nộp')}
                   aria-label={tr('Ngày hạn nộp')}
@@ -281,7 +289,7 @@ export default function HomeworkCreateModal({
                 />
               )}
             </Field>
-            <Field label="Giờ hạn nộp" required>
+            <Field label="Giờ hạn nộp" required error={isDueTooEarly(dueDate, dueTime) ? 'Giờ này đã qua, hãy chọn giờ muộn hơn.' : undefined}>
               {({ id }) => (
                 <TimeInput
                   id={id}

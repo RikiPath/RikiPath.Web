@@ -12,6 +12,7 @@ import {
   CHECKOUT_PLAN_PARAM,
   PLAN_GROUP_META,
   featureDisplayName,
+  planBenefitFeatures,
   formatVnd,
   isAiPackKind,
   isTrustedCheckoutUrl,
@@ -50,7 +51,7 @@ export default function StudyCheckoutModal({ open = true, plan, onClose }) {
   const meta = PLAN_GROUP_META[kind];
   const aiPack = isAiPackKind(kind);
   const hasFixedDays = Number(plan.durationDays) > 0;
-  const features = (Array.isArray(plan.features) ? plan.features : []).filter((f) => featureLabel(f));
+  const features = planBenefitFeatures(plan.features);
   const activation = aiPack
     ? (hasFixedDays
       ? trf('Lượt AI dùng chung được cộng vào tài khoản ngay sau khi thanh toán và có hiệu lực trong {0} ngày.', { 0: plan.durationDays })

@@ -204,7 +204,7 @@ export default function SkillAssessmentChart({ result, targetLevel, visibleLevel
   const levels = adjacent.length ? adjacent : observed.slice(-2);
   let series = levels.length
     ? levels.map((level) => ({ label: level, scores: scoresByLevel[level] }))
-    : [{ label: tr('Bài đánh giá'), scores: summarizeSkills(result?.sections, result?.skillAssessments) }];
+    : [{ label: tr('Bài đánh giá'), scores: summarizeSkills(result?.sections, result?.skillAssessments, result?.chartConfig) }];
 
   if (!levels.length && Object.keys(series[0].scores).length === 0 && Array.isArray(result?.skillAssessments)) {
     const fallbackScores = {};
@@ -241,7 +241,12 @@ export default function SkillAssessmentChart({ result, targetLevel, visibleLevel
       </div>
       {!compare && (
         <>
-          <ExamSkillRadar series={series} unevaluatedNotes={unevaluatedNotes} animate={animate} />
+          <ExamSkillRadar
+            series={series}
+            unevaluatedNotes={unevaluatedNotes}
+            animate={animate}
+            chartConfig={result?.chartConfig}
+          />
           <PlacementGuidance assessments={result.skillAssessments} />
         </>
       )}

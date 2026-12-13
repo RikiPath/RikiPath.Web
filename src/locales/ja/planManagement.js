@@ -122,6 +122,13 @@ export const jaPlanManagement = {
   'Đã hiểu': 'わかりました',
   'Tính năng cần lượt AI': 'AI回数が必要な機能です',
   'Tính năng cần gói học và lượt AI': '学習プランとAI回数が必要な機能です',
+  'Bạn chưa có lượt AI nào. Mua gói lượt AI để sử dụng tính năng này.': 'まだAI回数がありません。この機能を利用するにはAI回数プランをご購入ください。',
+  'Bạn chưa có lượt AI nào. Mua gói lượt AI hoặc gói học kèm lượt AI để mở khóa tính năng này.': 'まだAI回数がありません。この機能を利用するにはAI回数プランまたはAI回数付き学習プランをご購入ください。',
+  'Lượt AI được cộng vào tài khoản ngay sau khi thanh toán thành công.': 'お支払い完了後、AI回数はすぐにアカウントへ加算されます。',
+  'Chấm điểm bài viết, sửa lỗi ngữ pháp & từ vựng chi tiết bằng AI': 'AIによる作文採点と文法・語彙の詳細な添削',
+  'Đánh giá phát âm, ngữ điệu và độ trôi chảy từ bản thu âm': '録音音声からの発音・イントネーション・流暢さの評価',
+  'Gợi ý cách diễn đạt tự nhiên giống người bản xứ': 'ネイティブらしい自然な表現の提案',
+  'Lượt AI dùng linh hoạt cho Luyện viết, Luyện nói và Lộ trình AI': 'AI回数はライティング・スピーキング・AIロードマップで柔軟に使えます',
   'Bạn cần có lượt AI để sử dụng tính năng này.': 'この機能を利用するには、AI回数が必要です。',
   'Bạn cần có gói học phù hợp và lượt AI để sử dụng tính năng này.': 'この機能を使うには対応する学習プランとAI回数が必要です。',
   // Learner — Plans compact UI, Active Subscriptions Modal, Purchase History Modal & Benefits Modal

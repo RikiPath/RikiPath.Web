@@ -17,7 +17,6 @@ import {
   UserAvatar,
 } from '@/components/ui';
 import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
-import CohortPreparationMaterialsReadonlyList from './CohortPreparationMaterialsReadonlyList.jsx';
 import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation.js';
 import { useLocale } from '@/locales/locale.js';
 import {
@@ -37,7 +36,6 @@ export default function CohortAssignmentDetailModal({
   busy = false,
 }) {
   const { tr, trf } = useLocale();
-  const cohortId = row?.cohortId || null;
 
   if (!row) {
     return <Modal open={false} onClose={onClose} title={tr('Chi tiết phân công lớp học')} />;
@@ -267,11 +265,6 @@ export default function CohortAssignmentDetailModal({
             </div>
           )}
         </OverlayCard>
-
-        <CohortPreparationMaterialsReadonlyList
-          cohortId={cohortId}
-          enabled={Boolean(open && cohortId)}
-        />
       </div>
     </Modal>
   );

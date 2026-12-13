@@ -18,7 +18,8 @@ export default function MentorAttendanceKpi() {
       <PageContainer width="wide" density="comfortable" className="text-rp-text">
         <MentorKpiWorkspace
           homeworkLink="/mentor-homework/"
-          header={<h1 className="m-0 text-[20px] font-bold tracking-[-0.015em] text-rp-text">{tr('Chấm công & KPI')}</h1>}
+          // Like the Admin overview: breadcrumb + active sidebar item name the page, so the title is screen-reader only.
+          header={<h1 className="sr-only">{tr('Chấm công & KPI')}</h1>}
         />
       </PageContainer>
     </MentorShell>

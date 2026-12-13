@@ -5,6 +5,15 @@ import { CHART_PALETTE } from './chartPalette.js';
 
 const DEFAULT_PALETTE = CHART_PALETTE;
 
+/**
+ * Axis ticks at the given fractions of `maxVal`, rounded to whole values and de-duplicated: a small maximum (e.g. 1)
+ * would otherwise print the same label twice ("0, 1, 1"). Each tick keeps its real value, so it is drawn where that
+ * value sits on the scale.
+ */
+function axisTicks(maxVal, ratios) {
+  return [...new Set(ratios.map((r) => Math.round(maxVal * r)))];
+}
+
 function compactAxisValue(val) {
   const num = Number(val || 0);
   if (Math.abs(num) >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
@@ -34,7 +43,7 @@ export function AdminLineAreaChart({
   const metrics = useMemo(() => {
     const safe = Array.isArray(data) ? data : [];
     const maxVal = Math.max(1, ...safe.map((d) => Number(d.value || 0)));
-    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(maxVal * r));
+    const yTicks = axisTicks(maxVal, [0, 0.25, 0.5, 0.75, 1]);
     return { safe, maxVal, yTicks };
   }, [data]);
 
@@ -86,7 +95,7 @@ export function AdminLineAreaChart({
         {metrics.yTicks.map((tick, idx) => {
           const y = padT + plotH - (tick / metrics.maxVal) * plotH;
           return (
-            <g key={idx}>
+            <g key={tick}>
               <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#EFE9EC" strokeDasharray={idx === 0 ? undefined : '3 3'} strokeWidth="1" />
               <text x={padL - 8} y={y + 3.5} textAnchor="end" className="fill-[#7D7175] text-[10px] font-medium">
                 {compactAxisValue(tick)}
@@ -181,11 +190,10 @@ export function AdminBarChart({
   return (
     <div className={cx('relative w-full select-none', className)}>
       <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full overflow-visible" role="img">
-        {[0, 0.5, 1].map((ratio, i) => {
-          const val = Math.round(maxVal * ratio);
-          const y = padT + plotH - ratio * plotH;
+        {axisTicks(maxVal, [0, 0.5, 1]).map((val, i) => {
+          const y = padT + plotH - (val / maxVal) * plotH;
           return (
-            <g key={i}>
+            <g key={val}>
               <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#EFE9EC" strokeDasharray={i === 0 ? undefined : '3 3'} />
               <text x={padL - 6} y={y + 3.5} textAnchor="end" className="fill-[#7D7175] text-[10px] font-medium">
                 {compactAxisValue(val)}

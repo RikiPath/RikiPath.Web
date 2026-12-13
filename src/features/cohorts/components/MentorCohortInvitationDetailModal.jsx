@@ -3,7 +3,6 @@ import {
   CalendarDays,
   CheckCircle2,
   MessageSquareText,
-  XCircle,
 } from 'lucide-react';
 import {
   Badge,
@@ -14,7 +13,6 @@ import {
   OverlayCardHeader,
 } from '@/components/ui';
 import { AdminStatusBadge } from '@/features/admin/components/AdminPrimitives.jsx';
-import CohortPreparationMaterialsReadonlyList from './CohortPreparationMaterialsReadonlyList.jsx';
 import { useLocale } from '@/locales/locale.js';
 import {
   INVITATION_STATUS_META,
@@ -30,17 +28,9 @@ export default function MentorCohortInvitationDetailModal({
   onClose,
   invitation,
   onAccept,
-  onDecline,
   busy = false,
 }) {
   const { tr, trf } = useLocale();
-
-  const cohortId = invitation?.cohortId || null;
-  const canReadZip = Boolean(
-    open
-    && cohortId
-    && ['Pending', 'Accepted', 'ChangeRequested'].includes(invitation?.status),
-  );
 
   if (!invitation) {
     return <Modal open={false} onClose={onClose} title={tr('Chi tiết lời mời dạy lớp')} />;
@@ -77,25 +67,15 @@ export default function MentorCohortInvitationDetailModal({
             {tr('Đóng')}
           </Button>
           {isPending && (
-            <>
-              <Button
-                variant="outline"
-                icon={XCircle}
-                disabled={busy}
-                onClick={() => onDecline?.(invitation)}
-              >
-                {tr('Từ chối')}
-              </Button>
-              <Button
-                variant="primary"
-                icon={CheckCircle2}
-                loading={busy}
-                disabled={busy || !canAccept}
-                onClick={() => onAccept?.(invitation)}
-              >
-                {tr('Đồng ý dạy')}
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              icon={CheckCircle2}
+              loading={busy}
+              disabled={busy || !canAccept}
+              onClick={() => onAccept?.(invitation)}
+            >
+              {tr('Đồng ý dạy')}
+            </Button>
           )}
         </>
       )}
@@ -104,6 +84,11 @@ export default function MentorCohortInvitationDetailModal({
         {isPending && !allSessionsFuture && (
           <Banner tone="warning">
             {tr('Lịch giảng dạy dự kiến đã qua thời điểm bắt đầu nên không thể xác nhận nhận lớp này.')}
+          </Banner>
+        )}
+        {isPending && (
+          <Banner tone="info">
+            {tr('Lời mời do Quản trị viên phân công. Nếu lịch có vướng mắc, hãy liên hệ Quản trị viên để điều phối.')}
           </Banner>
         )}
 
@@ -208,11 +193,6 @@ export default function MentorCohortInvitationDetailModal({
             </div>
           )}
         </OverlayCard>
-
-        <CohortPreparationMaterialsReadonlyList
-          cohortId={cohortId}
-          enabled={canReadZip}
-        />
 
         <OverlayCard className="space-y-3">
           <OverlayCardHeader

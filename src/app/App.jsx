@@ -82,7 +82,6 @@ const PAGES = {
   MentorPublicProfile: page(() => import('@/pages/learner/MentorPublicProfile.jsx')),
   ConsultationRoom: page(() => import('@/pages/shared/MeetingRoom.jsx')),
   ConsultantOverview: page(() => import('@/pages/mentor/ConsultantOverview.jsx')),
-  MentorGrading: page(() => import('@/pages/mentor/MentorGrading.jsx')),
   MentorShiftSchedule: page(() => import('@/pages/mentor/MentorShiftSchedule.jsx')),
   MentorProposalHistory: page(() => import('@/pages/mentor/MentorProposalHistory.jsx')),
   MentorAvailability: page(() => import('@/pages/mentor/MentorAvailability.jsx')),
@@ -92,7 +91,6 @@ const PAGES = {
   MentorDisputes: page(() => import('@/pages/mentor/MentorDisputes.jsx')),
   MentorProfile: page(() => import('@/pages/mentor/MentorProfile.jsx')),
   // content author
-  CMSStudio: page(() => import('@/pages/content-author/CMSStudio.jsx')),
   AuthorDashboard: page(() => import('@/pages/content-author/AuthorDashboard.jsx')),
   ExamBuilder: page(() => import('@/pages/content-author/ExamBuilder.jsx')),
   QuestionBank: page(() => import('@/pages/content-author/QuestionBank.jsx')),
@@ -104,7 +102,6 @@ const PAGES = {
   AuthorReadingPassages: page(() => import('@/pages/content-author/ReadingPassagesPage.jsx')),
   AuthorListeningPassages: page(() => import('@/pages/content-author/ListeningPassagesPage.jsx')),
   AuthorPracticeSets: page(() => import('@/pages/content-author/PracticeSetsPage.jsx')),
-  ContentPlanStudio: page(() => import('@/pages/content-author/ContentPlanStudio.jsx')),
   ManualContentPage: page(() => import('@/pages/content-author/ManualContentPage.jsx')),
   SrsTemplatesPage: page(() => import('@/pages/content-author/SrsTemplatesPage.jsx')),
   ContentImportPreviewPage: page(() => import('@/pages/content-author/ContentImportPreviewPage.jsx')),
@@ -114,9 +111,9 @@ const PAGES = {
   AdminUsers: page(() => import('@/pages/admin/AdminUsers.jsx')),
   AdminUserDetail: page(() => import('@/pages/admin/AdminUserDetail.jsx')),
   AdminContentReview: page(() => import('@/pages/admin/AdminContentReview.jsx')),
-  AdminLearningContent: page(() => import('@/pages/admin/AdminLearningContent.jsx')),
   AdminCertificateSections: page(() => import('@/pages/admin/AdminCertificateSections.jsx')),
-  AdminStudyCatalog: page(() => import('@/pages/admin/AdminStudyCatalog.jsx')),
+  AdminPlacementConfig: page(() => import('@/pages/admin/AdminPlacementConfig.jsx')),
+  AdminStudyCatalog: page(() => import('@/pages/admin/AdminCertificateCatalog.jsx')),
   AdminPlansWorkspace: page(() => import('@/pages/admin/AdminPlansWorkspace.jsx')),
   AdminPaymentsWorkspace: page(() => import('@/pages/admin/AdminPaymentsWorkspace.jsx')),
   AdminLearningPolicies: page(() => import('@/pages/admin/AdminLearningPolicies.jsx')),
@@ -124,7 +121,6 @@ const PAGES = {
   AdminCohortCreatePage: page(() => import('@/pages/admin/AdminCohortCreatePage.jsx')),
   AdminLevelPreparationZips: page(() => import('@/pages/admin/AdminLevelPreparationZips.jsx')),
   AdminRetakeSupport: page(() => import('@/pages/admin/AdminRetakeSupport.jsx')),
-  AdminScheduleRequests: page(() => import('@/pages/admin/AdminScheduleRequests.jsx')),
   AdminComplaints: page(() => import('@/pages/admin/AdminComplaints.jsx')),
   AdminMentorHub: page(() => import('@/pages/admin/AdminMentorHub.jsx')),
   AdminSlotReview: page(() => import('@/pages/admin/AdminSlotReview.jsx')),
@@ -228,7 +224,10 @@ function NotFoundRoute() {
 function renderRoute(route) {
   const Page = PAGES[route.page];
   let element = <Page {...(route.props || {})} />;
-  if (route.study) element = <RequireStudyPlan feature={route.study === true ? undefined : route.study}>{element}</RequireStudyPlan>;
+  if (route.study || route.featureGate) {
+    const featureKey = route.featureGate || (route.study === true ? undefined : route.study);
+    element = <RequireStudyPlan feature={featureKey}>{element}</RequireStudyPlan>;
+  }
   if (route.roles) element = <ProtectedRoute allowedRoles={route.roles}>{element}</ProtectedRoute>;
   if (route.paymentReturn === 'plans') element = <PaymentReturn legacyPlans>{element}</PaymentReturn>;
   if (route.paymentReturn === 'receipt') element = <PaymentReturn>{element}</PaymentReturn>;

@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   CreditCard,
   GraduationCap,
   LayoutDashboard,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   getAdminDashboard,
-  getAdminMentorVerifications,
   getAdminPayments,
   getAdminUsers,
   unwrapApiList,
@@ -129,11 +127,6 @@ export default function AdminDashboard() {
       }).catch(() => []),
   });
 
-  const verificationsQuery = useQuery({
-    queryKey: ADMIN_KEYS.mentorVerifications,
-    queryFn: async () => unwrapApiList(await getAdminMentorVerifications()).catch(() => []),
-  });
-
   const stats = useMemo(() => dashboardQuery.data || {}, [dashboardQuery.data]);
   const users = useMemo(() => usersQuery.data || [], [usersQuery.data]);
   const cohorts = useMemo(() => cohortsQuery.data || [], [cohortsQuery.data]);
@@ -208,21 +201,6 @@ export default function AdminDashboard() {
   const usedSeats = cohorts.filter((c) => c.status === 'Published').reduce((s, c) => s + Number(c.confirmedEnrolledCount ?? c.enrolledCount ?? 0), 0);
   const occupancyPct = totalSeats > 0 ? Math.round((usedSeats / totalSeats) * 100) : 0;
 
-  const verificationSegments = useMemo(() => {
-    const list = verificationsQuery.data || [];
-    const counts = { Pending: 0, Approved: 0, Returned: 0, Rejected: 0 };
-    for (const v of list) {
-      const key = String(v.status || 'Pending');
-      counts[key] = (counts[key] || 0) + 1;
-    }
-    return [
-      { label: 'Đã duyệt', value: counts.Approved, color: '#16A34A' },
-      { label: 'Chờ duyệt', value: counts.Pending, color: '#F59E0B' },
-      { label: 'Yêu cầu bổ sung', value: counts.Returned, color: '#3B82F6' },
-      { label: 'Từ chối', value: counts.Rejected, color: '#DC2626' },
-    ];
-  }, [verificationsQuery.data]);
-
   const { refresh: refreshAll, isRefreshing } = useSmartRefresh({
     queries: [
       dashboardQuery,
@@ -231,7 +209,6 @@ export default function AdminDashboard() {
       cohortsQuery,
       coursesQuery,
       kpiQuery,
-      verificationsQuery,
     ],
   });
 
@@ -523,9 +500,9 @@ export default function AdminDashboard() {
               </Card>
             </section>
 
-            {/* 5. GROWTH & QUALITY ROW */}
+            {/* 5. GROWTH ROW */}
             <section className="grid gap-4 lg:grid-cols-12">
-              <Card className="p-4 lg:col-span-7">
+              <Card className="p-4 lg:col-span-12">
                 <CardHeader
                   title={tr('Tài khoản đăng ký mới theo ngày')}
                 />
@@ -534,23 +511,6 @@ export default function AdminDashboard() {
                   color="#2563EB"
                   formatValue={(v) => trf('{0} tài khoản', { 0: v })}
                   emptyText={tr('Chưa phát sinh tài khoản mới trong khoảng thời gian đã chọn.')}
-                />
-              </Card>
-
-              <Card className="p-4 lg:col-span-5">
-                <CardHeader
-                  title={tr('Tình trạng hồ sơ Giáo viên')}
-                  description={trf('{0} hồ sơ', { 0: (verificationsQuery.data || []).length })}
-                  actions={
-                    <Button as={Link} to="/admin/mentor-verifications/" variant="ghost" size="xs" icon={CheckCircle2}>
-                      {tr('Xét duyệt')}
-                    </Button>
-                  }
-                />
-                <AdminDonutChart
-                  segments={verificationSegments}
-                  centerValue={(verificationsQuery.data || []).length}
-                  centerLabel="Hồ sơ"
                 />
               </Card>
             </section>

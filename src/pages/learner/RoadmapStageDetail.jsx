@@ -22,6 +22,7 @@ import {
   stageProgress,
 } from '@/features/learning-journey/journeyModel.js';
 import { checkpointPagePath, lessonPlayerPath, stageDetailPath } from '@/features/learning-journey/lessonNavigation.js';
+import { cleanLessonTitle, sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
 import LessonTimeline from '@/features/learning-journey/components/LessonTimeline.jsx';
 import {
   StageDetailLayout,
@@ -119,7 +120,7 @@ export default function RoadmapStageDetail() {
     let nextStep;
     if (nextLesson) {
       nextStep = {
-        title: tr(nextLesson.title),
+        title: tr(cleanLessonTitle(nextLesson.title, nextLesson.levelCode || stage.levelCode)),
         action: requiresPlan ? null : (
           <Button as={Link} to={buildLessonHref(nextLesson, null)} variant="primary" size="md" className="w-full" iconRight={ArrowRight}>
             {nextLesson.isStudied || progress.completed > 0 ? tr('Tiếp tục học') : tr('Bắt đầu học')}
@@ -161,7 +162,10 @@ export default function RoadmapStageDetail() {
                 { tone: meta.tone, label: tr(meta.label) },
               ]}
               title={tr(stageDisplayTitle(stage.title))}
-              description={stage.learningObjectives || stage.description ? tr(stage.learningObjectives || stage.description) : null}
+              description={(() => {
+                const desc = sanitizeLearnerCopy(stage.learningObjectives || stage.description);
+                return desc ? tr(desc) : null;
+              })()}
               progress={{
                 value: progress.completed,
                 max: progress.total,

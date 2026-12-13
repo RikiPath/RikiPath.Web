@@ -1499,7 +1499,7 @@ function ProfileMenu({ roleKey }) {
       ? [{ to: '/profile?tab=professional', label: 'Hồ sơ chuyên môn', icon: GraduationCap }]
       : []),
     ...(roleKey === 'ContentAuthor'
-      ? [{ to: '/cms-studio', label: 'Không gian làm việc', icon: Layers }]
+      ? [{ to: '/author-dashboard', label: 'Nội dung của tôi', icon: Layers }]
       : []),
     { to: '/profile?tab=notifications', label: 'Thông báo & tùy chọn', icon: Settings },
     { to: '/profile?tab=security', label: 'Bảo mật & đăng nhập', icon: KeyRound },
@@ -1741,11 +1741,35 @@ function Breadcrumbs({ trail }) {
  * Desktop: smooth collapsible sidebar with centered collapsed icons & portal tooltips.
  * < lg: focus-trapped mobile/tablet navigation drawer.
  */
-export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue, onSearchChange, searchPlaceholder = 'Tìm kiếm…', headerActions, children }) {
+export default function AppShell({
+  roleKey = 'Learner',
+  breadcrumb,
+  searchValue,
+  onSearchChange,
+  searchPlaceholder = 'Tìm kiếm…',
+  headerActions,
+  forceSidebarCollapsed = false,
+  lockDesktopScroll = false,
+  children,
+}) {
   const { pathname, search } = useLocation();
   const { tr } = useLocale();
   const nav = ROLE_NAV[roleKey] || ROLE_NAV.Learner;
-  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [userCollapsed, setUserCollapsed] = useState(readCollapsed);
+  const [focusCollapsed, setFocusCollapsed] = useState(true);
+  const [prevForceCollapsed, setPrevForceCollapsed] = useState(Boolean(forceSidebarCollapsed));
+  if (prevForceCollapsed !== Boolean(forceSidebarCollapsed)) {
+    setPrevForceCollapsed(Boolean(forceSidebarCollapsed));
+    setFocusCollapsed(true);
+  }
+  const collapsed = forceSidebarCollapsed ? focusCollapsed : userCollapsed;
+  const updateCollapsed = (updater) => {
+    if (forceSidebarCollapsed) {
+      setFocusCollapsed((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+    } else {
+      setUserCollapsed(updater);
+    }
+  };
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   // One setup state decides every Learner lock: keep URL clean and open the outer setup modal when redirected from a locked route.
@@ -1797,11 +1821,11 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
 
   useEffect(() => {
     try {
-      localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+      localStorage.setItem(COLLAPSE_KEY, userCollapsed ? '1' : '0');
     } catch {
       // Preference only; ignore storage failures.
     }
-  }, [collapsed]);
+  }, [userCollapsed]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -1853,7 +1877,7 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
         {/* Collapse handle: an edge tab on the sidebar's right border, vertically centred. */}
         <button
           type="button"
-          onClick={() => setCollapsed((v) => !v)}
+          onClick={() => updateCollapsed((v) => !v)}
           aria-label={toggleLabel}
           aria-expanded={!collapsed}
           className="rp-focus hidden h-[38px] w-5 items-center justify-center rounded-r-lg border border-l-0 border-rp-line bg-rp-surface text-rp-brand-strong shadow-[2px_2px_7px_rgba(22,40,60,0.09)] transition-colors duration-150 hover:bg-rp-brand-tint hover:text-rp-brand-pressed lg:absolute lg:left-full lg:top-1/2 lg:z-50 lg:flex lg:-translate-y-1/2"
@@ -1877,7 +1901,7 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
             <Tooltip content={toggleLabel} side="right" fullWidth>
               <button
                 type="button"
-                onClick={() => setCollapsed(false)}
+                onClick={() => updateCollapsed(false)}
                 aria-label={toggleLabel}
                 aria-expanded={false}
                 className="rp-focus mx-auto flex h-10 w-10 items-center justify-center rounded-xl text-rp-text-muted transition-colors hover:bg-rp-muted hover:text-rp-text"
@@ -1888,7 +1912,7 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
           ) : (
             <button
               type="button"
-              onClick={() => setCollapsed(true)}
+              onClick={() => updateCollapsed(true)}
               aria-label={toggleLabel}
               aria-expanded={true}
               className="rp-focus flex h-9 w-full items-center gap-2 rounded-xl px-2.5 text-[13px] font-medium text-rp-text-muted transition-colors hover:bg-rp-muted hover:text-rp-text"
@@ -2043,11 +2067,19 @@ export default function AppShell({ roleKey = 'Learner', breadcrumb, searchValue,
       <div
         ref={mainScrollRef}
         className={cx(
-          'rp-main-scroll min-h-0 flex-1 overflow-y-auto overflow-x-clip lg:transition-[padding-left] lg:duration-200 lg:ease-[cubic-bezier(0.22,1,0.36,1)]',
+          'rp-main-scroll min-h-0 flex-1 overflow-x-clip lg:transition-[padding-left] lg:duration-200 lg:ease-[cubic-bezier(0.22,1,0.36,1)]',
+          lockDesktopScroll ? 'overflow-y-auto lg:overflow-y-hidden' : 'overflow-y-auto',
           collapsed ? 'lg:pl-[var(--spacing-rp-sidebar-collapsed)]' : 'lg:pl-[var(--spacing-rp-sidebar)]',
         )}
       >
-        <div id="rp-main" tabIndex={-1} className="flex min-h-full min-w-0 flex-col outline-none">
+        <div
+          id="rp-main"
+          tabIndex={-1}
+          className={cx(
+            'flex min-h-full min-w-0 flex-col outline-none',
+            lockDesktopScroll && 'lg:h-full lg:min-h-0 lg:overflow-hidden',
+          )}
+        >
           <FloatingLabelScopeProvider enabled>
             <OfflineBanner className="mx-4 mt-4 sm:mx-[var(--rp-space-page-x)]" />
             {children}

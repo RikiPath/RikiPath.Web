@@ -60,7 +60,7 @@ export default function CohortDiscoveryCard({
       data-testid={`cohort-card-${cohort.id}`}
       padded={false}
       className={cx(
-        '@container flex h-full flex-col p-4 sm:p-5 transition-colors hover:border-rp-brand-border/75',
+        '@container flex flex-col p-4 sm:p-5 transition-colors hover:border-rp-brand-border/75',
         highlighted && 'ring-2 ring-rp-brand ring-offset-2',
       )}
     >
@@ -146,7 +146,7 @@ export default function CohortDiscoveryCard({
 
       {/* 4. Hạn tuyển sinh, Ngày bắt đầu, Ngày kết thúc (3 cột) */}
       {isPendingPayment ? (
-        <div className="mt-2.5 min-h-40 space-y-2 border-t border-rp-line/65 pt-2.5">
+        <div className="mt-2.5 space-y-2 border-t border-rp-line/65 pt-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-rp-text-muted">{tr('Trạng thái giữ chỗ')}</span>
             <span className="font-semibold text-rp-warning">{tr('Chờ hoàn tất thanh toán')}</span>
@@ -238,7 +238,7 @@ export default function CohortDiscoveryCard({
       )}
 
       {/* 6. Học phí trọn khóa bên trái, Xem chi tiết và Đăng ký lớp bên phải */}
-      <div className="mt-auto pt-3">
+      <div className="mt-3">
         <div className="flex flex-wrap items-end justify-between gap-3 border-t border-rp-line/70 pt-3">
           <div className="min-w-0">
             <p className="m-0 text-[11.5px] font-medium text-rp-text-muted">{tr('Học phí trọn khóa')}</p>

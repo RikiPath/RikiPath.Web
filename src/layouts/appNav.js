@@ -1,7 +1,6 @@
 // Role navigation for the unified AppShell. Every `to` must be a real route in
 // App.jsx — every sidebar destination must have a matching route.
 import {
-  BadgeCheck,
   BookOpen,
   BookOpenCheck,
   BookOpenText,
@@ -330,6 +329,7 @@ export const ROLE_NAV = {
               },
             ],
           },
+          { to: '/ai-scoring', label: 'Lịch sử luyện viết & nói', icon: History, tone: 'neutral', keywords: ['lịch sử luyện viết', 'lịch sử luyện nói', 'kết quả AI'] },
           {
             id: 'practice-exam',
             to: '/practice-sets',
@@ -411,7 +411,6 @@ export const ROLE_NAV = {
             tone: 'writing',
             counterKey: SIDEBAR_COUNTER_KEYS.MENTOR_HOMEWORK_TO_GRADE,
           },
-          { to: '/mentor-grading', label: 'Chấm bài luyện tập', icon: ListChecks, tone: 'mock' },
           {
             to: '/work-schedule',
             label: 'Lịch làm việc',
@@ -454,20 +453,34 @@ export const ROLE_NAV = {
     ],
   },
   ContentAuthor: {
-    home: '/cms-studio',
+    home: '/author-dashboard',
     area: 'Người biên soạn',
     groups: [
       {
         label: 'Tổng quan',
         items: [
-          { to: '/cms-studio', label: 'Không gian làm việc', icon: LayoutDashboard, tone: 'reading', keywords: ['tổng quan', 'việc cần làm', 'chờ duyệt'] },
           {
             to: '/author-dashboard',
             label: 'Nội dung của tôi',
             icon: ClipboardCheck,
             tone: 'reading',
             counterKey: SIDEBAR_COUNTER_KEYS.AUTHOR_MANUAL_CHANGES_REQUIRED,
-            keywords: ['tiến độ', 'chờ duyệt', 'cần chỉnh sửa'],
+            keywords: ['tổng quan', 'tiến độ', 'chờ duyệt', 'cần chỉnh sửa'],
+          },
+          {
+            to: '/bulk-import',
+            label: 'Nhập học liệu',
+            icon: FolderUp,
+            tone: 'neutral',
+            alsoActive: ['/content-studio'],
+            excludeQuery: { view: 'history' },
+          },
+          {
+            to: '/bulk-import?view=history',
+            label: 'Lịch sử nhập liệu',
+            icon: History,
+            tone: 'neutral',
+            alsoMatch: ['/bulk-import?view=history'],
           },
         ],
       },
@@ -547,27 +560,6 @@ export const ROLE_NAV = {
         ],
       },
       {
-        label: 'Công cụ',
-        items: [
-          { to: '/content-plan', label: 'Trợ lý biên soạn', icon: Wand2, tone: 'haru' },
-          {
-            to: '/bulk-import',
-            label: 'Nhập học liệu',
-            icon: FolderUp,
-            tone: 'neutral',
-            alsoActive: ['/content-studio'],
-            excludeQuery: { view: 'history' },
-          },
-          {
-            to: '/bulk-import?view=history',
-            label: 'Lịch sử nhập liệu',
-            icon: History,
-            tone: 'neutral',
-            alsoMatch: ['/bulk-import?view=history'],
-          },
-        ],
-      },
-      {
         label: 'Tài khoản',
         items: [
           { to: '/profile', label: 'Hồ sơ & Cài đặt', icon: Settings, tone: 'neutral', alsoActive: ['/settings'] },
@@ -597,12 +589,6 @@ export const ROLE_NAV = {
         ],
       },
       {
-        label: 'Lịch dạy & điều phối',
-        items: [
-          { to: '/admin/schedule-requests', label: 'Yêu cầu đổi/hủy lịch', icon: CalendarClock, tone: 'sakura', counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_SCHEDULE_REQUESTS },
-        ],
-      },
-      {
         label: 'Giám sát & hỗ trợ',
         items: [
           { to: '/admin/complaints', label: 'Khiếu nại khóa học', icon: MessageSquareWarning, tone: 'sakura', alsoMatch: ['/admin/mentor-cases?tab=complaints'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_COMPLAINTS },
@@ -610,25 +596,66 @@ export const ROLE_NAV = {
         ],
       },
       {
-        label: 'Giáo viên',
-        items: [
-          { to: '/admin/mentor-verifications', label: 'Xét duyệt hồ sơ', icon: BadgeCheck, tone: 'sakura', alsoActive: ['/admin/mentors', '/admin/consultants', '/admin/mentor-qualifications'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_MENTOR_VERIFICATIONS },
-        ],
-      },
-      {
         label: 'Quản lý nội dung',
         items: [
-          { to: '/admin/learning-content', label: 'Kho nội dung học tập', icon: Library, tone: 'sakura' },
-          { to: '/bulk-import?mode=legacy-excel', label: 'Nhập Excel', icon: FolderUp, tone: 'sakura' },
+          {
+            to: '/bulk-import',
+            label: 'Nhập học liệu',
+            icon: FolderUp,
+            tone: 'sakura',
+            alsoActive: ['/content-studio'],
+            excludeQuery: { view: 'history' },
+          },
           { to: '/admin/content-review', label: 'Duyệt nội dung', icon: ShieldCheck, tone: 'sakura', alsoActive: ['/admin/approval-content'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_CONTENT_REVIEW },
+          {
+            id: 'admin-content-library',
+            to: '/vocabulary-editor',
+            label: 'Học liệu',
+            icon: Library,
+            tone: 'sakura',
+            defaultOpen: true,
+            children: [
+              { to: '/vocabulary-editor', label: 'Từ vựng', icon: Languages, tone: 'vocabulary' },
+              { to: '/kanji-editor', label: 'Hán tự', icon: KanjiBrushIcon, tone: 'kanji' },
+              { to: '/content-library', label: 'Ngữ pháp', icon: SpellCheck, tone: 'grammar' },
+              { to: '/reading-passages', label: 'Bài đọc', icon: BookOpenText, tone: 'reading' },
+              { to: '/listening-passages', label: 'Bài nghe', icon: Headphones, tone: 'listening' },
+            ],
+          },
+          {
+            id: 'admin-lessons-srs',
+            to: '/lesson-cms',
+            label: 'Bài học & ôn tập',
+            icon: BookOpen,
+            tone: 'sakura',
+            defaultOpen: true,
+            children: [
+              { to: '/lesson-cms', label: 'Bài học', icon: BookOpen, tone: 'lesson' },
+              { to: '/srs-templates', label: 'Thẻ ôn tập', icon: Repeat, tone: 'srs' },
+            ],
+          },
+          {
+            id: 'admin-practice-exams',
+            to: '/question-bank',
+            label: 'Luyện tập & thi thử',
+            icon: FileCheck2,
+            tone: 'sakura',
+            defaultOpen: true,
+            children: [
+              { to: '/question-bank', label: 'Ngân hàng câu hỏi', icon: FileQuestion, tone: 'mock' },
+              { to: '/practice-builder', label: 'Bộ đề luyện tập', icon: Layers, tone: 'mock' },
+              { to: '/exam-builder', label: 'Đề thi thử JLPT', icon: FileCheck2, tone: 'mock' },
+            ],
+          },
         ],
       },
       {
         label: 'Cấu hình hệ thống',
         items: [
-          { to: '/admin/study-catalog', label: 'Chứng chỉ & cấp độ', icon: GraduationCap, tone: 'neutral' },
+          { to: '/admin/study-catalog', label: 'Chứng chỉ, cấp độ & kỹ năng', icon: GraduationCap, tone: 'neutral' },
           { to: '/admin/ai-configuration', label: 'Cấu hình AI', icon: Wand2, tone: 'neutral' },
           { to: '/admin/certificate-sections', label: 'Cấu trúc đề thi', icon: Library, tone: 'neutral' },
+          { to: '/admin/placement-config', label: 'Cấu hình đánh giá năng lực', icon: ClipboardCheck, tone: 'neutral' },
           { to: '/admin/plans', label: 'Gói học & học phí', icon: Package, tone: 'neutral' },
           {
             to: '/admin/policies',

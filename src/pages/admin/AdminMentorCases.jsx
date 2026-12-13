@@ -6,37 +6,18 @@ import { describeApiError } from '@/api/apiErrors.js';
 import { Banner, notify } from '@/components/ui';
 import AdminPageHeader from '@/features/admin/components/AdminPageHeader.jsx';
 import AdminCohortComplaintsPanel from '@/features/complaints/components/AdminCohortComplaintsPanel.jsx';
-import AdminCohortScheduleRequestsPanel from '@/features/scheduling/components/AdminCohortScheduleRequestsPanel.jsx';
 import { useLocale } from '@/locales/locale.js';
-
-const CASE_TABS = [
-  { id: 'complaints', label: 'Khiếu nại khóa học' },
-  { id: 'schedule', label: 'Yêu cầu dời/hủy lớp' },
-];
 
 export default function AdminMentorCases() {
   const { tr } = useLocale();
   const { pathname } = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const complaintIdParam = searchParams.get('complaintId');
-  const scheduleReqIdParam = searchParams.get('cohortScheduleRequestId');
   const rawTab = searchParams.get('tab');
-
-  const activeTab = CASE_TABS.some((t) => t.id === rawTab)
-    ? rawTab
-    : scheduleReqIdParam
-      ? 'schedule'
-    : 'complaints';
-
-  function selectTab(nextTab) {
-    const next = new URLSearchParams(searchParams);
-    next.set('tab', nextTab);
-    setSearchParams(next, { replace: true });
-  }
 
   async function runAction(fn, message = 'Đã lưu thay đổi.') {
     if (busy) return;
@@ -57,13 +38,6 @@ export default function AdminMentorCases() {
     }
   }
 
-  const caseToolbarTabs = {
-    label: tr('Phân loại ngoại lệ'),
-    value: activeTab,
-    onChange: selectTab,
-    tabs: CASE_TABS.map((t) => ({ value: t.id, label: tr(t.label) })),
-  };
-
   if (rawTab === 'transfers' || searchParams.has('transferRequestId')) {
     return <Navigate to="/admin/study-courses/?section=cohorts" replace />;
   }
@@ -79,12 +53,7 @@ export default function AdminMentorCases() {
         {error && <Banner tone="danger">{error}</Banner>}
         {notice && <Banner tone="success">{notice}</Banner>}
 
-        {activeTab === 'complaints' && (
-          <AdminCohortComplaintsPanel busy={busy} initialComplaintId={complaintIdParam} toolbarTabs={caseToolbarTabs} onRun={runAction} />
-        )}
-        {activeTab === 'schedule' && (
-          <AdminCohortScheduleRequestsPanel busy={busy} initialRequestId={scheduleReqIdParam} toolbarTabs={caseToolbarTabs} onRun={runAction} />
-        )}
+        <AdminCohortComplaintsPanel busy={busy} initialComplaintId={complaintIdParam} onRun={runAction} />
       </main>
     </AdminShell>
   );

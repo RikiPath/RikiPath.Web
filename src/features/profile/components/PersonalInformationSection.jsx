@@ -278,10 +278,10 @@ export default function PersonalInformationSection({
           )}
           {role === 'ContentAuthor' && (
             <Link
-              to="/cms-studio"
+              to="/author-dashboard"
               className="rp-focus inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE3E4] bg-white px-3 text-[12px] font-medium text-rp-brand-strong hover:bg-[#FFF0F4]"
             >
-              {tr('Mở Studio biên soạn')}
+              {tr('Nội dung của tôi')}
               <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
           )}

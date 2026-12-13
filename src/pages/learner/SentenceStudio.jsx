@@ -41,8 +41,6 @@ export default function SentenceStudio() {
 
   const studyAccess = useStudyAccess();
   const subscription = studyAccess.data;
-  // TEMPORARY AI TEST ACCESS: hide paid-credit messaging while the backend allows AI trials.
-  const temporaryAiAccess = studyAccess.featureByCode?.AI_WRITING?.accessSource === 'TEST_FREE';
   const writingQuotaInfo = resolveFeatureAiQuota(subscription, 'AI_WRITING', 'writing');
   const writingQuota = writingQuotaInfo ? writingQuotaInfo.remaining : null;
   const writingCost = writingQuotaInfo ? writingQuotaInfo.cost : 1;
@@ -121,7 +119,7 @@ export default function SentenceStudio() {
               <Button as={Link} to="/learning-topics/?practice=writing" variant="secondary" size="md" icon={BookOpenText}>
                 {tr('Tìm bài theo chủ đề')}
               </Button>
-              {!temporaryAiAccess && writingQuota !== null && (
+              {writingQuota !== null && (
                 <CounterPill icon={Ticket} tone={writingQuota > 0 ? 'brand' : 'neutral'}>
                   {trf('Lượt AI còn lại: {0}', { 0: writingQuota })}
                 </CounterPill>
@@ -133,7 +131,7 @@ export default function SentenceStudio() {
           }
         />
 
-        {!temporaryAiAccess && writingQuota === 0 && (
+        {writingQuota === 0 && (
           <Banner
             tone="warning"
             className="mb-4"

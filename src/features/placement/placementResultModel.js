@@ -3,6 +3,7 @@ import {
   classifyExamSkill,
   examSkills,
   isValidSkillScore,
+  resolveChartSkills,
   splitPlacementScores,
   summarizeSkills,
 } from '@/features/mock-test/utils/examSkillScores.js';
@@ -52,12 +53,15 @@ export function levelResults(result) {
 /** Skills the attempt planned but could not grade (shown as "Chưa đánh giá", no reason text). */
 export function unevaluatedSkills(result) {
   const graded = new Set(Object.values(scoresByLevel(result)).flatMap((s) => Object.keys(s)));
+  const { skills } = resolveChartSkills(result?.chartConfig);
   const planned = new Set((result?.skillAssessments || []).map((a) => a.skillCode).filter(Boolean));
   (result?.sections || []).forEach((s) => {
-    const code = classifyExamSkill(s.languageSkillName) || classifyExamSkill(s.sectionTitle);
+    const code = classifyExamSkill(s.languageSkillCode, skills)
+      || classifyExamSkill(s.languageSkillName, skills)
+      || classifyExamSkill(s.sectionTitle, skills);
     if (code) planned.add(code);
   });
-  return examSkills.filter((k) => planned.has(k.code) && !graded.has(k.code)).map((k) => k.code);
+  return skills.filter((k) => planned.has(k.code) && !graded.has(k.code)).map((k) => k.code);
 }
 
 const PRIORITY_ORDER = { high: 0, needs_assessment: 1, medium: 2, low: 3, maintenance: 4 };
@@ -150,7 +154,7 @@ export function formatStudySuggestionGuidance(suggestion, tr, trf) {
     if (tier === 'weak') return trf('Kỹ năng đọc ở mức {0} còn chậm khi nắm mạch ý câu dài và xác định từ khóa trọng tâm. Hãy bắt đầu từ đoạn văn ngắn, luyện ngắt cụm chủ – vị và tóm tắt ý từng đoạn trước khi chuyển lên {1}.', vars);
     if (tier === 'mid') return trf('Đã theo được ý chính ở mức cơ bản nhưng cần tăng độ chính xác với dạng suy luận và tìm chi tiết cấp độ {0}. Nên luyện đọc quét từ khóa theo mốc thời gian rồi đối chiếu bẫy diễn giải để bứt lên {1}.', vars);
     if (tier === 'strong') return trf('Tốc độ và độ chuẩn xác khi đọc hiểu ở mức {0} đạt kết quả tốt ({2}% câu đúng). Tiếp tục luyện văn bản dài hơn với câu hỏi lập luận và thái độ tác giả để sẵn sàng cho {1}.', vars);
-    return trf('Số câu đọc hiểu ở mức {0} chưa đủ để phản ánh đầy đủ tốc độ xử lý văn bản. Hãy duy trì thói quen đọc đoạn ngắn mỗi ngày, gạch ý chính và kiểm tra độ chính xác trước khi nâng lên {1}.', vars);
+    return trf('Số câu đọc hiểu ở mức {0} chưa đủ để phản ánh đầy đủ tốc độ xử lý văn bản. Hãy luyện đọc các đoạn văn ngắn theo lộ trình, xác định ý chính và kiểm tra độ chính xác trước khi nâng lên {1}.', vars);
   }
 
   if (skill === 'listening') {
@@ -177,10 +181,12 @@ export function compareAttempts(first, second) {
   const perLevel = {};
   let c1 = 0; let n1 = 0; let c2 = 0; let n2 = 0;
   const skillAgg = {};
+  const { skills: configuredSkills } = resolveChartSkills(second?.chartConfig || first?.chartConfig);
+  const compareSkills = configuredSkills.length > 0 ? configuredSkills : examSkills;
   levels.forEach((lvl) => {
     const rows = [];
     const gaps = [];
-    examSkills.forEach(({ code }) => {
+    compareSkills.forEach(({ code }) => {
       const s1 = a[lvl][code];
       const s2 = b[lvl][code];
       const v1 = isValidSkillScore(s1);

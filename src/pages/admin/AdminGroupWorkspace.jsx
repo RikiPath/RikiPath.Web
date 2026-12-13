@@ -16,12 +16,11 @@ import { getCurrentMentorGroupPolicy } from '@/features/admin/api/adminApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import AdminCohortConsolePanel from '@/features/cohorts/components/AdminCohortConsolePanel.jsx';
 import AdminRetakeSupportPanel from '@/features/cohorts/components/AdminRetakeSupportPanel.jsx';
-import AdminCohortScheduleRequestsPanel from '@/features/scheduling/components/AdminCohortScheduleRequestsPanel.jsx';
 import AdminCohortComplaintsPanel from '@/features/complaints/components/AdminCohortComplaintsPanel.jsx';
 import '@/pages/shared/studyCourses.css';
 import { useLocale } from '@/locales/locale.js';
 
-const LEGACY_SECTION_IDS = ['cohorts', 'enrollments', 'requests', 'cases'];
+const LEGACY_SECTION_IDS = ['cohorts', 'enrollments', 'cases'];
 
 async function fetchAdminGroupSnapshot() {
   return Promise.all([
@@ -36,7 +35,6 @@ export default function AdminGroupWorkspace() {
 
   const cohortIdParam = searchParams.get('cohortId');
   const courseIdParam = searchParams.get('courseId');
-  const scheduleReqIdParam = searchParams.get('cohortScheduleRequestId');
   const transferReqIdParam = searchParams.get('transferRequestId');
   const complaintIdParam = searchParams.get('complaintId');
   const rawSection = searchParams.get('section');
@@ -45,11 +43,9 @@ export default function AdminGroupWorkspace() {
     ? rawSection
     : courseIdParam
       ? 'enrollments'
-      : scheduleReqIdParam
-        ? 'requests'
-        : transferReqIdParam || complaintIdParam
-          ? 'cases'
-          : 'cohorts';
+      : transferReqIdParam || complaintIdParam
+        ? 'cases'
+        : 'cohorts';
 
   const [courses, setCourses] = useState([]);
   const [cohorts, setCohorts] = useState([]);
@@ -284,10 +280,6 @@ export default function AdminGroupWorkspace() {
                   busy={busy}
                   onRun={runAction}
                 />
-              )}
-
-              {activeSection === 'requests' && (
-                <AdminCohortScheduleRequestsPanel busy={busy} initialRequestId={scheduleReqIdParam} onRun={runAction} />
               )}
 
               {activeSection === 'cases' && (

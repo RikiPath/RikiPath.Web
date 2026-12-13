@@ -29,6 +29,39 @@ export function featureDisplayName(feature) {
   return FEATURE_DISPLAY_NAMES[code] || feature.name || '';
 }
 
+/** Features every account already gets for free (Kana/Kanji/Grammar library, practice sets, mock tests, …). */
+export function isFreeForAllFeature(feature) {
+  return typeof feature === 'object' && String(feature?.accessMode || '').toUpperCase() === 'FREE';
+}
+
+/** Features never listed as plan benefits (AI question explanations are a mock-test add-on, not a plan perk). */
+const HIDDEN_BENEFIT_CODES = new Set(['AI_MOCK_EXPLANATION']);
+
+/** Topic learning (`/learning-topics`) is unlocked together with the JLPT lesson library; it has no feature row of its own. */
+const TOPIC_LEARNING_BENEFIT = {
+  id: 'topic-learning',
+  code: 'TOPIC_LEARNING',
+  name: 'Học theo chủ đề',
+  description: 'Tìm chủ đề như du lịch, công việc hoặc đời sống để học bài liên quan cùng từ vựng, ngữ pháp và Kanji.',
+  category: 'self_study',
+  accessMode: 'PLAN_REQUIRED',
+};
+
+/** What a plan actually unlocks: named features that are not already free for everyone. */
+export function planBenefitFeatures(features) {
+  const benefits = (Array.isArray(features) ? features : []).filter(
+    (f) =>
+      featureDisplayName(f) &&
+      !isFreeForAllFeature(f) &&
+      !HIDDEN_BENEFIT_CODES.has(String(f?.code || '').toUpperCase()),
+  );
+  const lessonsIndex = benefits.findIndex((f) => String(f?.code || '').toUpperCase() === 'LESSONS_CONTENT');
+  if (lessonsIndex >= 0 && !benefits.some((f) => String(f?.code || '').toUpperCase() === 'TOPIC_LEARNING')) {
+    benefits.splice(lessonsIndex + 1, 0, TOPIC_LEARNING_BENEFIT);
+  }
+  return benefits;
+}
+
 export const CANONICAL_PLAN_KINDS = ['self_study', 'ai_pack', 'combo'];
 export const LEGACY_AI_KINDS = new Set(['speaking', 'writing', 'ai_grading', 'learning_path']);
 export const PLAN_GROUP_ORDER = CANONICAL_PLAN_KINDS;

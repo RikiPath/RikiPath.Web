@@ -79,6 +79,7 @@ Never translate: **RikiPath**, **Haru**, **JLPT**, level codes **N5–N2**, **Pa
 - Group class: 1 Giáo viên (Mentor), 1–4 Learners, 90-minute sessions; weekly intensity (typically 2–4 sessions/week), duration in weeks, and level tuition come dynamically from live Backend `MentorGroupPolicy` / cohort data (never hardcode week counts or tuition in UI).
 - Group learning is separate from the self-study plan and AI credits; there is no 1-1 booking and no Mentor payroll in the product.
 - JLPT levels supported dynamically from Backend certificate catalog (`N5–N1` — never hardcode `N5–N2` ceilings when API returns `N1` or new levels).
+- Learner onboarding offers only JLPT `N5`, `N4`, and `N3` as goal choices, asks for no previously earned certificate, and offers 45, 60, or 90 minutes per day without custom minutes or ranges. The broader certificate catalog and other flows remain API-driven.
 - Web UI dùng “Giáo viên” cho vai trò Mentor và “Học cùng Giáo viên” cho khu vực lớp có hướng dẫn. Giữ nguyên `Mentor` trong role, API, route, entity và dữ liệu lịch sử/người dùng tự nhập.
 - Sidebar Learner đi theo hành trình: Tổng quan → Học tập (Lộ trình của tôi, Khám phá bài học, Học theo chủ đề, Học cùng Giáo viên) → Thư viện tiếng Nhật → Góc học tập của tôi → Luyện tập & Thi thử. Chỉ tạo liên kết đến màn/route đang hoạt động; không dựng trang tiến độ riêng khi chưa có contract.
 - Internal ids, QA codes or cohort codes (e.g. `QA-E2E-COHORT-…`) are never shown as names; show the class name.

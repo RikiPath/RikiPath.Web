@@ -10,10 +10,9 @@
  *
  * Kinds of entitlement are kept apart on purpose:
  *  - `self-study`  → route-level lock (sidebar, quick search, dashboard shortcuts, direct URL gate).
- *  - AI credits    → checked per action by the AI features themselves (writing/speaking/Haru), NOT a nav lock.
+ *  - AI credits    → route- and action-level lock for paid AI tools (`AI_WRITING`, `AI_SPEAKING`) when balance is 0.
  *  - Group Learning enrollment → per cohort inside Group Learning pages, NOT a nav lock.
  *  - Roles         → handled by ProtectedRoute / ROLE_NAV (a role never sees another role's nav).
- * So only `self-study` routes can ever show a lock in navigation.
  */
 import { matchRoute } from '@/app/routes/routeTable.js';
 
@@ -143,7 +142,7 @@ export function accessReasonForKind(kind) {
 
 /** Tooltip / aria reasons per lock cause (VI keys; JA in locales/ja/learnerScreens.js). */
 export const LOCK_REASON_PLAN = 'Bạn cần mua gói tự học để mở khóa tính năng này.';
-export const LOCK_REASON_CREDIT = 'Bạn cần có lượt AI để sử dụng tính năng này.';
+export const LOCK_REASON_CREDIT = 'Bạn chưa có lượt AI nào. Mua gói lượt AI để sử dụng tính năng này.';
 export const LOCK_REASON_DISABLED = 'Tính năng này hiện chưa khả dụng.';
 
 /**

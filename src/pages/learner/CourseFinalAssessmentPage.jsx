@@ -170,6 +170,22 @@ export default function CourseFinalAssessmentPage() {
             <p className="text-[12.5px] text-rp-text-muted">
               {tr('Bài đánh giá có cấu trúc giống bài đánh giá đầu vào để so sánh mức tiến bộ. Kết quả là tỷ lệ trả lời đúng của RikiPath, không phải điểm thi JLPT chính thức.')}
             </p>
+            {status.plannedQuestionCount > 0 && status.timeLimitMinutes > 0 && (
+              <Banner tone="info">
+                <div className="space-y-1 text-xs leading-5">
+                  <p className="font-semibold text-rp-text">
+                    {trf('Chiến thuật phân bổ thời gian: trung bình khoảng {0} giây/câu ({1} câu trong {2} phút).', {
+                      0: Math.max(20, Math.round((status.timeLimitMinutes * 60) / status.plannedQuestionCount)),
+                      1: status.plannedQuestionCount,
+                      2: status.timeLimitMinutes,
+                    })}
+                  </p>
+                  <p className="text-rp-text-2">
+                    {tr('Ưu tiên hoàn thành chắc chắn các câu nền tảng trước, tránh dừng quá lâu ở một câu khó để đảm bảo đủ thời gian cho phần Đọc hiểu và Nghe hiểu.')}
+                  </p>
+                </div>
+              </Banner>
+            )}
 
             <div className="flex flex-wrap gap-2">
               {status.availability === 'PendingSubmission' ? (

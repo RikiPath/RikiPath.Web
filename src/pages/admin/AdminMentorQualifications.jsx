@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, GraduationCap, Plus, ShieldOff, X } from 'lucide-react';
+import { GraduationCap, Plus, ShieldOff, X } from 'lucide-react';
 import {
   Badge,
   Banner,
@@ -298,22 +298,13 @@ export default function AdminMentorQualifications({ fillHeight = false } = {}) {
           fillHeight={fillHeight}
           rowActions={(row) => (
             <AdminRowActions>
-              {row.verificationStatus === 'Approved' ? (
-                <AdminIconAction
-                  icon={Plus}
-                  tone="brand"
-                  tooltip="Cấp quyền giảng dạy JLPT"
-                  disabled={levels.length === 0 || (row.activeQualifications?.length || 0) >= levels.length}
-                  onClick={() => openGrantModal(row)}
-                />
-              ) : (
-                <AdminIconAction
-                  icon={BadgeCheck}
-                  tone="warning"
-                  tooltip="Mở xét duyệt hồ sơ Giáo viên"
-                  onClick={() => window.location.assign(`/admin/mentor-verifications/?mentorId=${row.mentorId}`)}
-                />
-              )}
+              <AdminIconAction
+                icon={Plus}
+                tone="brand"
+                tooltip="Cấp quyền giảng dạy JLPT"
+                disabled={levels.length === 0 || (row.activeQualifications?.length || 0) >= levels.length}
+                onClick={() => openGrantModal(row)}
+              />
             </AdminRowActions>
           )}
         />

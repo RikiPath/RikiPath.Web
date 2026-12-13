@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { LearnerShell } from '@/layouts';
-import { PageContainer } from '@/components/ui';
+import { PageContainer, notify } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import KanjiLesson from '@/features/kanji/components/KanjiLesson.jsx';
 import KanaLibraryView from '@/features/kanji/components/KanaLibraryView.jsx';
 import KanaDetailView from '@/features/kanji/components/KanaDetailView.jsx';
 import CharacterPracticeModal from '@/features/kanji/components/CharacterPracticeModal.jsx';
+import KanjiReadingAssessmentModal from '@/features/kanji/components/KanjiReadingAssessmentModal.jsx';
 import HandwritingSearchModal from '@/features/kanji/components/HandwritingSearchModal.jsx';
 import { getAllKanaVariants, getGojuonRows, getKanaMeta } from '@/features/kanji/components/kanaFamilies.js';
 import { useKanjiLibrary } from '@/features/kanji/hooks/useKanjiLibrary.js';
 import { useKanaWritingPractice } from '@/features/kanji/hooks/useKanaWritingPractice.js';
 import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
+import { submitKanjiWritingResult } from '@/features/kanji/api/kanjiWritingApi.js';
 
 function getScriptFromParams(searchParams) {
   const raw = searchParams.get('type');
@@ -65,6 +67,7 @@ export default function KanjiWritingPracticePage() {
   const [handwritingScope, setHandwritingScope] = useState(script);
 
   const [practiceModal, setPracticeModal] = useState({ open: false, script: null, mode: 'guide' });
+  const [readingAssessment, setReadingAssessment] = useState({ open: false, items: [] });
 
   const kanaType = script === 'katakana' ? 'Katakana' : script === 'hiragana' ? 'Hiragana' : null;
   const kana = useKanaWritingPractice(kanaType);
@@ -235,6 +238,16 @@ export default function KanjiWritingPracticePage() {
     selectCharacter(nextChar, { replace: true });
   };
 
+  const handleKanjiWritingComplete = async (result) => {
+    if (practiceScript !== 'kanji' || !Number.isInteger(result?.kanjiId) || result.kanjiId <= 0) return;
+    try {
+      await submitKanjiWritingResult(result);
+      notify.success(tr('Đã lưu kết quả luyện viết Kanji vào hồ sơ năng lực.'));
+    } catch (error) {
+      notify.apiError(error, tr('Chưa lưu được kết quả luyện viết Kanji.'), { key: 'kanji-writing-assessment' });
+    }
+  };
+
   return (
     <LearnerShell breadcrumb={tr('Riki - Viết')}>
       <PageContainer width="default" density="comfortable" className="pb-16 text-rp-text">
@@ -313,6 +326,7 @@ export default function KanjiWritingPracticePage() {
             onClearSelection={clearCharacterSelection}
             onOpenHandwritingSearch={handleOpenHandwritingModal}
             onOpenPractice={(_item, mode) => openPracticeModal('kanji', mode)}
+            onOpenReadingAssessment={(items) => setReadingAssessment({ open: true, items })}
           />
         )}
       </PageContainer>
@@ -337,6 +351,13 @@ export default function KanjiWritingPracticePage() {
         hasNext={practiceHasNext}
         onPrev={() => handlePracticeStep(-1)}
         onNext={() => handlePracticeStep(1)}
+        onPracticeComplete={handleKanjiWritingComplete}
+      />
+
+      <KanjiReadingAssessmentModal
+        open={readingAssessment.open}
+        items={readingAssessment.items}
+        onClose={() => setReadingAssessment((current) => ({ ...current, open: false }))}
       />
     </LearnerShell>
   );

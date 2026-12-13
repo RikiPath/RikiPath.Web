@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ClipboardCheck } from 'lucide-react';
 import { Banner, Button, Card, ContextualErrorState, EmptyState, SakuraLoader } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import { getStudyStreak } from '@/features/progress/api/analyticsApi.js';
+import { diagnoseLearningRhythm } from '@/utils/diagnostics/roadmapInsightEngine.js';
 import { RoadmapSetupState } from '@/features/learning-path/components/RoadmapSetupState.jsx';
 import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import { useJourneyRoadmap } from '@/features/learning-journey/useJourneyRoadmap.js';
@@ -13,6 +17,7 @@ import {
   toJourneyStageView,
 } from '@/features/learning-journey/journeyModel.js';
 import { stageDetailPath } from '@/features/learning-journey/lessonNavigation.js';
+import { cleanLessonTitle, sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
 import RoadmapStageTree from '@/features/learning-path/components/RoadmapStageTree.jsx';
 import NextLearningCard from '@/features/learning-journey/components/NextLearningCard.jsx';
 import RoadmapProgressCard from '@/features/learning-journey/components/RoadmapProgressCard.jsx';
@@ -24,9 +29,17 @@ import { RoadmapOverviewLayout } from '@/features/learning-journey/components/St
  */
 export default function StandardAssessmentRoadmap() {
   const { tr, trf } = useLocale();
+  const [nowMs] = useState(() => Date.now());
   const roadmapAccess = useLearningPathAccess();
   const journey = useJourneyRoadmap({ enabled: !roadmapAccess.isPending && roadmapAccess.standardRoadmapEligible });
   const { roadmapQuery, roadmap, overview, subscriptionQuery, requiresPlan, errorCode, isPreview } = journey;
+  const streakQuery = useQuery({
+    queryKey: ['learner', 'study-streak'],
+    queryFn: getStudyStreak,
+    enabled: Boolean(!isPreview && journey.enabled && roadmap),
+    staleTime: 60_000,
+    retry: false,
+  });
 
   if (isPreview) {
     return (
@@ -87,6 +100,31 @@ export default function StandardAssessmentRoadmap() {
   const levelPath = roadmap.currentStudyLevelName && roadmap.currentStudyLevelName !== roadmap.targetJlptLevelName
     ? `${roadmap.currentStudyLevelName} → ${roadmap.targetJlptLevelName}`
     : roadmap.targetJlptLevelName;
+  const recentSkills = [];
+  for (const s of stages || []) {
+    for (const l of s.lessons || []) {
+      if (l.isCompleted) recentSkills.push(l.skillName || l.title || '');
+    }
+  }
+  const lastActMs = streakQuery.data?.lastActivityDate ? Date.parse(streakQuery.data.lastActivityDate) : NaN;
+  const daysSinceLastActivity = Number.isFinite(lastActMs)
+    ? Math.max(0, Math.floor((nowMs - lastActMs) / 86400000))
+    : null;
+  const rhythm = diagnoseLearningRhythm(
+    {
+      completedCount: completedLessons,
+      streakDays: streakQuery.data?.currentStreakDays ?? 0,
+      daysSinceLastActivity,
+      stageIndex: (stepStageIndex >= 0 ? stepStageIndex : Math.max(0, focusIndex)) + 1,
+      totalStages: stages.length || 3,
+      stageCompletedCount: focusProgress?.completed ?? 0,
+      stageTotalCount: focusProgress?.total ?? 0,
+      remainingLessonsInStage: Math.max(1, (focusProgress?.total ?? 0) - (focusProgress?.completed ?? 0)),
+      recentSkillCodes: recentSkills.slice(-5),
+      nextSkillCode: nextStep?.skillName,
+    },
+    { tr, trf },
+  );
 
   return (
     <div id="self-study-roadmap-title" className="scroll-mt-6 space-y-4" data-roadmap-type="standard">
@@ -174,14 +212,19 @@ export default function StandardAssessmentRoadmap() {
           <NextLearningCard
             step={nextStep ? {
               kind: nextStep.kind,
-              title: nextStep.title,
+              title: cleanLessonTitle(nextStep.title, roadmap.targetJlptLevelName),
               meta: [
                 stepStageIndex >= 0 ? trf('Chặng {0}', { 0: stepStageIndex + 1 }) : null,
                 nextStep.skillName ? tr(skillNameLabel(nextStep.skillName)) : null,
                 nextStep.minutes > 0 ? trf('{0} phút', { 0: nextStep.minutes }) : null,
                 nextStep.questionCount > 0 ? trf('{0} câu hỏi', { 0: nextStep.questionCount }) : null,
               ],
-              reason: roadmap.nextRecommendationReason ? tr(roadmap.nextRecommendationReason) : null,
+              rhythmBadge: { label: rhythm.badgeLabel, tone: rhythm.tone },
+              reason: (() => {
+                const rawReason = sanitizeLearnerCopy(roadmap.nextRecommendationReason);
+                const clean = rawReason && !/deterministic|test-only/i.test(rawReason) ? tr(rawReason) : null;
+                return clean || rhythm.message;
+              })(),
             } : null}
             emptyMessage={tr('Bạn đã hoàn thành các bài đang mở. Hãy xem lại chặng hoặc ôn tập để củng cố kiến thức.')}
             progress={focusProgress && focusProgress.total > 0 ? {

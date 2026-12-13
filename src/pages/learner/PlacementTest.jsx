@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CheckCircle2, ClipboardCheck, Compass, PlayCircle, Target } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, PlayCircle, Target } from 'lucide-react';
 import { getSession } from '@/app/auth/session.js';
 import { LearnerShell } from '@/layouts';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
@@ -31,7 +31,6 @@ import {
   ErrorState,
   PageContainer,
   SakuraLoader,
-  cx,
   notify,
 } from '@/components/ui';
 
@@ -47,8 +46,6 @@ export default function PlacementTest() {
   const queryClient = useQueryClient();
   const { tr, trf } = useLocale();
   const roadmapAccess = useLearningPathAccess();
-  // 'COMPREHENSIVE' | 'TARGETED' — default null lets target goal pre-select TARGETED or untargeted COMPREHENSIVE
-  const [selectedMode, setSelectedMode] = useState(null);
   const [selectedLevelId, setSelectedLevelId] = useState(null);
   const [error, setError] = useState('');
 
@@ -65,16 +62,13 @@ export default function PlacementTest() {
 
   const hasGoal = roadmapAccess.hasConfirmedGoal;
   const goalLevelId = roadmapAccess.profile?.targetJlptLevelId ?? null;
-  const effectiveMode = selectedMode ?? (selectedLevelId || goalLevelId ? 'TARGETED' : 'COMPREHENSIVE');
-  const effectiveLevelId = effectiveMode === 'TARGETED'
-    ? (selectedLevelId ?? goalLevelId ?? levels.find((l) => (l.code || l.name || '').toUpperCase() === 'N5')?.id ?? levels[0]?.id ?? 1)
-    : null;
+  const effectiveLevelId = selectedLevelId ?? goalLevelId ?? levels[0]?.id ?? 1;
 
   const uid = getSession()?.userId ?? 'anon';
   const statusQuery = useQuery({
-    queryKey: ['placement-status', uid, effectiveMode, effectiveLevelId ?? 'comp'],
+    queryKey: ['placement-status', uid, effectiveLevelId],
     queryFn: () => getPlacementStatus({
-      assessmentMode: effectiveMode,
+      assessmentMode: 'TARGETED',
       assessmentLevelId: effectiveLevelId,
     }),
   });
@@ -92,16 +86,11 @@ export default function PlacementTest() {
     (status.cannotStartReason === 'PLACEMENT_ATTEMPT_LIMIT_REACHED' || allowance?.remaining === 0),
   );
 
-  const isRetakeForScope = Boolean(
-    status?.hasCompletedPlacementTest &&
-    (effectiveMode === 'COMPREHENSIVE'
-      ? status?.latestAssessmentIsComprehensive
-      : status?.latestAssessmentLevelId === effectiveLevelId),
-  );
+  const isRetakeForScope = Boolean(status?.completedAttempts?.length);
 
   const start = useMutation({
     mutationFn: async () => startPlacementAttempt({
-      assessmentMode: effectiveMode,
+      assessmentMode: 'TARGETED',
       assessmentLevelId: effectiveLevelId,
       retakeTargetAssessment: isRetakeForScope,
     }),
@@ -154,7 +143,7 @@ export default function PlacementTest() {
           tone="sky"
           eyebrow={tr('Đánh giá năng lực')}
           title={tr('Biết mình đang ở đâu trước khi ôn')}
-          description={tr('Bạn có thể làm bài đánh giá năng lực bất kỳ lúc nào — không cần đặt mục tiêu JLPT trước. Hệ thống ước tính trình độ hiện tại và tự động giữ kết quả khi bạn chọn mục tiêu sau.')}
+          description={tr('Chọn cấp độ JLPT để làm bài đánh giá năng lực với câu hỏi đúng cấp độ đó.')}
           badges={
             hasGoal && roadmapAccess.profile?.targetJlptLevelName ? (
               <Badge tone="brand" size="sm" icon={Target}>
@@ -256,7 +245,7 @@ export default function PlacementTest() {
 
           {quotaExhausted && (
             <Banner tone="warning" title={tr('Chưa thể làm thêm lượt đánh giá ở phạm vi này')}>
-              {trf('Bạn đã sử dụng hết {0}/{1} lượt đánh giá cho phạm vi đang chọn. Bạn vẫn có thể xem lại kết quả hoặc chọn phạm vi/cấp độ đánh giá khác nếu còn lượt.', {
+              {trf('Bạn đã sử dụng hết {0}/{1} lượt đánh giá ở cấp độ đang chọn. Bạn có thể xem lại kết quả hoặc chọn cấp độ khác nếu còn lượt.', {
                 0: allowance?.started ?? 0,
                 1: allowance?.limit ?? 2,
               })}
@@ -265,8 +254,8 @@ export default function PlacementTest() {
 
           <Card>
             <CardHeader
-              title={tr('Chọn phương thức và cấp độ đánh giá')}
-              description={tr('Chưa rõ trình độ hiện tại? Hãy chọn Đánh giá tổng hợp (N5–N3). Nếu muốn kiểm tra sâu một cấp cụ thể, chọn cấp độ N5–N2 bên dưới.')}
+              title={tr('Chọn cấp độ đánh giá')}
+              description={tr('Bài đánh giá chỉ dùng câu hỏi của cấp độ bạn chọn.')}
               action={
                 allowance && quotaInitialized && (
                   <Badge tone={allowance.remaining > 0 ? 'brand' : 'warning'} size="sm" icon={false}>
@@ -276,82 +265,31 @@ export default function PlacementTest() {
               }
             />
 
-            <div className="mb-4 grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setSelectedMode('COMPREHENSIVE');
-                  setError('');
-                }}
-                className={cx(
-                  'rp-focus flex items-start gap-3 rounded-rp-card border p-3.5 text-left transition-colors',
-                  effectiveMode === 'COMPREHENSIVE'
-                    ? 'border-rp-brand bg-rp-brand-tint/30 ring-2 ring-rp-brand/20'
-                    : 'border-rp-line bg-white hover:border-rp-brand-border',
-                )}
-              >
-                <Compass className="mt-0.5 h-5 w-5 shrink-0 text-rp-brand-strong" />
-                <div>
-                  <p className="text-sm font-bold text-rp-navy">{tr('Đánh giá tổng hợp (N5–N3)')}</p>
-                  <p className="mt-1 text-xs leading-5 text-rp-text-2">
-                    {tr('Phù hợp khi bạn chưa rõ trình độ hoặc chưa đặt mục tiêu JLPT. Hệ thống ước tính trình độ nền tảng hiện tại.')}
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setSelectedMode('TARGETED');
-                  setError('');
-                }}
-                className={cx(
-                  'rp-focus flex items-start gap-3 rounded-rp-card border p-3.5 text-left transition-colors',
-                  effectiveMode === 'TARGETED'
-                    ? 'border-rp-brand bg-rp-brand-tint/30 ring-2 ring-rp-brand/20'
-                    : 'border-rp-line bg-white hover:border-rp-brand-border',
-                )}
-              >
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-rp-brand-strong" />
-                <div>
-                  <p className="text-sm font-bold text-rp-navy">{tr('Đánh giá theo cấp độ JLPT')}</p>
-                  <p className="mt-1 text-xs leading-5 text-rp-text-2">
-                    {tr('Kiểm tra 4 kỹ năng ở cấp độ N5–N2 bạn chọn (không tự động thay đổi mục tiêu JLPT của bạn).')}
-                  </p>
-                </div>
-              </button>
+            <div role="radiogroup" aria-label={tr('Cấp độ đề')} style={{ '--rp-grid-min': '9.5rem' }} className="rp-fluid-grid-fill">
+              {levels.map((level) => {
+                const code = (level.code || level.name || '').trim().toUpperCase();
+                const active = effectiveLevelId === level.id;
+                return (
+                  <button
+                    key={level.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={busy}
+                    onClick={() => {
+                      setSelectedLevelId(level.id);
+                      setError('');
+                    }}
+                    className={`rp-focus overflow-hidden rounded-rp-card border text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      active ? 'border-rp-brand ring-2 ring-rp-brand/20 bg-rp-brand-tint/20' : 'border-rp-line hover:border-rp-brand-border'
+                    }`}
+                  >
+                    <JlptThumb level={code} className="block h-16 w-full" />
+                    <span className="block px-3 py-2 text-sm font-bold text-rp-text">{formatJlptLevel(code)}</span>
+                  </button>
+                );
+              })}
             </div>
-
-            {effectiveMode === 'TARGETED' && (
-              <div role="radiogroup" aria-label={tr('Cấp độ đề')} style={{ '--rp-grid-min': '9.5rem' }} className="rp-fluid-grid-fill">
-                {levels.map((level) => {
-                  const code = (level.code || level.name || '').trim().toUpperCase();
-                  const active = effectiveLevelId === level.id;
-                  return (
-                    <button
-                      key={level.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={busy}
-                      onClick={() => {
-                        setSelectedMode('TARGETED');
-                        setSelectedLevelId(level.id);
-                        setError('');
-                      }}
-                      className={`rp-focus overflow-hidden rounded-rp-card border text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                        active ? 'border-rp-brand ring-2 ring-rp-brand/20 bg-rp-brand-tint/20' : 'border-rp-line hover:border-rp-brand-border'
-                      }`}
-                    >
-                      <JlptThumb level={code} className="block h-16 w-full" />
-                      <span className="block px-3 py-2 text-sm font-bold text-rp-text">{formatJlptLevel(code)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             {error && <Banner tone="danger" className="mt-4">{error}</Banner>}
 
@@ -365,7 +303,7 @@ export default function PlacementTest() {
                   variant="primary"
                   icon={ClipboardCheck}
                   loading={start.isPending}
-                  disabled={busy || statusQuery.isPending || quotaExhausted || Boolean(pendingSubmissionId)}
+                  disabled={busy || !hasGoal || statusQuery.isPending || quotaExhausted || Boolean(pendingSubmissionId)}
                   onClick={() => {
                     setError('');
                     start.mutate();

@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, X, XCircle } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import {
   Badge,
+  Banner,
   Button,
   ContextualEmptyState,
   CustomSelect,
   DataRefreshBoundary,
-  Field,
-  Modal,
-  Textarea,
   Tooltip,
   confirmAction,
   notify,
@@ -23,7 +21,6 @@ import {
 } from '@/features/admin/components/AdminPrimitives.jsx';
 import {
   acceptCohortMentorInvitation,
-  declineCohortMentorInvitation,
   getCohortMentorInvitations,
 } from '@/features/cohorts/api/cohortApi.js';
 import { NOTIFICATION_EVENT } from '@/features/notifications/hooks/useNotification.js';
@@ -54,9 +51,6 @@ export default function MentorCohortInvitationsWorkspace() {
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const [detailTarget, setDetailTarget] = useState(null);
-  const [declineTarget, setDeclineTarget] = useState(null);
-  const [declineReason, setDeclineReason] = useState('');
-  const [declineTouched, setDeclineTouched] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -220,6 +214,7 @@ export default function MentorCohortInvitationsWorkspace() {
   }, [rows, search, statusFilter]);
 
   const hasAnyRows = rows.length > 0;
+  const hasPendingInvitations = rows.some((row) => row.isPending);
   const hasFilters = search.trim() !== '' || statusFilter !== 'ALL';
   const resetFilters = () => {
     setSearch('');
@@ -263,45 +258,6 @@ export default function MentorCohortInvitationsWorkspace() {
       setActionBusy(false);
     }
   }, [actionBusy, closeDetailModal, fetchList, invalidateOperationalCaches, tr, trf]);
-
-  const openDeclineModal = useCallback((invitation) => {
-    if (!invitation || actionBusy) return;
-    setDeclineTarget(invitation);
-    setDeclineReason('');
-    setDeclineTouched(false);
-  }, [actionBusy]);
-
-  const trimmedDeclineReason = declineReason.trim();
-  const declineReasonValid = trimmedDeclineReason.length >= 3 && trimmedDeclineReason.length <= 1000;
-  const declineReasonError = declineTouched && !declineReasonValid
-    ? tr('Nhập lý do từ chối từ 3 đến 1000 ký tự.')
-    : '';
-
-  const submitDecline = async (e) => {
-    e?.preventDefault();
-    if (!declineTarget || actionBusy) return;
-    setDeclineTouched(true);
-    if (!declineReasonValid) return;
-
-    setActionBusy(true);
-    try {
-      await declineCohortMentorInvitation(declineTarget.id, trimmedDeclineReason);
-      notify.success(tr('Đã từ chối lời mời dạy lớp.'));
-      setDeclineTarget(null);
-      setDeclineReason('');
-      closeDetailModal();
-      await fetchList({ initial: false });
-      await invalidateOperationalCaches();
-    } catch (error) {
-      notify.apiError(error, tr('Chưa từ chối được lời mời'));
-      if (error?.status === 409) {
-        await fetchList({ initial: false });
-        await invalidateOperationalCaches();
-      }
-    } finally {
-      setActionBusy(false);
-    }
-  };
 
   const columns = useMemo(() => [
     {
@@ -428,6 +384,11 @@ export default function MentorCohortInvitationsWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {hasPendingInvitations && (
+        <Banner tone="info">
+          {tr('Lời mời dạy lớp do Quản trị viên phân công. Nếu lịch có vướng mắc, hãy liên hệ Quản trị viên để điều phối.')}
+        </Banner>
+      )}
       <AdminToolbar
         ariaLabel="Bộ lọc lời mời dạy lớp"
         search={hasAnyRows ? {
@@ -526,15 +487,6 @@ export default function MentorCohortInvitationsWorkspace() {
                       disabled: actionBusy || !row.canAccept,
                       onClick: () => handleAccept(row),
                     },
-                    {
-                      key: 'decline',
-                      icon: XCircle,
-                      tone: 'danger',
-                      tooltip: 'Từ chối',
-                      hidden: !row.isPending,
-                      disabled: actionBusy,
-                      onClick: () => openDeclineModal(row),
-                    },
                   ]}
                 />
               )}
@@ -549,69 +501,7 @@ export default function MentorCohortInvitationsWorkspace() {
         invitation={syncedDetailTarget}
         busy={actionBusy}
         onAccept={handleAccept}
-        onDecline={(inv) => openDeclineModal(inv)}
       />
-
-      <Modal
-        variant="form"
-        size="md"
-        open={Boolean(declineTarget)}
-        onClose={() => !actionBusy && setDeclineTarget(null)}
-        dismissible={!actionBusy}
-        title={tr('Từ chối lời mời dạy lớp')}
-        description={declineTarget ? trf('{0} ({1})', { 0: declineTarget.cohortName, 1: declineTarget.level }) : undefined}
-        footer={(
-          <>
-            <Button variant="ghost" disabled={actionBusy} onClick={() => setDeclineTarget(null)}>
-              {tr('Hủy')}
-            </Button>
-            <Button
-              variant="danger"
-              icon={XCircle}
-              loading={actionBusy}
-              disabled={actionBusy || !declineReasonValid}
-              onClick={submitDecline}
-            >
-              {tr('Xác nhận từ chối')}
-            </Button>
-          </>
-        )}
-      >
-        <form onSubmit={submitDecline} className="space-y-3.5">
-          {declineTarget && (
-            <div className="rounded-rp-input border border-rp-line bg-rp-bg-2/75 px-3.5 py-2.5 text-xs text-rp-text-2">
-              <span className="font-semibold text-rp-text">{tr('Lịch dự kiến')}:</span>{' '}
-              {declineTarget.scheduleSummary?.weekdaysText} ·{' '}
-              <span className="tabular-nums">{declineTarget.scheduleSummary?.timeRange}</span>
-              {' · '}
-              {tr('Bắt đầu')}{' '}
-              <span className="tabular-nums">
-                {declineTarget.scheduleSummary?.firstStartUtc
-                  ? formatDateTime24(declineTarget.scheduleSummary.firstStartUtc)
-                  : '—'}
-              </span>
-            </div>
-          )}
-
-          <Field
-            label={tr('Lý do từ chối')}
-            required
-            hint={tr('Nêu rõ lý do để Quản trị viên điều phối Giáo viên khác hoặc sắp xếp lại lịch phù hợp.')}
-            counter={`${trimmedDeclineReason.length} / 1000`}
-            error={declineReasonError}
-          >
-            <Textarea
-              rows={3}
-              maxLength={1000}
-              disabled={actionBusy}
-              value={declineReason}
-              placeholder={tr('Nhập lý do từ chối lời mời dạy lớp (tối thiểu 3 ký tự)…')}
-              onBlur={() => setDeclineTouched(true)}
-              onChange={(event) => setDeclineReason(event.target.value)}
-            />
-          </Field>
-        </form>
-      </Modal>
     </div>
   );
 }

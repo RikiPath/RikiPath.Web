@@ -228,14 +228,14 @@ export default function MentorProfile({ embedded = false } = {}) {
           />
           <Banner
             tone="info"
-            title="Chuyển đến duyệt hồ sơ Giáo viên"
+            title="Hồ sơ Giáo viên"
             actions={(
-              <Button as={Link} to="/admin/mentor-verifications/" variant="primary" size="sm">
-                {tr('Mở Duyệt hồ sơ Giáo viên')}
+              <Button as={Link} to="/admin/mentors/" variant="primary" size="sm">
+                {tr('Hồ sơ Giáo viên')}
               </Button>
             )}
           >
-            {tr('Quản trị viên xem xét và phê duyệt chứng chỉ của Giáo viên tại mục Duyệt hồ sơ xác minh.')}
+            {tr('Quản trị viên xem danh sách và hồ sơ Giáo viên tại mục Hồ sơ Giáo viên.')}
           </Banner>
         </PageContainer>
       </AdminShell>

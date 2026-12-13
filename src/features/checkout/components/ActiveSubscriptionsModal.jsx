@@ -21,6 +21,7 @@ import { useLocale } from '@/locales/locale.js';
 import {
   computeRemainingDays,
   featureDisplayName,
+  planBenefitFeatures,
   formatPlanDate,
   isAiPackKind,
   isUnlimitedSubscription,
@@ -32,11 +33,11 @@ import { PLAN_KIND_ICONS } from '../planIcons.js';
 
 function resolveOrderFeatures(order, catalogByPlanId, access) {
   if (Array.isArray(order?.grantedFeatures) && order.grantedFeatures.length > 0) {
-    return order.grantedFeatures.map((f) => featureDisplayName(f)).filter(Boolean);
+    return planBenefitFeatures(order.grantedFeatures).map((f) => featureDisplayName(f));
   }
   const matchedPlan = catalogByPlanId.get(order?.planId);
   if (Array.isArray(matchedPlan?.features) && matchedPlan.features.length > 0) {
-    return matchedPlan.features.map((f) => featureDisplayName(f)).filter(Boolean);
+    return planBenefitFeatures(matchedPlan.features).map((f) => featureDisplayName(f));
   }
   if (Array.isArray(access?.features)) {
     return access.features
