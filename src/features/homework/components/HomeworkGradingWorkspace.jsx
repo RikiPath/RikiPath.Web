@@ -22,6 +22,7 @@ import {
   Field,
   Input,
   OverlayCardHeader,
+  SegmentedControl,
   Textarea,
   UserAvatar,
   confirmAction,
@@ -45,12 +46,20 @@ import {
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 import { useLocale } from '@/locales/locale.js';
 
+const GRADING_MODES = [
+  { value: 'scored', label: 'Chấm điểm' },
+  { value: 'feedbackOnly', label: 'Không chấm điểm' },
+];
+
 const initialDraftOf = (item) => ({
+  includeScore: item?.publishedGrade ? item.publishedGrade.score != null : true,
   score: item?.publishedGrade?.score != null ? String(scoreTo10(item.publishedGrade.score)) : '',
   feedback: item?.publishedGrade?.feedback ?? '',
 });
 
-const sameDraft = (a, b) => String(a?.score ?? '') === String(b?.score ?? '') && String(a?.feedback ?? '') === String(b?.feedback ?? '');
+const sameDraft = (a, b) => Boolean(a?.includeScore ?? true) === Boolean(b?.includeScore ?? true)
+  && String(a?.score ?? '') === String(b?.score ?? '')
+  && String(a?.feedback ?? '') === String(b?.feedback ?? '');
 
 /** Feedback text built from an AI suggestion: general comment + the detected errors with fixes. */
 function feedbackFromSuggestion(suggestion, tr) {
@@ -163,9 +172,10 @@ export default function HomeworkGradingWorkspace({
     if (!item || aiLoadingKey) return;
     const targetKey = aiKey;
     const targetId = item.id;
+    const includeScore = draft.includeScore !== false;
     setAiLoadingKey(targetKey);
     onRun(async () => {
-      const result = await generateHomeworkAiDraft(targetId, { jlptLevel });
+      const result = await generateHomeworkAiDraft(targetId, { jlptLevel, includeScore });
       setAiResults((cur) => ({ ...cur, [targetKey]: result }));
       return result;
     }, aiDraftNotice)
@@ -177,18 +187,21 @@ export default function HomeworkGradingWorkspace({
 
   const applySuggestion = async () => {
     if (!ai?.available) return;
-    const hasInput = String(draft.score ?? '').trim() !== '' || String(draft.feedback ?? '').trim() !== '';
+    const includeScore = draft.includeScore !== false;
+    const hasInput = (includeScore && String(draft.score ?? '').trim() !== '') || String(draft.feedback ?? '').trim() !== '';
     if (hasInput) {
       const ok = await confirmAction({
         title: 'Thay nội dung đang nhập bằng gợi ý AI?',
-        description: 'Điểm và nhận xét hiện tại sẽ được thay bằng gợi ý. Bạn vẫn có thể chỉnh sửa trước khi công bố.',
+        description: includeScore
+          ? 'Điểm và nhận xét hiện tại sẽ được thay bằng gợi ý. Bạn vẫn có thể chỉnh sửa trước khi công bố.'
+          : 'Nhận xét hiện tại sẽ được thay bằng gợi ý. Bạn vẫn có thể chỉnh sửa trước khi công bố.',
         confirmLabel: 'Áp dụng gợi ý',
         tone: 'warning',
       });
       if (!ok) return;
     }
     setDraft({
-      score: ai.score != null ? String(scoreTo10(ai.score)) : draft.score,
+      score: includeScore && ai.score != null ? String(scoreTo10(ai.score)) : draft.score,
       feedback: feedbackFromSuggestion(ai, tr).slice(0, HOMEWORK_FEEDBACK_MAX),
     });
   };
@@ -202,7 +215,9 @@ export default function HomeworkGradingWorkspace({
     }
     const questionReviews = ai?.available && aiQuestionReviews.length > 0
       ? aiQuestionReviews : item.submission?.grade?.questionReviews;
-    const check = buildGradePayload(draft, { expectedRevision: reviewedRevision, questionReviews });
+    const corrections = ai?.available && Array.isArray(ai?.corrections) && ai.corrections.length > 0
+      ? ai.corrections : item.submission?.grade?.corrections;
+    const check = buildGradePayload(draft, { expectedRevision: reviewedRevision, questionReviews, corrections });
     if (check.error) {
       setError(check.error);
       return;
@@ -370,7 +385,11 @@ export default function HomeworkGradingWorkspace({
                       </Button>
                     )}
                   </div>
-                  <p className="m-0 text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(item.publishedGrade.score)}</p>
+                  {item.publishedGrade.score != null ? (
+                    <p className="m-0 text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(item.publishedGrade.score)}</p>
+                  ) : (
+                    <Badge tone="info" size="sm" icon={false}>{tr('Chỉ nhận xét (không chấm điểm)')}</Badge>
+                  )}
                   <p className="m-0 whitespace-pre-wrap text-[13px] leading-6 text-rp-text-2" lang="ja">{item.publishedGrade.feedback}</p>
                   <HomeworkQuestionReviews reviews={item.submission?.grade?.questionReviews} />
                   <p className="m-0 text-[11.5px] text-rp-text-muted">
@@ -394,6 +413,27 @@ export default function HomeworkGradingWorkspace({
                   </Button>
                 </div>
 
+                <div className="space-y-1.5">
+                  <p className="m-0 text-xs font-semibold text-rp-text-2">{tr('Hình thức đánh giá')}</p>
+                  <SegmentedControl
+                    label={tr('Hình thức đánh giá')}
+                    options={GRADING_MODES}
+                    value={draft.includeScore !== false ? 'scored' : 'feedbackOnly'}
+                    onChange={(mode) => {
+                      const nextIncludeScore = mode === 'scored';
+                      setDraft({ includeScore: nextIncludeScore });
+                      if (!nextIncludeScore && error) setError('');
+                    }}
+                    size="sm"
+                    fullWidth
+                  />
+                  <p className="m-0 text-[11.5px] leading-relaxed text-rp-text-muted">
+                    {draft.includeScore !== false
+                      ? tr('Gửi điểm số (0–10), đánh giá, nhận xét bài làm và giải thích các câu hỏi cho học viên.')
+                      : tr('Không chấm điểm số — vẫn gửi đầy đủ đánh giá, nhận xét bài làm và giải thích các câu hỏi cho học viên.')}
+                  </p>
+                </div>
+
                 <Collapsible open={Boolean(ai)}>
                   {ai && (
                     <div className="rp-overlay-inset space-y-2 p-3 text-xs text-rp-text-2" aria-live="polite">
@@ -404,23 +444,17 @@ export default function HomeworkGradingWorkspace({
                         </p>
                       ) : (
                         <>
-                          {aiQuestionReviews.length === 0 && (
-                            <>
-                              <p className="m-0 font-semibold text-rp-text">
-                                {ai.score != null
-                                  ? trf('Điểm tham khảo: {0}/10', { 0: scoreTo10(ai.score) })
-                                  : tr('AI chưa đủ căn cứ để đề xuất điểm.')}
-                              </p>
-                              <p className="m-0 whitespace-pre-wrap leading-relaxed">{ai.feedback}</p>
-                            </>
+                          <p className="m-0 font-semibold text-rp-text">
+                            {draft.includeScore === false
+                              ? tr('Chế độ không chấm điểm — AI tạo đánh giá, nhận xét và giải thích câu hỏi.')
+                              : ai.score != null
+                                ? trf('Điểm tham khảo: {0}/10', { 0: scoreTo10(ai.score) })
+                                : tr('AI chưa đủ căn cứ để đề xuất điểm.')}
+                          </p>
+                          {ai.feedback && (
+                            <p className="m-0 whitespace-pre-wrap leading-relaxed">{ai.feedback}</p>
                           )}
-                          <HomeworkQuestionReviews reviews={aiQuestionReviews} />
-                          {aiQuestionReviews.length > 0 && (
-                            <p className="m-0 text-xs leading-relaxed text-rp-text-muted">
-                              {tr('Lời giải sẽ được gửi cho học viên khi Giáo viên công bố kết quả. Giáo viên tự nhập điểm và nhận xét.')}
-                            </p>
-                          )}
-                          {aiQuestionReviews.length === 0 && Array.isArray(ai.corrections) && ai.corrections.length > 0 && (
+                          {Array.isArray(ai.corrections) && ai.corrections.length > 0 && (
                             <ul className="m-0 space-y-1.5 pl-4">
                               {ai.corrections.map((c, i) => (
                                 <li key={i}>
@@ -432,12 +466,20 @@ export default function HomeworkGradingWorkspace({
                               ))}
                             </ul>
                           )}
+                          <HomeworkQuestionReviews reviews={aiQuestionReviews} />
+                          {aiQuestionReviews.length > 0 && (
+                            <p className="m-0 text-xs leading-relaxed text-rp-text-muted">
+                              {draft.includeScore !== false
+                                ? tr('Lời giải từng câu sẽ được gửi cho học viên khi Giáo viên công bố điểm và nhận xét.')
+                                : tr('Lời giải từng câu sẽ được gửi cho học viên khi Giáo viên công bố nhận xét.')}
+                            </p>
+                          )}
                           {Array.isArray(ai.warnings) && ai.warnings.length > 0 && (
                             <ul className="m-0 space-y-1 border-t border-[var(--rp-drawer-inset-border)] pl-4 pt-2 text-rp-warning">
                               {ai.warnings.map((w, i) => <li key={i}>{w}</li>)}
                             </ul>
                           )}
-                          {aiQuestionReviews.length === 0 && (
+                          {(ai.feedback || (draft.includeScore !== false && ai.score != null)) && (
                             <Button variant="outline" size="sm" onClick={applySuggestion} disabled={busy}>
                               {tr('Áp dụng gợi ý')}
                             </Button>
@@ -449,22 +491,24 @@ export default function HomeworkGradingWorkspace({
                 </Collapsible>
 
                 {error && <Banner tone="danger">{tr(error)}</Banner>}
-                <Field label={trf('Điểm số (0–{0})', { 0: HOMEWORK_SCORE_MAX })} required>
-                  {({ id }) => (
-                    <Input
-                      id={id}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      max={HOMEWORK_SCORE_MAX}
-                      step="0.25"
-                      disabled={busy}
-                      value={draft.score}
-                      onChange={(e) => setDraft({ score: e.target.value })}
-                      placeholder={tr('Ví dụ: 8.5')}
-                    />
-                  )}
-                </Field>
+                {draft.includeScore !== false && (
+                  <Field label={trf('Điểm số (0–{0})', { 0: HOMEWORK_SCORE_MAX })} required>
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={HOMEWORK_SCORE_MAX}
+                        step="0.25"
+                        disabled={busy}
+                        value={draft.score}
+                        onChange={(e) => setDraft({ score: e.target.value })}
+                        placeholder={tr('Ví dụ: 8.5')}
+                      />
+                    )}
+                  </Field>
+                )}
                 <Field
                   label="Nhận xét của Giáo viên"
                   required

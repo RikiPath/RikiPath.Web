@@ -327,11 +327,15 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
                   {/* Graded: "Xem chi tiết" left, official score right. Other statuses: only their CTA on the right. */}
                   <div className={cx('flex min-h-[44px] items-center gap-3 border-t border-rp-line', dense ? 'pt-3' : 'pt-4', graded ? 'justify-between' : 'justify-end')}>
                     {ctaButton}
-                    {graded && score10 != null && (
-                      <span className="inline-flex items-baseline gap-1 tabular-nums">
-                        <span className={cx('font-bold leading-none text-rp-brand-strong', dense ? 'text-2xl' : 'text-[28px]')}>{Number(score10.toFixed(2))}</span>
-                        <span className="text-sm font-semibold text-rp-text-muted">{tr('/10 điểm')}</span>
-                      </span>
+                    {graded && (
+                      score10 != null ? (
+                        <span className="inline-flex items-baseline gap-1 tabular-nums">
+                          <span className={cx('font-bold leading-none text-rp-brand-strong', dense ? 'text-2xl' : 'text-[28px]')}>{Number(score10.toFixed(2))}</span>
+                          <span className="text-sm font-semibold text-rp-text-muted">{tr('/10 điểm')}</span>
+                        </span>
+                      ) : (
+                        <Badge tone="info" size="sm" icon={false}>{tr('Không chấm điểm')}</Badge>
+                      )
                     )}
                   </div>
                 </Card>
@@ -380,7 +384,11 @@ export default function LearnerHomeworkList({ items = [], showCohortName = false
               <OverlayCard className="rp-anim-fade space-y-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <OverlayCardHeader title="Kết quả" description={trf('Chấm lúc {0}', { 0: fmt(grade.publishedAtUtc) })} />
-                  <span className="text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(grade.score)}</span>
+                  {grade.score != null ? (
+                    <span className="text-2xl font-bold tabular-nums text-rp-text">{formatHomeworkScore(grade.score)}</span>
+                  ) : (
+                    <Badge tone="info" size="sm" icon={false}>{tr('Chỉ nhận xét (không chấm điểm)')}</Badge>
+                  )}
                 </div>
                 <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-6 text-rp-text-2" lang="ja">{grade.feedback}</p>
                 <HomeworkQuestionReviews reviews={activeItem.submission?.grade?.questionReviews} />

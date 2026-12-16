@@ -96,7 +96,6 @@ export default function CohortDetailModal({
   onOpenWorkspace,
   onOpenLearnerProfile,
   onOpenCompetencyProfile,
-  onCancelRecruiting,
   nowMs: nowMsProp,
 }) {
   const { tr, trf } = useLocale();
@@ -196,7 +195,6 @@ export default function CohortDetailModal({
         ? Math.round(((totalSessions * sessionMinutes) / 60) * 10) / 10
         : null);
   const confirmedCount = Number(cohort.confirmedEnrolledCount ?? cohort.enrolledCount ?? 0) || 0;
-  const pendingHoldCount = Number(cohort.pendingHoldCount || 0) || 0;
   const isPendingPayment = isDiscoveryMode && statusInfo?.actionKind === 'resume_payment';
   const paymentExpiresAt = cohort.myEnrollmentPaymentExpiresAtUtc || paymentCourse?.paymentExpiresAt;
   const checkoutUrl = typeof paymentCourse?.checkoutUrl === 'string'
@@ -322,7 +320,7 @@ export default function CohortDetailModal({
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <p className="m-0 text-xs text-rp-text-muted">
             {isPreEnrollmentClose
-              ? tr('Đang chờ chốt lớp')
+              ? tr('Đã ghi danh')
               : lifecycle.id === 'Cancelled'
                 ? tr('Lớp học đã ngừng tổ chức.')
                 : tr('Lớp học đã sẵn sàng để bạn theo dõi và học tập.')}
@@ -342,11 +340,6 @@ export default function CohortDetailModal({
     }
 
     // Mentor detail mode
-    const canCancelRecruiting = lifecycle.id === 'Recruiting'
-      && confirmedCount === 0
-      && pendingHoldCount === 0
-      && typeof onCancelRecruiting === 'function';
-
     return (
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-xs text-rp-text-muted">
@@ -355,11 +348,6 @@ export default function CohortDetailModal({
             : tr('Lớp đã chốt danh sách và mở không gian giảng dạy.')}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {canCancelRecruiting && (
-            <Button type="button" variant="danger" size="md" disabled={busy} onClick={() => onCancelRecruiting(cohort)}>
-              {tr('Hủy mở tuyển sinh')}
-            </Button>
-          )}
           <Button type="button" variant="secondary" size="md" disabled={busy} onClick={onClose}>
             {tr('Đóng')}
           </Button>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LearnerShell } from '@/layouts';
 import { PageContainer, notify } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
@@ -13,7 +14,7 @@ import { getAllKanaVariants, getGojuonRows, getKanaMeta } from '@/features/kanji
 import { useKanjiLibrary } from '@/features/kanji/hooks/useKanjiLibrary.js';
 import { useKanaWritingPractice } from '@/features/kanji/hooks/useKanaWritingPractice.js';
 import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
-import { submitKanjiWritingResult } from '@/features/kanji/api/kanjiWritingApi.js';
+import { getKanjiAssessmentSummary, submitKanjiWritingResult } from '@/features/kanji/api/kanjiWritingApi.js';
 
 function getScriptFromParams(searchParams) {
   const raw = searchParams.get('type');
@@ -46,6 +47,7 @@ function applySnapshotToParams(nextParams, script, snap) {
 
 export default function KanjiWritingPracticePage() {
   const { tr } = useLocale();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const script = getScriptFromParams(searchParams);
@@ -76,6 +78,19 @@ export default function KanjiWritingPracticePage() {
   const kanjiLibrary = useKanjiLibrary({
     enabled: !isKana || (handwritingOpen && handwritingScope === 'kanji'),
   });
+
+  const kanjiAssessmentQuery = useQuery({
+    queryKey: ['kanji-assessment-summary'],
+    queryFn: getKanjiAssessmentSummary,
+    enabled: !isKana && Boolean(kanjiLibrary.signedIn),
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+  const kanjiAssessmentSummary = kanjiAssessmentQuery.data || null;
+  const priorityKanjiIds = useMemo(
+    () => (kanjiAssessmentSummary?.items || []).filter((item) => item.needsPractice).map((item) => item.kanjiId),
+    [kanjiAssessmentSummary],
+  );
 
   // Persist latest script filter snapshot synchronously in ref.
   useEffect(() => {
@@ -242,6 +257,8 @@ export default function KanjiWritingPracticePage() {
     if (practiceScript !== 'kanji' || !Number.isInteger(result?.kanjiId) || result.kanjiId <= 0) return;
     try {
       await submitKanjiWritingResult(result);
+      void queryClient.invalidateQueries({ queryKey: ['kanji-assessment-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['adaptive-roadmap'] });
       notify.success(tr('Đã lưu kết quả luyện viết Kanji vào hồ sơ năng lực.'));
     } catch (error) {
       notify.apiError(error, tr('Chưa lưu được kết quả luyện viết Kanji.'), { key: 'kanji-writing-assessment' });
@@ -287,6 +304,7 @@ export default function KanjiWritingPracticePage() {
         ) : (
           <KanjiLesson
             library={kanjiLibrary}
+            assessmentSummary={kanjiAssessmentSummary}
             keyword={kanjiKeyword}
             levelFilter={kanjiLevel}
             page={kanjiPage}
@@ -357,6 +375,11 @@ export default function KanjiWritingPracticePage() {
       <KanjiReadingAssessmentModal
         open={readingAssessment.open}
         items={readingAssessment.items}
+        priorityKanjiIds={priorityKanjiIds}
+        onCompleted={() => {
+          void queryClient.invalidateQueries({ queryKey: ['kanji-assessment-summary'] });
+          void queryClient.invalidateQueries({ queryKey: ['adaptive-roadmap'] });
+        }}
         onClose={() => setReadingAssessment((current) => ({ ...current, open: false }))}
       />
     </LearnerShell>

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Bookmark,
+  Mic,
+  MicOff,
   PenLine,
   PlayCircle,
   Repeat,
@@ -25,6 +27,32 @@ import {
   notify,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+
+function normalizeJapaneseReading(value) {
+  return String(value || '')
+    .replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+    .replace(/[.\-ー・、,，;；/／\s()（）「」!?！？。]/g, '')
+    .trim();
+}
+
+function collectKanjiTargetReadings({ character, onYomi, kunYomi }) {
+  const rawList = [
+    ...String(onYomi || '').split(/[、,，;；/／\s]+/),
+    ...String(kunYomi || '').split(/[、,，;；/／\s]+/),
+  ]
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const targets = new Set();
+  if (character) targets.add(character.trim());
+  for (const raw of rawList) {
+    const full = normalizeJapaneseReading(raw);
+    if (full) targets.add(full);
+    // Also accept the stem before okurigana dot (e.g. た.べる -> たべる and た).
+    const stem = normalizeJapaneseReading(raw.split('.')[0]);
+    if (stem && stem.length >= 2) targets.add(stem);
+  }
+  return [...targets];
+}
 
 function speakOrPlayKanji({ audioUrl, character, kunYomi, onYomi }) {
   if (audioUrl && typeof Audio !== 'undefined') {
@@ -48,6 +76,7 @@ function speakOrPlayKanji({ audioUrl, character, kunYomi, onYomi }) {
  */
 export default function KanjiDetailStudio({
   item,
+  assessment = null,
   signedIn = false,
   onBack,
   onPrev,
@@ -57,17 +86,21 @@ export default function KanjiDetailStudio({
   positionLabel,
   onOpenPractice,
 }) {
-  const { tr } = useLocale();
+  const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [strokeCountFromData, setStrokeCountFromData] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedListId, setSelectedListId] = useState('');
+  const [listeningPronunciation, setListeningPronunciation] = useState(false);
+  const [pronunciationFeedback, setPronunciationFeedback] = useState(null);
+  const recognitionRef = useRef(null);
 
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
+    recognitionRef.current?.stop?.();
   }, [item?.character]);
 
   const detailQuery = useQuery({
@@ -162,6 +195,76 @@ export default function KanjiDetailStudio({
 
   const notebookLists = listsQuery.data || [];
 
+  const handleTogglePronunciationCheck = () => {
+    if (listeningPronunciation) {
+      recognitionRef.current?.stop?.();
+      setListeningPronunciation(false);
+      return;
+    }
+    const SpeechRec = typeof window !== 'undefined'
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+      : null;
+    if (!SpeechRec) {
+      setPronunciationFeedback({
+        tone: 'warning',
+        text: tr('Trình duyệt hiện chưa hỗ trợ nhận diện giọng nói tiếng Nhật. Bạn có thể bấm Nghe phát âm để luyện đọc theo.'),
+      });
+      return;
+    }
+    const recognition = new SpeechRec();
+    recognition.lang = 'ja-JP';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 5;
+    recognitionRef.current = recognition;
+    setPronunciationFeedback(null);
+    setListeningPronunciation(true);
+
+    recognition.onresult = (event) => {
+      const results = event?.results?.[0];
+      const transcripts = [];
+      if (results) {
+        for (let i = 0; i < results.length; i += 1) {
+          const text = String(results[i]?.transcript || '').trim();
+          if (text) transcripts.push(text);
+        }
+      }
+      const targets = collectKanjiTargetReadings(resolved);
+      const matched = transcripts.some((spoken) => {
+        const normalizedSpoken = normalizeJapaneseReading(spoken);
+        return normalizedSpoken && targets.some((target) => (
+          normalizedSpoken === target
+          || normalizedSpoken.includes(target)
+          || target.includes(normalizedSpoken)
+        ));
+      });
+      const heard = transcripts[0] || '';
+      setPronunciationFeedback(
+        matched
+          ? { tone: 'success', text: trf('Phát âm khớp ({0})!', { 0: heard }) }
+          : { tone: 'warning', text: trf('Hệ thống nghe được "{0}". Hãy nghe mẫu và thử đọc lại theo âm On/Kun.', { 0: heard || '—' }) },
+      );
+      setListeningPronunciation(false);
+    };
+
+    recognition.onerror = () => {
+      setPronunciationFeedback({
+        tone: 'warning',
+        text: tr('Chưa nghe rõ giọng đọc. Hãy kiểm tra quyền micro và thử đọc lại.'),
+      });
+      setListeningPronunciation(false);
+    };
+
+    recognition.onend = () => {
+      setListeningPronunciation(false);
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      setListeningPronunciation(false);
+    }
+  };
+
   return (
     <>
       <CharacterDetailCard
@@ -181,15 +284,36 @@ export default function KanjiDetailStudio({
                 {resolved.character}
               </span>
             </div>
-            <Button
-              type="button"
-              variant="soft"
-              size="sm"
-              icon={Volume2}
-              onClick={() => speakOrPlayKanji(resolved)}
-            >
-              {tr('Nghe phát âm')}
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                type="button"
+                variant="soft"
+                size="sm"
+                icon={Volume2}
+                onClick={() => speakOrPlayKanji(resolved)}
+              >
+                {tr('Nghe phát âm')}
+              </Button>
+              <Button
+                type="button"
+                variant={listeningPronunciation ? 'primary' : 'outline'}
+                size="sm"
+                icon={listeningPronunciation ? MicOff : Mic}
+                onClick={handleTogglePronunciationCheck}
+              >
+                {listeningPronunciation ? tr('Đang nghe…') : tr('Luyện phát âm')}
+              </Button>
+            </div>
+            {pronunciationFeedback && (
+              <p
+                role="status"
+                className={`text-center text-xs font-medium ${
+                  pronunciationFeedback.tone === 'success' ? 'text-rp-success' : 'text-rp-warning'
+                }`}
+              >
+                {pronunciationFeedback.text}
+              </p>
+            )}
           </div>
 
           <div className="min-w-0 space-y-4">
@@ -203,6 +327,16 @@ export default function KanjiDetailStudio({
                 <Badge tone="neutral" icon={false} size="sm">
                   {resolved.strokeCount || '?'} {tr('nét')}
                 </Badge>
+                {assessment?.writingScore != null && (
+                  <Badge tone={assessment.writingScore >= 80 ? 'success' : 'warning'} icon={false} size="sm">
+                    {trf('Viết: {0}%', { 0: assessment.writingScore })}
+                  </Badge>
+                )}
+                {assessment?.readingAccuracyPercent != null && (
+                  <Badge tone={assessment.readingAccuracyPercent >= 80 ? 'success' : 'warning'} icon={false} size="sm">
+                    {trf('Đọc: {0}%', { 0: assessment.readingAccuracyPercent })}
+                  </Badge>
+                )}
               </div>
 
               <h2 className="pt-0.5 text-xl font-extrabold leading-snug text-rp-text sm:text-2xl">

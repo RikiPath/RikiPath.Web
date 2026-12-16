@@ -94,7 +94,9 @@ export function resolveContextualClassBadge(lifecycle, { context = 'management' 
   const id = Object.prototype.hasOwnProperty.call(lifecycle, 'displayId') ? lifecycle.displayId : lifecycle.id;
   if (context === 'learner-enrolled') {
     if (id === 'Open' || id === 'Upcoming' || id === 'Teaching') return null;
-    if (id === 'Full') return CLASS_DISPLAY_META_BY_ID.Recruiting;
+    if (id === 'Recruiting' || id === 'Full') {
+      return { ...CLASS_DISPLAY_META_BY_ID.Recruiting, label: 'Chờ khai giảng' };
+    }
   }
   return CLASS_LIFECYCLE_STATUSES.find((status) => status.id === id) || null;
 }
@@ -805,13 +807,24 @@ export function resolveWorkScheduleSessionStatus({
     || normalized === 'CancelledByMentor'
     || normalized === 'CancelledByLearner'
     || normalizedCohort === 'Cancelled'
-    || normalizedCohort === 'Draft'
   ) {
     return {
       id: 'cancelled',
       label: 'Đã hủy',
       tone: 'workCancelled',
-      visibleOnWorkSchedule: Boolean(includeHistoricalStatuses && normalizedCohort !== 'Draft'),
+      visibleOnWorkSchedule: Boolean(includeHistoricalStatuses),
+      isCompleted: false,
+      isLive: false,
+      awaitingConfirmation: false,
+    };
+  }
+
+  if (normalizedCohort === 'Draft') {
+    return {
+      id: 'notStarted',
+      label: 'Chưa đến lịch',
+      tone: 'notStarted',
+      visibleOnWorkSchedule: true,
       isCompleted: false,
       isLive: false,
       awaitingConfirmation: false,
@@ -1010,42 +1023,106 @@ function extractRoomIdFromSession(cohortSession, matchedCourseSessions = []) {
 export function buildMentorWorkScheduleSessions({
   cohorts = [],
   courses = [],
+  invitations = [],
   defaultSessionMinutes = 90,
   mentorId = null,
   nowMs = Date.now(),
   includeHistoricalStatuses = false,
+  includeAssignedRecruiting = true,
 } = {}) {
   const safeCohorts = Array.isArray(cohorts) ? cohorts : [];
   const safeCourses = Array.isArray(courses) ? courses : [];
+  const safeInvitations = Array.isArray(invitations) ? invitations : [];
   const hasMentorFilter = mentorId != null && mentorId !== '' && mentorId !== 'anon' && Number.isFinite(Number(mentorId));
   const numericMentorId = hasMentorFilter ? Number(mentorId) : null;
 
   const coursesByCohortId = new Map();
   for (const c of safeCourses) {
     if (!c || !c.cohortId) continue;
-    if (numericMentorId != null && c.mentorId != null && Number(c.mentorId) !== numericMentorId) {
-      continue;
-    }
     const key = Number(c.cohortId);
     if (!coursesByCohortId.has(key)) coursesByCohortId.set(key, []);
     coursesByCohortId.get(key).push(c);
   }
 
+  // Merge Admin-created Draft cohorts (from pending/change-requested mentor invitations)
+  // so Mentor sees their assigned schedule immediately from the moment Admin creates the class.
+  const existingCohortIds = new Set(safeCohorts.filter((c) => c?.id != null).map((c) => Number(c.id)));
+  const draftCohortsFromInvitations = [];
+  if (includeAssignedRecruiting && safeInvitations.length > 0) {
+    for (const inv of safeInvitations) {
+      if (!inv || inv.cohortId == null) continue;
+      if (existingCohortIds.has(Number(inv.cohortId))) continue;
+      if (inv.status !== 'Pending' && inv.status !== 'ChangeRequested') continue;
+      if (String(inv.cohortStatus || '').trim() === 'Cancelled') continue;
+      if (numericMentorId != null && inv.mentorId != null && Number(inv.mentorId) !== numericMentorId) {
+        continue;
+      }
+      const invSessions = Array.isArray(inv.sessions) ? inv.sessions : [];
+      if (invSessions.length === 0) continue;
+      const firstStart = parseUtcDate(invSessions[0]?.startsAtUtc || invSessions[0]?.startTime);
+      const firstEnd = parseUtcDate(invSessions[0]?.endsAtUtc || invSessions[0]?.endTime);
+      const computedMins = firstStart && firstEnd && firstEnd > firstStart
+        ? Math.round((firstEnd.getTime() - firstStart.getTime()) / 60_000)
+        : Number(defaultSessionMinutes) || 90;
+      existingCohortIds.add(Number(inv.cohortId));
+      draftCohortsFromInvitations.push({
+        id: inv.cohortId,
+        name: inv.cohortName || 'Lớp nhóm',
+        mentorId: inv.mentorId ?? numericMentorId,
+        status: inv.cohortStatus || 'Draft',
+        level: inv.level || null,
+        capacity: inv.capacity ?? 0,
+        totalSessions: invSessions.length,
+        sessionMinutes: computedMins,
+        confirmedEnrolledCount: 0,
+        invitationId: inv.id ?? null,
+        invitationStatus: inv.status || 'Pending',
+        sessions: invSessions.map((s) => ({
+          number: s.number,
+          startTime: s.startsAtUtc || s.startTime,
+          endTime: s.endsAtUtc || s.endTime,
+          scheduledAt: s.startsAtUtc || s.startTime,
+          status: 'Scheduled',
+          lifecycleStatus: 'Scheduled',
+          sessionMentorId: inv.mentorId ?? numericMentorId,
+          isMyTeachingSession: true,
+        })),
+      });
+    }
+  }
+
+  const allCohorts = [...safeCohorts, ...draftCohortsFromInvitations];
+
   const items = [];
-  for (const cohort of safeCohorts) {
+  for (const cohort of allCohorts) {
     if (!cohort || !cohort.id) continue;
-    if (numericMentorId != null && cohort.mentorId != null && Number(cohort.mentorId) !== numericMentorId) {
+    const rawSessions = Array.isArray(cohort.sessions) ? cohort.sessions : [];
+    const isPrimaryMentorForCohort = numericMentorId == null
+      || cohort.mentorId == null
+      || Number(cohort.mentorId) === numericMentorId;
+    const hasSubstituteSessions = numericMentorId != null
+      && !isPrimaryMentorForCohort
+      && rawSessions.some((s) => s && (Number(s.sessionMentorId) === numericMentorId || s.isMyTeachingSession === true));
+    if (!isPrimaryMentorForCohort && !hasSubstituteSessions) {
       continue;
     }
 
     const cohortCourses = coursesByCohortId.get(Number(cohort.id)) || [];
     const confirmedCourses = cohortCourses.filter(isConfirmedClassEnrollment);
-    const rawSessions = Array.isArray(cohort.sessions) ? cohort.sessions : [];
 
-    // Deduplicate official sessions per logical session number
+    // Deduplicate official sessions per logical session number, scoped to sessions this mentor actually teaches
     const canonicalByNumber = new Map();
     for (const s of rawSessions) {
       if (!s) continue;
+      if (numericMentorId != null) {
+        if (!isPrimaryMentorForCohort) {
+          const isMine = Number(s.sessionMentorId) === numericMentorId || s.isMyTeachingSession === true;
+          if (!isMine) continue;
+        } else if (s.isSubstituted === true && s.sessionMentorId != null && Number(s.sessionMentorId) !== numericMentorId) {
+          // Buổi này đã chuyển cho Giáo viên dạy thay -> không hiện trùng trong lịch bận của GV chính
+          continue;
+        }
+      }
       const num = Number(s.number ?? s.sessionNumber ?? 0);
       if (!Number.isFinite(num) || num <= 0) continue;
       canonicalByNumber.set(num, s);
@@ -1076,7 +1153,12 @@ export function buildMentorWorkScheduleSessions({
       return { ...cs, sessionCompleted: completed, _matched: matched };
     });
 
-    if (!isCohortEligibleForWorkSchedule(cohort, {
+    const normalizedCohortStatus = String(cohort.status || '').trim();
+    const isCancelledCohort = normalizedCohortStatus === 'Cancelled';
+    if (isCancelledCohort) {
+      continue;
+    }
+    if (!includeAssignedRecruiting && !isCohortEligibleForWorkSchedule(cohort, {
       confirmedEnrolledCount: cohort.confirmedEnrolledCount,
       enrolledCourses: confirmedCourses,
       sessions: enrichedSessionsForEligibility,
@@ -1231,6 +1313,9 @@ export function buildMentorWorkScheduleSessions({
         isSessionLive: Boolean(cs.isSessionLive),
         sessionStartedAtUtc: cs.sessionStartedAtUtc || null,
         sessionCompleted: workStatus.isCompleted,
+        invitationId: cohort.invitationId ?? null,
+        invitationStatus: cohort.invitationStatus ?? null,
+        isSubstitutedIn: !isPrimaryMentorForCohort,
         attendanceSummary: attendanceSummary.totalRecords > 0 ? attendanceSummary : null,
         workStatus,
       });

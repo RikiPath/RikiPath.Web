@@ -247,11 +247,15 @@ export default function MentorHomeworkBoard({
       key: 'score',
       header: 'Điểm',
       sortValue: (row) => row.publishedGrade?.score ?? -1,
-      // Only the published official score; 0 is shown as 0, no grade as "—".
+      // Only the published official score; 0 is shown as 0, feedback-only as badge, ungraded as "—".
       render: (row) => (
-        <span className="text-[13px] font-semibold tabular-nums text-rp-text">
-          {formatHomeworkScore(row.publishedGrade?.score)}
-        </span>
+        row.publishedGrade && row.publishedGrade.score == null ? (
+          <Badge tone="info" size="sm" icon={false}>{tr('Không chấm điểm')}</Badge>
+        ) : (
+          <span className="text-[13px] font-semibold tabular-nums text-rp-text">
+            {formatHomeworkScore(row.publishedGrade?.score)}
+          </span>
+        )
       ),
     },
   ];

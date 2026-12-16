@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BookOpenCheck, PenTool } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanjiDetailStudio from './KanjiDetailStudio.jsx';
@@ -6,8 +6,10 @@ import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
 import {
   Badge,
   Button,
+  Card,
   ContextualErrorState,
   EmptyState,
+  FilterChip,
   Pagination,
   RefreshingIndicator,
   SakuraLoader,
@@ -28,6 +30,7 @@ const PAGE_SIZE = 24;
  */
 export default function KanjiLesson({
   library,
+  assessmentSummary = null,
   keyword = '',
   levelFilter = 'ALL',
   page = 1,
@@ -44,11 +47,26 @@ export default function KanjiLesson({
 }) {
   const { tr, trf } = useLocale();
   const { items, summary, signedIn, loading, fetching, error, reload } = library;
+  const [practiceOnly, setPracticeOnly] = useState(false);
 
-  const filteredItems = useMemo(
-    () => filterKanjiCatalog(items, { keyword, level: levelFilter }),
-    [items, keyword, levelFilter],
+  const assessmentByKanjiId = useMemo(() => {
+    const map = new Map();
+    for (const entry of assessmentSummary?.items || []) {
+      map.set(entry.kanjiId, entry);
+    }
+    return map;
+  }, [assessmentSummary]);
+
+  const needsPracticeCount = useMemo(
+    () => (assessmentSummary?.items || []).filter((entry) => entry.needsPractice).length,
+    [assessmentSummary],
   );
+
+  const filteredItems = useMemo(() => {
+    const base = filterKanjiCatalog(items, { keyword, level: levelFilter });
+    if (!practiceOnly) return base;
+    return base.filter((row) => assessmentByKanjiId.get(row.kanjiId)?.needsPractice);
+  }, [items, keyword, levelFilter, practiceOnly, assessmentByKanjiId]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -72,7 +90,7 @@ export default function KanjiLesson({
   const hasPrev = detailIndex > 0;
   const hasNext = detailIndex >= 0 && detailIndex < detailNavList.length - 1;
 
-  const hasFilters = Boolean(keyword.trim()) || levelFilter !== 'ALL';
+  const hasFilters = Boolean(keyword.trim()) || levelFilter !== 'ALL' || practiceOnly;
 
   const jlptTabs = useMemo(
     () => [
@@ -143,6 +161,7 @@ export default function KanjiLesson({
           <KanjiDetailStudio
             key={activeItem.kanjiId}
             item={activeItem}
+            assessment={assessmentByKanjiId.get(activeItem.kanjiId) || null}
             signedIn={signedIn}
             onBack={onClearSelection}
             hasPrev={hasPrev}
@@ -230,21 +249,102 @@ export default function KanjiLesson({
 
       {!loading && items.length > 0 && (
         <div className="space-y-4">
+          {signedIn && assessmentSummary && (
+            <Card className="p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-rp-text">{tr('Đánh giá năng lực Kanji trong quá trình học')}</p>
+                  <p className="text-xs text-rp-text-muted">
+                    {tr('Điểm luyện viết nét và đánh giá cách đọc On/Kun được tổng hợp vào kỹ năng Kanji để bạn tự luyện thêm chữ yếu.')}
+                  </p>
+                </div>
+                {needsPracticeCount > 0 && (
+                  <Button
+                    type="button"
+                    variant={practiceOnly ? 'primary' : 'soft'}
+                    size="sm"
+                    onClick={() => {
+                      setPracticeOnly((prev) => !prev);
+                      onPageChange?.(1);
+                    }}
+                  >
+                    {practiceOnly
+                      ? tr('Hiện tất cả Kanji')
+                      : trf('Luyện thêm {0} chữ cần ôn', { 0: needsPracticeCount })}
+                  </Button>
+                )}
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Điểm viết trung bình')}</dt>
+                  <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-text">
+                    {assessmentSummary.averageWritingScore != null ? `${assessmentSummary.averageWritingScore}%` : '—'}
+                    <span className="ml-1.5 text-xs font-normal text-rp-text-muted">
+                      ({trf('{0} chữ', { 0: assessmentSummary.assessedWritingCount || 0 })})
+                    </span>
+                  </dd>
+                </div>
+                <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Độ chính xác đọc On/Kun')}</dt>
+                  <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-text">
+                    {assessmentSummary.readingAccuracyPercent != null ? `${assessmentSummary.readingAccuracyPercent}%` : '—'}
+                    <span className="ml-1.5 text-xs font-normal text-rp-text-muted">
+                      ({trf('{0} chữ', { 0: assessmentSummary.assessedReadingCount || 0 })})
+                    </span>
+                  </dd>
+                </div>
+                <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Chữ yếu / cần ôn')}</dt>
+                  <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-warning">
+                    {needsPracticeCount}
+                  </dd>
+                </div>
+                <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Đã nắm vững')}</dt>
+                  <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-success">
+                    {assessmentSummary.masteredCount || 0}
+                  </dd>
+                </div>
+              </dl>
+            </Card>
+          )}
+
           {/* JLPT level filter + result count share one compact row */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <Tabs
-              variant="pill"
-              size="md"
-              label={tr('Lọc cấp độ JLPT')}
-              value={levelFilter}
-              onChange={onLevelChange}
-              tabs={jlptTabs}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Tabs
+                variant="pill"
+                size="md"
+                label={tr('Lọc cấp độ JLPT')}
+                value={levelFilter}
+                onChange={onLevelChange}
+                tabs={jlptTabs}
+              />
+              {signedIn && needsPracticeCount > 0 && (
+                <FilterChip
+                  selected={practiceOnly}
+                  onClick={() => {
+                    setPracticeOnly((prev) => !prev);
+                    onPageChange?.(1);
+                  }}
+                >
+                  {trf('Cần luyện thêm ({0})', { 0: needsPracticeCount })}
+                </FilterChip>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-rp-text-muted">
               <RefreshingIndicator active={fetching && !loading} delay={60} />
               <span>{trf('Hiển thị {0} / {1} chữ Kanji', { 0: filteredItems.length, 1: summary.total })}</span>
               {hasFilters && (
-                <Button type="button" variant="ghost" size="sm" onClick={onResetFilters}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setPracticeOnly(false);
+                    onResetFilters?.();
+                  }}
+                >
                   {tr('Xóa bộ lọc')}
                 </Button>
               )}
@@ -264,7 +364,14 @@ export default function KanjiLesson({
                 }
                 description={tr('Hãy thử từ khóa khác hoặc chuyển về Tất cả để duyệt toàn bộ thư viện.')}
                 action={
-                  <Button variant="soft" size="sm" onClick={onResetFilters}>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    onClick={() => {
+                      setPracticeOnly(false);
+                      onResetFilters?.();
+                    }}
+                  >
                     {tr('Xem tất cả Kanji')}
                   </Button>
                 }
@@ -275,6 +382,7 @@ export default function KanjiLesson({
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                 {pagedItems.map((row) => {
                   const primaryLevel = row.jlptLevels[0];
+                  const itemAssessment = assessmentByKanjiId.get(row.kanjiId);
                   return (
                     <button
                       key={row.kanjiId}
@@ -290,6 +398,19 @@ export default function KanjiLesson({
                         ) : (
                           <span />
                         )}
+                        {itemAssessment?.needsPractice ? (
+                          <Badge tone="warning" icon={false} size="sm">
+                            {tr('Cần ôn')}
+                          </Badge>
+                        ) : itemAssessment?.status === 'Mastered' ? (
+                          <Badge tone="success" icon={false} size="sm">
+                            {tr('Vững')}
+                          </Badge>
+                        ) : itemAssessment?.writingScore != null ? (
+                          <Badge tone="brand" icon={false} size="sm">
+                            {itemAssessment.writingScore}%
+                          </Badge>
+                        ) : null}
                       </div>
 
                       <div className="my-3 text-center">

@@ -63,8 +63,10 @@ export default function TeacherFeedbackCard({ items = [], loading = false, error
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {f.score != null && (
+                    {f.score != null ? (
                       <Badge tone="brand" icon={false} size="sm">{trf('Điểm {0}', { 0: formatHomeworkScore(f.score) })}</Badge>
+                    ) : (
+                      <Badge tone="info" icon={false} size="sm">{tr('Không chấm điểm')}</Badge>
                     )}
                     <span className="text-[12px] tabular-nums text-rp-text-muted">{formatVnDateTime(f.publishedAtUtc)}</span>
                   </div>

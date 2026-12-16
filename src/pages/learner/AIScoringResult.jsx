@@ -206,12 +206,14 @@ export default function AIScoringResult() {
                 {history.map((item) => {
                   const active = Number(item.id) === submissionId;
                   const isSpeakingItem = normalizePracticeSubmissionType(item.type) === 'speaking';
-                  const hasWritingScore = item.overallScore != null && Number.isFinite(Number(item.overallScore));
+                  const hasScore = item.overallScore != null && Number.isFinite(Number(item.overallScore));
                   const resultLabel = !item.isGraded
                     ? tr('Chưa chấm')
-                    : isSpeakingItem || !hasWritingScore
-                      ? tr('Đã nhận xét')
-                      : String(Math.round(Number(item.overallScore))) + '/100';
+                    : hasScore
+                      ? (item.awardedBandCode
+                        ? `${Math.round(Number(item.overallScore))}/100 · ${item.awardedBandCode}`
+                        : String(Math.round(Number(item.overallScore))) + '/100')
+                      : tr('Đã nhận xét');
                   return (
                     <li key={item.id}>
                       <button
@@ -272,25 +274,44 @@ export default function AIScoringResult() {
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rp-line pb-4">
                     <div>
-                      <Badge tone="brand" size="sm" icon={false}>
-                        {isSpeaking ? tr('Luyện nói') : detail.certificateLevelCode || tr('Luyện viết')}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="brand" size="sm" icon={false}>
+                          {isSpeaking ? tr('Luyện nói') : detail.certificateLevelCode || tr('Luyện viết')}
+                        </Badge>
+                        {grading?.awardedBand?.label && (
+                          <Badge tone="brand" size="sm" icon={Award}>
+                            {grading.awardedBand.label}
+                          </Badge>
+                        )}
+                      </div>
                       <h2 className="mt-2 text-lg font-semibold text-rp-text">
                         {isSpeaking ? tr('Nhận xét bài nói') : tr('Nhận xét bài viết')}
                       </h2>
+                      {grading?.referenceStandard && (
+                        <p className="mt-0.5 text-xs text-rp-text-muted">
+                          {trf('Khung tiêu chí tham chiếu: {0}', { 0: grading.referenceStandard })}
+                        </p>
+                      )}
                       {detail.submittedAt && (
                         <p className="mt-0.5 text-xs text-rp-text-muted">{formatWhen(detail.submittedAt)}</p>
                       )}
                     </div>
-                    {!isSpeaking && (
-                      <div className="text-right">
-                        <p className="text-xs text-rp-text-muted">{tr('Điểm tổng quan')}</p>
-                        <p className="text-3xl font-bold tabular-nums text-rp-brand">
-                          {grading?.overallScore != null ? String(Math.round(grading.overallScore)) + '/100' : '—'}
-                        </p>
-                      </div>
-                    )}
+                    <div className="text-right">
+                      <p className="text-xs text-rp-text-muted">{tr('Điểm tổng quan')}</p>
+                      <p className="text-3xl font-bold tabular-nums text-rp-brand">
+                        {grading?.overallScore != null ? String(Math.round(grading.overallScore)) + '/100' : '—'}
+                      </p>
+                    </div>
                   </div>
+
+                  {grading?.awardedBand?.descriptor && (
+                    <div className="rounded-xl border border-rp-brand-border bg-rp-brand-tint/40 px-4 py-3 text-xs">
+                      <p className="font-semibold text-rp-brand-strong">
+                        {trf('Mức xếp loại (Band): {0}', { 0: grading.awardedBand.label })}
+                      </p>
+                      <p className="mt-1 leading-5 text-rp-text-2">{grading.awardedBand.descriptor}</p>
+                    </div>
+                  )}
 
                   {detail.textContent && (
                     <div className="rounded-xl border border-rp-line bg-rp-bg-2 px-4 py-3">
@@ -320,17 +341,20 @@ export default function AIScoringResult() {
 
                   {grading?.criteria?.length > 0 && (
                     <ul className="grid gap-3 sm:grid-cols-2">
-                      {grading.criteria.map((item, idx) => (
-                        <li key={item.name || idx} className="rounded-xl border border-rp-line bg-rp-bg-2/70 px-3.5 py-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold text-rp-text">{item.name}</p>
-                            <Badge tone="neutral" size="sm" icon={false}>
-                              {item.score}/10
-                            </Badge>
-                          </div>
-                          {item.comment && <p className="mt-1.5 text-xs leading-5 text-rp-text-2">{item.comment}</p>}
-                        </li>
-                      ))}
+                      {grading.criteria.map((item, idx) => {
+                        const maxScore = Number(item.maxScore) > 0 ? Number(item.maxScore) : 10;
+                        return (
+                          <li key={item.name || idx} className="rounded-xl border border-rp-line bg-rp-bg-2/70 px-3.5 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold text-rp-text">{item.name}</p>
+                              <Badge tone="neutral" size="sm" icon={false}>
+                                {item.score}/{maxScore}
+                              </Badge>
+                            </div>
+                            {item.comment && <p className="mt-1.5 text-xs leading-5 text-rp-text-2">{item.comment}</p>}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
 

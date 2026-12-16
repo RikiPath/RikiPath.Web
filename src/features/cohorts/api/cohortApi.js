@@ -414,12 +414,13 @@ export async function openHomeworkScan(assignmentId, { download = true } = {}) {
 // AI grading draft (Mentor only). Backend canonical route is the batch endpoint `POST /homework/ai-drafts`
 // (the single `{id}/ai-draft` route is disabled), which requires a Mentor grading prompt (1–1200 chars).
 // AI/OCR failures are an expected outcome: the reason is stored on the assignment and the Mentor grades manually.
-export const generateHomeworkAiDraft = async (assignmentId, { mentorPrompt, jlptLevel } = {}) => {
+export const generateHomeworkAiDraft = async (assignmentId, { mentorPrompt, jlptLevel, includeScore = true } = {}) => {
   try {
     const response = await api.post('/homework/ai-drafts', {
       assignmentIds: [Number(assignmentId)],
       mentorPrompt: mentorPrompt || null,
       jlptLevel: jlptLevel || null,
+      includeScore: includeScore !== false,
     });
     const items = Array.isArray(response.result) ? response.result : [response.result];
     const item = items.find((candidate) => Number(candidate?.assignmentId) === Number(assignmentId)) || items[0];
@@ -555,3 +556,38 @@ export async function openCohortComplaintEvidence(complaintId, eventId = null) {
 // ── Tổng kết hoàn thành khóa học (không phải chứng chỉ JLPT chính thức) ──
 export const getCourseCompletionSummary = async (courseId) =>
   (await api.get(`${root}/${courseId}/completion-summary`)).result;
+
+// ── Dạy thay một buổi học cụ thể (Mentor báo bận -> Admin tìm GV trống lịch dạy thay) ──
+export const requestSessionSubstitute = async (cohortId, sessionId, reason) =>
+  (await api.post(`${root}/cohorts/${cohortId}/sessions/${sessionId}/substitute-request`, {
+    reason: String(reason || '').trim(),
+  })).result;
+
+export const getSessionSubstituteRequests = async (status) =>
+  (await api.get(`${root}/session-substitute-requests`, {
+    params: status && status !== 'ALL' ? { status } : undefined,
+  })).result || [];
+
+export const getSessionSubstituteCandidates = async (cohortId, sessionId) =>
+  (await api.get(`${root}/cohorts/${cohortId}/sessions/${sessionId}/substitute-candidates`)).result;
+
+export const assignSessionSubstitute = async (cohortId, sessionId, { substituteMentorId, note = '' }) =>
+  (await api.post(`${root}/cohorts/${cohortId}/sessions/${sessionId}/substitute-assign`, {
+    substituteMentorId: Number(substituteMentorId),
+    note: String(note || '').trim() || null,
+  })).result;
+
+export const rejectSessionSubstitute = async (cohortId, sessionId, reason) =>
+  (await api.post(`${root}/cohorts/${cohortId}/sessions/${sessionId}/substitute-reject`, {
+    reason: String(reason || '').trim(),
+  })).result;
+
+// ── Admin xem tổng quan lịch trống & lịch dạy của toàn bộ Giáo viên ──
+export const getAdminMentorAvailabilityOverview = async ({ fromUtc, toUtc, level, mentorId } = {}) => {
+  const params = {};
+  if (fromUtc) params.fromUtc = fromUtc;
+  if (toUtc) params.toUtc = toUtc;
+  if (level && level !== 'ALL') params.level = level;
+  if (mentorId) params.mentorId = Number(mentorId);
+  return (await api.get(`${root}/mentors/availability-overview`, { params })).result;
+};

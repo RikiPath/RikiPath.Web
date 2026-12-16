@@ -127,16 +127,20 @@ export default function WorkSchedule() {
   const {
     cohortsQuery,
     coursesQuery,
+    invitationsQuery,
     workScheduleSessions,
     policy,
   } = workspace;
 
   const scheduleError = cohortsQuery.error || coursesQuery.error;
   const isInitialLoading = isMentorViewer
-    && (cohortsQuery.isPending || coursesQuery.isPending)
+    && (cohortsQuery.isPending || coursesQuery.isPending || invitationsQuery.isPending)
     && !cohortsQuery.data
-    && !coursesQuery.data;
-  const isRefreshing = isMentorViewer && (cohortsQuery.isFetching || coursesQuery.isFetching) && !isInitialLoading;
+    && !coursesQuery.data
+    && !invitationsQuery.data;
+  const isRefreshing = isMentorViewer
+    && (cohortsQuery.isFetching || coursesQuery.isFetching || invitationsQuery.isFetching)
+    && !isInitialLoading;
 
   // Official teaching sessions only (eligible approved classes after enrollment close with >= 1 confirmed learner)
   const teachingEvents = useMemo(() => {
@@ -169,16 +173,23 @@ export default function WorkSchedule() {
 
       const timeRange = `${startParts.hhmm}–${endParts.hhmm}`;
       const statusText = workStatus.label;
-      const cohortHref = cs.cohortId ? `/mentor-study-courses/${cs.cohortId}/` : '/mentor-study-courses/';
+      const isDraftAssignment = cs.cohortStatus === 'Draft';
+      const cohortHref = isDraftAssignment
+        ? (cs.invitationId ? `/mentor/cohort-invitations?invitationId=${cs.invitationId}` : '/mentor/cohort-invitations')
+        : (cs.cohortId ? `/mentor-study-courses/${cs.cohortId}/` : '/mentor-study-courses/');
       // Open the class workspace first so the mentor can prepare lessons before entering the room.
       // Cancelled / rescheduled / not-started / completed sessions have no entry action.
-      const joinHref = workStatus.id === 'live' && cs.roomHref ? cohortHref : null;
+      const joinHref = !isDraftAssignment && workStatus.id === 'live' && cs.roomHref ? cohortHref : null;
 
       const detailSummaryText = workStatus.id === 'rescheduled'
         ? tr('Khung giờ cũ đã giải phóng')
         : workStatus.id === 'cancelled'
           ? tr('Buổi học đã hủy · đã giải phóng lịch')
-          : headcountLabel;
+          : isDraftAssignment
+            ? tr('Lớp mới phân công · chờ xác nhận')
+            : cs.isSubstitutedIn
+              ? `${tr('Buổi dạy thay')} · ${headcountLabel}`
+              : headcountLabel;
 
       list.push({
         id: `work-${cs.id}`,
@@ -206,7 +217,7 @@ export default function WorkSchedule() {
         statusLabel: statusText,
         tone: workStatus.tone,
         href: joinHref ? null : cohortHref,
-        hrefLabel: 'Xem chi tiết lớp',
+        hrefLabel: isDraftAssignment ? 'Xem lịch được phân công' : 'Xem chi tiết lớp',
         // Compact white "session card" modal: status-driven actions, no footer close button.
         sessionCard: true,
         joinHref,
@@ -596,6 +607,7 @@ export default function WorkSchedule() {
               onRetry={() => {
                 cohortsQuery.refetch();
                 coursesQuery.refetch();
+                invitationsQuery.refetch();
               }}
               retrying={isRefreshing}
             />
@@ -621,6 +633,7 @@ export default function WorkSchedule() {
               onRefresh={() => Promise.all([
                 cohortsQuery.refetch({ cancelRefetch: true }),
                 coursesQuery.refetch({ cancelRefetch: true }),
+                invitationsQuery.refetch({ cancelRefetch: true }),
               ])}
               refreshing={isRefreshing}
               showToneFilter={false}

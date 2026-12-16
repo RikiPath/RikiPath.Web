@@ -42,6 +42,8 @@ import {
   ALLOWED_CLASS_SESSION_MINUTES,
   DEFAULT_CLASS_SESSION_MINUTES,
   MAX_COHORT_DURATION_WEEKS,
+  MAX_SESSION_MINUTES,
+  MIN_SESSION_MINUTES,
   ORDERED_WEEKDAYS,
   SUPPORTED_COHORT_LEVELS,
   WEEKDAY_SHORT_LABELS,
@@ -119,6 +121,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
 
   const [modalSession, setModalSession] = useState(1);
   const [titleAutofillLocked, setTitleAutofillLocked] = useState(true);
+  const [durationMode, setDurationMode] = useState('preset');
 
   const createKeyRef = useRef(null);
   const candidateSeqRef = useRef(0);
@@ -131,6 +134,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
   const firstDateRef = useRef(null);
   const weeksRef = useRef(null);
   const daysSectionRef = useRef(null);
+  const customDurationRef = useRef(null);
   const startTimeRef = useRef(null);
   const endTimeRef = useRef(null);
   const mentorSectionRef = useRef(null);
@@ -138,6 +142,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
   const resetAll = useCallback(() => {
     setStep(0);
     setForm(INITIAL_FORM);
+    setDurationMode('preset');
     setTouchedSteps({ 0: false, 1: false, 2: false });
     setCatalogError('');
     setPolicyLimits(DEFAULT_POLICY_LIMITS);
@@ -403,6 +408,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
     if (errors.firstDate) focusFieldElement(firstDateRef.current);
     else if (errors.durationWeeks) focusFieldElement(weeksRef.current);
     else if (errors.selectedDays) daysSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else if (errors.sessionMinutes) focusFieldElement(customDurationRef.current);
     else if (errors.startTime) focusFieldElement(startTimeRef.current);
     else if (errors.endTime) focusFieldElement(endTimeRef.current);
   };
@@ -748,21 +754,59 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
               <Field
                 label={tr('Thời lượng mỗi buổi')}
                 required
-                error={step2Errors.sessionMinutes}
+                error={durationMode === 'custom' ? undefined : step2Errors.sessionMinutes}
               >
                 <CustomSelect
-                  value={String(form.sessionMinutes || '')}
+                  value={durationMode === 'custom' ? 'custom' : String(form.sessionMinutes || '')}
                   onChange={(val) => {
                     sessionDurationTouchedRef.current = true;
                     setCheckedSignature('');
+                    if (val === 'custom') {
+                      setDurationMode('custom');
+                      window.setTimeout(() => focusFieldElement(customDurationRef.current), 40);
+                      return;
+                    }
+                    setDurationMode('preset');
                     updateField('sessionMinutes', val);
                   }}
-                  options={policyLimits.allowedSessionMinutes.map((mins) => ({
-                    value: String(mins),
-                    label: formatDurationLabel(mins),
-                  }))}
+                  options={[
+                    ...policyLimits.allowedSessionMinutes.map((mins) => ({
+                      value: String(mins),
+                      label: formatDurationLabel(mins),
+                    })),
+                    {
+                      value: 'custom',
+                      label: tr('Tự nhập số phút'),
+                    },
+                  ]}
                 />
               </Field>
+
+              {durationMode === 'custom' && (
+                <Field
+                  label={tr('Số phút mỗi buổi')}
+                  required
+                  error={step2Errors.sessionMinutes}
+                  hint={!step2Errors.sessionMinutes
+                    ? trf('Nhập từ {0} đến {1} phút.', { 0: MIN_SESSION_MINUTES, 1: MAX_SESSION_MINUTES })
+                    : undefined}
+                >
+                  <NumberInput
+                    ref={customDurationRef}
+                    fullWidth
+                    integerOnly
+                    min={MIN_SESSION_MINUTES}
+                    max={MAX_SESSION_MINUTES}
+                    value={form.sessionMinutes}
+                    placeholder={trf('{0}–{1} phút', { 0: MIN_SESSION_MINUTES, 1: MAX_SESSION_MINUTES })}
+                    onChange={(val) => {
+                      sessionDurationTouchedRef.current = true;
+                      setCheckedSignature('');
+                      updateField('sessionMinutes', val === '' ? '' : String(val));
+                    }}
+                  />
+                </Field>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

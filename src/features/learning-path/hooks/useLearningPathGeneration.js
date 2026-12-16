@@ -82,15 +82,25 @@ export function useLearningPathGeneration({ enabled = true, onSucceeded } = {}) 
 
   let failure = null;
   if (phase === 'failed') {
+    const mutationErrors = Array.isArray(mutation.error?.errors)
+      ? mutation.error.errors.filter((item) => typeof item === 'string' && item.trim())
+      : [];
     if (run?.state === 'failed') {
-      failure = { code: run.errorCode, creditsPreserved: run.creditsPreserved === true };
+      failure = {
+        code: run.errorCode,
+        message: run.errorMessage || mutation.error?.message || '',
+        missingInputs: mutationErrors,
+        creditsPreserved: run.creditsPreserved === true,
+      };
     } else if (mutation.isError) {
       failure = {
         code: mutation.error?.errorCode || (isLostConnection(mutation.error) ? 'NETWORK' : null),
+        message: mutation.error?.message || '',
+        missingInputs: mutationErrors,
         creditsPreserved: false,
       };
     } else {
-      failure = { code: 'TRACKING_LOST', creditsPreserved: false };
+      failure = { code: 'TRACKING_LOST', message: '', missingInputs: [], creditsPreserved: false };
     }
   }
 

@@ -456,7 +456,9 @@ export function buildLearnerCalendarEvents({
         category: 'session',
         courseId: course.id,
         cohortId,
-        sessionId: session.id,
+        classSessionId: session.classSessionId ?? null,
+        sessionId: session.classSessionId ?? session.id,
+        cohortIsWorkspaceOpen: !isEnrollmentPending && course.cohortIsWorkspaceOpen !== false,
         sourceSession: session,
         sessionNumber: session.number,
         scheduledAt: session.scheduledAt,
@@ -762,6 +764,7 @@ export function buildLearnerCalendarEvents({
 export function buildMentorCalendarEvents({
   courses = [],
   cohorts = [],
+  invitations = [],
   mentorId = null,
   nowMs = Date.now(),
   tr = defaultTr,
@@ -770,6 +773,7 @@ export function buildMentorCalendarEvents({
   const workSessions = buildMentorWorkScheduleSessions({
     cohorts,
     courses,
+    invitations,
     mentorId,
     nowMs,
   });
@@ -794,11 +798,14 @@ export function buildMentorCalendarEvents({
     const headcountLabel = ws.capacity > 0
       ? trf('{0}/{1} học viên', { 0: ws.confirmedEnrolledCount, 1: ws.capacity })
       : trf('{0} học viên', { 0: ws.confirmedEnrolledCount });
-    const cohortHref = ws.cohortId ? `/mentor-study-courses/${ws.cohortId}/` : '/mentor-study-courses/';
+    const isDraftAssignment = ws.cohortStatus === 'Draft';
+    const cohortHref = isDraftAssignment
+      ? (ws.invitationId ? `/mentor/cohort-invitations?invitationId=${ws.invitationId}` : '/mentor/cohort-invitations')
+      : (ws.cohortId ? `/mentor-study-courses/${ws.cohortId}/` : '/mentor-study-courses/');
     const statusLabel = tr(ws.workStatus.label);
 
     const primaryHref = cohortHref;
-    const primaryLabel = 'Xem chi tiết lớp';
+    const primaryLabel = isDraftAssignment ? 'Xem lịch được phân công' : 'Xem chi tiết lớp';
 
     return {
       id: `mentor-${ws.id}`,

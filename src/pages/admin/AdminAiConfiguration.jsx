@@ -30,6 +30,8 @@ import {
   updateAdminAiConfiguration,
 } from '@/features/admin/api/adminApi.js';
 import { AdminShell } from '@/layouts';
+import AdminAiPromptsPanel from '@/features/admin/components/AdminAiPromptsPanel.jsx';
+import AdminAiVerificationPanel from '@/features/admin/components/AdminAiVerificationPanel.jsx';
 import { useLocale } from '@/locales/locale.js';
 import { formatVnDateTime } from '@/utils/vnDateTime.js';
 
@@ -165,6 +167,8 @@ function formFromResponse(response) {
   const translation = firstDefined(settings.translation, settings.Translation, {});
   const ai = firstDefined(settings.ai, settings.Ai, {});
   const criteriaSets = firstDefined(settings.learningPathCriteria, settings.LearningPathCriteria, []);
+  const prompts = firstDefined(settings.prompts, settings.Prompts, {});
+  const evaluationGuardrails = firstDefined(settings.evaluationGuardrails, settings.EvaluationGuardrails, {});
   const rateLimit = firstDefined(ai.rateLimit, ai.RateLimit, {});
   const unlimitedUserEmails = firstDefined(rateLimit.unlimitedUserEmails, rateLimit.UnlimitedUserEmails, []);
   const rateLimitSettings = { ...rateLimit };
@@ -184,6 +188,132 @@ function formFromResponse(response) {
       },
     },
     learningPathCriteria: Array.isArray(criteriaSets) ? criteriaSets.map(normalizeCriteriaSet) : [],
+    prompts: {
+      learningPathSystemPrompt: firstDefined(prompts.learningPathSystemPrompt, prompts.LearningPathSystemPrompt, ''),
+      essayGradingSystemPrompt: firstDefined(prompts.essayGradingSystemPrompt, prompts.EssayGradingSystemPrompt, ''),
+      speakingTranscriptSystemPrompt: firstDefined(prompts.speakingTranscriptSystemPrompt, prompts.SpeakingTranscriptSystemPrompt, ''),
+      speakingAudioSystemPrompt: firstDefined(prompts.speakingAudioSystemPrompt, prompts.SpeakingAudioSystemPrompt, ''),
+      homeworkGradingSystemPrompt: firstDefined(prompts.homeworkGradingSystemPrompt, prompts.HomeworkGradingSystemPrompt, ''),
+      mockTestExplanationSystemPrompt: firstDefined(prompts.mockTestExplanationSystemPrompt, prompts.MockTestExplanationSystemPrompt, ''),
+      contentReviewSystemPrompt: firstDefined(prompts.contentReviewSystemPrompt, prompts.ContentReviewSystemPrompt, ''),
+      ocrHandwritingSystemPrompt: firstDefined(prompts.ocrHandwritingSystemPrompt, prompts.OcrHandwritingSystemPrompt, ''),
+      homeworkLevelRubrics: { ...(firstDefined(prompts.homeworkLevelRubrics, prompts.HomeworkLevelRubrics, {}) || {}) },
+      writingReferenceStandard: firstDefined(prompts.writingReferenceStandard, prompts.WritingReferenceStandard, ''),
+      essayScoringCriteria: (firstDefined(prompts.essayScoringCriteria, prompts.EssayScoringCriteria, []) || []).map((c) => ({
+        name: firstDefined(c.name, c.Name, ''),
+        description: firstDefined(c.description, c.Description, ''),
+        maxScore: numberString(firstDefined(c.maxScore, c.MaxScore, 10)),
+        weightPercent: numberString(firstDefined(c.weightPercent, c.WeightPercent, 25)),
+      })),
+      writingScoringBands: (firstDefined(prompts.writingScoringBands, prompts.WritingScoringBands, []) || []).map((b) => ({
+        code: firstDefined(b.code, b.Code, ''),
+        label: firstDefined(b.label, b.Label, ''),
+        minScore: numberString(firstDefined(b.minScore, b.MinScore, 0)),
+        maxScore: numberString(firstDefined(b.maxScore, b.MaxScore, 100)),
+        descriptor: firstDefined(b.descriptor, b.Descriptor, ''),
+      })),
+      speakingReferenceStandard: firstDefined(prompts.speakingReferenceStandard, prompts.SpeakingReferenceStandard, ''),
+      speakingScoringCriteria: (firstDefined(prompts.speakingScoringCriteria, prompts.SpeakingScoringCriteria, []) || []).map((c) => ({
+        name: firstDefined(c.name, c.Name, ''),
+        description: firstDefined(c.description, c.Description, ''),
+        maxScore: numberString(firstDefined(c.maxScore, c.MaxScore, 10)),
+        weightPercent: numberString(firstDefined(c.weightPercent, c.WeightPercent, 20)),
+        evaluationSource: firstDefined(c.evaluationSource, c.EvaluationSource, 'Transcript'),
+      })),
+      speakingScoringBands: (firstDefined(prompts.speakingScoringBands, prompts.SpeakingScoringBands, []) || []).map((b) => ({
+        code: firstDefined(b.code, b.Code, ''),
+        label: firstDefined(b.label, b.Label, ''),
+        minScore: numberString(firstDefined(b.minScore, b.MinScore, 0)),
+        maxScore: numberString(firstDefined(b.maxScore, b.MaxScore, 100)),
+        descriptor: firstDefined(b.descriptor, b.Descriptor, ''),
+      })),
+    },
+    evaluationGuardrails: {
+      learningPathPlanDays: numberString(firstDefined(evaluationGuardrails.learningPathPlanDays, evaluationGuardrails.LearningPathPlanDays, 7)),
+      maxAiRetryAttempts: numberString(firstDefined(evaluationGuardrails.maxAiRetryAttempts, evaluationGuardrails.MaxAiRetryAttempts, 2)),
+      maxSubmissionTextLength: numberString(firstDefined(evaluationGuardrails.maxSubmissionTextLength, evaluationGuardrails.MaxSubmissionTextLength, 4000)),
+      shortPathMaxOutputTokens: numberString(firstDefined(evaluationGuardrails.shortPathMaxOutputTokens, evaluationGuardrails.ShortPathMaxOutputTokens, 6000)),
+      speakingAudioMaxOutputTokens: numberString(firstDefined(evaluationGuardrails.speakingAudioMaxOutputTokens, evaluationGuardrails.SpeakingAudioMaxOutputTokens, 600)),
+      mockTestExplanationMaxOutputTokens: numberString(firstDefined(evaluationGuardrails.mockTestExplanationMaxOutputTokens, evaluationGuardrails.MockTestExplanationMaxOutputTokens, 2800)),
+      planningSkillPassThresholdPercent: numberString(firstDefined(evaluationGuardrails.planningSkillPassThresholdPercent, evaluationGuardrails.PlanningSkillPassThresholdPercent, 80)),
+      enforceCorrectionGrounding: Boolean(firstDefined(evaluationGuardrails.enforceCorrectionGrounding, evaluationGuardrails.EnforceCorrectionGrounding, true)),
+      maxScoreFormulaDeviationPoints: numberString(firstDefined(evaluationGuardrails.maxScoreFormulaDeviationPoints, evaluationGuardrails.MaxScoreFormulaDeviationPoints, 5)),
+      enableEssayCrossCheck: Boolean(firstDefined(evaluationGuardrails.enableEssayCrossCheck, evaluationGuardrails.EnableEssayCrossCheck, false)),
+      crossCheckModel: firstDefined(evaluationGuardrails.crossCheckModel, evaluationGuardrails.CrossCheckModel, ''),
+      crossCheckMaxDiffPoints: numberString(firstDefined(evaluationGuardrails.crossCheckMaxDiffPoints, evaluationGuardrails.CrossCheckMaxDiffPoints, 15)),
+      benchmarkPassTolerancePoints: numberString(firstDefined(evaluationGuardrails.benchmarkPassTolerancePoints, evaluationGuardrails.BenchmarkPassTolerancePoints, 10)),
+      benchmarkCases: (firstDefined(evaluationGuardrails.benchmarkCases, evaluationGuardrails.BenchmarkCases, []) || []).map((b) => ({
+        id: firstDefined(b.id, b.Id, ''),
+        name: firstDefined(b.name, b.Name, ''),
+        levelCode: firstDefined(b.levelCode, b.LevelCode, 'N5'),
+        topic: firstDefined(b.topic, b.Topic, ''),
+        sampleText: firstDefined(b.sampleText, b.SampleText, ''),
+        expectedMinScore: numberString(firstDefined(b.expectedMinScore, b.ExpectedMinScore, 60)),
+        expectedMaxScore: numberString(firstDefined(b.expectedMaxScore, b.ExpectedMaxScore, 85)),
+        expectedErrorKeywords: [...(firstDefined(b.expectedErrorKeywords, b.ExpectedErrorKeywords, []) || [])],
+        notes: firstDefined(b.notes, b.Notes, ''),
+      })),
+    },
+  };
+
+  settings.prompts = {
+    ...(settings.prompts || {}),
+    writingReferenceStandard: String(settings.prompts?.writingReferenceStandard || '').trim(),
+    essayScoringCriteria: (settings.prompts?.essayScoringCriteria || []).map((c) => ({
+      name: String(c.name || '').trim(),
+      description: String(c.description || '').trim(),
+      maxScore: Number(c.maxScore),
+      weightPercent: Number(c.weightPercent),
+    })),
+    writingScoringBands: (settings.prompts?.writingScoringBands || []).map((b) => ({
+      code: String(b.code || '').trim(),
+      label: String(b.label || '').trim(),
+      minScore: Number(b.minScore),
+      maxScore: Number(b.maxScore),
+      descriptor: String(b.descriptor || '').trim(),
+    })),
+    speakingReferenceStandard: String(settings.prompts?.speakingReferenceStandard || '').trim(),
+    speakingScoringCriteria: (settings.prompts?.speakingScoringCriteria || []).map((c) => ({
+      name: String(c.name || '').trim(),
+      description: String(c.description || '').trim(),
+      maxScore: Number(c.maxScore),
+      weightPercent: Number(c.weightPercent),
+      evaluationSource: String(c.evaluationSource || 'Transcript').trim(),
+    })),
+    speakingScoringBands: (settings.prompts?.speakingScoringBands || []).map((b) => ({
+      code: String(b.code || '').trim(),
+      label: String(b.label || '').trim(),
+      minScore: Number(b.minScore),
+      maxScore: Number(b.maxScore),
+      descriptor: String(b.descriptor || '').trim(),
+    })),
+  };
+  settings.evaluationGuardrails = {
+    ...(settings.evaluationGuardrails || {}),
+    learningPathPlanDays: Number(settings.evaluationGuardrails?.learningPathPlanDays ?? 7),
+    maxAiRetryAttempts: Number(settings.evaluationGuardrails?.maxAiRetryAttempts ?? 2),
+    maxSubmissionTextLength: Number(settings.evaluationGuardrails?.maxSubmissionTextLength ?? 4000),
+    shortPathMaxOutputTokens: Number(settings.evaluationGuardrails?.shortPathMaxOutputTokens ?? 6000),
+    speakingAudioMaxOutputTokens: Number(settings.evaluationGuardrails?.speakingAudioMaxOutputTokens ?? 600),
+    mockTestExplanationMaxOutputTokens: Number(settings.evaluationGuardrails?.mockTestExplanationMaxOutputTokens ?? 2800),
+    planningSkillPassThresholdPercent: Number(settings.evaluationGuardrails?.planningSkillPassThresholdPercent ?? 80),
+    enforceCorrectionGrounding: Boolean(settings.evaluationGuardrails?.enforceCorrectionGrounding),
+    maxScoreFormulaDeviationPoints: Number(settings.evaluationGuardrails?.maxScoreFormulaDeviationPoints ?? 5),
+    enableEssayCrossCheck: Boolean(settings.evaluationGuardrails?.enableEssayCrossCheck),
+    crossCheckModel: String(settings.evaluationGuardrails?.crossCheckModel || '').trim(),
+    crossCheckMaxDiffPoints: Number(settings.evaluationGuardrails?.crossCheckMaxDiffPoints ?? 15),
+    benchmarkPassTolerancePoints: Number(settings.evaluationGuardrails?.benchmarkPassTolerancePoints ?? 10),
+    benchmarkCases: (settings.evaluationGuardrails?.benchmarkCases || []).map((b, idx) => ({
+      id: String(b.id || `case-${idx + 1}`).trim(),
+      name: String(b.name || '').trim(),
+      levelCode: String(b.levelCode || 'N5').trim().toUpperCase(),
+      topic: String(b.topic || '').trim(),
+      sampleText: String(b.sampleText || '').trim(),
+      expectedMinScore: Number(b.expectedMinScore ?? 0),
+      expectedMaxScore: Number(b.expectedMaxScore ?? 100),
+      expectedErrorKeywords: Array.isArray(b.expectedErrorKeywords) ? b.expectedErrorKeywords : [],
+      notes: String(b.notes || '').trim(),
+    })),
   };
 
   for (const path of Object.keys(NUMBER_RULES)) {
@@ -373,6 +503,150 @@ function validateConfiguration(draft, keys, clearFlags, tr, trf) {
     });
   }
 
+  const prompts = settings.prompts || {};
+  const promptKeys = [
+    'learningPathSystemPrompt',
+    'essayGradingSystemPrompt',
+    'speakingTranscriptSystemPrompt',
+    'speakingAudioSystemPrompt',
+    'homeworkGradingSystemPrompt',
+    'mockTestExplanationSystemPrompt',
+    'contentReviewSystemPrompt',
+    'ocrHandwritingSystemPrompt',
+  ];
+  promptKeys.forEach((key) => {
+    const text = String(prompts[key] || '').trim();
+    if (!text || text.length > 12000) {
+      errors[`prompts.${key}`] = tr('Prompt bắt buộc và tối đa 12.000 ký tự.');
+    }
+  });
+  if (String(prompts.writingReferenceStandard || '').trim().length > 150) {
+    errors['prompts.writingReferenceStandard'] = tr('Tên khung tham chiếu tối đa 150 ký tự.');
+  }
+  if (String(prompts.speakingReferenceStandard || '').trim().length > 150) {
+    errors['prompts.speakingReferenceStandard'] = tr('Tên khung tham chiếu tối đa 150 ký tự.');
+  }
+
+  const validateBandsList = (bands, errorKey, skillLabel) => {
+    if (!Array.isArray(bands) || bands.length < 1 || bands.length > 15) {
+      errors[errorKey] = trf('Cần từ 1 đến 15 mức band cho {0}.', { 0: skillLabel });
+      return;
+    }
+    const codes = new Set();
+    const parsedBands = [];
+    for (const b of bands) {
+      const code = String(b?.code || '').trim();
+      const label = String(b?.label || '').trim();
+      const descriptor = String(b?.descriptor || '').trim();
+      const minScore = Number(b?.minScore);
+      const maxScore = Number(b?.maxScore);
+      if (!code || code.length > 40 || codes.has(code.toLowerCase())
+        || !label || label.length > 100 || descriptor.length > 500
+        || String(b?.minScore ?? '').trim() === '' || String(b?.maxScore ?? '').trim() === ''
+        || !Number.isFinite(minScore) || !Number.isFinite(maxScore)
+        || minScore < 0 || maxScore > 100 || minScore > maxScore) {
+        errors[errorKey] = tr('Mỗi mức band cần mã duy nhất, tên hiển thị và khoảng điểm hợp lệ trong 0–100 (min <= max).');
+        return;
+      }
+      codes.add(code.toLowerCase());
+      parsedBands.push({ label, minScore, maxScore });
+    }
+    parsedBands.sort((a, b) => a.minScore - b.minScore);
+    for (let i = 1; i < parsedBands.length; i += 1) {
+      if (parsedBands[i].minScore <= parsedBands[i - 1].maxScore) {
+        errors[errorKey] = trf('Khoảng điểm giữa "{0}" và "{1}" bị chồng lấn.', {
+          0: parsedBands[i - 1].label,
+          1: parsedBands[i].label,
+        });
+        return;
+      }
+    }
+  };
+
+  const essayCriteria = Array.isArray(prompts.essayScoringCriteria) ? prompts.essayScoringCriteria : [];
+  if (essayCriteria.length < 1 || essayCriteria.length > 10) {
+    errors['prompts.essayScoringCriteria'] = tr('Cần từ 1 đến 10 tiêu chí chấm bài viết.');
+  } else {
+    const names = new Set();
+    let weightSum = 0;
+    for (const c of essayCriteria) {
+      const name = String(c?.name || '').trim();
+      const desc = String(c?.description || '').trim();
+      const maxScore = Number(c?.maxScore);
+      const weight = Number(c?.weightPercent);
+      if (!name || name.length > 100 || desc.length > 500 || names.has(name.toLowerCase())
+        || !Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 100
+        || !Number.isInteger(weight) || weight < 1 || weight > 100) {
+        errors['prompts.essayScoringCriteria'] = tr('Mỗi tiêu chí cần tên duy nhất, điểm tối đa (1–100), trọng số (1–100%) và mô tả tối đa 500 ký tự.');
+        break;
+      }
+      names.add(name.toLowerCase());
+      weightSum += weight;
+    }
+    if (!errors['prompts.essayScoringCriteria'] && weightSum !== 100) {
+      errors['prompts.essayScoringCriteria'] = trf('Tổng trọng số các tiêu chí chấm viết phải bằng 100% (hiện tại là {0}%).', { 0: weightSum });
+    }
+  }
+  validateBandsList(prompts.writingScoringBands, 'prompts.writingScoringBands', tr('bài viết'));
+
+  const speakingCriteria = Array.isArray(prompts.speakingScoringCriteria) ? prompts.speakingScoringCriteria : [];
+  if (speakingCriteria.length < 1 || speakingCriteria.length > 10) {
+    errors['prompts.speakingScoringCriteria'] = tr('Cần từ 1 đến 10 tiêu chí chấm bài nói.');
+  } else {
+    const names = new Set();
+    let weightSum = 0;
+    for (const c of speakingCriteria) {
+      const name = String(c?.name || '').trim();
+      const desc = String(c?.description || '').trim();
+      const maxScore = Number(c?.maxScore);
+      const weight = Number(c?.weightPercent);
+      const source = String(c?.evaluationSource || '').trim();
+      if (!name || name.length > 100 || desc.length > 500 || names.has(name.toLowerCase())
+        || !Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 100
+        || !Number.isInteger(weight) || weight < 1 || weight > 100
+        || (source !== 'Transcript' && source !== 'Audio')) {
+        errors['prompts.speakingScoringCriteria'] = tr('Mỗi tiêu chí bài nói cần tên duy nhất, nguồn đánh giá hợp lệ, điểm tối đa (1–100) và trọng số (1–100%).');
+        break;
+      }
+      names.add(name.toLowerCase());
+      weightSum += weight;
+    }
+    if (!errors['prompts.speakingScoringCriteria'] && weightSum !== 100) {
+      errors['prompts.speakingScoringCriteria'] = trf('Tổng trọng số các tiêu chí chấm nói phải bằng 100% (hiện tại là {0}%).', { 0: weightSum });
+    }
+  }
+  validateBandsList(prompts.speakingScoringBands, 'prompts.speakingScoringBands', tr('bài nói'));
+  ['N5', 'N4', 'N3', 'N2'].forEach((lv) => {
+    const rubric = String(prompts.homeworkLevelRubrics?.[lv] || '').trim();
+    if (!rubric || rubric.length > 2000) {
+      errors[`prompts.homeworkLevelRubrics.${lv}`] = tr('Rubric không được để trống và tối đa 2.000 ký tự.');
+    }
+  });
+
+  const guardrails = settings.evaluationGuardrails || {};
+  const guardrailRangeChecks = [
+    ['learningPathPlanDays', 1, 90, true],
+    ['maxAiRetryAttempts', 1, 5, true],
+    ['maxSubmissionTextLength', 200, 20000, true],
+    ['shortPathMaxOutputTokens', 500, 100000, true],
+    ['speakingAudioMaxOutputTokens', 100, 4000, true],
+    ['mockTestExplanationMaxOutputTokens', 200, 8000, true],
+    ['planningSkillPassThresholdPercent', 40, 100, false],
+    ['maxScoreFormulaDeviationPoints', 0, 30, false],
+    ['crossCheckMaxDiffPoints', 1, 50, false],
+    ['benchmarkPassTolerancePoints', 0, 30, false],
+  ];
+  guardrailRangeChecks.forEach(([key, min, max, isInt]) => {
+    const raw = guardrails[key];
+    const num = Number(raw);
+    if (String(raw ?? '').trim() === '' || !Number.isFinite(num) || (isInt && !Number.isInteger(num)) || num < min || num > max) {
+      errors[`evaluationGuardrails.${key}`] = trf('Nhập giá trị từ {0} đến {1}.', { 0: min, 1: max });
+    }
+  });
+  if (String(guardrails.crossCheckModel || '').length > 150) {
+    errors['evaluationGuardrails.crossCheckModel'] = tr('Tên model tối đa 150 ký tự.');
+  }
+
   return errors;
 }
 
@@ -405,6 +679,13 @@ const VALIDATION_FIELD_LABELS = {
   'keys.openAi': 'Khóa OpenAI',
   'keys.openRouter': 'Khóa OpenRouter',
   'keys.gemini': 'Khóa Gemini',
+  'prompts.writingReferenceStandard': 'Khung tiêu chí tham chiếu (Writing)',
+  'prompts.essayScoringCriteria': 'Tiêu chí chấm bài luyện viết',
+  'prompts.writingScoringBands': 'Thang Band bài luyện viết',
+  'prompts.speakingReferenceStandard': 'Khung tiêu chí tham chiếu (Speaking)',
+  'prompts.speakingScoringCriteria': 'Tiêu chí chấm bài luyện nói',
+  'prompts.speakingScoringBands': 'Thang Band bài luyện nói',
+  'evaluationGuardrails.learningPathPlanDays': 'Số ngày tạo lộ trình ôn luyện AI',
 };
 
 const CRITERIA_VALIDATION_FIELD_LABELS = {
@@ -482,6 +763,66 @@ function payloadFromDraft(draft, keys, clearFlags) {
     focusTopics: [...criteria.focusTopics],
     avoidTopics: [...criteria.avoidTopics],
   }));
+
+  settings.prompts = {
+    ...(settings.prompts || {}),
+    writingReferenceStandard: String(settings.prompts?.writingReferenceStandard || '').trim(),
+    essayScoringCriteria: (settings.prompts?.essayScoringCriteria || []).map((c) => ({
+      name: String(c.name || '').trim(),
+      description: String(c.description || '').trim(),
+      maxScore: Number(c.maxScore),
+      weightPercent: Number(c.weightPercent),
+    })),
+    writingScoringBands: (settings.prompts?.writingScoringBands || []).map((b) => ({
+      code: String(b.code || '').trim(),
+      label: String(b.label || '').trim(),
+      minScore: Number(b.minScore),
+      maxScore: Number(b.maxScore),
+      descriptor: String(b.descriptor || '').trim(),
+    })),
+    speakingReferenceStandard: String(settings.prompts?.speakingReferenceStandard || '').trim(),
+    speakingScoringCriteria: (settings.prompts?.speakingScoringCriteria || []).map((c) => ({
+      name: String(c.name || '').trim(),
+      description: String(c.description || '').trim(),
+      maxScore: Number(c.maxScore),
+      weightPercent: Number(c.weightPercent),
+      evaluationSource: String(c.evaluationSource || 'Transcript').trim(),
+    })),
+    speakingScoringBands: (settings.prompts?.speakingScoringBands || []).map((b) => ({
+      code: String(b.code || '').trim(),
+      label: String(b.label || '').trim(),
+      minScore: Number(b.minScore),
+      maxScore: Number(b.maxScore),
+      descriptor: String(b.descriptor || '').trim(),
+    })),
+  };
+  settings.evaluationGuardrails = {
+    ...(settings.evaluationGuardrails || {}),
+    learningPathPlanDays: Number(settings.evaluationGuardrails?.learningPathPlanDays ?? 7),
+    maxAiRetryAttempts: Number(settings.evaluationGuardrails?.maxAiRetryAttempts ?? 2),
+    maxSubmissionTextLength: Number(settings.evaluationGuardrails?.maxSubmissionTextLength ?? 4000),
+    shortPathMaxOutputTokens: Number(settings.evaluationGuardrails?.shortPathMaxOutputTokens ?? 6000),
+    speakingAudioMaxOutputTokens: Number(settings.evaluationGuardrails?.speakingAudioMaxOutputTokens ?? 600),
+    mockTestExplanationMaxOutputTokens: Number(settings.evaluationGuardrails?.mockTestExplanationMaxOutputTokens ?? 2800),
+    planningSkillPassThresholdPercent: Number(settings.evaluationGuardrails?.planningSkillPassThresholdPercent ?? 80),
+    enforceCorrectionGrounding: Boolean(settings.evaluationGuardrails?.enforceCorrectionGrounding),
+    maxScoreFormulaDeviationPoints: Number(settings.evaluationGuardrails?.maxScoreFormulaDeviationPoints ?? 5),
+    enableEssayCrossCheck: Boolean(settings.evaluationGuardrails?.enableEssayCrossCheck),
+    crossCheckModel: String(settings.evaluationGuardrails?.crossCheckModel || '').trim(),
+    crossCheckMaxDiffPoints: Number(settings.evaluationGuardrails?.crossCheckMaxDiffPoints ?? 15),
+    benchmarkPassTolerancePoints: Number(settings.evaluationGuardrails?.benchmarkPassTolerancePoints ?? 10),
+    benchmarkCases: (settings.evaluationGuardrails?.benchmarkCases || []).map((b, idx) => ({
+      id: String(b.id || `case-${idx + 1}`).trim(),
+      name: String(b.name || '').trim(),
+      levelCode: String(b.levelCode || 'N5').trim().toUpperCase(),
+      topic: String(b.topic || '').trim(),
+      sampleText: String(b.sampleText || '').trim(),
+      expectedMinScore: Number(b.expectedMinScore ?? 0),
+      expectedMaxScore: Number(b.expectedMaxScore ?? 100),
+      expectedErrorKeywords: Array.isArray(b.expectedErrorKeywords) ? b.expectedErrorKeywords : [],
+      notes: String(b.notes || '').trim(),
+    })),
+  };
 
   for (const path of Object.keys(NUMBER_RULES)) {
     settings[path.split('.')[0]] = writePath(
@@ -1013,7 +1354,9 @@ export default function AdminAiConfiguration() {
                 { value: 'openai', label: 'OpenAI', count: errorCountFor(['OpenAI.', 'keys.openAi']) || undefined },
                 { value: 'providers', label: tr('OpenRouter & Gemini'), count: errorCountFor(['openRouter.', 'gemini.', 'keys.openRouter', 'keys.gemini']) || undefined },
                 { value: 'limits', label: tr('Hạn mức sử dụng'), count: errorCountFor(['translation.', 'ai.']) || undefined },
-                { value: 'criteria', label: tr('Tiêu chí lộ trình'), count: errorCountFor(['learningPathCriteria']) || undefined },
+                { value: 'criteria', label: tr('Tiêu chí lộ trình'), count: errorCountFor(['learningPathCriteria', 'evaluationGuardrails.learningPathPlanDays']) || undefined },
+                { value: 'prompts', label: tr('Prompt & Rubric AI'), count: errorCountFor(['prompts.']) || undefined },
+                { value: 'verification', label: tr('Kiểm chứng & Kiểm định AI'), count: errorCountFor(['evaluationGuardrails.']) || undefined },
               ]}
             />
             {activeTab === 'openai' && (
@@ -1146,6 +1489,31 @@ export default function AdminAiConfiguration() {
                       <li>{tr('Các bài học đã duyệt trong kho nội dung, được gắn đúng cấp độ và kỹ năng.')}</li>
                     </ul>
                   </Banner>
+                  <Card className="space-y-3 p-4">
+                    <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+                      <Field
+                        label={tr('Số ngày tạo lộ trình ôn luyện AI')}
+                        hint={tr('Mặc định 7 ngày (cho phép từ 1 đến 90 ngày). Nếu ngày thi còn ít hơn, lộ trình tự rút theo số ngày còn lại trước kỳ thi.')}
+                        error={validationErrors['evaluationGuardrails.learningPathPlanDays']}
+                      >
+                        <Input
+                          type="number"
+                          min={1}
+                          max={90}
+                          step={1}
+                          value={draft.settings.evaluationGuardrails?.learningPathPlanDays ?? 7}
+                          onChange={(e) => updateSetting('evaluationGuardrails', {
+                            ...(draft.settings.evaluationGuardrails || {}),
+                            learningPathPlanDays: e.target.value,
+                          })}
+                        />
+                      </Field>
+                      <div className="space-y-1.5 pt-0.5 text-xs leading-relaxed text-rp-text-muted">
+                        <p className="m-0 font-semibold text-rp-text">{tr('Cách áp dụng số ngày cho lộ trình AI')}</p>
+                        <p className="m-0">{tr('Mỗi đợt gọi AI lập tối đa 7 ngày để giữ JSON gọn và ổn định. Nếu bạn đặt trên 7 ngày (ví dụ 14 hoặc 30 ngày), hệ thống tự chia nhiều đợt nối tiếp và cân bằng tỷ trọng 5 kỹ năng.')}</p>
+                      </div>
+                    </div>
+                  </Card>
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-semibold text-rp-text">{tr('Cấp độ bắt đầu')}</h3>
@@ -1446,6 +1814,23 @@ export default function AdminAiConfiguration() {
                   )}
                 </div>
               </ConfigSection>
+            )}
+
+            {activeTab === 'prompts' && (
+              <AdminAiPromptsPanel
+                prompts={draft.settings.prompts}
+                validationErrors={validationErrors}
+                onChangePrompts={(nextPrompts) => updateSetting('prompts', nextPrompts)}
+              />
+            )}
+
+            {activeTab === 'verification' && (
+              <AdminAiVerificationPanel
+                guardrails={draft.settings.evaluationGuardrails}
+                validationErrors={validationErrors}
+                isDirty={isDirty}
+                onChangeGuardrails={(nextGuardrails) => updateSetting('evaluationGuardrails', nextGuardrails)}
+              />
             )}
 
             {isDirty && Object.keys(validationErrors).length > 0 && (

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, UserPlus, X, XCircle } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Repeat2, UserPlus, X, XCircle } from 'lucide-react';
 import {
   Badge,
   Button,
   ContextualEmptyState,
   CustomSelect,
   DataRefreshBoundary,
+  Tabs,
   Tooltip,
   UserAvatar,
   confirmAction,
@@ -24,6 +25,7 @@ import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sideb
 import {
   cancelCohortMentorInvitation,
   getCohortMentorInvitations,
+  getSessionSubstituteRequests,
 } from '@/features/cohorts/api/cohortApi.js';
 import { formatDate, formatTime24, parseBusinessDate } from '@/utils/dateTimeFormat.js';
 import { useLocale } from '@/locales/locale.js';
@@ -34,6 +36,8 @@ import {
 import CohortCreateWizardModal from './CohortCreateWizardModal.jsx';
 import CohortAssignmentDetailModal from './CohortAssignmentDetailModal.jsx';
 import CohortAssignMentorModal from './CohortAssignMentorModal.jsx';
+import AdminSessionSubstitutePanel from './AdminSessionSubstitutePanel.jsx';
+import AdminMentorAvailabilityOverviewPanel from './AdminMentorAvailabilityOverviewPanel.jsx';
 
 const ASSIGNMENT_STATUS_KEYS = ['Pending', 'Accepted', 'Declined', 'Cancelled'];
 const LEVEL_FILTER_CODES = ['N5', 'N4', 'N3', 'N2'];
@@ -57,6 +61,20 @@ export default function AdminCohortAssignmentWorkspace() {
   const [detailCohortId, setDetailCohortId] = useState(null);
   const [assignTarget, setAssignTarget] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [pendingSubstituteCount, setPendingSubstituteCount] = useState(0);
+
+  const rawTab = searchParams.get('tab');
+  const activeTab = rawTab === 'substitutes'
+    ? 'substitutes'
+    : rawTab === 'availability'
+      ? 'availability'
+      : 'assignments';
+  const switchTab = useCallback((nextTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'substitutes' || nextTab === 'availability') next.set('tab', nextTab);
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const refreshSeqRef = useRef(0);
 
@@ -100,6 +118,12 @@ export default function AdminCohortAssignmentWorkspace() {
           setLoading(false);
         }
       });
+    getSessionSubstituteRequests('Pending')
+      .then((list) => {
+        if (!alive) return;
+        setPendingSubstituteCount(Array.isArray(list) ? list.length : 0);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
       refreshSeqRef.current += 1;
@@ -138,6 +162,11 @@ export default function AdminCohortAssignmentWorkspace() {
       const hay = `${detail?.type || ''} ${detail?.linkUrl || ''} ${detail?.link || ''}`.toLowerCase();
       if (!hay.trim() || hay.includes('cohort') || hay.includes('invitation')) {
         scheduleRefresh();
+      }
+      if (!hay.trim() || hay.includes('substitute')) {
+        getSessionSubstituteRequests('Pending')
+          .then((list) => setPendingSubstituteCount(Array.isArray(list) ? list.length : 0))
+          .catch(() => {});
       }
     };
     window.addEventListener(NOTIFICATION_EVENT, onNotification);
@@ -353,6 +382,36 @@ export default function AdminCohortAssignmentWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          tabs={[
+            { id: 'assignments', label: tr('Phân công lớp học'), icon: CalendarPlus },
+            {
+              id: 'substitutes',
+              label: tr('Yêu cầu dạy thay buổi học'),
+              icon: Repeat2,
+              count: pendingSubstituteCount > 0 ? pendingSubstituteCount : undefined,
+            },
+            { id: 'availability', label: tr('Lịch trống Giáo viên'), icon: CalendarDays },
+          ]}
+          value={activeTab}
+          onChange={switchTab}
+          label={tr('Điều hướng phân công lớp học')}
+          variant="pill"
+        />
+      </div>
+
+      {activeTab === 'substitutes' ? (
+        <AdminSessionSubstitutePanel
+          onPendingCountChange={setPendingSubstituteCount}
+          onChanged={async () => {
+            await invalidateAssignmentCaches();
+          }}
+        />
+      ) : activeTab === 'availability' ? (
+        <AdminMentorAvailabilityOverviewPanel />
+      ) : (
+        <>
       <AdminToolbar
         ariaLabel="Bộ lọc phân công lớp học"
         search={hasAnyRows ? {
@@ -522,6 +581,8 @@ export default function AdminCohortAssignmentWorkspace() {
           await invalidateAssignmentCaches();
         }}
       />
+        </>
+      )}
     </div>
   );
 }

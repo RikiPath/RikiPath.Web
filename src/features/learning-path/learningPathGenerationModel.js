@@ -98,32 +98,44 @@ const FAILURE_COPY = {
     message: 'Tính năng tạo lộ trình AI đang tạm ngưng. Bạn hãy quay lại sau nhé.',
     action: null,
   },
+  LEARNING_PATH_MISSING_INPUTS: {
+    message: 'Do thiếu dữ liệu đầu vào cần thiết nên AI không thể tạo lộ trình.',
+    action: 'goal',
+  },
+  LEARNING_PATH_CRITERIA_NOT_CONFIGURED: {
+    message: 'Do thiếu cấu hình tiêu chí mục tiêu lộ trình từ Quản trị viên nên AI không thể tạo lộ trình.',
+    action: null,
+  },
+  INVALID_JLPT_EXAM_MONTH: {
+    message: 'Do thiếu ngày dự định thi thuộc kỳ thi JLPT hợp lệ (tháng 7 hoặc tháng 12) nên AI không thể tạo lộ trình.',
+    action: 'goal',
+  },
   LEARNING_PATH_GOAL_REQUIRED: {
-    message: 'Bạn cần đặt mục tiêu JLPT trước khi Riki tạo lộ trình AI.',
+    message: 'Do thiếu mục tiêu học tập JLPT nên AI không thể tạo lộ trình.',
     action: 'goal',
   },
   LEARNING_PATH_PLACEMENT_REQUIRED: {
-    message: 'Bạn cần hoàn thành bài đánh giá năng lực trước khi Riki tạo lộ trình AI.',
+    message: 'Do thiếu kết quả bài đánh giá năng lực hợp lệ nên AI không thể tạo lộ trình.',
     action: 'placement',
   },
   PLACEMENT_INSUFFICIENT_FOR_TARGET: {
-    message: 'Kết quả đánh giá hiện tại chưa đủ cho mục tiêu này. Hãy làm thêm bài đánh giá năng lực.',
+    message: 'Do thiếu dữ liệu bài đánh giá năng lực đủ cho cấp độ mục tiêu nên AI không thể tạo lộ trình.',
     action: 'placement',
   },
   LEARNING_PATH_EXAM_TOO_SOON: {
-    message: 'Ngày thi quá gần nên không còn ngày học nào trước khoảng nghỉ trước thi. Hãy cập nhật ngày thi để tạo lộ trình.',
+    message: 'Do thiếu đủ số ngày ôn tập trước 3 ngày nghỉ sát kỳ thi nên AI không thể tạo lộ trình.',
     action: 'goal',
   },
   LEARNING_PATH_PLAN_TOO_LONG: {
-    message: 'Riki chỉ hỗ trợ lộ trình tối đa 730 ngày. Hãy chọn ngày thi gần hơn.',
+    message: 'Do thiếu ngày dự định thi trong giới hạn tối đa 730 ngày nên AI không thể tạo lộ trình.',
     action: 'goal',
   },
   LEARNING_PATH_NO_ELIGIBLE_LESSONS: {
-    message: 'Hiện chưa có bài học phù hợp để Riki xếp lộ trình cho mục tiêu này.',
+    message: 'Do thiếu bài học phù hợp chưa hoàn thành cho mục tiêu này nên AI không thể tạo lộ trình.',
     action: null,
   },
   LEARNING_PATH_LEVEL_UNSUPPORTED: {
-    message: 'Cấp độ mục tiêu hiện chưa được hỗ trợ cho lộ trình AI.',
+    message: 'Do thiếu cặp cấp độ bắt đầu và mục tiêu JLPT được hệ thống hỗ trợ nên AI không thể tạo lộ trình.',
     action: 'goal',
   },
   PATH_PREVIEW_REQUIRED: {
@@ -148,11 +160,33 @@ const FAILURE_COPY = {
   },
 };
 
+const INPUT_VALIDATION_CODES = new Set([
+  'LEARNING_PATH_MISSING_INPUTS',
+  'LEARNING_PATH_CRITERIA_NOT_CONFIGURED',
+  'LEARNING_PATH_GOAL_REQUIRED',
+  'LEARNING_PATH_PLACEMENT_REQUIRED',
+  'PLACEMENT_INSUFFICIENT_FOR_TARGET',
+  'LEARNING_PATH_EXAM_TOO_SOON',
+  'LEARNING_PATH_PLAN_TOO_LONG',
+  'LEARNING_PATH_NO_ELIGIBLE_LESSONS',
+  'LEARNING_PATH_LEVEL_UNSUPPORTED',
+  'INVALID_JLPT_EXAM_MONTH',
+]);
+
 const FALLBACK_FAILURE = {
   message: 'Đã xảy ra lỗi ngoài dự kiến khi tạo lộ trình. Bạn hãy thử lại sau nhé.',
   action: 'retry',
 };
 
-export function describeGenerationFailure(code) {
-  return FAILURE_COPY[code] || FALLBACK_FAILURE;
+export function describeGenerationFailure(code, serverMessage = '') {
+  const base = FAILURE_COPY[code] || FALLBACK_FAILURE;
+  const trimmed = typeof serverMessage === 'string' ? serverMessage.trim() : '';
+  if (trimmed && (INPUT_VALIDATION_CODES.has(code) || trimmed.startsWith('Do thiếu'))) {
+    return {
+      ...base,
+      message: trimmed,
+      isServerMessage: true,
+    };
+  }
+  return { ...base, isServerMessage: false };
 }

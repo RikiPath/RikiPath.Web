@@ -115,8 +115,11 @@ export default function RikiGenerationDialog({
   const running = phase === 'running';
   const dismissible = running ? canMinimize : true;
   const handleClose = running ? onMinimize : onDismiss;
-  const failureCopy = phase === 'failed' ? describeGenerationFailure(failure?.code) : null;
+  const failureCopy = phase === 'failed' ? describeGenerationFailure(failure?.code, failure?.message) : null;
   const failureAction = failureCopy ? FAILURE_ACTIONS[failureCopy.action] : null;
+  const missingInputs = phase === 'failed' && Array.isArray(failure?.missingInputs)
+    ? failure.missingInputs
+    : [];
 
   let title = tr('Riki đang thiết kế lộ trình cho bạn!');
   let description = targetLevelName
@@ -131,7 +134,7 @@ export default function RikiGenerationDialog({
         : tr('Riki đã thiết kế lộ trình học dành riêng cho bạn.');
   } else if (phase === 'failed') {
     title = tr('Riki chưa thể hoàn thành lộ trình');
-    description = tr(failureCopy.message);
+    description = failureCopy.isServerMessage ? failureCopy.message : tr(failureCopy.message);
   }
 
   return (
@@ -166,6 +169,19 @@ export default function RikiGenerationDialog({
                 ? tr('Lộ trình dài cần vài phút. Riki vẫn tiếp tục trên máy chủ kể cả khi bạn rời trang này và sẽ báo bạn khi xong.')
                 : tr('Lộ trình dài cần vài phút. Vui lòng giữ trang này mở cho đến khi Riki hoàn tất.')}
             </p>
+          </div>
+        )}
+
+        {phase === 'failed' && missingInputs.length > 0 && (
+          <div className="mt-4 rounded-rp-card border border-rp-line bg-rp-muted/60 p-3.5 text-left">
+            <p className="text-xs font-semibold uppercase tracking-wide text-rp-text-muted">
+              {tr('Dữ liệu còn thiếu')}
+            </p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm text-rp-text">
+              {missingInputs.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
           </div>
         )}
 
