@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSession } from '@/app/auth/session.js';
-import { courseGet, getCohorts } from '@/features/cohorts/api/cohortApi.js';
+import { courseGet, getCohortMentorInvitations, getCohorts } from '@/features/cohorts/api/cohortApi.js';
 import {
   createMyAvailabilityBatch,
   createMyAvailabilitySlots,
@@ -61,6 +61,21 @@ export function useMentorScheduleWorkspace({
   const coursesQuery = useQuery({
     queryKey: ['mentor-scheduling-courses', uid],
     queryFn: () => courseGet(),
+    enabled,
+    staleTime: 60_000,
+    refetchInterval: enabled ? 90_000 : false,
+  });
+
+  const invitationsQuery = useQuery({
+    queryKey: ['mentor-scheduling-invitations', uid],
+    queryFn: async () => {
+      try {
+        return await getCohortMentorInvitations();
+      } catch (err) {
+        if (err?.status === 403 || err?.status === 404) return [];
+        throw err;
+      }
+    },
     enabled,
     staleTime: 60_000,
     refetchInterval: enabled ? 90_000 : false,
@@ -267,16 +282,22 @@ export function useMentorScheduleWorkspace({
     }));
   }, [cohorts, coursesQuery.data, policy.sessionMinutes, currentTimeMs]);
 
+  const invitations = useMemo(
+    () => (Array.isArray(invitationsQuery.data) ? invitationsQuery.data : []),
+    [invitationsQuery.data]
+  );
+
   const workScheduleSessions = useMemo(
     () => buildMentorWorkScheduleSessions({
       cohorts,
       courses: Array.isArray(coursesQuery.data) ? coursesQuery.data : [],
+      invitations,
       defaultSessionMinutes: policy.sessionMinutes,
       mentorId: uid,
       nowMs: currentTimeMs,
       includeHistoricalStatuses: includeHistoricalWorkStatuses,
     }),
-    [cohorts, coursesQuery.data, policy.sessionMinutes, uid, currentTimeMs, includeHistoricalWorkStatuses],
+    [cohorts, coursesQuery.data, invitations, policy.sessionMinutes, uid, currentTimeMs, includeHistoricalWorkStatuses],
   );
 
   useEffect(() => {
@@ -287,8 +308,10 @@ export function useMentorScheduleWorkspace({
       timer = setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-cohorts', uid] });
         queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-courses', uid] });
+        queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-invitations', uid] });
         queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'courses'] });
         queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-cohorts'] });
+        queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-invitations'] });
       }, 200);
     };
     window.addEventListener('rikipath:payment-updated', onScheduleSyncEvent);
@@ -312,6 +335,7 @@ export function useMentorScheduleWorkspace({
       queryClient.invalidateQueries({ queryKey: ['mentor-assigned-slots', uid] }),
       queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-courses', uid] }),
       queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-cohorts', uid] }),
+      queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-invitations', uid] }),
       queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-courses', uid] }),
       queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-cohorts', uid] }),
     ]);
@@ -325,6 +349,7 @@ export function useMentorScheduleWorkspace({
     availabilityQuery,
     cohortsQuery,
     coursesQuery,
+    invitationsQuery,
     calendarQuery,
     slots,
     cohorts,

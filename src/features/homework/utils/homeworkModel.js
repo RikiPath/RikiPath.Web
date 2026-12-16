@@ -38,16 +38,21 @@ export function formatHomeworkScore(score100) {
   return `${Number(value.toFixed(2))}/10`;
 }
 
-/** Score 0–10 (decimals allowed, 0 is valid) + non-empty feedback. Returns the 0–100 payload the API stores. */
-export function buildGradePayload(draft = {}, { expectedRevision, questionReviews } = {}) {
+/** Optional score 0–10 (decimals allowed, 0 is valid) when includeScore !== false + non-empty feedback. Returns the 0–100 payload the API stores. */
+export function buildGradePayload(draft = {}, { expectedRevision, questionReviews, corrections } = {}) {
   const feedback = String(draft.feedback ?? '').trim();
-  const raw = typeof draft.score === 'string' ? draft.score.trim().replace(',', '.') : draft.score;
-  const score10 = raw === '' || raw == null ? NaN : Number(raw);
-  if (!Number.isFinite(score10) || score10 < 0 || score10 > HOMEWORK_SCORE_MAX) {
-    return { error: translateText('Nhập điểm từ 0 đến 10 trước khi công bố.') };
-  }
-  if (Math.abs(Math.round(score10 * 100) - score10 * 100) > 1e-6) {
-    return { error: translateText('Điểm chỉ dùng tối đa 2 chữ số thập phân.') };
+  const includeScore = draft.includeScore !== false;
+  let score100 = null;
+  if (includeScore) {
+    const raw = typeof draft.score === 'string' ? draft.score.trim().replace(',', '.') : draft.score;
+    const score10 = raw === '' || raw == null ? NaN : Number(raw);
+    if (!Number.isFinite(score10) || score10 < 0 || score10 > HOMEWORK_SCORE_MAX) {
+      return { error: translateText('Nhập điểm từ 0 đến 10 trước khi công bố.') };
+    }
+    if (Math.abs(Math.round(score10 * 100) - score10 * 100) > 1e-6) {
+      return { error: translateText('Điểm chỉ dùng tối đa 2 chữ số thập phân.') };
+    }
+    score100 = Math.round(score10 * 1000) / 100;
   }
   if (!feedback) return { error: translateText('Vui lòng nhập nhận xét trước khi công bố cho học viên.') };
   if (feedback.length > HOMEWORK_FEEDBACK_MAX) return { error: translateTemplate('Nhận xét tối đa {0} ký tự.', { 0: HOMEWORK_FEEDBACK_MAX }) };
@@ -55,11 +60,12 @@ export function buildGradePayload(draft = {}, { expectedRevision, questionReview
     payload: {
       // Class homework has no pass mark: never send Đạt/Chưa đạt.
       passed: null,
-      score: Math.round(score10 * 1000) / 100,
+      score: score100,
       feedback,
       publishAiDraft: false,
       expectedRevision: expectedRevision ?? null,
       questionReviews: Array.isArray(questionReviews) ? questionReviews : [],
+      corrections: Array.isArray(corrections) ? corrections : [],
     },
   };
 }

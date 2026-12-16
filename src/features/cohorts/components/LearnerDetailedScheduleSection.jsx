@@ -302,7 +302,9 @@ export default function LearnerDetailedScheduleSection({
                         eventType: 'session',
                         cohortId,
                         courseId,
+                        classSessionId: occ.sourceSession?.classSessionId ?? null,
                         sessionId: occ.sourceSession?.classSessionId ?? occ.sourceSession?.id,
+                        cohortIsWorkspaceOpen: !isPreEnrollmentClose,
                         sessionNumber: occ.sessionNumber,
                         cohortName,
                         scheduledAt: occ.sourceSession?.scheduledAt || occ.sourceSession?.startTime,
@@ -378,9 +380,20 @@ export default function LearnerDetailedScheduleSection({
                         )}
                       </div>
 
-                      {!isPreEnrollmentClose && occ.statusLabel && (
-                        <div className="pt-0.5">
-                          <SessionStatusBadge tone={occ.statusTone || 'neutral'} label={tr(occ.statusLabel)} />
+                      {!isPreEnrollmentClose && (occ.statusLabel || occ.sourceSession?.substituteRequestPending || occ.sourceSession?.isSubstituted) && (
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          {occ.statusLabel && (
+                            <SessionStatusBadge tone={occ.statusTone || 'neutral'} label={tr(occ.statusLabel)} />
+                          )}
+                          {occ.sourceSession?.substituteRequestPending && (
+                            <SessionStatusBadge tone="warning" label={tr('Chờ bố trí dạy thay')} />
+                          )}
+                          {occ.sourceSession?.isSubstituted && (
+                            <SessionStatusBadge
+                              tone="info"
+                              label={trf('Dạy thay: {0}', { 0: occ.sourceSession.sessionMentorName || tr('Giáo viên khác') })}
+                            />
+                          )}
                         </div>
                       )}
                     </article>

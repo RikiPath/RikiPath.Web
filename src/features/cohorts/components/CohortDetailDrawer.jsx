@@ -80,7 +80,6 @@ export default function CohortDetailDrawer({
   onSelectLearner,
   onOpenWorkspace,
   onCloseEnrollment,
-  onCancelRecruiting,
 }) {
   const { tr, trf, fmt } = useLocale();
   const attachmentPreview = useAttachmentPreview();
@@ -208,16 +207,6 @@ export default function CohortDetailDrawer({
   const statusTone = lifecycle?.tone || 'neutral';
   const statusLabel = tr(lifecycle?.label || '');
 
-  const canCancelRecruiting = Boolean(
-    isMentorMode
-    && lifecycle?.id === 'Recruiting'
-    && confirmedCount === 0
-    && (typeof cohort?.canSelfCancelRecruiting === 'boolean'
-      ? cohort.canSelfCancelRecruiting
-      : Number(cohort?.pendingHoldCount || 0) === 0)
-    && typeof onCancelRecruiting === 'function',
-  );
-
   const handleCloseDrawer = () => {
     if (attachmentPreview.modalOpen) {
       attachmentPreview.closePreview();
@@ -251,17 +240,6 @@ export default function CohortDetailDrawer({
           {cohort.canCloseEnrollment === true && onCloseEnrollment && (
             <Button type="button" variant="primary" size="sm" disabled={busy} onClick={() => onCloseEnrollment(cohort)}>
               {tr('Chốt lớp & bắt đầu')}
-            </Button>
-          )}
-          {canCancelRecruiting && (
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              disabled={busy}
-              onClick={() => onCancelRecruiting(cohort)}
-            >
-              {tr('Hủy mở tuyển sinh')}
             </Button>
           )}
           <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={handleCloseDrawer}>

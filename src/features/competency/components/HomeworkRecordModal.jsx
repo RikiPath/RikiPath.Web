@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   AttachmentPreviewModal,
+  Badge,
   Modal,
   SakuraLoader,
   useAttachmentPreview,
@@ -79,7 +80,11 @@ export default function HomeworkRecordModal({ open, onClose, assignmentId, cohor
               <section className="space-y-1.5 border-t border-rp-line/70 pt-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-[13px] font-semibold text-rp-text">{tr('Nhận xét của Giáo viên')}</h3>
-                  <span className="text-xl font-bold tabular-nums text-rp-brand-strong">{formatHomeworkScore(grade.score)}</span>
+                  {grade.score != null ? (
+                    <span className="text-xl font-bold tabular-nums text-rp-brand-strong">{formatHomeworkScore(grade.score)}</span>
+                  ) : (
+                    <Badge tone="info" size="sm" icon={false}>{tr('Chỉ nhận xét (không chấm điểm)')}</Badge>
+                  )}
                 </div>
                 <p className="whitespace-pre-wrap text-[13.5px] leading-6 text-rp-text-2" lang="ja">{grade.feedback || '—'}</p>
                 <HomeworkQuestionReviews reviews={item.submission?.grade?.questionReviews} />

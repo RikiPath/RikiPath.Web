@@ -582,7 +582,8 @@ export const ROLE_NAV = {
       {
         label: 'Lớp học & ghi danh',
         items: [
-          { to: '/admin/cohorts/create', label: 'Phân công lớp học', icon: CalendarPlus, tone: 'sakura' },
+          { to: '/admin/cohorts/create', label: 'Phân công lớp học', icon: CalendarPlus, tone: 'sakura', excludeQuery: { tab: 'availability' } },
+          { to: '/admin/cohorts/create?tab=availability', label: 'Lịch trống Giáo viên', icon: CalendarDays, tone: 'sakura' },
           { to: '/admin/level-preparation-zips', label: 'ZIP tài liệu theo cấp độ', icon: FileArchive, tone: 'sakura' },
           { to: '/admin/study-courses', label: 'Lớp học & ghi danh', icon: GroupClassIcon, tone: 'sakura', excludeQuery: { section: 'enrollments' } },
           { to: '/admin/retake-support', label: 'Ghi danh & ôn lại JLPT', icon: RefreshCw, tone: 'sakura', alsoMatch: ['/admin/study-courses?section=enrollments'], counterKey: SIDEBAR_COUNTER_KEYS.ADMIN_RETAKE_REQUESTS },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { getCohorts, reconcileCoursePayment } from '@/features/cohorts/api/cohortApi';
 import { describeApiError } from '@/api/apiErrors';
@@ -119,6 +119,16 @@ export default function LearnerCohortDiscoveryPanel({
     () => new Map((enrolledCourses || []).map((course) => [Number(course.id), course])),
     [enrolledCourses],
   );
+  const enrolledCohortIds = useMemo(() => {
+    const set = new Set();
+    for (const course of enrolledCourses || []) {
+      if (!course || course.status === 'Cancelled' || course.status === 'TransferredOut') continue;
+      if (course.paymentStatus === 'Paid' && course.cohortId) {
+        set.add(Number(course.cohortId));
+      }
+    }
+    return set;
+  }, [enrolledCourses]);
 
   const pendingScrollRef = useRef(initialRestoreSnapshot?.scrollTop ?? null);
   const autoOpenedCohortRef = useRef(0);
@@ -167,24 +177,29 @@ export default function LearnerCohortDiscoveryPanel({
     return () => clearTimeout(timeoutId);
   }, [cohorts, nowMs, onRefresh]);
 
-  // Tùy chọn bộ lọc động hoàn toàn từ dữ liệu lớp đang tuyển sinh
+  // Tùy chọn bộ lọc động hoàn toàn từ dữ liệu lớp chưa đăng ký đang mở tuyển sinh
+  const unEnrolledSourceCohorts = useMemo(
+    () => cohorts.filter((c) => !enrolledCohortIds.has(Number(c.id)) && !(c.myEnrollmentCourseId && c.myEnrollmentPaymentState !== 'AwaitingPayment')),
+    [cohorts, enrolledCohortIds],
+  );
+
   const levelOptions = useMemo(() => {
     const set = new Set();
-    cohorts.forEach((c) => {
+    unEnrolledSourceCohorts.forEach((c) => {
       const code = String(c.level || '').toUpperCase().trim();
       if (code) set.add(code);
     });
     return [...set].sort((a, b) => (LEVEL_SORT_ORDER[a] ?? 99) - (LEVEL_SORT_ORDER[b] ?? 99) || a.localeCompare(b));
-  }, [cohorts]);
+  }, [unEnrolledSourceCohorts]);
 
   const frequencyOptions = useMemo(() => {
     const set = new Set();
-    cohorts.forEach((c) => {
+    unEnrolledSourceCohorts.forEach((c) => {
       const n = Number(c.sessionsPerWeek || 0);
       if (n > 0) set.add(n);
     });
     return [...set].sort((a, b) => a - b);
-  }, [cohorts]);
+  }, [unEnrolledSourceCohorts]);
 
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
   const hasServerFilter = Object.values(filters).some((v) => v !== '');
@@ -240,13 +255,20 @@ export default function LearnerCohortDiscoveryPanel({
     onEnrolled,
   });
 
+  // Khám phá lớp học chỉ hiển thị các lớp học viên chưa đăng ký (ẩn lớp đã ghi danh hoặc đã đóng/hủy).
+  const isCohortHiddenFromDiscovery = useCallback((cohort) => {
+    const id = Number(cohort?.id);
+    const st = statusByCohortId.get(id);
+    return Boolean(st?.isExpiredOrHidden || st?.key === 'Enrolled' || enrolledCohortIds.has(id));
+  }, [statusByCohortId, enrolledCohortIds]);
+
   const visibleCohorts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     const matched = baseRows.filter((c) => {
       const st = statusByCohortId.get(Number(c.id));
-      if (st?.isExpiredOrHidden) return false;
+      if (isCohortHiddenFromDiscovery(c)) return false;
       if (statusFilter === 'RECRUITING') {
-        if (st?.isFull || st?.isAllHeld || st?.key === 'Enrolled' || st?.key === 'PendingPayment') return false;
+        if (st?.isFull || st?.isAllHeld || st?.key === 'PendingPayment') return false;
       } else if (statusFilter === 'FULL') {
         if (!st?.isFull) return false;
       }
@@ -283,7 +305,7 @@ export default function LearnerCohortDiscoveryPanel({
     });
 
     return matched;
-  }, [baseRows, searchTerm, sortBy, statusByCohortId, statusFilter]);
+  }, [baseRows, isCohortHiddenFromDiscovery, searchTerm, sortBy, statusByCohortId, statusFilter]);
 
   useEffect(() => {
     onVisibleCountChange?.(visibleCohorts.length);
@@ -366,8 +388,8 @@ export default function LearnerCohortDiscoveryPanel({
     dotClass: opt.dotClass,
   }));
   const hasDiscoverableSource = useMemo(
-    () => cohorts.some((c) => !statusByCohortId.get(Number(c.id))?.isExpiredOrHidden),
-    [cohorts, statusByCohortId],
+    () => cohorts.some((c) => !isCohortHiddenFromDiscovery(c)),
+    [cohorts, isCohortHiddenFromDiscovery],
   );
   const hasAnyFilter = hasServerFilter || statusFilter !== 'ALL' || Boolean(searchTerm.trim());
   const isSourceEmpty = !hasDiscoverableSource && !hasAnyFilter;

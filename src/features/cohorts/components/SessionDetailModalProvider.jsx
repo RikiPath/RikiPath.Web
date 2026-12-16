@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, Clock, Timer, Video } from 'lucide-react';
-import { Button, Modal } from '@/components/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarDays, Clock, Repeat2, Timer, Video } from 'lucide-react';
+import { Banner, Button, Modal } from '@/components/ui';
 import { courseGet, getCohorts, getCohortSessionLessons } from '@/features/cohorts/api/cohortApi.js';
 import CohortSessionLessons from '@/features/cohorts/components/CohortSessionLessons.jsx';
+import RequestSessionSubstituteModal from '@/features/cohorts/components/RequestSessionSubstituteModal.jsx';
 import { checkRoomAccess } from '@/features/mentor/api/mentorProfileApi.js';
 import { getSession } from '@/app/auth/session.js';
 import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge.jsx';
@@ -39,20 +40,27 @@ function resolveStatusTone(event, session) {
 export default function SessionDetailModalProvider({ children }) {
   const { tr, trf, fmt } = useLocale();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [selection, setSelection] = useState(null);
+  const [substituteModalOpen, setSubstituteModalOpen] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState(false);
   // Fixed-footer slot that receives the Mentor's "Lưu bài học" action from CohortSessionLessons.
   const [lessonActionsEl, setLessonActionsEl] = useState(null);
   const [lessonHeaderEl, setLessonHeaderEl] = useState(null);
   const requestVersion = useRef(0);
-  const close = useCallback(() => { requestVersion.current += 1; setSelection(null); setJoinError(false); }, []);
+  const close = useCallback(() => {
+    requestVersion.current += 1;
+    setSubstituteModalOpen(false);
+    setSelection(null);
+    setJoinError(false);
+  }, []);
   const openSessionDetail = useCallback((event, source = 'workspace') => {
     requestVersion.current += 1;
     setJoinError(false);
     const session = event?.sourceSession || event?.session || event;
     const cohortId = event?.cohortId ?? session?.cohortId;
-    const sessionId = event?.sessionId ?? session?.classSessionId ?? session?.id;
+    const sessionId = session?.classSessionId ?? event?.classSessionId ?? event?.sessionId ?? session?.id;
     if (!['session', 'cohort-session'].includes(String(event?.eventType || 'session')) || cohortId == null || sessionId == null) return false;
     const hasEventCapability = typeof event?.canJoinRoom === 'boolean';
     const hasSessionCapability = typeof session?.canJoinRoom === 'boolean';
@@ -72,6 +80,7 @@ export default function SessionDetailModalProvider({ children }) {
       cohortId,
       courseId: event?.courseId ?? session?.courseId ?? null,
       sessionId,
+      isWorkspaceLockedHint: event?.isTentative === true || event?.cohortIsWorkspaceOpen === false,
       sessionNumber: event?.sessionNumber ?? event?.number ?? session?.number ?? session?.sessionNumber,
       cohortName: event?.cohortName || event?.courseTitle || event?.className || session?.cohortName || session?.className || '',
       scheduledAt,
@@ -114,8 +123,19 @@ export default function SessionDetailModalProvider({ children }) {
       const isLearner = String(getSession()?.role || '').toLowerCase() === 'learner';
       let sessions;
       if (isLearner) {
+        if (selection.isWorkspaceLockedHint) {
+          return { canJoin: false, roomHref: null, workspaceNotOpen: true };
+        }
         if (!selection.courseId) throw new Error('SESSION_COURSE_UNAVAILABLE');
-        const course = await courseGet(`/${selection.courseId}`);
+        let course;
+        try {
+          course = await courseGet(`/${selection.courseId}`);
+        } catch (err) {
+          if (err?.status === 409 || err?.errorCode === 'WORKSPACE_NOT_OPEN') {
+            return { canJoin: false, roomHref: null, workspaceNotOpen: true };
+          }
+          throw err;
+        }
         if (String(course?.cohortId) !== String(selection.cohortId)) throw new Error('SESSION_COHORT_MISMATCH');
         sessions = course.sessions;
       } else {
@@ -129,10 +149,30 @@ export default function SessionDetailModalProvider({ children }) {
       if (!session || typeof session.canJoinRoom !== 'boolean') throw new Error('SESSION_CAPABILITY_UNAVAILABLE');
       const roomHref = resolveRoomHref({}, session);
       if (session.canJoinRoom && !roomHref) throw new Error('SESSION_ROOM_UNAVAILABLE');
-      return { canJoin: session.canJoinRoom, roomHref };
+      return {
+        canJoin: session.canJoinRoom,
+        roomHref,
+        canRequestSubstitute: session.canRequestSubstitute === true,
+        substituteRequestPending: session.substituteRequestPending === true,
+        substituteStatus: session.substituteStatus || null,
+        substituteRequestReason: session.substituteRequestReason || '',
+        substituteResolution: session.substituteResolution || '',
+        isSubstituted: session.isSubstituted === true,
+        sessionMentorName: session.sessionMentorName || '',
+      };
     },
   });
   const hasResolvedCapability = typeof accessQuery.data?.canJoin === 'boolean';
+  const substituteMeta = {
+    canRequestSubstitute: accessQuery.data?.canRequestSubstitute ?? (selection?.session?.canRequestSubstitute === true),
+    substituteRequestPending: accessQuery.data?.substituteRequestPending ?? (selection?.session?.substituteRequestPending === true),
+    substituteStatus: accessQuery.data?.substituteStatus ?? (selection?.session?.substituteStatus || null),
+    substituteRequestReason: accessQuery.data?.substituteRequestReason || selection?.session?.substituteRequestReason || '',
+    substituteResolution: accessQuery.data?.substituteResolution || selection?.session?.substituteResolution || '',
+    isSubstituted: accessQuery.data?.isSubstituted ?? (selection?.session?.isSubstituted === true),
+    sessionMentorName: accessQuery.data?.sessionMentorName || selection?.session?.sessionMentorName || '',
+  };
+  const showRequestSubstitute = isMentor && substituteMeta.canRequestSubstitute && !substituteMeta.substituteRequestPending;
   const sessionStatus = String(selection?.session?.lifecycleStatus || selection?.session?.status || '').toLowerCase();
   const terminalSession = ['completed', 'cancelled', 'cancelledbymentor', 'cancelledbylearner', 'rescheduled', 'transferredout'].includes(sessionStatus);
   const serverCapability = selection?.hasServerCapability === true
@@ -212,16 +252,52 @@ export default function SessionDetailModalProvider({ children }) {
             {canJoin && isMentor && !readyToJoin && <p className="m-0 text-xs text-rp-text-2">{tr('Chọn và lưu bài học trước khi bắt đầu buổi học.')}</p>}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div ref={setLessonActionsEl} className="min-w-0 empty:hidden" />
-              {canJoin && (
-                <Button onClick={joinRoom} loading={joining} disabled={!readyToJoin} variant="primary" icon={Video} className="ml-auto">
-                  {tr('Tham gia buổi học')}
-                </Button>
-              )}
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {showRequestSubstitute && (
+                  <Button
+                    variant="outline"
+                    icon={Repeat2}
+                    onClick={() => setSubstituteModalOpen(true)}
+                  >
+                    {tr('Báo bận / Xin dạy thay')}
+                  </Button>
+                )}
+                {canJoin && (
+                  <Button onClick={joinRoom} loading={joining} disabled={!readyToJoin} variant="primary" icon={Video}>
+                    {tr('Tham gia buổi học')}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         ) : null}
       >
-        <CohortSessionLessons cohortId={selection?.cohortId} sessionId={selection?.sessionId} mentor={isMentor} actionsTarget={lessonActionsEl} headerTarget={lessonHeaderEl} />
+        {substituteMeta.isSubstituted && (
+          <Banner tone="info">
+            {trf('Buổi học này do Giáo viên {0} dạy thay. Lịch học giữ nguyên.', {
+              0: substituteMeta.sessionMentorName || tr('khác'),
+            })}
+          </Banner>
+        )}
+        {substituteMeta.substituteRequestPending && (
+          <Banner tone="warning">
+            {substituteMeta.substituteRequestReason
+              ? trf('Đang chờ Quản trị viên bố trí Giáo viên dạy thay. Lý do: {0}', { 0: substituteMeta.substituteRequestReason })
+              : tr('Đang chờ Quản trị viên bố trí Giáo viên dạy thay.')}
+          </Banner>
+        )}
+        {isMentor && !substituteMeta.substituteRequestPending && substituteMeta.substituteStatus === 'Rejected' && substituteMeta.substituteResolution && (
+          <Banner tone="danger">
+            {substituteMeta.substituteResolution}
+          </Banner>
+        )}
+        {!isMentor && (selection?.isWorkspaceLockedHint || accessQuery.data?.workspaceNotOpen) ? (
+          <Banner tone="info">
+            {tr('Lớp học chưa mở. Phòng học và nội dung bài học sẽ sẵn sàng sau khi kết thúc tuyển sinh.')}
+          </Banner>
+        ) : (
+          <CohortSessionLessons cohortId={selection?.cohortId} sessionId={selection?.sessionId} mentor={isMentor} actionsTarget={lessonActionsEl} headerTarget={lessonHeaderEl} />
+        )}
         {accessQuery.isFetching && (
           <p role="status" className="m-0 text-sm leading-5 text-rp-text-muted">
             {tr('Đang kiểm tra quyền vào phòng học')}
@@ -234,6 +310,28 @@ export default function SessionDetailModalProvider({ children }) {
           </div>
         )}
       </Modal>
+      <RequestSessionSubstituteModal
+        open={substituteModalOpen}
+        onClose={() => setSubstituteModalOpen(false)}
+        cohortId={selection?.cohortId}
+        cohortName={selection?.cohortName}
+        sessionId={selection?.sessionId}
+        sessionNumber={selection?.sessionNumber}
+        scheduledAt={selection?.scheduledAt}
+        endTime={selection?.endTime}
+        onSubmitted={async () => {
+          await Promise.allSettled([
+            queryClient.invalidateQueries({ queryKey: ['session-detail-capability'] }),
+            queryClient.invalidateQueries({ queryKey: ['cohorts'] }),
+            queryClient.invalidateQueries({ queryKey: ['courses'] }),
+            queryClient.invalidateQueries({ queryKey: ['workspace-calendar'] }),
+            queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-cohorts'] }),
+            queryClient.invalidateQueries({ queryKey: ['mentor-scheduling-cohorts'] }),
+            queryClient.invalidateQueries({ queryKey: ['mentor-overview-cohorts'] }),
+          ]);
+          window.dispatchEvent(new CustomEvent('rikipath:cohort-schedule-updated'));
+        }}
+      />
     </SessionDetailModalContext.Provider>
   );
 }

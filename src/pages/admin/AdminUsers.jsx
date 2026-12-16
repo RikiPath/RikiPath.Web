@@ -57,11 +57,39 @@ const ROLE_OPTIONS = [
 
 const CREATABLE_ROLES = ['Mentor', 'ContentAuthor'];
 
+const MENTOR_JLPT_LEVEL_OPTIONS = [
+  { value: 'N1', label: 'JLPT N1' },
+  { value: 'N2', label: 'JLPT N2' },
+  { value: 'N3', label: 'JLPT N3' },
+  { value: 'N4', label: 'JLPT N4' },
+  { value: 'N5', label: 'JLPT N5' },
+];
+
+const MENTOR_TEACHING_LEVELS = ['N5', 'N4', 'N3', 'N2'];
+
+function defaultTeachingLevelsForJlpt(jlptLevel) {
+  switch (String(jlptLevel || '').toUpperCase()) {
+    case 'N1':
+    case 'N2':
+      return ['N5', 'N4', 'N3', 'N2'];
+    case 'N3':
+      return ['N5', 'N4', 'N3'];
+    case 'N4':
+      return ['N5', 'N4'];
+    case 'N5':
+      return ['N5'];
+    default:
+      return [];
+  }
+}
+
 const EMPTY_CREATE_FORM = {
   fullName: '',
   email: '',
   phoneNumber: '',
   role: '',
+  jlptLevel: '',
+  teachingLevelCodes: [],
 };
 
 function normalizeUser(user) {
@@ -271,6 +299,14 @@ export default function AdminUsers() {
     if (!CREATABLE_ROLES.includes(form.role)) {
       errors.role = tr('Vui lòng chọn vai trò hệ thống.');
     }
+    if (form.role === 'Mentor') {
+      if (!form.jlptLevel) {
+        errors.jlptLevel = tr('Vui lòng chọn trình độ JLPT của Giáo viên.');
+      }
+      if (!Array.isArray(form.teachingLevelCodes) || form.teachingLevelCodes.length === 0) {
+        errors.teachingLevelCodes = tr('Vui lòng chọn ít nhất 1 cấp độ giảng dạy.');
+      }
+    }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -279,12 +315,29 @@ export default function AdminUsers() {
     e.preventDefault();
     setFormSubmitError('');
     if (!validateCreate()) return;
-    createMutation.mutate({
+    const payload = {
       fullName: form.fullName.trim(),
       email: form.email.trim(),
       phoneNumber: form.phoneNumber.trim() || null,
       role: form.role,
+    };
+    if (form.role === 'Mentor') {
+      payload.jlptLevel = form.jlptLevel;
+      payload.teachingLevelCodes = form.teachingLevelCodes;
+    }
+    createMutation.mutate(payload);
+  }
+
+  function toggleTeachingLevel(code) {
+    setForm((prev) => {
+      const current = Array.isArray(prev.teachingLevelCodes) ? prev.teachingLevelCodes : [];
+      const exists = current.includes(code);
+      const next = exists
+        ? current.filter((c) => c !== code)
+        : MENTOR_TEACHING_LEVELS.filter((c) => c === code || current.includes(c));
+      return { ...prev, teachingLevelCodes: next };
     });
+    setFormErrors((prev) => (prev.teachingLevelCodes ? { ...prev, teachingLevelCodes: undefined } : prev));
   }
 
   const columns = [
@@ -603,6 +656,21 @@ export default function AdminUsers() {
                     </dd>
                   </div>
                 )}
+                {Array.isArray(detailRecord.teachingLevels) && detailRecord.teachingLevels.length > 0 && (
+                  <div className="rp-overlay-inset px-3 py-2.5 sm:col-span-2">
+                    <dt className="text-xs text-rp-text-muted">{tr('Cấp độ được phép giảng dạy')}</dt>
+                    <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                      {detailRecord.teachingLevels.map((code) => (
+                        <span
+                          key={code}
+                          className="inline-flex items-center rounded-full border border-rp-brand-border bg-rp-brand-tint px-2.5 py-0.5 text-xs font-semibold text-rp-brand-strong"
+                        >
+                          {code}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                )}
                 {detailRecord.bio && (
                   <div className="rp-overlay-inset px-3 py-2.5 sm:col-span-2">
                     <dt className="text-xs text-rp-text-muted">{tr('Giới thiệu')}</dt>
@@ -697,7 +765,21 @@ export default function AdminUsers() {
                     value={form.role}
                     invalid={Boolean(formErrors.role)}
                     aria-label={tr('Vai trò hệ thống')}
-                    onChange={(value) => setForm((f) => ({ ...f, role: value }))}
+                    onChange={(value) => {
+                      setForm((f) => ({
+                        ...f,
+                        role: value,
+                        ...(value === 'Mentor'
+                          ? {}
+                          : { jlptLevel: '', teachingLevelCodes: [] }),
+                      }));
+                      setFormErrors((prev) => ({
+                        ...prev,
+                        role: undefined,
+                        jlptLevel: undefined,
+                        teachingLevelCodes: undefined,
+                      }));
+                    }}
                     options={CREATABLE_ROLES.map((r) => {
                       const meta = ROLE_OPTIONS.find((x) => x.value === r);
                       return { value: r, label: tr(meta.label), dotClass: meta.dotClass };
@@ -705,6 +787,65 @@ export default function AdminUsers() {
                   />
                 </Field>
               </div>
+
+              {form.role === 'Mentor' && (
+                <div className="space-y-3.5 rounded-xl border border-rp-line bg-rp-bg-subtle/60 p-3.5">
+                  <Field
+                    label={tr('Trình độ JLPT cao nhất')}
+                    required
+                    error={formErrors.jlptLevel}
+                    hint={!formErrors.jlptLevel ? tr('Tự động gợi ý các cấp độ giảng dạy tương ứng bên dưới.') : undefined}
+                  >
+                    <CustomSelect
+                      value={form.jlptLevel}
+                      invalid={Boolean(formErrors.jlptLevel)}
+                      aria-label={tr('Trình độ JLPT cao nhất')}
+                      placeholder={tr('Chọn trình độ JLPT (N1–N5)')}
+                      onChange={(value) => {
+                        setForm((f) => ({
+                          ...f,
+                          jlptLevel: value,
+                          teachingLevelCodes: defaultTeachingLevelsForJlpt(value),
+                        }));
+                        setFormErrors((prev) => ({
+                          ...prev,
+                          jlptLevel: undefined,
+                          teachingLevelCodes: undefined,
+                        }));
+                      }}
+                      options={MENTOR_JLPT_LEVEL_OPTIONS}
+                    />
+                  </Field>
+
+                  <Field
+                    label={tr('Cấp độ được phép giảng dạy')}
+                    required
+                    error={formErrors.teachingLevelCodes}
+                    hint={!formErrors.teachingLevelCodes ? tr('Giáo viên sẽ đủ điều kiện phân công vào các lớp thuộc cấp độ đã chọn.') : undefined}
+                  >
+                    <div className="grid grid-cols-4 gap-2">
+                      {MENTOR_TEACHING_LEVELS.map((code) => {
+                        const selected = form.teachingLevelCodes.includes(code);
+                        return (
+                          <button
+                            key={code}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => toggleTeachingLevel(code)}
+                            className={`rp-focus flex h-10 items-center justify-center rounded-xl border text-sm font-semibold transition-colors ${
+                              selected
+                                ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong'
+                                : 'border-rp-line bg-rp-surface text-rp-text-2 hover:border-rp-line-strong hover:text-rp-text'
+                            }`}
+                          >
+                            {code}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Field>
+                </div>
+              )}
             </OverlayCard>
           </form>
         </Modal>

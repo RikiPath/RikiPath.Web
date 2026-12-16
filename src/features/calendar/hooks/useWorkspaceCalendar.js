@@ -6,6 +6,7 @@ import { ADMIN_KEYS } from '@/features/admin/api/adminQueryKeys.js';
 import {
   courseGet,
   getCohortHomework,
+  getCohortMentorInvitations,
   getCohorts,
 } from '@/features/cohorts/api/cohortApi.js';
 import { useNotificationsQuery } from '@/features/notifications/hooks/useNotification.js';
@@ -156,6 +157,21 @@ export function useWorkspaceCalendar({
     retry: shouldRetry,
   });
 
+  const mentorInvitationsQuery = useQuery({
+    queryKey: ['workspace-calendar', 'mentor-invitations', uid],
+    queryFn: async () => {
+      try {
+        return await getCohortMentorInvitations();
+      } catch (err) {
+        if (err?.status === 403 || err?.status === 404) return [];
+        throw err;
+      }
+    },
+    enabled: enabled && isMentor,
+    staleTime: 60_000,
+    retry: shouldRetry,
+  });
+
   const mentorCalendarQuery = useQuery({
     queryKey: ['workspace-calendar', 'mentor-google-calendar', uid],
     queryFn: async () => {
@@ -239,6 +255,7 @@ export function useWorkspaceCalendar({
       return buildMentorCalendarEvents({
         courses,
         cohorts: cohortsQuery.data || [],
+        invitations: mentorInvitationsQuery.data || [],
         mentorId: uid,
         nowMs,
         tr,
@@ -257,6 +274,7 @@ export function useWorkspaceCalendar({
     srsSummaryQuery.data,
     srsCalendarQuery.data,
     cohortsQuery.data,
+    mentorInvitationsQuery.data,
     uid,
     nowMs,
     tr,

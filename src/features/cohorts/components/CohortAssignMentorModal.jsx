@@ -153,7 +153,8 @@ export default function CohortAssignMentorModal({ open, onClose, row, onAssigned
     setPending(true);
     setSubmitError('');
     try {
-      const fromSessionNumber = row.cohortStatus === 'Published'
+      const isOperationalCohort = ['Published', 'Teaching'].includes(row.cohortStatus);
+      const fromSessionNumber = isOperationalCohort
         ? row.sessions.map((session) => Number(session.number)).filter((number) => Number.isInteger(number) && number > 0).sort((a, b) => a - b)[0] ?? null
         : null;
       await inviteCohortMentor(row.cohortId, {
@@ -233,7 +234,7 @@ export default function CohortAssignMentorModal({ open, onClose, row, onAssigned
 
         {blockedPastSchedule && (
           <Banner tone="warning">
-            {row.cohortStatus === 'Published'
+            {['Published', 'Teaching'].includes(row.cohortStatus)
               ? tr('Không còn buổi học tương lai để phân công giáo viên thay thế.')
               : tr('Lịch học của lớp nháp đã qua thời điểm bắt đầu nên không thể gửi lại lời mời. Hãy tạo lớp mới với lịch học phù hợp.')}
           </Banner>

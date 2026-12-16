@@ -836,7 +836,7 @@ export default function LearnerMyCoursesPage() {
                       ) : !canOpenWorkspace ? (
                         <>
                           {isRecruiting && (
-                            <span className="text-[12.5px] text-rp-text-muted">{tr('Đang chờ chốt lớp')}</span>
+                            <span className="text-[12.5px] text-rp-text-muted">{tr('Đã ghi danh')}</span>
                           )}
                           <Button
                             type="button"

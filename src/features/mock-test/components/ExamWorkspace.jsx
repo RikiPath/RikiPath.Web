@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   BookOpenText,
   ChevronLeft,
@@ -23,6 +23,73 @@ import {
   cx,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+
+function resolveQuestionPassageText(question) {
+  return (
+    question?.passageText ||
+    [question?.interactionData?.passage, question?.interactionData?.secondPassage]
+      .filter((s) => typeof s === 'string' && s.trim())
+      .join('\n\n---\n\n') ||
+    ''
+  );
+}
+
+function getPassageGroupKey(question) {
+  const passageText = resolveQuestionPassageText(question).trim();
+  const passageImageUrl = (question?.passageImageUrl || '').trim();
+  const passageTitle = (question?.passageTitle || '').trim();
+  const passageInstructions = (question?.passageInstructions || '').trim();
+  const audioUrl = (question?.audioUrl || '').trim();
+  const hasPassageContext = Boolean(passageText || passageImageUrl || passageTitle || passageInstructions || audioUrl);
+
+  if (!hasPassageContext) return null;
+
+  if (question.passageId != null && question.passageId !== '') {
+    return `id:${question.passageId}`;
+  }
+  if (question.passageCode && String(question.passageCode).trim()) {
+    return `code:${String(question.passageCode).trim()}`;
+  }
+  if (passageText || passageImageUrl) {
+    return `content:${(question.sectionTitle || '').trim()}|${passageTitle}|${passageText}|${passageImageUrl}`;
+  }
+  if (audioUrl) {
+    return `audio:${(question.sectionTitle || '').trim()}|${passageTitle}|${audioUrl}`;
+  }
+  return null;
+}
+
+function buildScrollBlocks(questions) {
+  const blocks = [];
+  for (let index = 0; index < questions.length; index += 1) {
+    const question = questions[index];
+    const showSectionHeader = Boolean(
+      question.sectionTitle &&
+      (index === 0 || questions[index - 1]?.sectionTitle !== question.sectionTitle),
+    );
+    const passageKey = getPassageGroupKey(question);
+    const prevBlock = blocks[blocks.length - 1];
+
+    if (
+      passageKey &&
+      !showSectionHeader &&
+      prevBlock &&
+      prevBlock.passageKey === passageKey
+    ) {
+      prevBlock.items.push({ question, index });
+    } else {
+      blocks.push({
+        key: passageKey ? `${passageKey}-${index}` : `q-${question.questionId}`,
+        passageKey,
+        showSectionHeader,
+        sectionTitle: question.sectionTitle,
+        jlptLevelName: question.jlptLevelName,
+        items: [{ question, index }],
+      });
+    }
+  }
+  return blocks;
+}
 
 /**
  * Enforces JLPT audio playback policy (maxReplays, allowPause, allowSeek) when configured.
@@ -144,6 +211,8 @@ export default function ExamWorkspace({
   const resolvedSubmitLabel = submitLabel || tr('Nộp bài');
   const resolvedExpiredSubmitLabel = expiredSubmitLabel || tr('Nộp bài đã hết giờ');
 
+  const scrollBlocks = useMemo(() => buildScrollBlocks(questions), [questions]);
+
   function toggleFlag(questionId) {
     setFlaggedIds((prev) => {
       const next = new Set(prev);
@@ -168,14 +237,54 @@ export default function ExamWorkspace({
     }
   }
 
-  function renderQuestionCard(question, index) {
+  function renderPassageBlock(question, { rangeLabel = '', sharedAudioUrl = '', className = 'mb-3' } = {}) {
+    const resolvedPassageText = resolveQuestionPassageText(question);
+    const hasReadingBody = Boolean(resolvedPassageText || question.passageImageUrl);
+    const hasSharedHeader = Boolean(
+      hasReadingBody || sharedAudioUrl || (rangeLabel && (question.passageTitle || question.passageInstructions)),
+    );
+    if (!hasSharedHeader) return null;
+
+    const isAudioOnlyPassage = !hasReadingBody && Boolean(sharedAudioUrl);
+    const Icon = isAudioOnlyPassage ? Volume2 : BookOpenText;
+    const defaultTitle = isAudioOnlyPassage ? tr('Bài nghe') : tr('Đoạn đọc hiểu');
+
+    return (
+      <details open className={cx('rounded-xl border border-rp-line bg-slate-50/70 p-3.5', className)}>
+        <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wide text-rp-brand-strong">
+          <Icon className="h-4 w-4 shrink-0" />
+          <span>{question.passageTitle || defaultTitle}</span>
+          {rangeLabel && (
+            <Badge tone="brand" size="sm" icon={false} className="ml-auto shrink-0 normal-case tracking-normal">
+              {rangeLabel}
+            </Badge>
+          )}
+        </summary>
+        {question.passageInstructions && (
+          <RichQuestionText as="p" text={question.passageInstructions} className="mt-2 block text-xs italic text-rp-text-muted" />
+        )}
+        {resolvedPassageText && (
+          <RichQuestionText as="div" text={resolvedPassageText} className="rp-jp mt-2 whitespace-pre-wrap text-[14.5px] leading-7 text-rp-text" />
+        )}
+        {question.passageImageUrl && (
+          <img
+            src={question.passageImageUrl}
+            alt={question.passageTitle || tr('Hình minh họa đoạn đọc')}
+            className="mt-2.5 max-h-72 max-w-full rounded-lg border border-rp-line/70"
+          />
+        )}
+        {sharedAudioUrl && (
+          <ListeningPolicyAudio
+            src={sharedAudioUrl}
+            policy={question.playbackPolicy}
+          />
+        )}
+      </details>
+    );
+  }
+
+  function renderQuestionCard(question, index, { showPassage = true, showAudio = true, nested = false } = {}) {
     const flagged = flaggedIds.has(question.questionId);
-    const resolvedPassageText =
-      question.passageText ||
-      [question.interactionData?.passage, question.interactionData?.secondPassage]
-        .filter((s) => typeof s === 'string' && s.trim())
-        .join('\n\n---\n\n') ||
-      '';
     const metaParts = [question.jlptLevelName, question.languageSkillName, question.sectionTitle]
       .map((s) => (s ? String(s).trim() : ''))
       .filter(Boolean);
@@ -186,7 +295,12 @@ export default function ExamWorkspace({
         id={`exam-question-${question.questionId}`}
         key={question.questionId}
         disabled={pending || expired}
-        className="scroll-mt-32 rounded-rp-card border border-rp-line bg-rp-surface p-5 shadow-rp-card"
+        className={cx(
+          'scroll-mt-32',
+          nested
+            ? 'py-4 first:pt-1 last:pb-0'
+            : 'rounded-rp-card border border-rp-line bg-rp-surface p-5 shadow-rp-card',
+        )}
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-rp-line/70 pb-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -216,25 +330,7 @@ export default function ExamWorkspace({
           </button>
         </div>
 
-        {resolvedPassageText && (
-          <details open className="mb-3 rounded-xl border border-rp-line bg-slate-50/70 p-3.5">
-            <summary className="flex cursor-pointer items-center gap-2 text-xs font-bold uppercase tracking-wide text-rp-brand-strong">
-              <BookOpenText className="h-4 w-4" />
-              <span>{question.passageTitle || tr('Đoạn đọc hiểu')}</span>
-            </summary>
-            {question.passageInstructions && (
-              <RichQuestionText as="p" text={question.passageInstructions} className="mt-2 block text-xs italic text-rp-text-muted" />
-            )}
-            <RichQuestionText as="div" text={resolvedPassageText} className="rp-jp mt-2 whitespace-pre-wrap text-[14.5px] leading-7 text-rp-text" />
-            {question.passageImageUrl && (
-              <img
-                src={question.passageImageUrl}
-                alt={question.passageTitle || tr('Hình minh họa đoạn đọc')}
-                className="mt-2.5 max-h-72 max-w-full rounded-lg border border-rp-line/70"
-              />
-            )}
-          </details>
-        )}
+        {showPassage && renderPassageBlock(question)}
 
         <RichQuestionText as="p" text={question.content} className="whitespace-pre-wrap text-[15px] font-medium leading-7 text-rp-text" />
 
@@ -246,7 +342,7 @@ export default function ExamWorkspace({
           />
         )}
 
-        {question.audioUrl && (
+        {showAudio && question.audioUrl && (
           <ListeningPolicyAudio
             src={question.audioUrl}
             policy={question.playbackPolicy}
@@ -460,21 +556,49 @@ export default function ExamWorkspace({
         <div className="min-w-0 space-y-4">
           {mode === 'scroll' ? (
             <>
-              {questions.map((question, index) => {
-                const showSectionHeader =
-                  question.sectionTitle &&
-                  (index === 0 || questions[index - 1]?.sectionTitle !== question.sectionTitle);
+              {scrollBlocks.map((block) => {
+                const isSharedPassage = Boolean(block.passageKey) && block.items.length > 1;
+                const firstItem = block.items[0];
+                const lastItem = block.items[block.items.length - 1];
                 return (
-                  <div key={question.questionId} className="space-y-2.5">
-                    {showSectionHeader && (
+                  <div key={block.key} className="space-y-2.5">
+                    {block.showSectionHeader && (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <h3 className="text-sm font-bold text-rp-text">{tr(question.sectionTitle)}</h3>
-                        {question.jlptLevelName && (
-                          <Badge tone="brand" icon={false} size="sm">{question.jlptLevelName}</Badge>
+                        <h3 className="text-sm font-bold text-rp-text">{tr(block.sectionTitle)}</h3>
+                        {block.jlptLevelName && (
+                          <Badge tone="brand" icon={false} size="sm">{block.jlptLevelName}</Badge>
                         )}
                       </div>
                     )}
-                    {renderQuestionCard(question, index)}
+                    {isSharedPassage ? (() => {
+                      const groupAudioUrls = block.items
+                        .map(({ question }) => (question.audioUrl || '').trim())
+                        .filter(Boolean);
+                      const sharedAudioUrl =
+                        groupAudioUrls.length === block.items.length && new Set(groupAudioUrls).size === 1
+                          ? groupAudioUrls[0]
+                          : '';
+                      return (
+                        <section className="space-y-3 rounded-rp-card border border-rp-line bg-rp-surface p-5 shadow-rp-card">
+                          {renderPassageBlock(firstItem.question, {
+                            rangeLabel: trf('Câu {0}–{1}', { 0: firstItem.index + 1, 1: lastItem.index + 1 }),
+                            sharedAudioUrl,
+                            className: 'mb-0',
+                          })}
+                          <div className="divide-y divide-rp-line/80">
+                            {block.items.map(({ question, index }) =>
+                              renderQuestionCard(question, index, {
+                                showPassage: false,
+                                showAudio: !sharedAudioUrl,
+                                nested: true,
+                              }),
+                            )}
+                          </div>
+                        </section>
+                      );
+                    })() : (
+                      renderQuestionCard(firstItem.question, firstItem.index)
+                    )}
                   </div>
                 );
               })}

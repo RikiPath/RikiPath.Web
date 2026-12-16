@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
-  Ban,
   BookOpen,
   CalendarClock,
   CalendarDays,
@@ -33,15 +32,12 @@ import {
   ContextualErrorState,
   Collapsible,
   CustomSelect,
-  Field,
-  Modal,
   PageContainer,
   ProgressBar,
   RefreshingIndicator,
   SakuraLoader,
   SearchInput,
   Tabs,
-  Textarea,
   UnifiedToolbar,
   UserAvatar,
   cx,
@@ -72,7 +68,6 @@ import {
 import {
   fetchMentorProposalAttachmentBlob,
   fetchMentorProposalAttachmentPreview,
-  mentorCancelRecruitingCohort,
 } from '@/features/scheduling/api/teachingProposalApi.js';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel.jsx';
 import CohortComplaintPanel from '@/features/complaints/components/CohortComplaintPanel.jsx';
@@ -195,7 +190,6 @@ export default function MentorClassWorkspace() {
   // { cohortId, open, supplementSessionId, draftSessionId, draft: { [courseId]: 'Present' | 'Absent' } }.
   const [attendanceModeState, setAttendanceModeState] = useState(null);
   const [supportModalState, setSupportModalState] = useState(null);
-  const [cancelRecruitingState, setCancelRecruitingState] = useState(null);
   const [detailCohortId, setDetailCohortId] = useState(null);
   const [handledDetailRequest, setHandledDetailRequest] = useState('');
   const [learnerProfileCourse, setLearnerProfileCourse] = useState(null);
@@ -287,8 +281,14 @@ export default function MentorClassWorkspace() {
         if (alive) setLoadError(e);
       })
       .finally(() => alive && setLoading(false));
+    const onScheduleUpdated = () => {
+      if (!alive) return;
+      void loadAll().catch(() => {});
+    };
+    window.addEventListener('rikipath:cohort-schedule-updated', onScheduleUpdated);
     return () => {
       alive = false;
+      window.removeEventListener('rikipath:cohort-schedule-updated', onScheduleUpdated);
     };
   }, []);
 
@@ -471,6 +471,16 @@ export default function MentorClassWorkspace() {
           canJoinRoom: s.canJoinRoom,
           actualStartedAtUtc: s.actualStartedAtUtc,
           actualEndedAtUtc: s.actualEndedAtUtc,
+          sessionMentorId: s.sessionMentorId,
+          sessionMentorName: s.sessionMentorName,
+          isSubstituted: s.isSubstituted === true,
+          isMyTeachingSession: s.isMyTeachingSession === true,
+          substituteStatus: s.substituteStatus || null,
+          substituteRequestPending: s.substituteRequestPending === true,
+          substituteRequestReason: s.substituteRequestReason || '',
+          substituteRequestedAtUtc: s.substituteRequestedAtUtc || null,
+          substituteResolution: s.substituteResolution || '',
+          canRequestSubstitute: s.canRequestSubstitute === true,
         });
       });
 
@@ -1760,21 +1770,6 @@ export default function MentorClassWorkspace() {
                       {tr('Chốt lớp & bắt đầu')}
                     </Button>
                   )}
-                  {selectedCohort.lifecycle.id === 'Recruiting' && selectedCohort.confirmedCount === 0 && (
-                    <Button
-                      variant="danger-soft"
-                      size="sm"
-                      icon={Ban}
-                      disabled={busy}
-                      onClick={() => setCancelRecruitingState({
-                        cohortId: selectedCohort.cohortId,
-                        name: selectedCohort.name,
-                        reason: '',
-                      })}
-                    >
-                      {tr('Hủy mở tuyển sinh')}
-                    </Button>
-                  )}
                 <Tabs
                   tabs={TABS.map((tab) => {
                     const supportPendingCount = (selectedCohort.openComplaintsCount || 0)
@@ -1877,6 +1872,11 @@ export default function MentorClassWorkspace() {
 
               return (
                 <div className="space-y-4">
+                  {selectedCohort.cohortObj?.isSubstituteCohort && (
+                    <Banner tone="info" title={tr('Lịch dạy thay buổi học')}>
+                      {tr('Bạn đang được phân công dạy thay cho một số buổi cụ thể của lớp này. Nhấn vào buổi học tương ứng bên dưới để xem tài liệu và vào phòng dạy.')}
+                    </Banner>
+                  )}
                   <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
                     {/* Left Column (~66%): Detailed Teaching Schedule + Teaching Insights */}
                     <div className="min-w-0 space-y-4 lg:col-span-8">
@@ -2320,70 +2320,6 @@ export default function MentorClassWorkspace() {
           />
         )}
 
-        {/* Mentor Cancel Empty Recruiting Cohort Modal */}
-        <Modal
-          variant="form"
-          open={Boolean(cancelRecruitingState)}
-          onClose={() => !busy && setCancelRecruitingState(null)}
-          title={tr('Hủy mở tuyển sinh lớp học')}
-          description={cancelRecruitingState?.name || ''}
-          size="md"
-          footer={(
-            <>
-              <Button variant="neutral" onClick={() => setCancelRecruitingState(null)} disabled={busy}>
-                {tr('Quay lại')}
-              </Button>
-              <Button
-                type="submit"
-                form="cancel-recruiting-cohort-form"
-                variant="danger"
-                icon={Ban}
-                loading={busy}
-              >
-                {tr('Xác nhận hủy lớp')}
-              </Button>
-            </>
-          )}
-        >
-          {cancelRecruitingState && (
-            <form
-              id="cancel-recruiting-cohort-form"
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const { cohortId, reason } = cancelRecruitingState;
-                runAction(
-                  async () => {
-                    await mentorCancelRecruitingCohort(cohortId, reason.trim() || null);
-                    setCancelRecruitingState(null);
-                    await Promise.allSettled([
-                      queryClient.invalidateQueries({ queryKey: ['mentor-teaching-proposals-context'] }),
-                      queryClient.invalidateQueries({ queryKey: ['mentor-work-schedule-cohorts'] }),
-                      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'courses'] }),
-                      queryClient.invalidateQueries({ queryKey: ['workspace-calendar', 'mentor-cohorts'] }),
-                    ]);
-                  },
-                  'Đã hủy mở tuyển sinh lớp học.',
-                );
-              }}
-            >
-              <p className="m-0 text-sm leading-6 text-rp-text-2">
-                {tr('Lớp học hiện chưa có học viên nào đăng ký. Khi hủy mở tuyển sinh, lớp sẽ chuyển sang trạng thái Đã hủy và các khung giờ giảng dạy đã giữ sẽ được giải phóng ngay lập tức.')}
-              </p>
-              <Field label={tr('Lý do hủy (không bắt buộc)')} counter={`${cancelRecruitingState.reason.length} / 300`}>
-                <Textarea
-                  rows={3}
-                  disabled={busy}
-                  maxLength={300}
-                  value={cancelRecruitingState.reason}
-                  onChange={(e) => setCancelRecruitingState((cur) => cur && ({ ...cur, reason: e.target.value }))}
-                  placeholder={tr('Ví dụ: Thay đổi kế hoạch giảng dạy trong khoảng thời gian này…')}
-                />
-              </Field>
-            </form>
-          )}
-        </Modal>
-
         <AttachmentPreviewModal
           open={attachmentPreview.modalOpen}
           onClose={attachmentPreview.closePreview}
@@ -2415,13 +2351,6 @@ export default function MentorClassWorkspace() {
             setLearnerProfileCourse(null);
             setDetailCohortId(null);
             if (cid) openCohort(cid, 'overview');
-          }}
-          onCancelRecruiting={() => {
-            if (!detailEntry) return;
-            const target = detailEntry;
-            setLearnerProfileCourse(null);
-            setDetailCohortId(null);
-            setCancelRecruitingState({ cohortId: target.cohortId, name: target.name, reason: '' });
           }}
         />
 

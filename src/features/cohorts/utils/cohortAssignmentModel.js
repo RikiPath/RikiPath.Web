@@ -24,7 +24,7 @@ export const MAX_COHORT_CAPACITY = 50;
 export const MAX_COHORT_DURATION_WEEKS = 52;
 export const MAX_COHORT_TOTAL_SESSIONS = 500;
 export const MAX_COHORT_TUITION_VND = 2147483647;
-export const MIN_SESSION_MINUTES = 30;
+export const MIN_SESSION_MINUTES = 15;
 export const MAX_SESSION_MINUTES = 360;
 export const ALLOWED_CLASS_SESSION_MINUTES = Object.freeze([90, 120]);
 export const DEFAULT_CLASS_SESSION_MINUTES = 90;
@@ -387,15 +387,9 @@ export function validateCohortStep2(
     endTime = '',
   } = {},
   nowMs = Date.now(),
-  { allowedSessionMinutes = ALLOWED_CLASS_SESSION_MINUTES } = {},
 ) {
   const errors = {};
   const todayVn = todayVnDateKey(nowMs);
-  const allowedList = (Array.isArray(allowedSessionMinutes) && allowedSessionMinutes.length > 0
-    ? allowedSessionMinutes
-    : ALLOWED_CLASS_SESSION_MINUTES)
-    .map(Number)
-    .filter((n) => Number.isInteger(n) && n > 0);
 
   const weeksStr = String(durationWeeks ?? '').trim();
   const weeksNum = Number(weeksStr);
@@ -420,9 +414,16 @@ export function validateCohortStep2(
     errors.selectedDays = 'Tổng số buổi học không được vượt quá 500 buổi.';
   }
 
-  const durationNum = Number(sessionMinutes);
-  if (!Number.isInteger(durationNum) || !allowedList.includes(durationNum)) {
-    errors.sessionMinutes = `Chọn thời lượng mỗi buổi hợp lệ (${allowedList.join(' hoặc ')} phút).`;
+  const durationStr = String(sessionMinutes ?? '').trim();
+  const durationNum = Number(durationStr);
+  const isValidDuration = /^\d+$/.test(durationStr)
+    && Number.isInteger(durationNum)
+    && durationNum >= MIN_SESSION_MINUTES
+    && durationNum <= MAX_SESSION_MINUTES;
+  if (!durationStr) {
+    errors.sessionMinutes = 'Nhập thời lượng mỗi buổi.';
+  } else if (!isValidDuration) {
+    errors.sessionMinutes = `Thời lượng mỗi buổi phải từ ${MIN_SESSION_MINUTES} đến ${MAX_SESSION_MINUTES} phút.`;
   }
 
   const startMinutes = parseClockMinutes(startTime);
@@ -430,14 +431,14 @@ export function validateCohortStep2(
     errors.startTime = 'Chọn giờ bắt đầu.';
   }
 
-  const computed = computeEndClock(startTime, durationNum);
-  const effectiveEndTime = computed.endTime || (endTime && !sessionMinutes ? endTime : '');
+  const computed = computeEndClock(startTime, isValidDuration ? durationNum : null);
+  const effectiveEndTime = computed.endTime || (endTime && !durationStr ? endTime : '');
   if (startMinutes != null && !errors.sessionMinutes && computed.crossesMidnight) {
     errors.startTime = 'Khung giờ học không được kéo dài sang ngày hôm sau.';
     errors.endTime = 'Giờ kết thúc vượt quá 23:59 trong ngày.';
   }
 
-  const durationMinutes = Number.isInteger(durationNum) && allowedList.includes(durationNum) ? durationNum : null;
+  const durationMinutes = isValidDuration ? durationNum : null;
   const sessions = !errors.sessionMinutes && !errors.endTime
     ? makeCohortSessions(firstDate, startTime, effectiveEndTime, days, weeksNum)
     : [];
@@ -559,7 +560,7 @@ export function groupInvitationsByCohort(invitations = []) {
     const futureSessions = invitationSessions.filter(
       (session) => (parseBusinessDate(session.startsAtUtc)?.getTime() ?? 0) > nowMs,
     );
-    const isPublishedReassignment = latest.cohortStatus === 'Published'
+    const isPublishedReassignment = ['Published', 'Teaching'].includes(latest.cohortStatus)
       && ['Declined', 'Cancelled'].includes(latest.status);
     const sessions = isPublishedReassignment ? futureSessions : invitationSessions;
     const scheduleSummary = summarizeInvitationSessions(sessions);
@@ -570,7 +571,7 @@ export function groupInvitationsByCohort(invitations = []) {
     );
     const allSessionsFuture = sessions.length > 0
       && sessions.every((s) => (parseBusinessDate(s.startsAtUtc)?.getTime() ?? 0) > nowMs);
-    const canReassign = ['Draft', 'Published'].includes(latest.cohortStatus)
+    const canReassign = ['Draft', 'Published', 'Teaching'].includes(latest.cohortStatus)
       && ['Declined', 'Cancelled'].includes(latest.status)
       && sessions.length > 0;
 

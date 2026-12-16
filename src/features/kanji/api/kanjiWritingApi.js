@@ -75,3 +75,8 @@ export async function getKanjiWritingScores() {
     const response = await api.get('/kanjiwritingpractice/scores');
     return response?.result ?? response;
 }
+
+export async function getKanjiAssessmentSummary() {
+    const response = await api.get('/kanjiwritingpractice/assessment-summary');
+    return response?.result ?? response;
+}

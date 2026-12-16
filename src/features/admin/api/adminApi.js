@@ -26,6 +26,14 @@ export async function updateAdminAiConfiguration(payload) {
   const response = await api.put('/admin/ai-configuration', payload);
   return unwrapApiResult(response);
 }
+export async function getAdminAiConfigurationDefaults() {
+  const response = await api.get('/admin/ai-configuration/defaults');
+  return unwrapApiResult(response);
+}
+export async function runAdminAiBenchmark(caseIds = null) {
+  const response = await api.post('/admin/ai-configuration/evaluate-benchmark', caseIds?.length ? { caseIds } : {});
+  return unwrapApiResult(response);
+}
 
 export const getAdminPendingContent = (entityType, params) => api.get('/content-approvals/pending', {
   params: { ...params, ...(entityType ? { entityType: entityType === 'GrammarPattern' ? 'Grammar' : entityType } : {}) },

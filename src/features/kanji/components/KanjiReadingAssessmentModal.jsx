@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Badge, Banner, Button, Modal, ProgressBar } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import { submitKanjiReadingAssessment } from '@/features/kanji/api/kanjiWritingApi.js';
@@ -21,7 +21,7 @@ function shuffled(values) {
   return result;
 }
 
-function buildQuestions(items = []) {
+function buildQuestions(items = [], priorityKanjiIds = []) {
   const eligible = items.map((item) => ({
     ...item,
     onReadings: splitReadings(item.onYomi),
@@ -30,7 +30,10 @@ function buildQuestions(items = []) {
   const readingPool = [...new Set(eligible.flatMap((item) => [...item.onReadings, ...item.kunReadings]))];
   if (eligible.length < 3 || readingPool.length < 4) return [];
 
-  const rows = shuffled(eligible).slice(0, Math.min(QUESTION_COUNT, eligible.length));
+  const prioritySet = new Set(priorityKanjiIds || []);
+  const priorityPool = shuffled(eligible.filter((item) => prioritySet.has(item.kanjiId)));
+  const regularPool = shuffled(eligible.filter((item) => !prioritySet.has(item.kanjiId)));
+  const rows = [...priorityPool, ...regularPool].slice(0, Math.min(QUESTION_COUNT, eligible.length));
   const questions = rows.map((item) => {
     const modes = [item.onReadings.length ? 'onYomi' : null, item.kunReadings.length ? 'kunYomi' : null].filter(Boolean);
     const mode = modes[Math.floor(Math.random() * modes.length)];
@@ -56,8 +59,9 @@ function buildQuestions(items = []) {
   return questions.length >= 3 ? questions : [];
 }
 
-export default function KanjiReadingAssessmentModal({ open, items = [], onClose }) {
+export default function KanjiReadingAssessmentModal({ open, items = [], priorityKanjiIds = [], onCompleted, onClose }) {
   const { tr, trf } = useLocale();
+  const [prevOpen, setPrevOpen] = useState(false);
   const [questions, setQuestions] = useState([]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
@@ -67,17 +71,19 @@ export default function KanjiReadingAssessmentModal({ open, items = [], onClose 
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    setQuestions(buildQuestions(items));
-    setIndex(0);
-    setAnswers([]);
-    setSelectedReading('');
-    setRevealed(false);
-    setResult(null);
-    setSaveError('');
-    setSaving(false);
-  }, [open, items]);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setQuestions(buildQuestions(items, priorityKanjiIds));
+      setIndex(0);
+      setAnswers([]);
+      setSelectedReading('');
+      setRevealed(false);
+      setResult(null);
+      setSaveError('');
+      setSaving(false);
+    }
+  }
 
   const question = questions[index];
   const currentAnswer = answers[index];
@@ -94,6 +100,7 @@ export default function KanjiReadingAssessmentModal({ open, items = [], onClose 
         })),
       });
       setResult(saved);
+      onCompleted?.(saved);
     } catch (error) {
       setSaveError(error?.message || tr('Chưa lưu được kết quả đánh giá cách đọc Kanji.'));
     } finally {
@@ -125,7 +132,7 @@ export default function KanjiReadingAssessmentModal({ open, items = [], onClose 
   };
 
   const restart = () => {
-    setQuestions(buildQuestions(items));
+    setQuestions(buildQuestions(items, priorityKanjiIds));
     setIndex(0);
     setAnswers([]);
     setSelectedReading('');
