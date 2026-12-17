@@ -1,4 +1,4 @@
-// Pure view-model helpers for unified Learner Lesson Discovery across all 6 categories.
+// Pure view-model helpers for unified Learner Lesson Discovery across all 8 categories.
 // Kept JSX-free so Node contract tests verify filtering, status mapping, and lock scope directly.
 
 import { isCatalogLessonCleared } from './journeyModel.js';
@@ -78,9 +78,9 @@ export const LESSON_CATEGORIES = Object.freeze([
   {
     id: 'writing',
     skill: 'Writing',
-    navLabel: 'Viết',
-    title: 'Bài học Luyện viết',
-    description: 'Luyện viết tiếng Nhật theo lộ trình từ câu cơ bản, nhật ký, báo cáo đến Business Email công sở.',
+    navLabel: 'Luyện viết',
+    title: 'Bài luyện viết',
+    description: 'Chọn bài luyện viết rồi làm bài kiểm tra ngay trong bài học.',
     icon: 'writing',
     tone: 'peach',
     to: '/lessons?category=writing',
@@ -88,9 +88,9 @@ export const LESSON_CATEGORIES = Object.freeze([
   {
     id: 'speaking',
     skill: 'Speaking',
-    navLabel: 'Nói',
-    title: 'Bài học Luyện nói',
-    description: 'Rèn giao tiếp tiếng Nhật thực chiến từ chào hỏi, đời sống, phỏng vấn đến kính ngữ và họp hành.',
+    navLabel: 'Luyện nói',
+    title: 'Bài luyện nói',
+    description: 'Chọn bài luyện nói rồi làm bài kiểm tra ngay trong bài học.',
     icon: 'speaking',
     tone: 'mint',
     to: '/lessons?category=speaking',
@@ -116,6 +116,8 @@ export function resolveLessonCategory({ categoryParam, skillParam, section } = {
   const normalizedSection = String(section ?? '').trim().toLowerCase();
   if (normalizedSection === 'listening') return 'listening';
   if (normalizedSection === 'reading') return 'reading';
+  if (normalizedSection === 'writing') return 'writing';
+  if (normalizedSection === 'speaking') return 'speaking';
 
   const normalizedCategory = String(categoryParam ?? '').trim().toLowerCase();
   if (LESSON_CATEGORY_IDS.includes(normalizedCategory)) return normalizedCategory;
@@ -130,6 +132,11 @@ export function getLessonCategoryMeta(categoryId) {
   return LESSON_CATEGORY_MAP[categoryId] ?? LESSON_CATEGORY_MAP.all;
 }
 
+/** Writing and Speaking practice lists are skill catalogs, not JLPT-level lesson catalogs. */
+export function isLevelIndependentCatalog(categoryId) {
+  return categoryId === 'writing' || categoryId === 'speaking';
+}
+
 export function filterLessonsByCategory(lessons, categoryId) {
   const list = Array.isArray(lessons) ? lessons : [];
   const meta = getLessonCategoryMeta(categoryId);
@@ -139,16 +146,14 @@ export function filterLessonsByCategory(lessons, categoryId) {
 }
 
 /**
- * Matches Backend `PracticeQuizService.CATALOG_LESSON_LOCKED`: Listening/Reading check preceding lessons
- * within the same skill, while general catalog routes check across all lessons in the selected level.
+ * Matches Backend `PracticeQuizService.CATALOG_LESSON_LOCKED`: Listening/Reading/Writing/Speaking
+ * check preceding lessons within the same skill, while general catalog routes check across all
+ * lessons in the selected level.
  */
 export function backendCatalogLockScope(lessons, categoryId) {
   const list = Array.isArray(lessons) ? lessons : [];
-  if (categoryId === 'listening') {
-    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'listening');
-  }
-  if (categoryId === 'reading') {
-    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'reading');
+  if (categoryId === 'listening' || categoryId === 'reading' || categoryId === 'writing' || categoryId === 'speaking') {
+    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === categoryId);
   }
   if (categoryId === 'writing') {
     return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'writing');
@@ -160,8 +165,9 @@ export function backendCatalogLockScope(lessons, categoryId) {
 }
 
 export function catalogBackendSectionForCategory(categoryId) {
-  if (categoryId === 'listening') return 'listening';
-  if (categoryId === 'reading') return 'reading';
+  if (categoryId === 'listening' || categoryId === 'reading' || categoryId === 'writing' || categoryId === 'speaking') {
+    return categoryId;
+  }
   return 'lessons';
 }
 

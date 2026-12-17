@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Send } from 'lucide-react';
-import { Button, ProgressBar, cx } from '@/components/ui';
+import { Button, ProgressBar, Textarea, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+
+function skillTextRows(question) {
+  const type = String(question?.questionType ?? '').toLowerCase();
+  return type.includes('writ') || type.includes('essay') ? 6 : 4;
+}
 
 /** Shared stimulus of a question: picture, listening audio and/or reading passage (transcripts stay hidden). */
 function QuizPassage({ passage, questionId }) {
@@ -53,8 +58,13 @@ export default function QuizStepper({
   const total = questions.length;
   const safeIndex = Math.min(index, Math.max(total - 1, 0));
   const question = questions[safeIndex];
-  const answeredCount = questions.filter((q) => answers[q.questionId] != null).length;
-  const firstUnanswered = questions.findIndex((q) => answers[q.questionId] == null);
+  const isAnswered = (question) => {
+    const value = answers[question.questionId];
+    if ((question.options ?? []).length > 0) return value != null && value !== '';
+    return String(value ?? '').trim().length > 0;
+  };
+  const answeredCount = questions.filter(isAnswered).length;
+  const firstUnanswered = questions.findIndex((q) => !isAnswered(q));
   const isLast = safeIndex === total - 1;
   const locked = disabled || submitting;
 
@@ -80,42 +90,54 @@ export default function QuizStepper({
           <img src={question.imageUrl} alt="" loading="lazy" className="mb-3 max-h-72 w-auto max-w-full rounded-xl border border-rp-line object-contain" />
         )}
         <p className="whitespace-pre-wrap break-words text-[16px] font-semibold leading-7 text-rp-text">{question.questionText}</p>
-        <div className="mt-4 grid gap-2">
-          {(question.options ?? []).map((option) => {
-            const selected = answers[question.questionId] === option.optionId;
-            return (
-              <label
-                key={option.optionId}
-                className={cx(
-                  'flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors duration-[var(--rp-dur-fast)]',
-                  'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-rp-brand-strong/30',
-                  selected ? 'border-rp-brand bg-rp-brand-tint' : 'border-rp-line hover:border-rp-brand-border hover:bg-rp-brand-tint/40',
-                  locked && 'cursor-not-allowed opacity-70',
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`${name}-${question.questionId}`}
-                  className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-rp-brand)]"
-                  checked={selected}
-                  onChange={() => onAnswer?.(question.questionId, option.optionId)}
-                />
-                <span className="min-w-0 space-y-2">
-                  {option.imageUrl && (
-                    <img src={option.imageUrl} alt="" loading="lazy" className="max-h-40 w-auto max-w-full rounded-lg border border-rp-line object-contain" />
+        {(question.options ?? []).length > 0 ? (
+          <div className="mt-4 grid gap-2">
+            {(question.options ?? []).map((option) => {
+              const selected = answers[question.questionId] === option.optionId;
+              return (
+                <label
+                  key={option.optionId}
+                  className={cx(
+                    'flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors duration-[var(--rp-dur-fast)]',
+                    'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-rp-brand-strong/30',
+                    selected ? 'border-rp-brand bg-rp-brand-tint' : 'border-rp-line hover:border-rp-brand-border hover:bg-rp-brand-tint/40',
+                    locked && 'cursor-not-allowed opacity-70',
                   )}
-                  <span className="block whitespace-pre-wrap break-words text-[15px] leading-6 text-rp-text">{option.optionText}</span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
+                >
+                  <input
+                    type="radio"
+                    name={`${name}-${question.questionId}`}
+                    className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-rp-brand)]"
+                    checked={selected}
+                    onChange={() => onAnswer?.(question.questionId, option.optionId)}
+                  />
+                  <span className="min-w-0 space-y-2">
+                    {option.imageUrl && (
+                      <img src={option.imageUrl} alt="" loading="lazy" className="max-h-40 w-auto max-w-full rounded-lg border border-rp-line object-contain" />
+                    )}
+                    <span className="block whitespace-pre-wrap break-words text-[15px] leading-6 text-rp-text">{option.optionText}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        ) : (
+          <Textarea
+            className="mt-4"
+            rows={skillTextRows(question)}
+            value={answers[question.questionId] ?? ''}
+            onChange={(event) => onAnswer?.(question.questionId, event.target.value)}
+            placeholder={tr('Nhập câu trả lời của bạn…')}
+            aria-label={tr('Câu trả lời')}
+            disabled={locked}
+          />
+        )}
       </fieldset>
 
       {total > 1 && (
         <nav aria-label={tr('Danh sách câu hỏi')} className="flex flex-wrap gap-1.5">
           {questions.map((q, i) => {
-            const answered = answers[q.questionId] != null;
+            const answered = isAnswered(q);
             return (
               <button
                 key={q.questionId}

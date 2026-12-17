@@ -723,6 +723,7 @@ export function isNotebookCaptureSupportedOnPath(pathname = '') {
     '/kanji-notebook',
     '/riki/listening',
     '/riki/reading',
+    '/riki/writing',
     '/riki/essay',
     '/sentence-studio',
     '/ai-scoring',

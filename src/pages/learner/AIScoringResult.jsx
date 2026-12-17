@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { getSession } from '@/app/auth/session.js';
-import { Award, PenLine, Ticket } from 'lucide-react';
+import { Award, Mic, PenLine, Ticket } from 'lucide-react';
 import {
   Badge,
   Banner,
@@ -45,6 +45,7 @@ export default function AIScoringResult() {
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const submissionId = Number(params.get('submissionId')) || 0;
+  const speakingOnly = params.get('type') === 'speaking';
   const session = getSession();
   const signedIn = Boolean(session?.accessToken);
   const uid = session?.userId ?? 'anon';
@@ -61,22 +62,26 @@ export default function AIScoringResult() {
 
   const history = useMemo(() => {
     const submissions = Array.isArray(historyQuery.data) ? historyQuery.data : [];
-    return submissions.filter((item) => {
+    const writingAndSpeaking = submissions.filter((item) => {
       const type = normalizePracticeSubmissionType(item?.type);
       return type === 'writing' || type === 'speaking';
     });
-  }, [historyQuery.data]);
+    if (!speakingOnly) return writingAndSpeaking;
+    return writingAndSpeaking.filter((item) => normalizePracticeSubmissionType(item?.type) === 'speaking');
+  }, [historyQuery.data, speakingOnly]);
 
   useEffect(() => {
     if (!historyQuery.isSuccess) return;
 
     const selectedInHistory = history.some((item) => Number(item.id) === submissionId);
     if (history.length > 0 && (!submissionId || !selectedInHistory)) {
-      setParams({ submissionId: String(history[0].id) }, { replace: true });
+      const next = { submissionId: String(history[0].id) };
+      if (speakingOnly) next.type = 'speaking';
+      setParams(next, { replace: true });
     } else if (history.length === 0 && submissionId) {
-      setParams({}, { replace: true });
+      setParams(speakingOnly ? { type: 'speaking' } : {}, { replace: true });
     }
-  }, [history, historyQuery.isSuccess, submissionId, setParams]);
+  }, [history, historyQuery.isSuccess, submissionId, speakingOnly, setParams]);
 
   const detailQuery = useQuery({
     queryKey: ['practice-submission', uid, submissionId],
@@ -121,8 +126,8 @@ export default function AIScoringResult() {
       <PageContainer width="default" className="space-y-4">
         <DetailPageHeader
           compact
-          backFallbackTo="/riki/essay/"
-          backLabel="Về Luyện viết"
+          backFallbackTo={speakingOnly ? '/riki/speaking' : '/riki/essay/'}
+          backLabel={speakingOnly ? 'Về Luyện nói' : 'Về Luyện viết'}
           backOriginLabel="Quay lại"
           icon={Award}
           title={tr('Lịch sử luyện viết & nói')}
@@ -134,8 +139,14 @@ export default function AIScoringResult() {
                   {trf('Lượt AI còn lại: {0}', { 0: displayAiQuota })}
                 </CounterPill>
               )}
-              <Button as={Link} to="/sentence-studio/" variant="primary" size="md" icon={PenLine}>
-                {tr('Viết bài mới')}
+              <Button
+                as={Link}
+                to={speakingOnly ? '/riki/speaking' : '/sentence-studio/'}
+                variant="primary"
+                size="md"
+                icon={speakingOnly ? Mic : PenLine}
+              >
+                {speakingOnly ? tr('Luyện nói') : tr('Viết bài mới')}
               </Button>
             </ControlGroup>
           }
@@ -160,8 +171,14 @@ export default function AIScoringResult() {
               title={tr('Chưa có bài nào được nộp.')}
               description={tr('Hãy hoàn thành một bài luyện viết hoặc luyện nói để xem lại nội dung và góp ý từ AI.')}
               action={
-                <Button as={Link} to="/sentence-studio/" variant="primary" size="sm" icon={PenLine}>
-                  {tr('Viết bài mới')}
+                <Button
+                  as={Link}
+                  to={speakingOnly ? '/riki/speaking' : '/sentence-studio/'}
+                  variant="primary"
+                  size="sm"
+                  icon={speakingOnly ? Mic : PenLine}
+                >
+                  {speakingOnly ? tr('Luyện nói') : tr('Viết bài mới')}
                 </Button>
               }
             />
@@ -218,7 +235,11 @@ export default function AIScoringResult() {
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() => setParams({ submissionId: String(item.id) })}
+                        onClick={() => {
+                          const next = { submissionId: String(item.id) };
+                          if (speakingOnly) next.type = 'speaking';
+                          setParams(next);
+                        }}
                         className={`rp-focus w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${
                           active
                             ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong'
@@ -249,8 +270,8 @@ export default function AIScoringResult() {
                   title={tr('Chưa chọn bài luyện')}
                   description={tr('Chọn một bài ở cột bên để xem nội dung và nhận xét.')}
                   action={
-                    <Button as={Link} to="/sentence-studio/" variant="primary" size="sm">
-                      {tr('Viết bài mới')}
+                    <Button as={Link} to={speakingOnly ? '/riki/speaking' : '/sentence-studio/'} variant="primary" size="sm">
+                      {speakingOnly ? tr('Luyện nói') : tr('Viết bài mới')}
                     </Button>
                   }
                 />

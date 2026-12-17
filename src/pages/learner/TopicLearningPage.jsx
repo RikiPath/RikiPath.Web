@@ -120,7 +120,7 @@ export default function TopicLearningPage() {
                 <ul className="space-y-1.5">
                   {topics.map((item) => (
                     <li key={item.id}>
-                      <Button type="button" variant={item.id === topicId ? 'soft' : 'ghost'} size="md" className="w-full justify-between text-left" onClick={() => selectTopic(item.id)}>
+                      <Button type="button" variant={item.id === topicId ? 'soft' : 'ghost'} size="md" className="w-full justify-start! text-left" onClick={() => selectTopic(item.id)}>
                         <span className="min-w-0 truncate">{item.title}</span>
                         <span className="ml-2 shrink-0 text-xs text-rp-text-muted">{item.lessonCount}</span>
                       </Button>

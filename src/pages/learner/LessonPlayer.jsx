@@ -82,7 +82,10 @@ import {
 } from '@/features/learning-journey/utils/soundEffects.js';
 import { claimLearningMoment, learningMomentsKey } from '@/features/learning-moments/learningMomentsApi.js';
 
-const CATALOG_SKILL = { listening: 'Listening', reading: 'Reading' };
+const CATALOG_SKILL = { listening: 'Listening', reading: 'Reading', writing: 'Writing', speaking: 'Speaking' };
+
+// Stage-level transitions keep their own celebration dialog; a single lesson completion is shown by the
+// completion screen below.
 const STAGE_MILESTONES = ['STAGE_CHECKPOINT_UNLOCKED', 'STAGE_COMPLETED', 'ROADMAP_COMPLETED'];
 
 /**

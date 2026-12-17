@@ -21,6 +21,7 @@ import {
 } from '@/components/ui';
 import Icon from '@/components/ui/Icon.jsx';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
+import SkillPracticeSwitch from '@/features/learning-journey/components/SkillPracticeSwitch.jsx';
 import { confirmAction, notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
 import { useStudyUnlock } from '@/features/entitlements/studyUnlock.js';
@@ -413,10 +414,11 @@ export default function LearnerEssayPage() {
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Luyện viết')}>
       <PageContainer width="default" className="space-y-4">
+        <SkillPracticeSwitch skill="writing" active="studio" />
         <IllustratedPageHeader
           icon="writing"
           tone="peach"
-          eyebrow="JLPT N5 – N2"
+          eyebrow={tr('Luyện viết')}
           title={tr('Luyện viết tiếng Nhật')}
           description={tr('Soạn bài trực tiếp hoặc quét chữ từ ảnh viết tay, lưu bản nháp và nhận chấm điểm AI.')}
           actions={

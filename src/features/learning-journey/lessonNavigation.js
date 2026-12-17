@@ -5,11 +5,12 @@
 import { SUPPORTED_JLPT_LEVELS } from '@/features/learner-ui/learnerTokens.js';
 import {
   catalogBackendSectionForCategory,
+  isLevelIndependentCatalog,
   resolveLessonCategory,
 } from './lessonCatalogModel.js';
 
 export const LESSON_SOURCES = Object.freeze(['roadmap', 'ai', 'catalog']);
-const CATALOG_SECTIONS = Object.freeze(['lessons', 'listening', 'reading']);
+const CATALOG_SECTIONS = Object.freeze(['lessons', 'listening', 'reading', 'writing', 'speaking']);
 const PLAYER_STEPS = Object.freeze(['overview', 'learn', 'practice', 'result']);
 
 function clean(value, max = 80) {
@@ -35,7 +36,9 @@ export function catalogPath({ category, section = 'lessons', level, q, skill, la
   const base = '/lessons/';
   const params = new URLSearchParams();
   if (effectiveCategory !== 'all') params.set('category', effectiveCategory);
-  if (SUPPORTED_JLPT_LEVELS.includes(level)) params.set('level', level);
+  if (!isLevelIndependentCatalog(effectiveCategory) && SUPPORTED_JLPT_LEVELS.includes(level)) {
+    params.set('level', level);
+  }
   if (clean(q)) params.set('q', clean(q));
   if (Number.isInteger(Number(languageSkillId)) && Number(languageSkillId) > 0) {
     params.set('languageSkillId', String(Number(languageSkillId)));
@@ -50,15 +53,17 @@ export function lessonPlayerPath(lessonId, context = {}) {
   if (LESSON_SOURCES.includes(context.from)) params.set('from', context.from);
   if (context.stageId != null && context.stageId !== '') params.set('stage', String(context.stageId));
   if (Number.isInteger(Number(context.day)) && Number(context.day) > 0) params.set('day', String(Number(context.day)));
-  if (SUPPORTED_JLPT_LEVELS.includes(context.level)) params.set('level', context.level);
-  if (Number.isInteger(Number(context.languageSkillId)) && Number(context.languageSkillId) > 0) {
-    params.set('languageSkillId', String(Number(context.languageSkillId)));
-  }
   const resolvedCategory = resolveLessonCategory({
     categoryParam: context.category,
     skillParam: context.skill,
     section: context.section,
   });
+  if (!isLevelIndependentCatalog(resolvedCategory) && SUPPORTED_JLPT_LEVELS.includes(context.level)) {
+    params.set('level', context.level);
+  }
+  if (Number.isInteger(Number(context.languageSkillId)) && Number(context.languageSkillId) > 0) {
+    params.set('languageSkillId', String(Number(context.languageSkillId)));
+  }
   if (resolvedCategory !== 'all') params.set('category', resolvedCategory);
   const resolvedSection = CATALOG_SECTIONS.includes(context.section)
     ? context.section
