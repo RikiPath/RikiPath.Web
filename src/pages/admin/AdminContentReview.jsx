@@ -1,14 +1,16 @@
 import { useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ShieldCheck, X } from 'lucide-react';
+import { Check, Download, ShieldCheck, X } from 'lucide-react';
 import { AdminShell } from '@/layouts';
 import {
+  exportAdminContentSeedSnapshot,
   getPendingApprovals,
   reviewContentRequest,
   reviewLessonGroup,
   batchReviewContentRequests,
 } from '@/features/admin/api/adminApi.js';
+import { downloadBlobFile } from '@/features/scheduling/utils/attachmentHelpers.js';
 import { ADMIN_KEYS, invalidateAdminDomains } from '@/features/admin/api/adminQueryKeys.js';
 import { describeApiError } from '@/api/apiErrors.js';
 import { formatDateTime } from '@/utils/dateTimeFormat.js';
@@ -687,6 +689,21 @@ export default function AdminContentReview() {
   const { pathname } = useLocation();
   const qc = useQueryClient();
   const [adminTab, setAdminTab] = useState('requests');
+  const [exportingSnapshot, setExportingSnapshot] = useState(false);
+
+  const handleExportSeedSnapshot = async () => {
+    if (exportingSnapshot) return;
+    setExportingSnapshot(true);
+    try {
+      const blob = await exportAdminContentSeedSnapshot();
+      downloadBlobFile(blob, 'content-seed-snapshot.zip', 'application/zip');
+      notify.success(tr('Đã tải gói Seed Data (content-seed-snapshot.zip). Đặt file vào RikiPath.WebApi/SeedData/ để server tự nạp khi khởi động.'));
+    } catch (err) {
+      notify.error(describeApiError(err)?.message || tr('Không thể xuất gói Seed Data. Vui lòng thử lại.'));
+    } finally {
+      setExportingSnapshot(false);
+    }
+  };
   const [entityType, setEntityType] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -890,7 +907,7 @@ export default function AdminContentReview() {
           title="Duyệt nội dung"
         />
 
-        <div className="mb-5">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <Tabs
             variant="pill"
             value={adminTab}
@@ -907,6 +924,16 @@ export default function AdminContentReview() {
               { value: 'publish-control', label: tr('Quản lý xuất bản') },
             ]}
           />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon={Download}
+            loading={exportingSnapshot}
+            onClick={handleExportSeedSnapshot}
+          >
+            {tr('Tải gói Seed Data (.zip)')}
+          </Button>
         </div>
 
         {isApproveAllRunning && !showApproveAllModal && (

@@ -42,7 +42,7 @@ import {
   saveAndSubmitExamV2,
   submitExamV2,
   triggerBlobDownload,
-  validateExamBlueprintV2,
+  validateExamDraftV2,
 } from '@/features/content-author/api/contentAuthoringV2Api.js';
 import PracticeSetEditorDrawer from '@/features/content-author/components/PracticeSetEditorDrawer.jsx';
 import QuestionBankPickerModal from '@/features/content-author/components/QuestionBankPickerModal.jsx';
@@ -313,10 +313,13 @@ export default function ExamWorkspace({
   const validateMutation = useMutation({
     mutationFn: async () => {
       const localCheck = validateExamLocally(editingExam, tr, trf);
-      if (!localCheck.isValid || !editingExam?.id) {
+      if (!localCheck.isValid) {
         return localCheck;
       }
-      return validateExamBlueprintV2(editingExam.id);
+      return validateExamDraftV2({
+        ...editingExam,
+        publishStatus: 'Draft',
+      });
     },
     onSuccess: (res) => {
       setValidationResult(res);

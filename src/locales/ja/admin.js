@@ -2420,4 +2420,7 @@ export const jaAdmin = {
   'Mặc định 7 ngày (cho phép từ 1 đến 90 ngày). Nếu ngày thi còn ít hơn, lộ trình tự rút theo số ngày còn lại trước kỳ thi.': '初期値は7日（1〜90日の範囲で設定可能）。試験日までの残り日数が少ない場合は自動で短縮されます。',
   'Cách áp dụng số ngày cho lộ trình AI': 'AIロードマップ日数の適用ルール',
   'Mỗi đợt gọi AI lập tối đa 7 ngày để giữ JSON gọn và ổn định. Nếu bạn đặt trên 7 ngày (ví dụ 14 hoặc 30 ngày), hệ thống tự chia nhiều đợt nối tiếp và cân bằng tỷ trọng 5 kỹ năng.': 'JSONを簡潔かつ安定に保つため、AIの1回の呼び出しは最大7日分を生成します。7日を超える設定（例：14日・30日）では自動で複数バッチに分割し、5技能の配分バランスを維持します。',
+  'Tải gói Seed Data (.zip)': 'シードデータ一式をダウンロード（.zip）',
+  'Đã tải gói Seed Data (content-seed-snapshot.zip). Đặt file vào RikiPath.WebApi/SeedData/ để server tự nạp khi khởi động.': 'シードデータ（content-seed-snapshot.zip）をダウンロードしました。RikiPath.WebApi/SeedData/ に配置するとサーバー起動時に自動投入されます。',
+  'Không thể xuất gói Seed Data. Vui lòng thử lại.': 'シードデータのエクスポートに失敗しました。もう一度お試しください。',
 };

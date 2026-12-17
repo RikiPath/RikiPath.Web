@@ -92,6 +92,10 @@ export async function validateExamBlueprintV2(examId) {
   return unwrap(await api.post(`/content-author/exams/${examId}/validate`));
 }
 
+export async function validateExamDraftV2(payload) {
+  return unwrap(await api.post('/content-author/exams/validate-draft', payload));
+}
+
 export async function submitExamV2(examId) {
   return unwrap(await api.post(`/content-author/exams/${examId}/submit`));
 }

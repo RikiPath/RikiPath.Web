@@ -155,6 +155,12 @@ export function backendCatalogLockScope(lessons, categoryId) {
   if (categoryId === 'listening' || categoryId === 'reading' || categoryId === 'writing' || categoryId === 'speaking') {
     return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === categoryId);
   }
+  if (categoryId === 'writing') {
+    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'writing');
+  }
+  if (categoryId === 'speaking') {
+    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'speaking');
+  }
   return list;
 }
 

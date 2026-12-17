@@ -35,6 +35,18 @@ export async function runAdminAiBenchmark(caseIds = null) {
   return unwrapApiResult(response);
 }
 
+export async function getAdminContentSnapshotSummary() {
+  const response = await api.get('/admin/content-snapshot/summary');
+  return unwrapApiResult(response);
+}
+
+export async function exportAdminContentSeedSnapshot() {
+  return api.get('/admin/content-snapshot/export', {
+    responseType: 'blob',
+    timeout: 180000,
+  });
+}
+
 export const getAdminPendingContent = (entityType, params) => api.get('/content-approvals/pending', {
   params: { ...params, ...(entityType ? { entityType: entityType === 'GrammarPattern' ? 'Grammar' : entityType } : {}) },
 });

@@ -1,6 +1,7 @@
-import { ChevronRight, Clock, FileText, Info, LockKeyhole, RotateCcw } from 'lucide-react';
+import { Calendar, ChevronRight, Clock, FileText, Info, LockKeyhole, RotateCcw } from 'lucide-react';
 import { Badge, Button, Card, IconButton, Skeleton, Tooltip, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import { formatDateTime, formatRelativeTime } from '@/utils/dateTimeFormat.js';
 import {
   formatExamCardTitle,
   resolveCompactCardMetric,
@@ -56,6 +57,9 @@ export default function ExamCatalogCard({
   const durationText = item.timeLimitMinutes > 0
     ? trf('{0} phút', { 0: item.timeLimitMinutes })
     : tr('Linh hoạt');
+  const createdTimestamp = item.publishedAt || item.createdDate || null;
+  const createdDateText = createdTimestamp ? formatDateTime(createdTimestamp) : '';
+  const createdRelativeText = createdTimestamp ? formatRelativeTime(createdTimestamp) : '';
 
   return (
     <Card
@@ -101,7 +105,7 @@ export default function ExamCatalogCard({
 
         {/* Row 4: Metadata (`{N} câu · {M} phút` left | inline score/progress right-aligned) */}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-3 text-xs font-medium text-rp-text-muted">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
               <FileText aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-2" />
               <span>{trf('{0} câu', { 0: item.questionCount ?? 0 })}</span>
@@ -130,6 +134,18 @@ export default function ExamCatalogCard({
             </Tooltip>
           )}
         </div>
+
+        {createdDateText && (
+          <div className="mt-1.5 flex items-center text-[11.5px] font-medium text-rp-text-muted">
+            <span
+              title={createdRelativeText || createdDateText}
+              className="inline-flex items-center gap-1.5 truncate tabular-nums"
+            >
+              <Calendar aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-text-2" />
+              <span className="truncate">{trf('Tạo lúc {0}', { 0: createdDateText })}</span>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Row 5: Uniform Single-Row Footer */}

@@ -152,7 +152,7 @@ export const ROLE_NAV = {
                 tone: 'writing',
                 alsoMatch: ['/lessons?skill=Writing', '/lessons?skill=writing'],
                 alsoActive: ['/riki/writing'],
-                keywords: ['luyện viết', 'writing', 'bài luyện viết'],
+                keywords: ['luyện viết', 'viết', 'writing', 'bài luyện viết', 'email công sở'],
               },
               {
                 to: '/lessons?category=speaking',
@@ -160,7 +160,7 @@ export const ROLE_NAV = {
                 icon: Mic,
                 tone: 'speaking',
                 alsoMatch: ['/lessons?skill=Speaking', '/lessons?skill=speaking'],
-                keywords: ['luyện nói', 'speaking', 'bài luyện nói'],
+                keywords: ['luyện nói', 'nói', 'speaking', 'bài luyện nói', 'giao tiếp đi làm'],
               },
             ],
           },
