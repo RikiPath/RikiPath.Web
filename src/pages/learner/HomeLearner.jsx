@@ -401,7 +401,7 @@ export default function HomeLearner({ data = null }) {
   const roadmapCreditInfo = resolveFeatureAiQuota(studyAccessData, 'AI_LEARNING_PATH', 'learning_path');
   const feed = useLearnerAnalyticsFeed(authenticated);
 
-  const targetLevel = ['N5', 'N4', 'N3', 'N2'].includes(data?.targetLevel) ? data.targetLevel : null;
+  const targetLevel = ['N5', 'N4', 'N3'].includes(data?.targetLevel) ? data.targetLevel : null;
   const dueCards = isNum(data?.dueCards) ? Math.max(0, data.dueCards) : null;
   const streakDays = isNum(data?.streakDays) ? data.streakDays : null;
   const longestStreak = isNum(data?.longestStreakDays) ? data.longestStreakDays : null;

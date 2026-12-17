@@ -26,6 +26,8 @@ const SOURCE_VI_BY_CODE = Object.freeze({
   mocktest: 'Thi thử JLPT',
   practiceexercise: 'Bài luyện tập',
   aipracticegrading: 'Luyện Viết/Nói AI',
+  kanjiwritingpractice: 'Luyện viết Hán tự',
+  kanjireadingassessment: 'Đánh giá cách đọc Hán tự',
   cohorthomework: 'Bài tập tại lớp',
   cohorthomeworkexercise: 'Bài tập luyện tập tại lớp',
   inclasscohorthomework: 'Bài tập tại lớp',

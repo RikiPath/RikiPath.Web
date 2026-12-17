@@ -51,6 +51,7 @@ const PAGES = {
   SentenceStudio: page(() => import('@/pages/learner/SentenceStudio.jsx')),
   AIScoringResult: page(() => import('@/pages/learner/AIScoringResult.jsx')),
   KanjiWritingPracticePage: page(() => import('@/pages/learner/KanjiWritingPracticePage.jsx')),
+  KanjiPassagePracticePage: page(() => import('@/pages/learner/KanjiPassagePracticePage.jsx')),
   KanjiNotebook: page(() => import('@/pages/learner/KanjiNotebook.jsx')),
   VocabWordDetail: page(() => import('@/pages/learner/VocabWordDetail.jsx')),
   GrammarBank: page(() => import('@/pages/learner/GrammarBank.jsx')),

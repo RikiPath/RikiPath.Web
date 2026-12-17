@@ -69,8 +69,10 @@ export default function PracticeSetsPage() {
 
   const deepLinkTestId = Number(params.get('testId')) || null;
   const levelParam = params.get('level') || 'ALL';
+  const skillFromUrl = params.get('skill');
+  const initialSkill = SKILL_FILTER_OPTIONS.some((opt) => opt.value === skillFromUrl) ? skillFromUrl : 'ALL';
 
-  const [skillFilter, setSkillFilter] = useState('ALL');
+  const [skillFilter, setSkillFilter] = useState(initialSkill);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [keyword, setKeyword] = useState('');
 
@@ -254,12 +256,44 @@ export default function PracticeSetsPage() {
             setParams(next);
           }}
           selects={[
-            { key: 'skill', label: 'Kỹ năng', value: skillFilter, onChange: setSkillFilter, options: SKILL_FILTER_OPTIONS },
+            {
+              key: 'skill',
+              label: 'Kỹ năng',
+              value: skillFilter,
+              onChange: (value) => {
+                setSkillFilter(value);
+                const next = new URLSearchParams(params);
+                if (value && value !== 'ALL') next.set('skill', value);
+                else next.delete('skill');
+                setParams(next, { replace: true });
+              },
+              options: SKILL_FILTER_OPTIONS,
+            },
             { key: 'status', label: 'Trạng thái', value: statusFilter, onChange: setStatusFilter, options: PRACTICE_STATUS_FILTER_OPTIONS },
           ]}
           hasActiveFilters={hasActiveFilters}
           onReset={handleResetFilters}
         />
+        )}
+
+        {skillFilter === 'Kanji' && (
+          <Card className="space-y-3 border-rp-brand-border/60 bg-rp-brand-tint/25">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="brand" size="sm" icon={false}>{tr('Kanji')}</Badge>
+                  <Badge tone="neutral" size="sm" icon={false}>{tr('Bản thử')}</Badge>
+                  <h2 className="text-sm font-semibold text-rp-text">{tr('Đoạn đọc Kanji')}</h2>
+                </div>
+                <p className="text-xs leading-5 text-rp-text-muted">
+                  {tr('Đọc đoạn có nhiều Hán tự, trả lời câu hỏi, xem chữ thành thạo / cần cải thiện. Nằm trong Bộ đề luyện tập — khi có PE Kanji thật sẽ thay bằng đề CMS.')}
+                </p>
+              </div>
+              <Button as={Link} to="/kanji-passage-practice/" variant="primary" size="sm" iconRight={ChevronRight}>
+                {tr('Bắt đầu')}
+              </Button>
+            </div>
+          </Card>
         )}
 
         {inProgressItems.length > 0 && (

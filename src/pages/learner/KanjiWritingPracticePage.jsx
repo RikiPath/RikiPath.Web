@@ -266,7 +266,15 @@ export default function KanjiWritingPracticePage() {
   };
 
   return (
-    <LearnerShell breadcrumb={tr('Riki - Viết')}>
+    <LearnerShell
+      breadcrumb={
+        script === 'hiragana'
+          ? tr('Bảng chữ Hiragana')
+          : script === 'katakana'
+            ? tr('Bảng chữ Katakana')
+            : tr('Kanji (Hán tự)')
+      }
+    >
       <PageContainer width="default" density="comfortable" className="pb-16 text-rp-text">
         {isKana ? (
           selectedChar ? (

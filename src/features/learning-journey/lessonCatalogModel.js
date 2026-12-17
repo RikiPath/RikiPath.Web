@@ -176,14 +176,27 @@ export function catalogBackendSectionForCategory(categoryId) {
  * `not_started` (neutral) | `in_progress` (warning) | `completed` (success).
  * Never fabricates progress; a lesson whose required quick check was never submitted is not completed.
  */
+function catalogPracticeSkill(lesson) {
+  const skill = String(lesson?.languageSkillName || '').trim().toLowerCase();
+  if (skill.includes('speak') || skill.includes('nói')) return 'speaking';
+  if (skill.includes('writ') || skill.includes('viết')) return 'writing';
+  return null;
+}
+
 export function resolveCatalogCardView(lesson, practiceLocked = false) {
+  const practiceSkill = catalogPracticeSkill(lesson);
+
   if (isCatalogLessonCleared(lesson)) {
     return {
       status: 'completed',
       label: 'Đã hoàn thành',
       tone: 'success',
       showCheckIcon: true,
-      ctaLabel: 'Xem lại bài học',
+      ctaLabel: practiceSkill === 'speaking'
+        ? 'Luyện nói lại'
+        : practiceSkill === 'writing'
+          ? 'Luyện viết lại'
+          : 'Xem lại bài học',
       progressPercent: null,
       note: null,
       noteLocked: false,
@@ -204,8 +217,14 @@ export function resolveCatalogCardView(lesson, practiceLocked = false) {
     let noteLocked = false;
     if (contentCompletedNeedsPractice) {
       if (practiceLocked) {
-        note = 'Đã xem nội dung · kiểm tra nhanh mở sau khi hoàn thành các bài trước';
+        note = practiceSkill
+          ? 'Đã mở bài · kiểm tra nhanh mở sau khi hoàn thành các bài trước'
+          : 'Đã xem nội dung · kiểm tra nhanh mở sau khi hoàn thành các bài trước';
         noteLocked = true;
+      } else if (practiceSkill === 'speaking') {
+        note = 'Ưu tiên ghi âm theo tình huống · kiểm tra nhanh là tùy chọn';
+      } else if (practiceSkill === 'writing') {
+        note = 'Ưu tiên viết theo đề · kiểm tra nhanh là tùy chọn';
       } else {
         note = 'Đã xem nội dung · cần hoàn thành bài kiểm tra nhanh';
       }
@@ -219,7 +238,11 @@ export function resolveCatalogCardView(lesson, practiceLocked = false) {
       label: 'Đang học',
       tone: 'warning',
       showCheckIcon: false,
-      ctaLabel: 'Tiếp tục học',
+      ctaLabel: practiceSkill === 'speaking'
+        ? 'Tiếp tục luyện nói'
+        : practiceSkill === 'writing'
+          ? 'Tiếp tục luyện viết'
+          : 'Tiếp tục học',
       progressPercent: realPercent,
       note,
       noteLocked,
@@ -227,7 +250,11 @@ export function resolveCatalogCardView(lesson, practiceLocked = false) {
   }
 
   const lockedNote = practiceLocked && lesson?.hasPracticeExercise
-    ? 'Kiểm tra nhanh mở sau khi hoàn thành các bài trước'
+    ? (practiceSkill === 'speaking'
+      ? 'Có thể ghi âm trước · kiểm tra nhanh mở sau khi hoàn thành các bài trước'
+      : practiceSkill === 'writing'
+        ? 'Có thể viết trước · kiểm tra nhanh mở sau khi hoàn thành các bài trước'
+        : 'Kiểm tra nhanh mở sau khi hoàn thành các bài trước')
     : null;
 
   return {
@@ -235,7 +262,11 @@ export function resolveCatalogCardView(lesson, practiceLocked = false) {
     label: 'Chưa học',
     tone: 'neutral',
     showCheckIcon: false,
-    ctaLabel: 'Bắt đầu học',
+    ctaLabel: practiceSkill === 'speaking'
+      ? 'Ghi âm theo tình huống'
+      : practiceSkill === 'writing'
+        ? 'Viết bài theo đề'
+        : 'Bắt đầu học',
     progressPercent: null,
     note: lockedNote,
     noteLocked: Boolean(lockedNote),

@@ -11,6 +11,7 @@ import {
   cx,
 } from '@/components/ui';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
+import AfterSubmitGuide from '@/features/learning-journey/components/AfterSubmitGuide.jsx';
 import SkillPracticeSwitch from '@/features/learning-journey/components/SkillPracticeSwitch.jsx';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import { LearnerShell } from '@/layouts';
@@ -24,6 +25,13 @@ import { japaneseToRomaji } from '@/features/speaking/utils/japaneseRomaji.js';
 import SpeakingWaveform from '@/features/speaking/components/SpeakingWaveform.jsx';
 import SpeakingAudioPlayer from '@/features/speaking/components/SpeakingAudioPlayer.jsx';
 import SpeakingAiGradingModal from '@/features/speaking/components/SpeakingAiGradingModal.jsx';
+import SpeakingSituationPrompt from '@/features/speaking/components/SpeakingSituationPrompt.jsx';
+import {
+  defaultSpeakingRole,
+  parseSpeakingDialogue,
+  roleScriptText,
+} from '@/features/speaking/utils/speakingDialogueRoles.js';
+import { useDesktopLg } from '@/hooks/useDesktopLg.js';
 import { useLocale } from '@/locales/locale.js';
 import '@/features/speaking/components/speakingPractice.css';
 
@@ -52,7 +60,40 @@ function isQuotaBlockingError(err) {
 
 export default function SpeakingPracticePage() {
   const { tr, trf } = useLocale();
-  const { pathname } = useLocation();
+  const { pathname, state: locationState } = useLocation();
+  const isDesktop = useDesktopLg();
+  const topicPractice = isDesktop && locationState?.topicPractice && typeof locationState.topicPractice === 'object'
+    ? locationState.topicPractice
+    : null;
+  const topicDialogue = useMemo(
+    () => parseSpeakingDialogue(topicPractice?.text),
+    [topicPractice?.text],
+  );
+  const topicPromptKey = `${topicPractice?.text || ''}::${topicPractice?.selectedRole || ''}`;
+  const derivedTopicRole = topicPractice?.selectedRole || defaultSpeakingRole(topicDialogue) || 'A';
+  const [rolePromptKey, setRolePromptKey] = useState(topicPromptKey);
+  const [selectedRole, setSelectedRole] = useState(derivedTopicRole);
+  if (rolePromptKey !== topicPromptKey) {
+    setRolePromptKey(topicPromptKey);
+    setSelectedRole(derivedTopicRole);
+  }
+
+  /** Expected Japanese for AI grading: selected role lines, or the full situation prompt. */
+  const gradingReferenceText = useMemo(() => {
+    const source = String(topicPractice?.text || '').trim();
+    if (!source) return '';
+    if (topicDialogue && selectedRole) {
+      return roleScriptText(topicDialogue, selectedRole).trim() || source;
+    }
+    return source;
+  }, [topicPractice?.text, topicDialogue, selectedRole]);
+
+  const gradingTopic = useMemo(() => {
+    const title = String(topicPractice?.title || '').trim();
+    const meaning = String(topicPractice?.meaning || '').trim();
+    return title || meaning;
+  }, [topicPractice?.title, topicPractice?.meaning]);
+
   const [romajiState, setRomajiState] = useState({
     source: '',
     text: '',
@@ -201,7 +242,11 @@ export default function SpeakingPracticePage() {
       unlock.requestUnlock('/speech', 'Luyện nói', Mic);
       return;
     }
-    void gradeRecording(recognizedJapanese, '', { silentToast: true });
+    // Prefer situation/role script as reference; free practice falls back to transcript inside the hook.
+    void gradeRecording(gradingReferenceText, topicPractice?.level || '', {
+      silentToast: true,
+      topic: gradingTopic,
+    });
   }
 
   function handleRecordAgain() {
@@ -291,7 +336,7 @@ export default function SpeakingPracticePage() {
   };
 
   return (
-    <LearnerShell pathname={pathname} breadcrumb={tr('Luyện nói')}>
+    <LearnerShell pathname={pathname} breadcrumb={tr('Ghi âm')}>
       <PageContainer data-page="SpeakingPracticePage" width="default" className="space-y-4">
         <SkillPracticeSwitch skill="speaking" active="studio" />
         <IllustratedPageHeader
@@ -299,8 +344,12 @@ export default function SpeakingPracticePage() {
           tone="mint"
           className="mb-5"
           eyebrow={tr('Luyện nói')}
-          title={tr('Luyện nói tiếng Nhật')}
-          description={tr('Ghi âm giọng nói tiếng Nhật để tự động nhận diện văn bản, xem Romaji và nhận góp ý phát âm chi tiết từ AI.')}
+          title={topicPractice?.title ? tr(topicPractice.title) : tr('Ghi âm tiếng Nhật')}
+          description={
+            topicPractice
+              ? tr('Ghi âm theo tình huống của bài luyện nói. Hệ thống nhận diện tiếng Nhật, hiện Romaji và góp ý phát âm từ AI.')
+              : tr('Ghi âm tự do bằng tiếng Nhật để nhận diện văn bản, xem Romaji và gửi AI đánh giá phát âm — không gắn với bài luyện tập.')
+          }
           actions={
             <ControlGroup>
               {speakingQuota !== null && (
@@ -322,6 +371,30 @@ export default function SpeakingPracticePage() {
         />
 
         <div className="mx-auto w-full max-w-[660px] space-y-5">
+          {topicPractice?.text && (
+            <Card padded className="space-y-3 border-rp-brand-border/60 bg-rp-brand-tint/40">
+              <SpeakingSituationPrompt
+                text={topicPractice.text}
+                meaning={topicPractice.meaning}
+                level={topicPractice.level}
+                selectedRole={topicDialogue ? selectedRole : null}
+                onRoleChange={setSelectedRole}
+              />
+              {topicPractice.lessonId != null && (
+                <div className="pt-1">
+                  <Button
+                    as={Link}
+                    to={`/lesson-player/${encodeURIComponent(String(topicPractice.lessonId))}/?category=speaking`}
+                    variant="link"
+                    size="sm"
+                  >
+                    {tr('Quay lại bài luyện nói')}
+                  </Button>
+                </div>
+              )}
+            </Card>
+          )}
+
           {isOutOfQuota && (
             <Banner
               tone="warning"
@@ -579,7 +652,15 @@ export default function SpeakingPracticePage() {
 
             {/* 5. Compact Centered Action Buttons & AI Credit Notice */}
             {audioFile && !isListening && (
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-rp-line pt-5">
+              <div className="mt-6 space-y-3 border-t border-rp-line pt-5">
+                {gradingReferenceText && !grading && (
+                  <p className="text-center text-xs leading-5 text-rp-text-muted">
+                    {topicDialogue && selectedRole
+                      ? trf('AI sẽ đối chiếu phát âm với câu mẫu của Vai {0}.', { 0: selectedRole })
+                      : tr('AI sẽ đối chiếu phát âm với câu mẫu của tình huống.')}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-center gap-3">
                 {!grading ? (
                   <>
                     <Button
@@ -627,6 +708,7 @@ export default function SpeakingPracticePage() {
                     )}
                   </>
                 )}
+                </div>
               </div>
             )}
 
@@ -639,6 +721,14 @@ export default function SpeakingPracticePage() {
               </span>
             </p>
           </Card>
+
+          <AfterSubmitGuide
+            description={tr('Bài nói được lưu vào lịch sử kèm điểm phát âm, điểm mạnh, lỗi cần chỉnh và gợi ý cải thiện.')}
+            links={[
+              { to: '/ai-scoring/?type=speaking', label: tr('Mở danh sách bài đã nộp →') },
+              { to: '/learning-topics/?practice=speaking', label: tr('Luyện nói theo chủ đề →') },
+            ]}
+          />
 
           {grading && (
             <div ref={feedbackRef} className="space-y-5">
@@ -691,7 +781,7 @@ export default function SpeakingPracticePage() {
               <p className="font-semibold text-rp-text">{tr('Lưu ý minh bạch khi đánh giá')}</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-4">
                 <li>{tr('Hệ thống chỉ hiển thị văn bản thực tế nhận diện được từ giọng nói của bạn; không tạo sẵn câu mẫu.')}</li>
-                <li>{tr('AI đánh giá phát âm và diễn đạt dựa trực tiếp trên bản thu âm cùng nội dung vừa nhận diện.')}</li>
+                <li>{tr('Khi luyện theo tình huống, AI đối chiếu phát âm với câu mẫu của vai bạn đã chọn; phần nhận diện vẫn chỉ hiện đúng lời bạn nói.')}</li>
                 <li>{tr('Ghi âm, nhận diện giọng nói và nghe lại không tốn lượt; lượt AI chỉ tính khi trả về đánh giá hợp lệ.')}</li>
               </ul>
             </div>

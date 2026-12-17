@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
   ChevronLeft,
@@ -235,10 +235,11 @@ function NavItem({
       </Tooltip>
     );
   }
+  // Use Link (not NavLink): active state must respect query via isNavItemActive
+  // (e.g. /kanji-writing?type=kanji vs hiragana; /lessons?category=*).
   const link = (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.end}
       onClick={(e) => guardNavigate(e, item.to, onNavigate)}
       aria-current={active ? 'page' : undefined}
       data-setup-required={setupIndicator ? 'true' : undefined}
@@ -313,7 +314,7 @@ function NavItem({
           tabVisible={tabVisible}
         />
       )}
-    </NavLink>
+    </Link>
   );
   if (collapsed) {
     return (
@@ -398,10 +399,10 @@ function FlyoutChildRow({
   }
   return (
     <li>
-      <NavLink
+      <Link
         to={child.to}
-        end={Boolean(child.end)}
         role="menuitem"
+        aria-current={childActive ? 'page' : undefined}
         onClick={() => {
           onClose();
           onNavigate?.();
@@ -445,7 +446,7 @@ function FlyoutChildRow({
           />
         )}
         {ChildIcon && child.kind === 'radio' && <RadioDot selected={childActive} />}
-      </NavLink>
+      </Link>
     </li>
   );
 }
@@ -497,9 +498,8 @@ function CollapsedBranchFlyout({
       className="rp-anim-pop fixed z-[140] max-h-[min(78vh,480px)] w-64 overflow-y-auto rounded-2xl border border-rp-line bg-rp-surface p-2 shadow-rp-pop"
     >
       {item.to && lockStateFor(item) !== 'locked' ? (
-        <NavLink
+        <Link
           to={item.to}
-          end
           onClick={(e) => {
             if (hasActiveNavigationGuards()) {
               e.preventDefault();
@@ -519,7 +519,7 @@ function CollapsedBranchFlyout({
         >
           <span className="truncate">{tr(item.label)}</span>
           <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-        </NavLink>
+        </Link>
       ) : (
         <p className="px-2.5 py-1.5 text-xs font-bold uppercase tracking-[0.06em] text-rp-text-muted">{tr(item.label)}</p>
       )}
@@ -756,9 +756,8 @@ function NestedSubGroup({
                 }
                 return (
                   <li key={subChild.to}>
-                    <NavLink
+                    <Link
                       to={subChild.to}
-                      end={Boolean(subChild.end)}
                       onClick={onNavigate}
                       aria-current={active ? 'page' : undefined}
                       className={cx(
@@ -804,7 +803,7 @@ function NestedSubGroup({
                         />
                       )}
                       {SubIcon && subChild.kind === 'radio' && <RadioDot selected={active} />}
-                    </NavLink>
+                    </Link>
                   </li>
                 );
               })}
@@ -1071,9 +1070,8 @@ function HierarchicalNavItem({
                 }
                 return (
                   <li key={child.to}>
-                    <NavLink
+                    <Link
                       to={child.to}
-                      end={Boolean(child.end)}
                       onClick={onNavigate}
                       aria-current={childActive ? 'page' : undefined}
                       className={cx(
@@ -1103,7 +1101,7 @@ function HierarchicalNavItem({
                           tabVisible={tabVisible}
                         />
                       )}
-                    </NavLink>
+                    </Link>
                   </li>
                 );
               })}

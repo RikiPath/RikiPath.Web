@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Tabs } from '@/components/ui';
+import { cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
 const DESTINATIONS = {
@@ -24,20 +24,41 @@ export default function SkillPracticeSwitch({ skill, active }) {
   const dest = DESTINATIONS[skill];
   if (!dest) return null;
 
+  const tabs = [
+    { value: 'practice', label: tr('Bài luyện tập') },
+    { value: 'studio', label: tr(dest.studioLabel) },
+  ];
+
   return (
-    <Tabs
-      variant="pill"
-      size="md"
-      label={tr(dest.label)}
-      value={active}
-      onChange={(next) => {
-        if (next === active) return;
-        navigate(next === 'studio' ? dest.studio : dest.practice);
-      }}
-      tabs={[
-        { value: 'practice', label: tr('Bài luyện tập') },
-        { value: 'studio', label: tr(dest.studioLabel) },
-      ]}
-    />
+    <div
+      role="tablist"
+      aria-label={tr(dest.label)}
+      className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-rp-line bg-rp-surface p-1"
+    >
+      {tabs.map((tab) => {
+        const selected = tab.value === active;
+        return (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            className={cx(
+              'rp-focus inline-flex h-7 shrink-0 items-center justify-center rounded-lg px-3.5 text-sm font-semibold transition-colors duration-[var(--rp-dur-standard)]',
+              selected
+                ? 'bg-rp-tab-active-bg text-rp-brand-strong'
+                : 'text-rp-text-muted hover:bg-rp-brand-tint/45 hover:text-rp-brand-strong',
+            )}
+            onClick={() => {
+              if (tab.value === active) return;
+              navigate(tab.value === 'studio' ? dest.studio : dest.practice);
+            }}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }

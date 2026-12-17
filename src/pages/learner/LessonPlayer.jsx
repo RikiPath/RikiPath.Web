@@ -73,6 +73,8 @@ import LessonPlayerShell from '@/features/learning-journey/components/LessonPlay
 import LessonKnowledgeSections from '@/features/learning-journey/components/LessonKnowledgeSections.jsx';
 import FlashcardDrillStep from '@/features/learning-journey/components/FlashcardDrillStep.jsx';
 import TransitionInterstitial from '@/features/learning-journey/components/TransitionInterstitial.jsx';
+import SpeakingPracticeLaunchStep from '@/features/learning-journey/components/SpeakingPracticeLaunchStep.jsx';
+import WritingPracticeLaunchStep from '@/features/learning-journey/components/WritingPracticeLaunchStep.jsx';
 import InteractiveQuizStep from '@/features/learning-journey/components/InteractiveQuizStep.jsx';
 import LessonSummaryView from '@/features/learning-journey/components/LessonSummaryView.jsx';
 import RoadmapMilestoneDialog from '@/features/learning-journey/components/RoadmapMilestoneDialog.jsx';
@@ -81,6 +83,7 @@ import {
   setLessonSoundMuted,
 } from '@/features/learning-journey/utils/soundEffects.js';
 import { claimLearningMoment, learningMomentsKey } from '@/features/learning-moments/learningMomentsApi.js';
+import { useDesktopLg } from '@/hooks/useDesktopLg.js';
 
 const CATALOG_SKILL = { listening: 'Listening', reading: 'Reading', writing: 'Writing', speaking: 'Speaking' };
 
@@ -182,6 +185,7 @@ function LessonPlayerSession({
   const { tr, trf } = useLocale();
   const navigate = useNavigate();
   const client = useQueryClient();
+  const isDesktop = useDesktopLg();
 
   const skillName = detail?.languageSkillName || roadmapLesson?.languageSkillName || catalogLesson?.languageSkillName;
   const skillKind = resolveLessonSkillKind(skillName, detail, context);
@@ -429,7 +433,8 @@ function LessonPlayerSession({
     passages: attemptPassages ?? [],
     hasPractice: hasQuizForSkill,
     practiceLoading,
-  }), [detail, skillName, context, attemptQuestions, attemptPassages, hasQuizForSkill, practiceLoading]);
+    practiceFirst: isDesktop,
+  }), [detail, skillName, context, attemptQuestions, attemptPassages, hasQuizForSkill, practiceLoading, isDesktop]);
 
   const steps = useMemo(() => {
     const out = [...baseSteps];
@@ -467,6 +472,10 @@ function LessonPlayerSession({
 
   // Resolve initial step cleanly during render (supports ?step=practice without setState in useEffect).
   const targetPracticeIdx = (() => {
+    const practiceFirstIdx = steps.findIndex((s) => (
+      s.type === STEP_TYPES.SPEAKING_PRACTICE || s.type === STEP_TYPES.WRITING_PRACTICE
+    ));
+    if (practiceFirstIdx >= 0 && context.step !== 'practice') return practiceFirstIdx;
     const introIdx = steps.findIndex((s) => s.type === STEP_TYPES.TRANSITION_INTERSTITIAL);
     const quizIdx = steps.findIndex((s) => s.type === STEP_TYPES.INTERACTIVE_QUIZ);
     return introIdx >= 0 ? introIdx : quizIdx >= 0 ? quizIdx : 0;
@@ -861,6 +870,20 @@ function LessonPlayerSession({
               videoProps={videoProps}
             />
           </div>
+        ) : currentStep.type === STEP_TYPES.SPEAKING_PRACTICE ? (
+          <SpeakingPracticeLaunchStep
+            detail={detail}
+            hasQuiz={Boolean(currentStep.hasQuiz)}
+            quizLoading={Boolean(currentStep.practiceLoading)}
+            onStartQuickCheck={advanceStep}
+          />
+        ) : currentStep.type === STEP_TYPES.WRITING_PRACTICE ? (
+          <WritingPracticeLaunchStep
+            detail={detail}
+            hasQuiz={Boolean(currentStep.hasQuiz)}
+            quizLoading={Boolean(currentStep.practiceLoading)}
+            onStartQuickCheck={advanceStep}
+          />
         ) : currentStep.type === STEP_TYPES.FLASHCARD_DRILL ? (
           <FlashcardDrillStep
             cards={currentStep.cards}

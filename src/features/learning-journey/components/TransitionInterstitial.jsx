@@ -11,6 +11,8 @@ const QUIZ_LEAD_BY_SKILL = {
   grammar: 'Giờ thì... hãy cùng vận dụng ngay các mẫu ngữ pháp vừa học qua bài tập nhanh nhé!',
   listening: 'Đeo tai nghe lên nhé — cùng bắt đầu phần nghe hiểu nào!',
   reading: 'Giờ thì... hãy cùng kiểm tra mức độ hiểu đoạn văn vừa đọc nhé!',
+  speaking: 'Sau khi đã ghi âm tình huống, cùng làm vài câu kiểm tra nhanh để chốt phản xạ nhé!',
+  writing: 'Giờ thì... hãy cùng kiểm tra nhanh phần luyện viết vừa thực hành nhé!',
 };
 
 /**

@@ -20,6 +20,7 @@ import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import { getCertificateTypes, getLevelsByCertificate } from '@/features/learning-path/api/certificateApi.js';
 import { getPracticeLevelId } from '@/features/practice/api/practiceGradingApi.js';
 import { submitPracticeWriting } from '@/features/practice/api/practiceSubmissionApi.js';
+import AfterSubmitGuide from '@/features/learning-journey/components/AfterSubmitGuide.jsx';
 import RomajiJapaneseInput from '@/features/writing/components/RomajiJapaneseInput.jsx';
 import { LearnerShell } from '@/layouts';
 import { useLocale } from '@/locales/locale.js';
@@ -213,20 +214,13 @@ export default function SentenceStudio() {
             </div>
           </Card>
 
-          <Card tone="muted" className="space-y-3">
-            <h2 className="text-sm font-semibold text-rp-text">{tr('Sau khi nộp')}</h2>
-            <p className="text-xs leading-6 text-rp-text-muted">
-              {tr('Bài viết được lưu vào lịch sử kèm điểm tổng quan, điểm mạnh, lỗi cần chỉnh và gợi ý câu tự nhiên hơn.')}
-            </p>
-            <div className="flex flex-col gap-2 border-t border-rp-line pt-3">
-              <Link to="/ai-scoring/" className="rp-link text-xs font-semibold">
-                {tr('Mở danh sách bài đã nộp →')}
-              </Link>
-              <Link to="/riki/essay/" className="rp-link text-xs font-semibold">
-                {tr('Chuyển sang luyện viết & quét ảnh →')}
-              </Link>
-            </div>
-          </Card>
+          <AfterSubmitGuide
+            description={tr('Bài viết được lưu vào lịch sử kèm điểm tổng quan, điểm mạnh, lỗi cần chỉnh và gợi ý câu tự nhiên hơn.')}
+            links={[
+              { to: '/ai-scoring/', label: tr('Mở danh sách bài đã nộp →') },
+              { to: '/riki/essay/', label: tr('Chuyển sang luyện viết & quét ảnh →') },
+            ]}
+          />
         </div>
       </PageContainer>
     </LearnerShell>

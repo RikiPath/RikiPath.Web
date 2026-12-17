@@ -56,6 +56,8 @@ export const ROUTES = [
   { path: '/sentence-studio', page: 'SentenceStudio', roles: L, featureGate: 'writing' },
   { path: '/ai-scoring', page: 'AIScoringResult', roles: L },
   { path: '/kanji-writing', page: 'KanjiWritingPracticePage', roles: L },
+  { path: '/kanji-passage-practice', page: 'KanjiPassagePracticePage', roles: L },
+  { path: '/kanji-passage-practice/:passageId', page: 'KanjiPassagePracticePage', roles: L },
   { path: '/kanji-notebook', page: 'KanjiNotebook', roles: L },
   { path: '/vocabulary-detail', page: 'VocabWordDetail', roles: L },
   { path: '/grammar', page: 'GrammarBank', roles: L },

@@ -56,7 +56,7 @@ export default function PlacementTest() {
   );
   const { data: apiLevels = [] } = useCertificateLevelsQuery(jlptCertId);
   const levels = useMemo(() => {
-    const filtered = apiLevels.filter((l) => ['N5', 'N4', 'N3', 'N2'].includes((l.code || l.name || '').trim().toUpperCase()));
+    const filtered = apiLevels.filter((l) => ['N5', 'N4', 'N3'].includes((l.code || l.name || '').trim().toUpperCase()));
     return filtered.length > 0 ? filtered : FALLBACK_LEVELS;
   }, [apiLevels]);
 

@@ -18,6 +18,7 @@ export const PHASE_PROGRESS_TONE = Object.freeze({ baseline: 'success', course: 
 /** One stable colour per skill for multi-series charts (shared chart palette). */
 export const SKILL_CHART_COLORS = Object.freeze({
   vocabulary: CHART_PALETTE[0],
+  kanji: CHART_PALETTE[2],
   grammar: CHART_PALETTE[4],
   reading: CHART_PALETTE[3],
   listening: CHART_PALETTE[1],
@@ -28,8 +29,8 @@ export function completionTone(percent) {
   return isNum(percent) && Number(percent) >= 100 ? 'success' : 'brand';
 }
 
-/** The four JLPT skill groups RikiPath assesses, in display order. */
-export const ASSESSED_SKILLS = Object.freeze(['vocabulary', 'grammar', 'reading', 'listening']);
+/** JLPT skill groups shown on class competency (aligned with Backend AdaptiveSkillProfile). */
+export const ASSESSED_SKILLS = Object.freeze(['vocabulary', 'kanji', 'grammar', 'reading', 'listening']);
 
 export const PASS_THRESHOLD_PERCENT = 60;
 export const STRONG_THRESHOLD_PERCENT = 80;
@@ -78,6 +79,11 @@ const SKILL_COMMENT = Object.freeze({
     pass: 'Vốn từ {1} ở mức cơ bản; nên mở rộng thêm từ theo chủ đề thường gặp.',
     focus: 'Mới đúng {0} câu từ vựng; cần học lại từ vựng {1} theo chủ đề và ôn thường xuyên.',
   },
+  kanji: {
+    strong: 'Nhận diện và đọc tốt Hán tự {1} đã kiểm tra; duy trì ôn viết và cách đọc.',
+    pass: 'Đã nắm cơ bản Hán tự {1}; nên luyện thêm On/Kun và viết nét thường xuyên.',
+    focus: 'Mới đúng {0} câu Hán tự; cần ôn lại mặt chữ, nghĩa và cách đọc trọng tâm {1}.',
+  },
   grammar: {
     strong: 'Nắm vững mẫu câu {1} đã kiểm tra; có thể chuyển sang luyện đề.',
     pass: 'Đã dùng được các mẫu câu cơ bản; nên luyện thêm trợ từ và chia động từ.',
@@ -104,7 +110,7 @@ export function baselineSkillComment(row, levelCode, tr, trf) {
 }
 
 /**
- * Baseline skill rows for the radar and the detail table, always the four assessed skills in order.
+ * Baseline skill rows for the radar and the detail table, always the assessed skills in order.
  * A skill without valid questions is kept as "Chưa đánh giá" and excluded from the radar.
  */
 export function buildBaselineRows(baseline) {
@@ -243,6 +249,7 @@ export function buildInClassInsights(inClass, { role, tr, trf, intlTag, formatPe
 
 const NEXT_STEP_BY_SKILL = Object.freeze({
   vocabulary: 'Ưu tiên ôn tập Từ vựng cho kỳ thi JLPT {0}.',
+  kanji: 'Ưu tiên ôn Hán tự (đọc, viết, nhận diện) cho kỳ thi JLPT {0}.',
   grammar: 'Tập trung củng cố Ngữ pháp trong phạm vi JLPT {0}.',
   reading: 'Đưa Đọc hiểu vào trọng tâm ôn tập cho JLPT {0}.',
   listening: 'Ưu tiên củng cố Nghe hiểu theo cấp JLPT {0}.',
@@ -250,6 +257,7 @@ const NEXT_STEP_BY_SKILL = Object.freeze({
 
 const NEXT_STEP_WITHOUT_LEVEL = Object.freeze({
   vocabulary: 'Ưu tiên ôn tập Từ vựng.',
+  kanji: 'Ưu tiên ôn Hán tự: đọc On/Kun, viết nét và nhận diện mặt chữ.',
   grammar: 'Tập trung củng cố Ngữ pháp.',
   reading: 'Đưa Đọc hiểu vào trọng tâm ôn tập.',
   listening: 'Ưu tiên củng cố Nghe hiểu.',
@@ -270,8 +278,8 @@ export function buildProgressConclusion(comparison, { role, levelCode, tr, trf }
   const lines = [];
 
   if (improved.length === rows.length && rows.length > 0) {
-    lines.push(rows.length === 4
-      ? trf('{0} có kết quả đánh giá cuối khóa tốt hơn đầu vào ở cả bốn nhóm kỹ năng.', { 0: subject })
+    lines.push(rows.length === ASSESSED_SKILLS.length
+      ? trf('{0} có kết quả đánh giá cuối khóa tốt hơn đầu vào ở tất cả nhóm kỹ năng được đánh giá.', { 0: subject })
       : trf('{0} có kết quả đánh giá cuối khóa tốt hơn đầu vào ở cả {1} nhóm kỹ năng được so sánh.', { 0: subject, 1: rows.length }));
   } else {
     if (improved.length > 0) lines.push(trf('Kết quả tốt hơn đầu vào: {0}.', { 0: names(improved) }));

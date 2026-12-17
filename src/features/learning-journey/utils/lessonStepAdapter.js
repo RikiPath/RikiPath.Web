@@ -14,6 +14,8 @@ export const STEP_TYPES = Object.freeze({
   MICRO_CHECK: 'micro_check',
   PRE_LISTENING: 'pre_listening',
   READING_PASSAGE: 'reading_passage',
+  SPEAKING_PRACTICE: 'speaking_practice',
+  WRITING_PRACTICE: 'writing_practice',
   TRANSITION_INTERSTITIAL: 'transition_interstitial',
   INTERACTIVE_QUIZ: 'interactive_quiz',
   MISTAKE_REVIEW_INTRO: 'mistake_review_intro',
@@ -21,9 +23,11 @@ export const STEP_TYPES = Object.freeze({
   LESSON_SUMMARY: 'lesson_summary',
 });
 
-/** Resolves normalized skill key ('vocab' | 'kanji' | 'grammar' | 'listening' | 'reading'). */
+/** Resolves normalized skill key ('vocab' | 'kanji' | 'grammar' | 'listening' | 'reading' | 'speaking' | 'writing'). */
 export function resolveLessonSkillKind(skillName, detail = null, context = null) {
   const lower = String(skillName || detail?.languageSkillName || '').trim().toLowerCase();
+  if (lower.includes('speak') || lower.includes('nói')) return 'speaking';
+  if (lower.includes('writ') || lower.includes('viết')) return 'writing';
   if (lower.includes('vocab') || lower.includes('từ vựng')) return 'vocab';
   if (lower.includes('kanji') || lower.includes('hán tự')) return 'kanji';
   if (lower.includes('grammar') || lower.includes('ngữ pháp')) return 'grammar';
@@ -34,6 +38,8 @@ export function resolveLessonSkillKind(skillName, detail = null, context = null)
     .map((v) => String(v ?? '').trim().toLowerCase())
     .filter(Boolean);
   for (const hint of contextHints) {
+    if (hint === 'speaking' || hint.includes('speak') || hint.includes('nói')) return 'speaking';
+    if (hint === 'writing' || hint.includes('writ') || hint.includes('viết')) return 'writing';
     if (hint === 'reading' || hint.includes('read') || hint.includes('đọc')) return 'reading';
     if (hint === 'listening' || hint.includes('listen') || hint.includes('nghe')) return 'listening';
     if (hint === 'grammar' || hint.includes('grammar') || hint.includes('ngữ pháp')) return 'grammar';
@@ -151,10 +157,12 @@ export function buildLessonSteps({
   passages = [],
   hasPractice = false,
   practiceLoading = false,
+  /** Desktop-only Speaking/Writing practice-first launch. Mobile keeps the classic learn → quiz path. */
+  practiceFirst = true,
 }) {
   if (!detail) return [];
 
-  const skillKind = resolveLessonSkillKind(skillName, detail, context);
+  let skillKind = resolveLessonSkillKind(skillName, detail, context);
   const vocabularies = Array.isArray(detail.vocabularies) ? detail.vocabularies : [];
   const kanjis = Array.isArray(detail.kanjis) ? detail.kanjis : [];
   const grammars = Array.isArray(detail.grammars) ? detail.grammars : [];
@@ -162,7 +170,52 @@ export function buildLessonSteps({
   const safePassages = Array.isArray(passages) ? passages : [];
   const hasQuizStage = safeQuestions.length > 0 || hasPractice;
 
+  // Mobile: do not use the new Speaking/Writing studio launch — fall back to classic vocab/grammar steps.
+  if (!practiceFirst && (skillKind === 'speaking' || skillKind === 'writing')) {
+    skillKind = grammars.length > 0 && vocabularies.length === 0 ? 'grammar' : 'vocab';
+  }
+
   const steps = [];
+
+  // Speaking / Writing (desktop): practice-first — theory stays collapsed; quick-check MCQ is optional.
+  if (practiceFirst && (skillKind === 'speaking' || skillKind === 'writing')) {
+    const practiceType = skillKind === 'speaking'
+      ? STEP_TYPES.SPEAKING_PRACTICE
+      : STEP_TYPES.WRITING_PRACTICE;
+    steps.push({
+      id: `${skillKind}-practice`,
+      type: practiceType,
+      skillKind,
+      hasQuiz: hasQuizStage,
+      questionCount: safeQuestions.length,
+      practiceLoading,
+      progressWeight: 1,
+    });
+    if (hasQuizStage) {
+      steps.push({
+        id: `transition-${skillKind}-quiz`,
+        type: STEP_TYPES.TRANSITION_INTERSTITIAL,
+        variant: 'quiz_intro',
+        skillKind,
+        questionCount: safeQuestions.length,
+        isQuizOnlyStart: true,
+        practiceLoading,
+        progressWeight: 1,
+      });
+      steps.push({
+        id: 'quiz-main',
+        type: STEP_TYPES.INTERACTIVE_QUIZ,
+        skillKind,
+        questions: safeQuestions,
+        passages: safePassages,
+        readingPassages: [],
+        lessonAudioUrl: detail.audioUrl || null,
+        lessonTranscript: sanitizeLearnerCopy(detail.content) || '',
+        progressWeight: Math.max(1, safeQuestions.length),
+      });
+    }
+    return steps;
+  }
 
   if (skillKind === 'listening') {
     const summaryText = sanitizeLearnerCopy(detail.content) || '';

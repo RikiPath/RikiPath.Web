@@ -17,10 +17,12 @@ import {
   RefreshButton,
   RefreshingIndicator,
   SakuraLoader,
+  cx,
   useUnsavedGuard,
 } from '@/components/ui';
 import Icon from '@/components/ui/Icon.jsx';
 import { ControlGroup, CounterPill, IllustratedPageHeader } from '@/features/learner-ui';
+import AfterSubmitGuide from '@/features/learning-journey/components/AfterSubmitGuide.jsx';
 import SkillPracticeSwitch from '@/features/learning-journey/components/SkillPracticeSwitch.jsx';
 import { confirmAction, notify } from '@/components/ui/feedbackStore.js';
 import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
@@ -37,6 +39,8 @@ import {
   scanLearnerEssay,
 } from '@/features/writing/api/learnerEssayApi.js';
 import RomajiJapaneseInput from '@/features/writing/components/RomajiJapaneseInput.jsx';
+import WritingSituationPrompt from '@/features/writing/components/WritingSituationPrompt.jsx';
+import { useDesktopLg } from '@/hooks/useDesktopLg.js';
 import { LearnerShell } from '@/layouts';
 import { useLocale } from '@/locales/locale.js';
 
@@ -65,10 +69,15 @@ function validateFile(file) {
 
 export default function LearnerEssayPage() {
   const { trf, tr } = useLocale();
-  const { pathname } = useLocation();
+  const { pathname, state: locationState } = useLocation();
   const navigate = useNavigate();
   const inputRef = useRef(null);
   const queryClient = useQueryClient();
+  const isDesktop = useDesktopLg();
+  const topicPractice = isDesktop && locationState?.topicPractice && typeof locationState.topicPractice === 'object'
+    ? locationState.topicPractice
+    : null;
+  const hasTopicBrief = Boolean(topicPractice?.prompt);
 
   const [essays, setEssays] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -85,7 +94,13 @@ export default function LearnerEssayPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [dragging, setDragging] = useState(false);
+  // Desktop lesson brief: hide essay list so đề + ô viết sit side-by-side. Mobile stays classic.
   const [focusMode, setFocusMode] = useState(false);
+  const [briefFocusApplied, setBriefFocusApplied] = useState(false);
+  if (hasTopicBrief && !briefFocusApplied) {
+    setBriefFocusApplied(true);
+    setFocusMode(true);
+  }
   const [scanDrawerOpen, setScanDrawerOpen] = useState(false);
 
   const studyAccess = useStudyAccess();
@@ -287,6 +302,19 @@ export default function LearnerEssayPage() {
     }
   }
 
+  function insertTopicSnippet(snippet) {
+    const piece = String(snippet || '').trim();
+    if (!piece) return;
+    setText((prev) => {
+      const current = String(prev || '');
+      if (!current.trim()) return piece;
+      if (/[\u3040-\u30ff\u3400-\u9fff]/.test(piece)) return `${current}${piece}`;
+      const sep = /\s$/.test(current) ? '' : ' ';
+      return `${current}${sep}${piece}`;
+    });
+    setNotice(tr('Đã chèn gợi ý vào bài viết.'));
+  }
+
   async function gradeEssay() {
     if (!text.trim() || operation) return;
     if (writingQuota === 0 && unlock?.requestUnlock) {
@@ -411,16 +439,38 @@ export default function LearnerEssayPage() {
     }
   }
 
+  const topicBrief = hasTopicBrief ? (
+    <WritingSituationPrompt
+      topicPractice={topicPractice}
+      density="panel"
+      onInsertText={insertTopicSnippet}
+      footer={topicPractice.lessonId != null ? (
+        <Button
+          as={Link}
+          to={`/lesson-player/${encodeURIComponent(String(topicPractice.lessonId))}/?category=writing`}
+          variant="link"
+          size="sm"
+        >
+          {tr('Quay lại bài luyện viết')}
+        </Button>
+      ) : null}
+    />
+  ) : null;
+
   return (
-    <LearnerShell pathname={pathname} breadcrumb={tr('Luyện viết')}>
-      <PageContainer width="default" className="space-y-4">
+    <LearnerShell pathname={pathname} breadcrumb={tr('Viết bài')}>
+      <PageContainer width={hasTopicBrief ? 'wide' : 'default'} className="space-y-4">
         <SkillPracticeSwitch skill="writing" active="studio" />
         <IllustratedPageHeader
           icon="writing"
           tone="peach"
           eyebrow={tr('Luyện viết')}
-          title={tr('Luyện viết tiếng Nhật')}
-          description={tr('Soạn bài trực tiếp hoặc quét chữ từ ảnh viết tay, lưu bản nháp và nhận chấm điểm AI.')}
+          title={topicPractice?.title ? tr(topicPractice.title) : tr('Viết bài tiếng Nhật')}
+          description={
+            hasTopicBrief
+              ? tr('Viết theo đề bài của bài luyện viết. Soạn trực tiếp hoặc quét chữ từ ảnh, rồi nhận chấm điểm AI.')
+              : tr('Soạn bài tự do hoặc quét chữ từ ảnh viết tay, lưu bản nháp và gửi AI chấm điểm — không gắn với bài luyện tập.')
+          }
           actions={
             <ControlGroup>
               <Button as={Link} to="/learning-topics/?practice=writing" variant="secondary" size="md" icon={BookOpenText}>
@@ -521,11 +571,22 @@ export default function LearnerEssayPage() {
         />
 
         <div
-          className={`grid items-start gap-5 ${
-            focusMode ? 'mx-auto max-w-4xl grid-cols-1' : 'lg:grid-cols-[240px_minmax(0,1fr)]'
-          }`}
+          className={cx(
+            'grid items-start gap-5',
+            hasTopicBrief
+              ? 'lg:grid-cols-[minmax(320px,0.92fr)_minmax(0,1.2fr)] xl:grid-cols-[minmax(360px,0.88fr)_minmax(0,1.25fr)]'
+              : focusMode
+                ? 'mx-auto max-w-4xl grid-cols-1'
+                : 'lg:grid-cols-[240px_minmax(0,1fr)]',
+          )}
         >
-          {!focusMode && (
+          {hasTopicBrief && (
+            <aside className="min-w-0 lg:sticky lg:top-[calc(var(--rp-sticky-top-offset)+12px)] lg:max-h-[calc(100dvh-var(--rp-sticky-top-offset)-24px)] lg:overflow-y-auto lg:pr-1">
+              {topicBrief}
+            </aside>
+          )}
+
+          {!focusMode && !hasTopicBrief && (
             <Card padded={false} className="overflow-hidden lg:sticky lg:top-[calc(var(--rp-sticky-top-offset)+16px)]">
               <div className="flex items-center justify-between border-b border-rp-line px-4 py-3">
                 <h2 className="text-xs font-semibold text-rp-text">
@@ -614,6 +675,60 @@ export default function LearnerEssayPage() {
           )}
 
           <div className="min-w-0 space-y-5">
+            {!focusMode && hasTopicBrief && (
+              <Card padded={false} className="overflow-hidden">
+                <div className="flex items-center justify-between border-b border-rp-line px-4 py-2.5">
+                  <h2 className="text-xs font-semibold text-rp-text">
+                    {tr('Bài viết của tôi')}
+                    <span className="ml-2 text-rp-text-muted">{loading && essays.length === 0 ? '…' : essays.length}</span>
+                  </h2>
+                  {!loading && !listError && essays.length > 0 && (
+                    <RefreshButton
+                      iconOnly
+                      size="sm"
+                      onRefresh={() => loadEssays({ background: essays.length > 0 })}
+                      refreshing={refreshingList}
+                      disabled={busy}
+                      tooltip={tr('Tải lại danh sách')}
+                      aria-label={tr('Tải lại danh sách')}
+                      className="!h-7 !w-7 rounded-lg"
+                    />
+                  )}
+                </div>
+                {essays.length === 0 ? (
+                  <EmptyState
+                    variant="inline"
+                    size="sm"
+                    illustration="homework"
+                    title={tr('Chưa có bài viết')}
+                    description={tr('Soạn bài mới hoặc quét ảnh bài viết tay để bắt đầu.')}
+                  />
+                ) : (
+                  <ul className="max-h-40 divide-y divide-rp-line overflow-y-auto">
+                    {essays.map((essay) => (
+                      <li
+                        key={essay.id}
+                        className={`flex items-start gap-1 px-3 py-2.5 transition-colors ${
+                          selected?.id === essay.id ? 'bg-rp-brand-tint' : 'hover:bg-rp-brand-tint/60'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openEssay(essay.id)}
+                          disabled={busy}
+                          className="rp-focus min-w-0 flex-1 text-left disabled:opacity-50"
+                        >
+                          <span className="block truncate text-xs font-semibold text-rp-text">
+                            {essay.title || tr('Bài viết tiếng Nhật')}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
+
             <Card padded={false} className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rp-line px-5 py-3.5">
                 <div className="flex min-w-0 items-center gap-2">
@@ -699,6 +814,14 @@ export default function LearnerEssayPage() {
                 </div>
               </div>
             </Card>
+
+            <AfterSubmitGuide
+              description={tr('Bài viết được lưu vào lịch sử kèm điểm tổng quan, điểm mạnh, lỗi cần chỉnh và gợi ý câu tự nhiên hơn.')}
+              links={[
+                { to: '/ai-scoring/', label: tr('Mở danh sách bài đã nộp →') },
+                { to: '/riki/essay/', label: tr('Chuyển sang luyện viết & quét ảnh →') },
+              ]}
+            />
 
             <GradingFeedback grading={grade} skill={tr('viết')} />
           </div>
