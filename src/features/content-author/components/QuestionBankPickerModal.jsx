@@ -236,10 +236,30 @@ export default function QuestionBankPickerModal({
     return pills;
   }, [levelFilter, levels, skillFilter, skills, tr, typeFilter]);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (selectedCount === 0) return;
-    const chosen = Array.from(selectedMap.values()).map((q) => detailCache[q.id] || q);
-    onConfirmAdd?.(chosen);
+    const rawChosen = Array.from(selectedMap.values());
+    const hydrated = await Promise.all(
+      rawChosen.map(async (q) => {
+        const cached = detailCache[q.id] || q;
+        const needsDetail =
+          !String(cached?.questionText || '').trim() ||
+          ((cached?.questionType === 'SingleChoice' || cached?.questionType === 'MultipleChoice') &&
+            (!Array.isArray(cached?.options) || cached.options.length === 0));
+        if (!needsDetail || !q?.id) return cached;
+        try {
+          const full = await getQuestionBankDetailV2(q.id);
+          if (full) {
+            setDetailCache((prev) => ({ ...prev, [q.id]: full }));
+            return full;
+          }
+        } catch {
+          // Giữ lại dữ liệu hiện có nếu không tải thêm được chi tiết.
+        }
+        return cached;
+      }),
+    );
+    onConfirmAdd?.(hydrated);
   };
 
   return (

@@ -10,6 +10,8 @@ export const LESSON_CATEGORY_IDS = Object.freeze([
   'kanji',
   'listening',
   'reading',
+  'writing',
+  'speaking',
 ]);
 
 export const LESSON_CATEGORIES = Object.freeze([
@@ -73,6 +75,26 @@ export const LESSON_CATEGORIES = Object.freeze([
     tone: 'navy',
     to: '/lessons?category=reading',
   },
+  {
+    id: 'writing',
+    skill: 'Writing',
+    navLabel: 'Viết',
+    title: 'Bài học Luyện viết',
+    description: 'Luyện viết tiếng Nhật theo lộ trình từ câu cơ bản, nhật ký, báo cáo đến Business Email công sở.',
+    icon: 'writing',
+    tone: 'peach',
+    to: '/lessons?category=writing',
+  },
+  {
+    id: 'speaking',
+    skill: 'Speaking',
+    navLabel: 'Nói',
+    title: 'Bài học Luyện nói',
+    description: 'Rèn giao tiếp tiếng Nhật thực chiến từ chào hỏi, đời sống, phỏng vấn đến kính ngữ và họp hành.',
+    icon: 'speaking',
+    tone: 'mint',
+    to: '/lessons?category=speaking',
+  },
 ]);
 
 export const LESSON_CATEGORY_MAP = Object.freeze(
@@ -85,6 +107,8 @@ const SKILL_TO_CATEGORY = Object.freeze({
   kanji: 'kanji',
   listening: 'listening',
   reading: 'reading',
+  writing: 'writing',
+  speaking: 'speaking',
 });
 
 /** Resolves the active discovery category from `?category=...`, legacy `?skill=...`, or route `section`. */
@@ -125,6 +149,12 @@ export function backendCatalogLockScope(lessons, categoryId) {
   }
   if (categoryId === 'reading') {
     return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'reading');
+  }
+  if (categoryId === 'writing') {
+    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'writing');
+  }
+  if (categoryId === 'speaking') {
+    return list.filter((lesson) => String(lesson?.languageSkillName ?? '').trim().toLowerCase() === 'speaking');
   }
   return list;
 }
