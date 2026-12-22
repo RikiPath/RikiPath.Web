@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BookOpenCheck, PenTool } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
+import KanjiCompoundQuizModal from './KanjiCompoundQuizModal.jsx';
 import KanjiDetailStudio from './KanjiDetailStudio.jsx';
 import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
 import {
@@ -48,6 +49,7 @@ export default function KanjiLesson({
   const { tr, trf } = useLocale();
   const { items, summary, signedIn, loading, fetching, error, reload } = library;
   const [practiceOnly, setPracticeOnly] = useState(false);
+  const [compoundQuizOpen, setCompoundQuizOpen] = useState(false);
 
   const assessmentByKanjiId = useMemo(() => {
     const map = new Map();
@@ -255,26 +257,39 @@ export default function KanjiLesson({
                 <div className="space-y-0.5">
                   <p className="text-sm font-bold text-rp-text">{tr('Đánh giá năng lực Kanji trong quá trình học')}</p>
                   <p className="text-xs text-rp-text-muted">
-                    {tr('Điểm luyện viết nét và đánh giá cách đọc On/Kun được tổng hợp vào kỹ năng Kanji để bạn tự luyện thêm chữ yếu.')}
+                    {assessmentSummary.recommendedPracticeSummary
+                      ? tr(assessmentSummary.recommendedPracticeSummary)
+                      : tr('Điểm viết nét, đọc On/Kun, đọc từ ghép và phát âm được tổng hợp riêng theo từng kỹ năng con của Kanji để bạn tự luyện thêm chữ yếu.')}
                   </p>
                 </div>
-                {needsPracticeCount > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
-                    variant={practiceOnly ? 'primary' : 'soft'}
+                    variant="outline"
                     size="sm"
-                    onClick={() => {
-                      setPracticeOnly((prev) => !prev);
-                      onPageChange?.(1);
-                    }}
+                    icon={BookOpenCheck}
+                    onClick={() => setCompoundQuizOpen(true)}
                   >
-                    {practiceOnly
-                      ? tr('Hiện tất cả Kanji')
-                      : trf('Luyện thêm {0} chữ cần ôn', { 0: needsPracticeCount })}
+                    {tr('Luyện đọc ghép từ')}
                   </Button>
-                )}
+                  {needsPracticeCount > 0 && (
+                    <Button
+                      type="button"
+                      variant={practiceOnly ? 'primary' : 'soft'}
+                      size="sm"
+                      onClick={() => {
+                        setPracticeOnly((prev) => !prev);
+                        onPageChange?.(1);
+                      }}
+                    >
+                      {practiceOnly
+                        ? tr('Hiện tất cả Kanji')
+                        : trf('Luyện thêm {0} chữ cần ôn', { 0: needsPracticeCount })}
+                    </Button>
+                  )}
+                </div>
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <dl className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
                 <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
                   <dt className="text-xs text-rp-text-muted">{tr('Điểm viết trung bình')}</dt>
                   <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-text">
@@ -285,11 +300,29 @@ export default function KanjiLesson({
                   </dd>
                 </div>
                 <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
-                  <dt className="text-xs text-rp-text-muted">{tr('Độ chính xác đọc On/Kun')}</dt>
+                  <dt className="text-xs text-rp-text-muted">{tr('Đọc âm On/Kun')}</dt>
                   <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-text">
                     {assessmentSummary.readingAccuracyPercent != null ? `${assessmentSummary.readingAccuracyPercent}%` : '—'}
                     <span className="ml-1.5 text-xs font-normal text-rp-text-muted">
                       ({trf('{0} chữ', { 0: assessmentSummary.assessedReadingCount || 0 })})
+                    </span>
+                  </dd>
+                </div>
+                <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Đọc từ ghép')}</dt>
+                  <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-text">
+                    {assessmentSummary.compoundReadingAccuracyPercent != null ? `${assessmentSummary.compoundReadingAccuracyPercent}%` : '—'}
+                    <span className="ml-1.5 text-xs font-normal text-rp-text-muted">
+                      ({trf('{0} chữ', { 0: assessmentSummary.assessedCompoundReadingCount || 0 })})
+                    </span>
+                  </dd>
+                </div>
+                <div className="rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3 py-2">
+                  <dt className="text-xs text-rp-text-muted">{tr('Phát âm Kanji')}</dt>
+                  <dd className="mt-0.5 text-base font-bold tabular-nums text-rp-text">
+                    {assessmentSummary.pronunciationAccuracyPercent != null ? `${assessmentSummary.pronunciationAccuracyPercent}%` : '—'}
+                    <span className="ml-1.5 text-xs font-normal text-rp-text-muted">
+                      ({trf('{0} chữ', { 0: assessmentSummary.assessedPronunciationCount || 0 })})
                     </span>
                   </dd>
                 </div>
@@ -453,6 +486,12 @@ export default function KanjiLesson({
           )}
         </div>
       )}
+
+      <KanjiCompoundQuizModal
+        open={compoundQuizOpen}
+        onClose={() => setCompoundQuizOpen(false)}
+        levelCode={levelFilter}
+      />
     </div>
   );
 }

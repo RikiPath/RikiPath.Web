@@ -30,6 +30,7 @@ import { resolveLearnerSessionReminder } from '@/features/cohorts/utils/learnerS
 import LearnerDetailedScheduleSection from '@/features/cohorts/components/LearnerDetailedScheduleSection.jsx';
 import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge.jsx';
 import AttendanceStatusBadge from '@/features/cohorts/components/AttendanceStatusBadge.jsx';
+import SessionRecordingPlayer from '@/features/cohorts/components/SessionRecordingPlayer.jsx';
 import CohortSessionsCalendar from '@/features/scheduling/components/CohortSessionsCalendar.jsx';
 import CohortHomeworkPanel from '@/features/homework/components/CohortHomeworkPanel';
 import { submissionStatusOf } from '@/features/homework/utils/homeworkModel.js';
@@ -275,6 +276,7 @@ export default function CohortWorkspacePage() {
         const display = resolveAttendanceDisplay(s);
         return {
           id: s.id ?? `s-${s.number}-${s.attempt || 1}`,
+          sessionId: s.classSessionId ?? s.id,
           number: Number(s.number || 0),
           scheduledAt: s.scheduledAt,
           startDate,
@@ -349,6 +351,12 @@ export default function CohortWorkspacePage() {
             </div>
           );
         },
+      },
+      {
+        key: 'recording',
+        header: tr('Bản ghi buổi học'),
+        sortable: false,
+        render: (row) => <SessionRecordingPlayer sessionId={row.sessionId} compact allowDownload />,
       },
     ],
     [tr, trf],
@@ -862,7 +870,7 @@ export default function CohortWorkspacePage() {
                     pageSize={10}
                     alwaysShowPagination={false}
                     itemLabel="buổi học"
-                    minTableWidth="min-w-[440px]"
+                    minTableWidth="min-w-[560px]"
                   />
                 </Card>
               )

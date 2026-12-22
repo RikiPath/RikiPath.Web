@@ -28,6 +28,34 @@ export const notificationKeys = {
     actionableCount: ['notifications', 'actionable-count'],
 };
 
+const actionableCountRevisions = new Map();
+
+function actionableCountQueryKey(session) {
+    return [...notificationKeys.actionableCount, session?.userId ?? 'anon', session?.role ?? 'Learner'];
+}
+
+function actionableCountRevisionKey(queryKey) {
+    return JSON.stringify(queryKey);
+}
+
+function recordActionableCountUpdate(queryKey) {
+    const key = actionableCountRevisionKey(queryKey);
+    const revision = (actionableCountRevisions.get(key) ?? 0) + 1;
+    actionableCountRevisions.set(key, revision);
+}
+
+async function fetchActionableCount({ queryKey, signal }) {
+    const key = actionableCountRevisionKey(queryKey);
+    const revision = actionableCountRevisions.get(key) ?? 0;
+    const count = await getActionableNotificationCount({ signal });
+    // Keep an older in-flight response from replacing a newer hub update.
+    if (revision !== (actionableCountRevisions.get(key) ?? 0)) {
+        const realtimeCount = queryClient.getQueryData(queryKey);
+        if (realtimeCount !== undefined) return realtimeCount;
+    }
+    return count;
+}
+
 export const NOTIFICATION_EVENT = 'rikipath:notification';
 const NOTIFICATION_SYNC_CHANNEL = 'rikipath:notifications:sync';
 const NOTIFICATION_SYNC_STORAGE_KEY = 'rikipath:notifications:sync:event';
@@ -74,8 +102,8 @@ function patchCachedUnreadCount(updater) {
     });
 }
 
-function patchCachedActionableCount(updater) {
-    queryClient.setQueriesData({ queryKey: notificationKeys.actionableCount }, (old) => {
+function patchCachedActionableCount(queryKey, updater) {
+    queryClient.setQueryData(queryKey, (old) => {
         const current = typeof old === 'number' ? old : (old?.count ?? 0);
         const next = Math.max(0, updater(current));
         if (typeof old === 'number' || old == null) return next;
@@ -109,8 +137,8 @@ export function useUnreadCountQuery() {
 export function useActionableCountQuery() {
     const session = getSession();
     return useQuery({
-        queryKey: [...notificationKeys.actionableCount, session?.userId ?? 'anon', session?.role ?? 'Learner'],
-        queryFn: session?.isPreview ? () => 0 : getActionableNotificationCount,
+        queryKey: actionableCountQueryKey(session),
+        queryFn: session?.isPreview ? () => 0 : fetchActionableCount,
         enabled: Boolean(session?.accessToken),
         staleTime: Infinity,
         refetchOnReconnect: false,
@@ -360,7 +388,7 @@ function acquireConnection(ownerKey) {
             .finally(() => { state.startPromise = null; });
     }
     let unreadCountRevision = 0;
-    let actionableCountRevision = 0;
+    const actionableCountKey = actionableCountQueryKey(getSession());
 
     // New notifications (two event names exist on the Backend) → deduplicated surface.
     connection.on('ReceiveNotification', surface);
@@ -382,10 +410,9 @@ function acquireConnection(ownerKey) {
 
     connection.on('ActionableCountChanged', (nextCount) => {
         if (typeof nextCount === 'number' && Number.isFinite(nextCount)) {
-            const revision = ++actionableCountRevision;
-            queryClient.cancelQueries({ queryKey: notificationKeys.actionableCount })
-                .then(() => { if (!state?.closed && revision === actionableCountRevision) patchCachedActionableCount(() => nextCount); })
-                .catch(() => {});
+            if (state?.closed) return;
+            recordActionableCountUpdate(actionableCountKey);
+            patchCachedActionableCount(actionableCountKey, () => nextCount);
         }
     });
 

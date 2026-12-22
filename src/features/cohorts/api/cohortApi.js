@@ -14,6 +14,29 @@ const multipart = {
 export const courseGet = async (path = '') => (await api.get(root + path)).result;
 export const coursePost = async (path, body = {}) => (await api.post(root + path, body)).result;
 
+export const getSessionRecording = async (sessionId) => {
+  try {
+    return (await api.get(`/sessions/${encodeURIComponent(sessionId)}/recording`)).result;
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
+};
+
+export const getSessionRecordingDownloadUrl = async (sessionId) =>
+  (await api.get(`/sessions/${encodeURIComponent(sessionId)}/recording/download`)).result;
+
+export const uploadSessionRecording = async (sessionId, file, durationSeconds, onProgress) => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('durationSeconds', String(durationSeconds));
+  return (await api.post(
+    `/sessions/${encodeURIComponent(sessionId)}/recording`,
+    form,
+    { ...multipartConfig(onProgress), timeout: 10 * 60_000 },
+  )).result;
+};
+
 export const getCohortSessionLessons = async (cohortId, sessionId) =>
   (await api.get(`${root}/cohorts/${cohortId}/sessions/${sessionId}/learning-materials`)).result;
 export const prepareCohortSessionLessons = async (cohortId, sessionId, lessonIds) =>

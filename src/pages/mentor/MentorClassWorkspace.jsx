@@ -79,6 +79,7 @@ import MentorCohortInvitationPanel from '@/features/cohorts/components/MentorCoh
 import LearnerDetailedScheduleSection from '@/features/cohorts/components/LearnerDetailedScheduleSection.jsx';
 import { EnrollmentCapacityCell } from '@/features/cohorts/components/OccupancyProgressBar.jsx';
 import SessionStatusBadge from '@/features/cohorts/components/SessionStatusBadge.jsx';
+import SessionRecordingPlayer from '@/features/cohorts/components/SessionRecordingPlayer.jsx';
 import AttendanceStatusBadge from '@/features/cohorts/components/AttendanceStatusBadge.jsx';
 import AttendanceChoice from '@/features/cohorts/components/AttendanceChoice.jsx';
 import ParticipationProgressCell from '@/features/cohorts/components/ParticipationProgressCell.jsx';
@@ -2158,6 +2159,11 @@ export default function MentorClassWorkspace() {
                             </div>
                           )}
                         </UnifiedToolbar>
+                        {meta && (
+                          <div className="mt-3">
+                            <SessionRecordingPlayer sessionId={meta.classSessionId} />
+                          </div>
+                        )}
                       </div>
                     </Collapsible>
 

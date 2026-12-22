@@ -134,4 +134,9 @@ export const jaMentorKpi = {
   '{0} buổi trong tháng': '今月の授業 {0}回',
   'Bộ lọc Chấm công & KPI': '勤怠・KPIの絞り込み',
   'Đã giao': '出題済み',
+  'Chưa có dữ liệu hiệu suất trong kỳ này.': 'この期間の実績データはまだありません。',
+  'Ngưỡng mục tiêu đang áp dụng': '適用中の目標基準',
+  'Trên tổng {0} Giáo viên': '全{0}名の教師中',
+  '{0} Giáo viên': '教師 {0}名',
+  'Chưa có Giáo viên phù hợp.': '該当する教師が見つかりません。',
 };

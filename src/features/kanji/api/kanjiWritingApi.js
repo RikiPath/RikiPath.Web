@@ -71,6 +71,23 @@ export async function submitKanjiReadingAssessment(data) {
     return response?.result ?? response;
 }
 
+export async function submitKanjiPronunciation(data) {
+    const response = await api.post('/kanjiwritingpractice/pronunciation', data);
+    return response?.result ?? response;
+}
+
+export async function getKanjiCompoundQuiz({ levelCode = 'ALL', count = 5 } = {}) {
+    const response = await api.get('/kanjiwritingpractice/compound-reading-quiz', {
+        params: { levelCode: levelCode && levelCode !== 'ALL' ? levelCode : undefined, count },
+    });
+    return response?.result ?? response ?? [];
+}
+
+export async function submitKanjiCompoundAssessment(data) {
+    const response = await api.post('/kanjiwritingpractice/compound-reading-assessment', data);
+    return response?.result ?? response;
+}
+
 export async function getKanjiWritingScores() {
     const response = await api.get('/kanjiwritingpractice/scores');
     return response?.result ?? response;

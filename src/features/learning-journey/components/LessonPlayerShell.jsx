@@ -41,6 +41,7 @@ export default function LessonPlayerShell({
   backLabel = 'Quay lại lộ trình',
   onBack,
   positionText = null,
+  positionActions = null,
   metaLabel = null,
   title = '',
   lessonCleared = false,
@@ -300,8 +301,11 @@ export default function LessonPlayerShell({
             {metaLabel ? (
               <p className="text-xs font-semibold text-rp-brand-strong">{metaLabel}</p>
             ) : <span />}
-            {positionText && (
-              <span className="text-xs font-semibold tabular-nums text-rp-text-muted">{positionText}</span>
+            {(positionText || positionActions) && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {positionText && <span className="text-xs font-semibold tabular-nums text-rp-text-muted">{positionText}</span>}
+                {positionActions}
+              </div>
             )}
           </div>
           <div className="mt-1 flex flex-wrap items-start justify-between gap-2">

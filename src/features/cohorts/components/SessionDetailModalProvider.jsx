@@ -5,6 +5,7 @@ import { CalendarDays, Clock, Repeat2, Timer, Video } from 'lucide-react';
 import { Banner, Button, Modal } from '@/components/ui';
 import { courseGet, getCohorts, getCohortSessionLessons } from '@/features/cohorts/api/cohortApi.js';
 import CohortSessionLessons from '@/features/cohorts/components/CohortSessionLessons.jsx';
+import SessionRecordingPlayer from '@/features/cohorts/components/SessionRecordingPlayer.jsx';
 import RequestSessionSubstituteModal from '@/features/cohorts/components/RequestSessionSubstituteModal.jsx';
 import { checkRoomAccess } from '@/features/mentor/api/mentorProfileApi.js';
 import { getSession } from '@/app/auth/session.js';
@@ -103,7 +104,9 @@ export default function SessionDetailModalProvider({ children }) {
     return true;
   }, []);
   const contextValue = useMemo(() => ({ openSessionDetail }), [openSessionDetail]);
-  const isMentor = String(getSession()?.role || '').toLowerCase() === 'mentor';
+  const currentRole = String(getSession()?.role || '').toLowerCase();
+  const isMentor = currentRole === 'mentor';
+  const isLearner = currentRole === 'learner';
   const materialsQuery = useQuery({
     queryKey: ['cohort-session-lessons', selection?.cohortId, selection?.sessionId],
     queryFn: () => getCohortSessionLessons(selection.cohortId, selection.sessionId),
@@ -297,6 +300,9 @@ export default function SessionDetailModalProvider({ children }) {
           </Banner>
         ) : (
           <CohortSessionLessons cohortId={selection?.cohortId} sessionId={selection?.sessionId} mentor={isMentor} actionsTarget={lessonActionsEl} headerTarget={lessonHeaderEl} />
+        )}
+        {!selection?.isWorkspaceLockedHint && !accessQuery.data?.workspaceNotOpen && (
+          <SessionRecordingPlayer sessionId={selection?.sessionId} allowDownload={isLearner} />
         )}
         {accessQuery.isFetching && (
           <p role="status" className="m-0 text-sm leading-5 text-rp-text-muted">

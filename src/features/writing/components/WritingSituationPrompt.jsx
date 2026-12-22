@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Check, ChevronDown, Circle, Lightbulb, ListOrdered, Sparkles } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, Collapsible, cx } from '@/components/ui';
+import { readLessonWritingState, writeLessonWritingState } from '@/features/writing/utils/lessonWritingState.js';
 import { useLocale } from '@/locales/locale.js';
 
 /**
@@ -13,10 +14,16 @@ export default function WritingSituationPrompt({
   footer = null,
   className,
   density = 'default',
+  checklistStorageKey = null,
+  draftText = '',
+  sampleMinChars = 0,
 }) {
   const { tr, trf } = useLocale();
   const [sampleOpen, setSampleOpen] = useState(false);
-  const [checked, setChecked] = useState(() => (topicPractice?.checklist || []).map(() => false));
+  const [checked, setChecked] = useState(() => {
+    const savedChecks = readLessonWritingState(checklistStorageKey).checklist;
+    return (topicPractice?.checklist || []).map((_, index) => Boolean(savedChecks[index]));
+  });
   const samplePanelId = useId();
   const panel = density === 'panel';
 
@@ -36,8 +43,13 @@ export default function WritingSituationPrompt({
   } = topicPractice;
 
   const toggleCheck = (index) => {
-    setChecked((prev) => prev.map((value, i) => (i === index ? !value : value)));
+    const next = checked.map((value, i) => (i === index ? !value : value));
+    setChecked(next);
+    if (checklistStorageKey) writeLessonWritingState(checklistStorageKey, { checklist: next });
   };
+  const minimumSampleChars = Math.max(0, Math.trunc(Number(sampleMinChars) || 0));
+  const draftCharCount = Array.from(String(draftText || '').replace(/\s/gu, '')).length;
+  const sampleUnlocked = minimumSampleChars === 0 || draftCharCount >= minimumSampleChars;
 
   return (
     <Card
@@ -106,6 +118,9 @@ export default function WritingSituationPrompt({
               </li>
             ))}
           </ul>
+          <p className="mt-2 text-xs text-rp-text-muted">
+            {tr('Checklist chỉ để tự rà soát; bạn vẫn có thể nộp bài khi chưa tích đủ.')}
+          </p>
         </section>
       )}
 
@@ -117,7 +132,7 @@ export default function WritingSituationPrompt({
         <section aria-label={tr('Gợi ý từ vựng')} className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rp-text-muted">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            {tr('Gợi ý từ vựng — chạm để chèn')}
+            {onInsertText ? tr('Gợi ý từ vựng — chạm để chèn') : tr('Gợi ý từ vựng tham khảo')}
           </div>
           <div className="flex flex-wrap gap-2">
             {vocabHints.map((item) => {
@@ -201,9 +216,13 @@ export default function WritingSituationPrompt({
         <div className="overflow-hidden rounded-rp-card border border-rp-line bg-rp-surface">
           <button
             type="button"
-            className="rp-focus flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
+            className={cx(
+              'rp-focus flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60',
+              !sampleUnlocked && 'cursor-not-allowed',
+            )}
             aria-expanded={sampleOpen}
             aria-controls={samplePanelId}
+            disabled={!sampleUnlocked}
             onClick={() => setSampleOpen((open) => !open)}
           >
             <span className="inline-flex items-center gap-2 text-sm font-semibold text-rp-text">
@@ -226,6 +245,11 @@ export default function WritingSituationPrompt({
               {tr('Chỉ dùng để tham khảo cấu trúc — hãy tự viết bằng lời của bạn.')}
             </p>
           </Collapsible>
+          {!sampleUnlocked && (
+            <p className="px-3.5 pb-3 text-xs text-rp-text-muted">
+              {trf('Hãy viết ít nhất {0} ký tự trước khi xem bài mẫu. Hiện có {1}/{0}.', { 0: minimumSampleChars, 1: draftCharCount })}
+            </p>
+          )}
         </div>
       )}
 

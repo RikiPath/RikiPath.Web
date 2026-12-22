@@ -66,8 +66,9 @@ export default function OnboardingStepper({
           {steps.map((step, index) => {
             const isActive = index === currentStepIndex;
             const canReach = !disabled && index <= furthestAccessibleStep;
-            const isCompleted = !isActive && index <= furthestAccessibleStep && Boolean(stepValidity?.[index]?.valid) && index < currentStepIndex;
-            const isVisitedCompleted = !isActive && !isCompleted && index < furthestAccessibleStep && Boolean(stepValidity?.[index]?.valid);
+            const isStepComplete = Boolean(stepValidity?.[index]?.completed ?? stepValidity?.[index]?.valid);
+            const isCompleted = !isActive && index <= furthestAccessibleStep && isStepComplete && index < currentStepIndex;
+            const isVisitedCompleted = !isActive && !isCompleted && index < furthestAccessibleStep && isStepComplete;
             const showDone = isCompleted || isVisitedCompleted;
 
             return (

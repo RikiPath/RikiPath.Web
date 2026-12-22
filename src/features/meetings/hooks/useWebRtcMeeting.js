@@ -102,8 +102,10 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
   const [isHandRaised, setIsHandRaised] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [error, setError] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
   // Class context from JoinRoom (class name, session number, progress, role-correct return path).
   const [roomInfo, setRoomInfo] = useState(null);
+  const roomInfoRef = useRef(null);
   // Set once the Backend officially ended the session (SessionEnded broadcast or the mentor's own end call).
   const [sessionEnded, setSessionEnded] = useState(null);
   const endedRef = useRef(false);
@@ -145,6 +147,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
     setLocalStream(null);
     setIsScreenSharing(false);
     setIsHandRaised(false);
+    setIsRecording(false);
     setError(null);
     const hub = hubRef.current;
     if (hub) {
@@ -163,6 +166,22 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
     } catch (e) {
       console.warn(`SignalR ${method} failed:`, e);
     }
+  }, []);
+
+  const setRecordingState = useCallback(async (nextIsRecording) => {
+    const hub = hubRef.current;
+    if (!hub || hub.state !== 'Connected') {
+      setIsRecording(false);
+      if (!nextIsRecording) return false;
+      throw new Error('RECORDING_STATE_NOT_CONNECTED');
+    }
+    if (String(userRef.current.role || '').toLowerCase() !== 'mentor') {
+      throw new Error('RECORDING_STATE_MENTOR_ONLY');
+    }
+
+    await hub.invoke('SetRecordingState', roomIdRef.current, Boolean(nextIsRecording));
+    setIsRecording(Boolean(nextIsRecording));
+    return true;
   }, []);
 
   const broadcastMedia = useCallback(
@@ -330,6 +349,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
     if (invalidRoom) return undefined;
     let cancelled = false;
     let hub = null;
+    roomInfoRef.current = null;
 
     const initMedia = async () => {
       const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -495,6 +515,20 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
         if (!cancelled) closeForSessionEnd(payload);
       });
 
+      hub.on('RecordingStateChanged', (payload) => {
+        const eventSessionId = payload?.sessionId ?? payload?.SessionId;
+        const currentSessionId = roomInfoRef.current?.sessionId;
+        const nextIsRecording = payload?.isRecording ?? payload?.IsRecording;
+        if (
+          eventSessionId != null
+          && currentSessionId != null
+          && String(eventSessionId) === String(currentSessionId)
+          && typeof nextIsRecording === 'boolean'
+        ) {
+          setIsRecording(nextIsRecording);
+        }
+      });
+
       hub.on('PresentationForceStopped', () => {
         if (screenStreamRef.current) {
           screenStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -510,9 +544,10 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
         const u = userRef.current;
         const resp = await hub.invoke('JoinRoom', roomId, u.name || 'Học viên', u.role || 'Learner');
         if (cancelled) return;
+        setIsRecording(false);
 
         if (resp) {
-          setRoomInfo({
+          const nextRoomInfo = {
             cohortId: resp.cohortId ?? null,
             sessionId: resp.sessionId ?? null,
             className: resp.className || null,
@@ -520,7 +555,11 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
             completedSessions: Number(resp.completedSessions) || 0,
             totalSessions: Number(resp.totalSessions) || 0,
             returnPath: resp.returnPath || null,
-          });
+          };
+          roomInfoRef.current = nextRoomInfo;
+          setRoomInfo(nextRoomInfo);
+          const joinedRecordingState = resp.isRecording ?? resp.IsRecording;
+          if (typeof joinedRecordingState === 'boolean') setIsRecording(joinedRecordingState);
           const selfInfo = resp.self || resp.Self;
           if (selfInfo) setLocalUser(selfInfo);
           selfUserIdRef.current = selfInfo?.id ?? selfInfo?.Id ?? null;
@@ -532,6 +571,9 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
               createPeerConnection(connId, p, false);
             }
           });
+        } else {
+          roomInfoRef.current = null;
+          setRoomInfo(null);
         }
 
         // Chat chỉ nằm trong RAM server: F5 / vào muộn / nối lại sau khi rớt mạng vẫn lấy được lịch sử buổi họp đang diễn ra.
@@ -551,6 +593,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
 
       // Mất kết nối SignalR: server coi connection cũ là đã rời phòng (UserLeft) nên toàn bộ peer cũ vô hiệu -> dựng lại từ đầu.
       const resetAfterConnectionLoss = () => {
+        setIsRecording(false);
         peersMapRef.current.forEach((entry) => {
           try { entry.pc?.close(); } catch {
           // The peer connection may already be closed; nothing else to clean up.
@@ -571,6 +614,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
       };
 
       hub.onreconnecting(() => {
+        setIsRecording(false);
         if (!cancelled && !endedRef.current) setConnectionStatus('reconnecting');
       });
 
@@ -594,6 +638,7 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
 
       // Hết số lần tự nối lại: người dùng cần tải lại trang.
       hub.onclose(() => {
+        setIsRecording(false);
         if (!cancelled && !endedRef.current) setConnectionStatus((s) => (s === 'error' ? s : 'disconnected'));
       });
 
@@ -792,6 +837,8 @@ export function useWebRtcMeeting(roomId, currentUser = {}) {
     connectionStatus: invalidRoom ? 'error' : connectionStatus,
     roomInfo,
     sessionEnded,
+    isRecording,
+    setRecordingState,
     closeForSessionEnd,
     localUser,
     localStream,

@@ -228,7 +228,7 @@ export default function LessonPractice() {
                       {typeof exercise.bestScorePercent === 'number' ? ` · ${tr('Điểm cao nhất')} ${Math.round(exercise.bestScorePercent)}%` : ''}
                     </p>
                   </div>
-                  {skillMode && !exercise.lessonStudied ? (
+                  {skillMode && exercise.scope !== 'SelfPractice' && !exercise.lessonStudied ? (
                     <Button
                       as={Link}
                       to={lessonPlayerPath(exercise.lessonId, { from: 'catalog', languageSkillId, level: skillLevel })}

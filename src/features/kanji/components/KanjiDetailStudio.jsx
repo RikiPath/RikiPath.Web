@@ -14,6 +14,7 @@ import {
 import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanjiStrokeStrip from './KanjiStrokeStrip.jsx';
 import { getKanji, searchVocabulary } from '@/features/content-author/api/sharedBankApi.js';
+import { submitKanjiPronunciation } from '@/features/kanji/api/kanjiWritingApi.js';
 import { bookmarkKanji, createNotebookList, getNotebookLists } from '@/features/notebook/api/notebookApi.js';
 import SrsEnrollButton from '@/features/srs/components/SrsEnrollButton.jsx';
 import {
@@ -240,10 +241,23 @@ export default function KanjiDetailStudio({
       const heard = transcripts[0] || '';
       setPronunciationFeedback(
         matched
-          ? { tone: 'success', text: trf('Phát âm khớp ({0})!', { 0: heard }) }
+          ? { tone: 'success', text: trf('Phát âm khớp ({0})! Đã lưu vào hồ sơ kỹ năng Kanji.', { 0: heard }) }
           : { tone: 'warning', text: trf('Hệ thống nghe được "{0}". Hãy nghe mẫu và thử đọc lại theo âm On/Kun.', { 0: heard || '—' }) },
       );
       setListeningPronunciation(false);
+      if (signedIn && resolved?.id) {
+        submitKanjiPronunciation({
+          kanjiId: resolved.id,
+          spokenText: heard,
+          clientMatched: matched,
+        })
+          .then(() => {
+            void queryClient.invalidateQueries({ queryKey: ['kanji-assessment-summary'] });
+          })
+          .catch(() => {
+            // Không chặn UX luyện đọc nếu mất mạng tạm thời.
+          });
+      }
     };
 
     recognition.onerror = () => {
