@@ -28,8 +28,10 @@ import { getStudyStreak } from '@/features/progress/api/analyticsApi.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import { diagnoseLearningRhythm } from '@/utils/diagnostics/roadmapInsightEngine.js';
 import {
+  Badge,
   Banner,
   Button,
+  Card,
   CelebrationScene,
   CompletionSummary,
   confirmAction,
@@ -48,6 +50,208 @@ function scrollPanelIntoView() {
       panel.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
     }
   });
+}
+
+const COMPARISON_SKILL_LABELS = [
+  { key: 'vocabulary', label: 'Từ vựng' },
+  { key: 'kanji', label: 'Kanji' },
+  { key: 'grammar', label: 'Ngữ pháp' },
+  { key: 'reading', label: 'Đọc hiểu' },
+  { key: 'listening', label: 'Nghe hiểu' },
+];
+
+function AiVsSystemComparisonCard({ comparison }) {
+  const { tr, trf } = useLocale();
+  const [filterMode, setFilterMode] = useState('diff'); // 'diff' | 'all'
+  const [expandedAll, setExpandedAll] = useState(false);
+
+  if (!comparison || !Number(comparison.aiTotalLessons)) return null;
+
+  const aiTotal = Number(comparison.aiTotalLessons) || 0;
+  const sysTotal = Number(comparison.systemSuggestedLessons) || 0;
+  const delta = Number(comparison.lessonDelta) || Math.max(0, aiTotal - sysTotal);
+  const aiBySkill = comparison.aiLessonsBySkill || {};
+  const sysBySkill = comparison.systemLessonsBySkill || {};
+  const activeSkills = COMPARISON_SKILL_LABELS.filter(
+    (s) => (Number(aiBySkill[s.key]) || 0) > 0 || (Number(sysBySkill[s.key]) || 0) > 0,
+  );
+  const allRows = Array.isArray(comparison.lessonComparisons) ? comparison.lessonComparisons : [];
+  const diffRows = Array.isArray(comparison.aiExtraLessons) && comparison.aiExtraLessons.length > 0
+    ? comparison.aiExtraLessons
+    : allRows.filter((row) => !row.inSystemRoadmap);
+
+  const visibleRows = filterMode === 'diff'
+    ? diffRows
+    : (expandedAll ? allRows : allRows.slice(0, 12));
+
+  return (
+    <Card className="space-y-3.5 border-rp-brand-border/60 bg-gradient-to-br from-white via-white to-rp-brand-tint/20 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Sparkles aria-hidden="true" className="h-4 w-4 text-rp-brand-strong" />
+          <h3 className="text-sm font-bold text-rp-text">
+            {tr('So sánh Lộ trình AI vs Lộ trình hệ thống đề xuất')}
+          </h3>
+        </div>
+        {delta > 0 && (
+          <Badge tone="brand" size="sm" icon={false}>
+            {trf('AI tăng cường +{0} bài', { 0: delta })}
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-rp-input border border-rp-brand-border/70 bg-rp-brand-tint/30 px-3.5 py-2.5">
+          <p className="text-xs font-medium text-rp-brand-strong">{tr('Lộ trình cá nhân hóa AI')}</p>
+          <p className="mt-1 text-xl font-extrabold tabular-nums text-rp-text">
+            {trf('{0} bài học', { 0: aiTotal })}
+            {comparison.planDurationDays > 0 && (
+              <span className="ml-2 text-xs font-normal text-rp-text-muted">
+                · {trf('{0} ngày', { 0: comparison.planDurationDays })}
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="rounded-rp-input border border-rp-line bg-rp-surface-subtle px-3.5 py-2.5">
+          <p className="text-xs font-medium text-rp-text-muted">{tr('Lộ trình hệ thống đề xuất')}</p>
+          <p className="mt-1 text-xl font-extrabold tabular-nums text-rp-text">
+            {trf('{0} bài học', { 0: sysTotal })}
+            {delta > 0 && (
+              <span className="ml-2 text-xs font-normal text-rp-text-muted">
+                ({trf('ít hơn AI {0} bài', { 0: delta })})
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+
+      {activeSkills.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {activeSkills.map(({ key, label }) => {
+            const aiVal = Number(aiBySkill[key]) || 0;
+            const sysVal = Number(sysBySkill[key]) || 0;
+            const diff = aiVal - sysVal;
+            return (
+              <div key={key} className="rounded-rp-input border border-rp-line/80 bg-white px-2.5 py-2 text-xs">
+                <p className="font-semibold text-rp-text">{tr(label)}</p>
+                <p className="mt-0.5 tabular-nums text-rp-text-muted">
+                  AI <strong className="text-rp-brand-strong">{aiVal}</strong> · {tr('Hệ thống')} <strong className="text-rp-text">{sysVal}</strong>
+                  {diff > 0 && <span className="ml-1 font-semibold text-rp-brand-strong">(+{diff})</span>}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {allRows.length > 0 && (
+        <div className="space-y-2.5 border-t border-rp-line/70 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-rp-text">
+              {tr('Đối chiếu nội dung bài học giữa Lộ trình AI và Hệ thống đề xuất')}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={filterMode === 'diff' ? 'primary' : 'outline'}
+                onClick={() => setFilterMode('diff')}
+              >
+                {trf('Bài AI tăng cường (+{0})', { 0: diffRows.length })}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={filterMode === 'all' ? 'primary' : 'outline'}
+                onClick={() => setFilterMode('all')}
+              >
+                {trf('Tất cả bài học ({0})', { 0: allRows.length })}
+              </Button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-rp-input border border-rp-line bg-white">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-rp-line bg-rp-surface-subtle text-[11px] font-semibold text-rp-text-muted">
+                  <th className="px-3 py-2 whitespace-nowrap">{tr('Ngày')}</th>
+                  <th className="px-3 py-2">{tr('Nội dung bài học')}</th>
+                  <th className="px-3 py-2 whitespace-nowrap">{tr('Kỹ năng')}</th>
+                  <th className="px-3 py-2 text-center whitespace-nowrap">{tr('Lộ trình AI')}</th>
+                  <th className="px-3 py-2 text-center whitespace-nowrap">{tr('Hệ thống đề xuất')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rp-line/60">
+                {visibleRows.map((row, idx) => {
+                  const isExtra = !row.inSystemRoadmap;
+                  return (
+                    <tr
+                      key={`${row.day}-${row.lessonId}-${idx}`}
+                      className={isExtra ? 'bg-rp-brand-tint/20' : 'bg-white'}
+                    >
+                      <td className="px-3 py-2 font-semibold tabular-nums whitespace-nowrap text-rp-text-muted">
+                        {trf('Ngày {0}', { 0: row.day })}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-col gap-0.5">
+                          {row.lessonId > 0 ? (
+                            <Link
+                              to={lessonPlayerPath(row.lessonId, { from: 'ai', day: row.day })}
+                              className="font-semibold text-rp-text hover:text-rp-brand-strong hover:underline"
+                            >
+                              {row.title}
+                            </Link>
+                          ) : (
+                            <span className="font-semibold text-rp-text">{row.title}</span>
+                          )}
+                          {row.differenceNote && (
+                            <span className="text-[11px] text-rp-brand-strong">{tr(row.differenceNote)}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <Badge tone="neutral" size="sm" icon={false}>{tr(row.skillLabel || 'Từ vựng')}</Badge>
+                      </td>
+                      <td className="px-3 py-2 text-center whitespace-nowrap">
+                        <Badge tone="brand" size="sm" icon={false}>{tr('Có')}</Badge>
+                      </td>
+                      <td className="px-3 py-2 text-center whitespace-nowrap">
+                        {row.inSystemRoadmap ? (
+                          <Badge tone="success" size="sm" icon={false}>{tr('Có')}</Badge>
+                        ) : (
+                          <Badge tone="warning" size="sm" icon={false}>{tr('Không (AI thêm)')}</Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {filterMode === 'all' && allRows.length > 12 && (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setExpandedAll((prev) => !prev)}
+              >
+                {expandedAll
+                  ? tr('Thu gọn danh sách bài học')
+                  : trf('Xem thêm {0} bài học còn lại', { 0: allRows.length - 12 })}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {comparison.comparisonSummary && (
+        <p className="text-xs leading-5 text-rp-text-muted">{tr(comparison.comparisonSummary)}</p>
+      )}
+    </Card>
+  );
 }
 
 /** "Hôm nay nên học gì?" for the AI roadmap: the current plan day, its stage progress and start / continue. */
@@ -447,6 +651,10 @@ export default function AiLearningPathPanel({
                 />
               )}
             />
+          )}
+
+          {path?.systemRoadmapComparison && (
+            <AiVsSystemComparisonCard comparison={path.systemRoadmapComparison} />
           )}
 
           {tree.branches.length === 0 && (
