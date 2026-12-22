@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpenText, ChevronDown, ListChecks, PenLine } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpenText, ChevronDown, ListChecks, PenLine } from 'lucide-react';
 import { Badge, Button, Card, Collapsible, cx } from '@/components/ui';
+import { createLessonWritingStorageKey, readLessonWritingState } from '@/features/writing/utils/lessonWritingState.js';
 import { useLocale } from '@/locales/locale.js';
 import LessonStudyMaterial from '@/features/practice/components/LessonStudyMaterial.jsx';
 import WritingSituationPrompt from '@/features/writing/components/WritingSituationPrompt.jsx';
@@ -15,11 +16,19 @@ export default function WritingPracticeLaunchStep({
   hasQuiz = false,
   quizLoading = false,
   onStartQuickCheck,
+  userId,
+  previousLessonHref = null,
+  nextLessonHref = null,
+  nextLessonLocked = false,
+  positionText = null,
 }) {
   const { tr } = useLocale();
   const [theoryOpen, setTheoryOpen] = useState(false);
   const theoryPanelId = useId();
-  const topicPractice = buildWritingTopicPractice(detail);
+  const baseTopicPractice = buildWritingTopicPractice(detail);
+  const topicPractice = baseTopicPractice ? { ...baseTopicPractice, practiceFirst: true } : null;
+  const storageKey = createLessonWritingStorageKey(userId, topicPractice?.lessonId ?? detail?.lessonId);
+  const writingState = readLessonWritingState(storageKey);
   const showTheory = hasWritingStudyAids(detail);
 
   if (!topicPractice) return null;
@@ -44,36 +53,71 @@ export default function WritingPracticeLaunchStep({
         </div>
       </div>
 
-      <WritingSituationPrompt
-        topicPractice={topicPractice}
-        footer={(
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button
-              as={Link}
-              to="/riki/essay/"
-              state={{ topicPractice }}
-              variant="primary"
-              size="md"
-              icon={PenLine}
-              className="w-full sm:w-auto"
-            >
-              {tr('Viết bài theo đề')}
-            </Button>
-
-            {hasQuiz && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                icon={ListChecks}
-                loading={quizLoading}
-                disabled={quizLoading}
-                onClick={onStartQuickCheck}
-                className="w-full sm:w-auto"
-              >
-                {tr('Làm kiểm tra nhanh')}
+      {positionText && (previousLessonHref || nextLessonHref) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold tabular-nums text-rp-text-muted">{positionText}</span>
+          <div role="group" aria-label={tr('Điều hướng bài học')} className="flex flex-wrap items-center gap-2">
+            {previousLessonHref && (
+              <Button as={Link} to={previousLessonHref} variant="secondary" size="xs" icon={ArrowLeft}>
+                {tr('Bài trước')}
               </Button>
             )}
+            {nextLessonHref && !nextLessonLocked && (
+              <Button as={Link} to={nextLessonHref} variant="secondary" size="xs" iconRight={ArrowRight}>
+                {tr('Bài sau')}
+              </Button>
+            )}
+            {nextLessonHref && nextLessonLocked && (
+              <Button type="button" variant="secondary" size="xs" iconRight={ArrowRight} disabled>
+                {tr('Bài sau')}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <WritingSituationPrompt
+        topicPractice={topicPractice}
+        checklistStorageKey={storageKey}
+        draftText={writingState.draftText}
+        sampleMinChars={40}
+        footer={(
+          <div className="space-y-2">
+            <p className="text-xs text-rp-text-muted">
+              {tr('Kiểm tra nhanh có thể làm trước hoặc sau khi nộp bài viết.')}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Button
+                as={Link}
+                to={topicPractice.lessonId != null
+                  ? '/riki/essay/?category=writing&lessonId=' + encodeURIComponent(String(topicPractice.lessonId))
+                  : '/riki/essay/'}
+                state={{ topicPractice }}
+                variant="primary"
+                size="md"
+                icon={PenLine}
+                className="w-full sm:w-auto"
+              >
+                {tr(writingState.status === 'submitted'
+                  ? 'Xem lại bài đã nộp'
+                  : writingState.draftText.trim() ? 'Tiếp tục viết' : 'Viết bài theo đề')}
+              </Button>
+
+              {hasQuiz && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  icon={ListChecks}
+                  loading={quizLoading}
+                  disabled={quizLoading}
+                  onClick={onStartQuickCheck}
+                  className="w-full sm:w-auto"
+                >
+                  {tr('Làm kiểm tra nhanh')}
+                </Button>
+              )}
+            </div>
           </div>
         )}
       />

@@ -52,12 +52,19 @@ export const STUDY_TIME_PRESETS = [
 
 export const DEFAULT_STUDY_PRESET = STUDY_TIME_PRESETS.find((item) => item.recommended);
 
-/** The saved daily study time mapped onto the presets (anything else falls back to the recommended preset). */
+/** The saved daily study time mapped onto the presets; missing values stay unset for new profiles. */
 export function resolveSavedStudyTime(profile) {
-  const min = Number(profile?.dailyStudyMinutesMin || profile?.dailyStudyMinutes) || null;
-  const max = Number(profile?.dailyStudyMinutesMax) || null;
+  const toPositiveMinutes = (value) => {
+    const minutes = Number(value);
+    return Number.isFinite(minutes) && minutes > 0 ? minutes : null;
+  };
+  const min = toPositiveMinutes(profile?.dailyStudyMinutesMin)
+    ?? toPositiveMinutes(profile?.dailyStudyMinutes);
+  const max = toPositiveMinutes(profile?.dailyStudyMinutesMax);
+  if (!min && !max) return null;
+
   if (max && min && max > min) return DEFAULT_STUDY_PRESET.minutes;
-  const fixed = STUDY_TIME_PRESETS.find((item) => item.minutes === min) ?? DEFAULT_STUDY_PRESET;
+  const fixed = STUDY_TIME_PRESETS.find((item) => item.minutes === (min ?? max)) ?? DEFAULT_STUDY_PRESET;
   return fixed.minutes;
 }
 
@@ -137,8 +144,21 @@ export function computeStepValidity(draft) {
   const s2 = s1.valid
     ? validateStep2Level(draft)
     : { valid: false, message: s1.message };
-  const s3 = validateStep3StudyPlan(draft);
-  const s4 = validateStep4ExamDate(draft);
+  const s3Validation = validateStep3StudyPlan(draft);
+  const studyTimeConfirmed = Boolean(draft.studyTimeConfirmed);
+  const s3 = {
+    ...s3Validation,
+    valid: s3Validation.valid && studyTimeConfirmed,
+    completed: s3Validation.valid && studyTimeConfirmed,
+    message: studyTimeConfirmed
+      ? s3Validation.message
+      : 'Vui lòng chọn thời lượng học mỗi ngày.',
+  };
+  const s4Validation = validateStep4ExamDate(draft);
+  const s4 = {
+    ...s4Validation,
+    completed: s4Validation.valid && Boolean(draft.examScheduleConfirmed),
+  };
   const s5 = {
     valid: s1.valid && s2.valid && s3.valid && s4.valid,
     message: s1.message || s2.message || s3.message || s4.message || '',
@@ -149,7 +169,8 @@ export function computeStepValidity(draft) {
 export function getFurthestAccessibleStep(validityList) {
   let furthest = 0;
   for (let i = 0; i < validityList.length - 1; i += 1) {
-    if (!validityList[i]?.valid) break;
+    const step = validityList[i];
+    if (!(step?.completed ?? step?.valid)) break;
     furthest = i + 1;
   }
   return furthest;

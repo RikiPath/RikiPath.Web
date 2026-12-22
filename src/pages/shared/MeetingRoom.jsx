@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ClipboardCheck,
   Copy,
+  Circle,
+  CircleStop,
   FileText,
   Hand,
   Layers,
@@ -32,10 +34,11 @@ import {
 import { useAuth } from '@/app/auth/authContext.js';
 import { useLocale } from '@/locales/locale.js';
 import { useWebRtcMeeting } from '@/features/meetings/hooks/useWebRtcMeeting.js';
+import { useMeetingRecording } from '@/features/meetings/hooks/useMeetingRecording.js';
 import { checkRoomAccess, getRoomAttendance, getRoomPresence } from '@/features/mentor/api/mentorProfileApi.js';
 import { describeApiError } from '@/api/apiErrors.js';
-import { Button, ContextualErrorState, Modal, ProgressBar, SakuraLoader, notify } from '@/components/ui';
-import { coursePost, getCohorts } from '@/features/cohorts/api/cohortApi.js';
+import { Badge, Banner, Button, ContextualErrorState, Field, Modal, ProgressBar, SakuraLoader, Textarea, notify } from '@/components/ui';
+import { coursePost, getCohorts, getSessionRecording } from '@/features/cohorts/api/cohortApi.js';
 import CohortSessionLessons from '@/features/cohorts/components/CohortSessionLessons.jsx';
 import { publishAttendanceSignal, subscribeAttendanceSignals } from '@/features/cohorts/utils/attendanceSync.js';
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
@@ -362,6 +365,53 @@ function EndSessionDialog({ open, onClose, cohortId, sessionId, sessionNumber, e
   );
 }
 
+function MissingRecordingPolicyDialog({ open, onClose, reason, onReasonChange, ending, onConfirm }) {
+  const { tr, trf, fmt } = useLocale();
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      dismissible={!ending}
+      size="md"
+      variant="form"
+      title="Buổi học chưa được ghi hình"
+      footer={(
+        <>
+          <Button variant="secondary" disabled={ending} onClick={onClose}>{tr('Quay lại buổi học')}</Button>
+          <Button variant="primary" loading={ending} disabled={!reason.trim()} onClick={onConfirm}>
+            {tr('Vẫn kết thúc')}
+          </Button>
+        </>
+      )}
+    >
+      <div className="space-y-4">
+        <p className="m-0 text-sm leading-relaxed text-rp-text-2">
+          {tr('Theo quy định, buổi học cần được ghi hình. Bạn có thể quay lại phòng học để ghi hình hoặc nhập lý do ngắn nếu vẫn muốn kết thúc buổi học.')}
+        </p>
+        <Field
+          label="Lý do không ghi hình"
+          required
+          hint="Nhập lý do ngắn (tối đa 300 ký tự)."
+          counter={trf('{0}/{1} ký tự', { 0: fmt.number(reason.length), 1: fmt.number(300) })}
+        >
+          {({ id, describedBy, invalid }) => (
+            <Textarea
+              id={id}
+              aria-describedby={describedBy}
+              invalid={invalid}
+              rows={3}
+              maxLength={300}
+              value={reason}
+              onChange={(event) => onReasonChange(event.target.value)}
+              disabled={ending}
+            />
+          )}
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
 /** In-room completion screen after the session officially ended (no disconnect error, no retry, no re-join). */
 function SessionEndedScreen({ info, onBack }) {
   const { tr, trf } = useLocale();
@@ -401,7 +451,7 @@ export default function ConsultationRoom() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, hasRole } = useAuth();
-  const { tr, trf } = useLocale();
+  const { tr, trf, fmt } = useLocale();
 
   const uid = user?.userId ?? user?.id ?? 'anon';
   const requestedRoomId = pathRoomId || searchParams.get('roomId') || '';
@@ -432,6 +482,14 @@ export default function ConsultationRoom() {
   const [endDialogOpen, setEndDialogOpen] = useState(false);
   const [ending, setEnding] = useState(false);
   const endingRef = useRef(false);
+  const [missingRecordingPolicyOpen, setMissingRecordingPolicyOpen] = useState(false);
+  const [missingRecordingReason, setMissingRecordingReason] = useState('');
+  const [policyFromIntent, setPolicyFromIntent] = useState(false);
+  const endPolicyCheckRef = useRef(false);
+  const [showRecordingReminder, setShowRecordingReminder] = useState(false);
+  const recordingReminderSessionRef = useRef(new Set());
+  const recordingStatusRef = useRef('idle');
+  const recordingStateRef = useRef(false);
   const accessMessage = !roomGuid
     ? 'Liên kết phòng học không hợp lệ. Vui lòng mở lại từ lớp học của bạn.'
     : accessQuery.isPending
@@ -459,6 +517,8 @@ export default function ConsultationRoom() {
     error,
     roomInfo,
     sessionEnded,
+    isRecording,
+    setRecordingState,
     closeForSessionEnd,
     toggleMic,
     toggleCam,
@@ -467,6 +527,19 @@ export default function ConsultationRoom() {
     sendChatMessage,
     muteParticipant,
   } = useWebRtcMeeting(roomId, currentUser);
+
+  const recordingAudioStreams = useMemo(
+    () => [localStream, ...peers.map((peer) => peer.stream)].filter(Boolean),
+    [localStream, peers],
+  );
+  const recording = useMeetingRecording({
+    enabled: String(currentUser.role || '').toLowerCase() === 'mentor' && Boolean(roomInfo?.sessionId) && !sessionEnded,
+    sessionId: roomInfo?.sessionId,
+    sessionEnded: Boolean(sessionEnded),
+    connectionStatus,
+    audioStreams: recordingAudioStreams,
+    onRecordingStateChange: setRecordingState,
+  });
 
   const stageRef = useRef(null);
   const chatBottomRef = useRef(null);
@@ -495,6 +568,11 @@ export default function ConsultationRoom() {
     sendChatMessage(inputMessage.trim());
     setInputMessage('');
   };
+
+  async function startRoomRecording() {
+    const started = await recording.startRecording();
+    if (started) setShowRecordingReminder(false);
+  }
 
   const handleCopyInviteLink = async () => {
     if (!roomId) return;
@@ -538,7 +616,7 @@ export default function ConsultationRoom() {
     ? `${classLabel}${sessionNumber != null ? ` · ${trf('Buổi {0}', { 0: sessionNumber })}` : ''}`
     : '';
   const returnPath = roomInfo?.returnPath || endedAccess?.returnPath || leaveDestination;
-  const isClassSession = Boolean(roomInfo?.cohortId && roomInfo?.sessionId);
+  const isClassSession = Boolean(roomId && roomInfo?.cohortId && roomInfo?.sessionId);
   const refreshedLessonsForRoom = useRef('');
   useEffect(() => {
     if (isUserMentor || !isClassSession || !peers.some((peer) => String(peer.role || '').toLowerCase() === 'mentor')) return;
@@ -574,13 +652,25 @@ export default function ConsultationRoom() {
   };
   const status = showEndedScreen ? statusMap.ended : (statusMap[connectionStatus] || statusMap.connecting);
   const StatusIcon = status.icon;
+  const recordingDurationLabel = [
+    fmt.number(Math.floor(recording.elapsedSeconds / 60), { minimumIntegerDigits: 2 }),
+    fmt.number(recording.elapsedSeconds % 60, { minimumIntegerDigits: 2 }),
+  ].join(':');
+  const recordingActionLabel = recording.status === 'recording'
+    ? 'Dừng ghi hình'
+    : recording.status === 'uploading'
+      ? 'Đang tải bản ghi lên…'
+      : recording.status === 'starting'
+        ? 'Đang chuẩn bị ghi hình…'
+        : 'Bắt đầu ghi hình';
 
   const isBlocked = !checkingRoomAccess && Boolean(accessMessage) && !endedAccess;
 
   // ---------------------------------------------------------------- Leave / exit navigation
   // "Rời phòng" (both roles): personal disconnect only. Media + hub are cleaned up on unmount. Go back to the page the
   // user came from when it is an in-app history entry; direct URL / new tab falls back to the class overview by role.
-  function leaveRoom() {
+  async function leaveRoom() {
+    await recording.stopRecording();
     const idx = typeof window !== 'undefined' ? window.history.state?.idx : null;
     if (typeof idx === 'number' && idx > 0) navigate(-1);
     else navigate(returnPath, { replace: true });
@@ -610,6 +700,34 @@ export default function ConsultationRoom() {
     return trf('Đã kết thúc buổi học {0}.', { 0: ended });
   }
 
+  async function beginEndSession({ fromIntent = false } = {}) {
+    if (!roomInfo?.cohortId || !roomInfo?.sessionId || endingRef.current || endPolicyCheckRef.current) return;
+    endPolicyCheckRef.current = true;
+    setShowRecordingReminder(false);
+    const toastKey = `session-recording-policy-${roomInfo.sessionId}`;
+    notify.loading(tr('Đang kiểm tra bản ghi buổi học…'), '', { key: toastKey });
+    try {
+      await recording.stopRecording();
+      const savedRecording = await getSessionRecording(roomInfo.sessionId);
+      const hasRecording = Boolean(savedRecording?.recordingKey || savedRecording?.recordingUrl);
+      if (savedRecording && !hasRecording) throw new Error('RECORDING_METADATA_INVALID');
+      notify.dismiss(toastKey);
+      if (hasRecording) {
+        if (fromIntent) await confirmEndSession({ fromIntent: true });
+        else setEndDialogOpen(true);
+        return;
+      }
+      setMissingRecordingReason('');
+      setPolicyFromIntent(fromIntent);
+      setEndDialogOpen(false);
+      setMissingRecordingPolicyOpen(true);
+    } catch (error) {
+      notify.apiError(error, tr('Chưa kiểm tra được bản ghi buổi học.'), { key: toastKey });
+    } finally {
+      endPolicyCheckRef.current = false;
+    }
+  }
+
   // Session ended elsewhere (broadcast while the mentor is in the room) → overview, never the completion screen.
   useEffect(() => {
     if (!isUserMentor || !sessionEnded || mentorExitRef.current) return;
@@ -631,14 +749,20 @@ export default function ConsultationRoom() {
   });
 
   // ---------------------------------------------------------------- End session
-  async function confirmEndSession({ fromIntent = false } = {}) {
+  async function confirmEndSession({ fromIntent = false, missingRecordingReason: reason = '' } = {}) {
     if (endingRef.current || !roomInfo?.cohortId || !roomInfo?.sessionId) return;
     endingRef.current = true;
     setEnding(true);
     const ref = { cohortId: roomInfo.cohortId, sessionId: roomInfo.sessionId };
     try {
-      const result = await coursePost(`/cohorts/${ref.cohortId}/sessions/${ref.sessionId}/end`);
+      await recording.stopRecording();
+      const result = await coursePost(
+        `/cohorts/${ref.cohortId}/sessions/${ref.sessionId}/end`,
+        reason.trim() ? { missingRecordingReason: reason.trim() } : {},
+      );
       setEndDialogOpen(false);
+      setMissingRecordingPolicyOpen(false);
+      setMissingRecordingReason('');
       setEndIntent(null);
       // Stop media/peers first (same teardown as the SessionEnded broadcast), then leave for the overview.
       closeForSessionEnd({
@@ -664,6 +788,42 @@ export default function ConsultationRoom() {
   const endIntentRef = useRef(null);
   useEffect(() => { endIntentRef.current = endIntent; }, [endIntent]);
   const verifyingRef = useRef(false);
+  const endUiBusyRef = useRef(false);
+  useEffect(() => {
+    recordingStatusRef.current = recording.status;
+    recordingStateRef.current = isRecording;
+    endUiBusyRef.current = Boolean(endDialogOpen || missingRecordingPolicyOpen || endIntent);
+  }, [endDialogOpen, endIntent, isRecording, missingRecordingPolicyOpen, recording.status]);
+
+  useEffect(() => {
+    const sessionId = roomInfo?.sessionId;
+    if (
+      !isUserMentor
+      || !isClassSession
+      || !sessionId
+      || sessionEnded
+      || connectionStatus !== 'connected'
+      || recordingReminderSessionRef.current.has(String(sessionId))
+    ) return undefined;
+    const sessionKey = String(sessionId);
+    setShowRecordingReminder(false);
+    const reminderTimer = setTimeout(() => {
+      recordingReminderSessionRef.current.add(sessionKey);
+      if (
+        ['recording', 'starting'].includes(recordingStatusRef.current)
+        || recordingStateRef.current
+        || endPolicyCheckRef.current
+        || endUiBusyRef.current
+      ) return;
+      setShowRecordingReminder(true);
+      notify.warning(
+        tr('Theo quy định, buổi học cần được ghi hình. Vui lòng bật ghi hình ngay!'),
+        '',
+        { key: `session-recording-reminder-${sessionKey}` },
+      );
+    }, 5000);
+    return () => clearTimeout(reminderTimer);
+  }, [connectionStatus, isClassSession, isUserMentor, roomInfo?.sessionId, sessionEnded, tr]);
 
   function attendanceTabUrl() {
     return `/mentor-study-courses/${roomInfo.cohortId}/?section=learners&attendance=1&sessionId=${roomInfo.sessionId}`;
@@ -686,6 +846,7 @@ export default function ConsultationRoom() {
   function startAttendThenEnd() {
     if (!roomInfo?.cohortId || !roomInfo?.sessionId) return;
     const win = openAttendanceTab();
+    setShowRecordingReminder(false);
     setEndDialogOpen(false);
     setEndIntent({
       cohortId: Number(roomInfo.cohortId),
@@ -702,11 +863,19 @@ export default function ConsultationRoom() {
     notify.info(tr('Đã hủy kết thúc buổi học. Buổi học vẫn đang mở.'), '', { key: 'end-intent-cancelled' });
   }
 
+  function closeMissingRecordingPolicy() {
+    if (ending) return;
+    setMissingRecordingPolicyOpen(false);
+    setMissingRecordingReason('');
+    if (policyFromIntent && endIntentRef.current) cancelEndIntent();
+    setPolicyFromIntent(false);
+  }
+
   // Re-verify with the Backend (never trust the other tab's counts). Finalize only when the intent is still valid,
   // the session is still open and no valid learner is left unmarked.
   async function verifyAndFinalize() {
     const intent = endIntentRef.current;
-    if (!intent || verifyingRef.current || endingRef.current) return;
+    if (!intent || verifyingRef.current || endingRef.current || endPolicyCheckRef.current || missingRecordingPolicyOpen) return;
     verifyingRef.current = true;
     setEndIntent((cur) => (cur ? { ...cur, checking: true, error: false } : cur));
     try {
@@ -726,7 +895,7 @@ export default function ConsultationRoom() {
       if (status !== 'InProgress') return;
       if ((Number(session.pendingAttendanceCount) || 0) > 0) return; // partial save → keep waiting
       verifyingRef.current = false;
-      await confirmEndSession({ fromIntent: true });
+      await beginEndSession({ fromIntent: true });
     } catch {
       setEndIntent((cur) => (cur ? { ...cur, error: true } : cur));
     } finally {
@@ -787,6 +956,12 @@ export default function ConsultationRoom() {
                 </>
               )}
             </div>
+            {!isUserMentor && isClassSession && isRecording && !sessionEnded && (
+              <Badge tone="warning" icon={false} size="sm" className="mt-1 w-fit">
+                <span aria-hidden="true" className="text-rp-warning">●</span>
+                {tr('Buổi học đang được ghi hình')}
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -824,7 +999,7 @@ export default function ConsultationRoom() {
             {canEndSession ? (
               <MentorLeaveMenu
                 onLeave={leaveRoom}
-                onEnd={() => setEndDialogOpen(true)}
+                onEnd={() => void beginEndSession()}
               />
             ) : (
               <button
@@ -849,6 +1024,17 @@ export default function ConsultationRoom() {
         ending={ending}
         onConfirm={() => void confirmEndSession()}
         onAttendNow={startAttendThenEnd}
+      />
+      <MissingRecordingPolicyDialog
+        open={missingRecordingPolicyOpen}
+        onClose={closeMissingRecordingPolicy}
+        reason={missingRecordingReason}
+        onReasonChange={setMissingRecordingReason}
+        ending={ending}
+        onConfirm={() => void confirmEndSession({
+          fromIntent: policyFromIntent,
+          missingRecordingReason,
+        })}
       />
       {checkingRoomAccess ? (
         <div className="flex flex-1 items-center justify-center p-6">
@@ -883,6 +1069,26 @@ export default function ConsultationRoom() {
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_360px] lg:overflow-hidden">
           {/* KHU VỰC VIDEO */}
           <section className="relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-[#161013] p-3 sm:p-4 lg:min-h-0">
+            {isUserMentor && showRecordingReminder && !sessionEnded && (
+              <div className="absolute inset-x-4 top-4 z-30 mx-auto max-w-[500px]">
+                <Banner
+                  tone="warning"
+                  title="Theo quy định, buổi học cần được ghi hình. Vui lòng bật ghi hình ngay!"
+                  className="bg-rp-warning-bg"
+                  actions={(
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={connectionStatus !== 'connected' || recording.status !== 'idle'}
+                      onClick={() => void startRoomRecording()}
+                    >
+                      {tr('Ghi hình ngay')}
+                    </Button>
+                  )}
+                  onDismiss={() => setShowRecordingReminder(false)}
+                />
+              </div>
+            )}
             {isUserMentor && endIntent && (
               // Mentor-only, non-blocking: the room keeps running (media, learners) while attendance is completed in
               // the other tab. Finalization happens only after the Backend confirms every valid learner is marked.
@@ -1131,6 +1337,46 @@ export default function ConsultationRoom() {
               >
                 <Hand className="h-5 w-5" />
               </button>
+
+              {isUserMentor && isClassSession && !sessionEnded && (
+                <>
+                  <div className="mx-1 h-6 w-px bg-white/15" />
+                  <button
+                    type="button"
+                    disabled={connectionStatus !== 'connected' || recording.status === 'starting' || recording.status === 'uploading'}
+                    onClick={() => {
+                      if (recording.status === 'recording') void recording.stopRecording();
+                      else void startRoomRecording();
+                    }}
+                    aria-label={tr(recordingActionLabel)}
+                    aria-pressed={recording.status === 'recording'}
+                    title={tr(recordingActionLabel)}
+                    className={`cursor-pointer rounded-xl p-3 transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                      recording.status === 'recording'
+                        ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 hover:bg-rose-600'
+                        : `bg-white/10 text-white hover:bg-white/20 ${showRecordingReminder ? 'animate-pulse motion-reduce:animate-none' : ''}`
+                    }`}
+                  >
+                    {recording.status === 'recording'
+                      ? <CircleStop aria-hidden="true" className="h-5 w-5" />
+                      : ['starting', 'uploading'].includes(recording.status)
+                        ? <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+                        : <Circle aria-hidden="true" className="h-5 w-5 text-rose-300" />}
+                  </button>
+                  {recording.status === 'recording' && (
+                    <span role="status" aria-live="polite" className="hidden text-[11px] font-medium text-rose-200 sm:inline">
+                      <span className="text-rose-300">● REC</span>
+                      {' · '}
+                      {recordingDurationLabel}
+                    </span>
+                  )}
+                  {recording.status === 'uploading' && (
+                    <span role="status" aria-live="polite" className="hidden text-[11px] font-medium text-white/70 sm:inline">
+                      {trf('Đang tải bản ghi lên · {0}%', { 0: recording.uploadPercent })}
+                    </span>
+                  )}
+                </>
+              )}
 
               <div className="mx-1 h-6 w-px bg-white/15" />
 

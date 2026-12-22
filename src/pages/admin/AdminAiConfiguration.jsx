@@ -37,13 +37,8 @@ import { formatVnDateTime } from '@/utils/vnDateTime.js';
 
 const EMPTY_KEYS = { openAi: '', openRouter: '', gemini: ['', ''] };
 const EMPTY_CLEAR_FLAGS = { openAi: false, openRouter: false, gemini: false };
-const CRITERIA_START_LEVELS = ['PRE_N5', 'N5', 'N4', 'N3', 'N2', 'N1'];
-const CRITERIA_GOAL_LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1'];
-const CRITERIA_LEVEL_RANK = { PRE_N5: 0, N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
-const MAX_CONFIGURABLE_CRITERIA_PAIRS = CRITERIA_START_LEVELS.reduce(
-  (total, starting) => total + CRITERIA_GOAL_LEVELS.filter((goal) => CRITERIA_LEVEL_RANK[goal] >= CRITERIA_LEVEL_RANK[starting] && (starting !== 'PRE_N5' || goal === 'N5')).length,
-  0,
-);
+const FALLBACK_GOAL_LEVELS = ['N5', 'N4', 'N3', 'N2'];
+const CRITERIA_LEVEL_RANK = { PRE_N5: 0, N5: 1, N4: 2, N3: 3, N2: 4 };
 
 const NUMBER_RULES = {
   'OpenAI.learningPathMaxOutputTokens': [1, 100000],
@@ -1003,12 +998,38 @@ export default function AdminAiConfiguration() {
   const keys = editorIsCurrent ? editor.keys : EMPTY_KEYS;
   const clearFlags = editorIsCurrent ? editor.clearFlags : EMPTY_CLEAR_FLAGS;
   const revisionConflict = Boolean(baseline && revisionConflictBaseline === baseline);
+  const roadmapCatalog = roadmapCatalogQuery.data || { types: [], levels: [], skills: [], sections: [] };
+  const activeJlptTypeIds = useMemo(() => new Set((roadmapCatalog.types || [])
+    .filter((type) => String(type.code || '').trim().toUpperCase() === 'JLPT' && type.isActive && !type.isArchived)
+    .map((type) => Number(type.id))), [roadmapCatalog.types]);
+  const criteriaGoalLevels = useMemo(() => {
+    const activeCodes = Array.from(new Set(
+      (roadmapCatalog.levels || [])
+        .filter((level) => !level.isArchived && activeJlptTypeIds.has(Number(level.certificateTypeId)))
+        .map((level) => String(level.code || '').trim().toUpperCase())
+        .filter((code) => CRITERIA_LEVEL_RANK[code] >= 1),
+    )).sort((a, b) => CRITERIA_LEVEL_RANK[a] - CRITERIA_LEVEL_RANK[b]);
+    return activeCodes.length > 0 ? activeCodes : FALLBACK_GOAL_LEVELS;
+  }, [roadmapCatalog.levels, activeJlptTypeIds]);
+  const criteriaStartLevels = useMemo(
+    () => (criteriaGoalLevels.includes('N5') ? ['PRE_N5', ...criteriaGoalLevels] : criteriaGoalLevels),
+    [criteriaGoalLevels],
+  );
+  const maxConfigurableCriteriaPairs = useMemo(
+    () => criteriaStartLevels.reduce(
+      (total, starting) => total + criteriaGoalLevels.filter(
+        (goal) => CRITERIA_LEVEL_RANK[goal] >= CRITERIA_LEVEL_RANK[starting] && (starting !== 'PRE_N5' || goal === 'N5'),
+      ).length,
+      0,
+    ),
+    [criteriaStartLevels, criteriaGoalLevels],
+  );
   const criteriaSets = draft?.settings.learningPathCriteria || [];
   const visibleCriteriaCount = criteriaSets.filter((criteria) => (
-    CRITERIA_START_LEVELS.includes(String(criteria.startingLevelCode).toUpperCase())
-    && CRITERIA_GOAL_LEVELS.includes(String(criteria.goalLevelCode).toUpperCase())
+    criteriaStartLevels.includes(String(criteria.startingLevelCode).toUpperCase())
+    && criteriaGoalLevels.includes(String(criteria.goalLevelCode).toUpperCase())
   )).length;
-  const availableGoalLevels = CRITERIA_GOAL_LEVELS.filter(
+  const availableGoalLevels = criteriaGoalLevels.filter(
     (level) => CRITERIA_LEVEL_RANK[level] >= CRITERIA_LEVEL_RANK[selectedStartingLevel]
       && (selectedStartingLevel !== 'PRE_N5' || level === 'N5'),
   );
@@ -1018,10 +1039,6 @@ export default function AdminAiConfiguration() {
   ));
   const selectedCriteria = selectedCriteriaIndex >= 0 ? criteriaSets[selectedCriteriaIndex] : null;
   const selectedCriteriaPrefix = `learningPathCriteria.${selectedCriteriaIndex}`;
-  const roadmapCatalog = roadmapCatalogQuery.data || { types: [], levels: [], skills: [], sections: [] };
-  const activeJlptTypeIds = useMemo(() => new Set((roadmapCatalog.types || [])
-    .filter((type) => String(type.code || '').trim().toUpperCase() === 'JLPT' && type.isActive && !type.isArchived)
-    .map((type) => Number(type.id))), [roadmapCatalog.types]);
   const matchingGoalCatalogLevels = (roadmapCatalog.levels || []).filter((level) => (
     String(level.code || '').trim().toUpperCase() === selectedGoalLevel
     && activeJlptTypeIds.has(Number(level.certificateTypeId))
@@ -1519,10 +1536,10 @@ export default function AdminAiConfiguration() {
                       <h3 className="text-sm font-semibold text-rp-text">{tr('Cấp độ bắt đầu')}</h3>
                       <p className="mt-1 text-xs text-rp-text-muted">{tr('Chọn cấp độ hiện tại của người học.')}</p>
                     </div>
-                    <span className="text-xs tabular-nums text-rp-text-muted">{trf('{0} / {1} cặp đã thiết lập', { 0: visibleCriteriaCount, 1: MAX_CONFIGURABLE_CRITERIA_PAIRS })}</span>
+                    <span className="text-xs tabular-nums text-rp-text-muted">{trf('{0} / {1} cặp đã thiết lập', { 0: visibleCriteriaCount, 1: maxConfigurableCriteriaPairs })}</span>
                   </div>
                   <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Cấp độ bắt đầu')}>
-                    {CRITERIA_START_LEVELS.map((level) => (
+                    {criteriaStartLevels.map((level) => (
                       <Button
                         key={level}
                         type="button"
@@ -1536,7 +1553,11 @@ export default function AdminAiConfiguration() {
                     ))}
                   </div>
 
-                  <p className="text-xs text-rp-text-muted">{tr('Nhập môn tiếng Nhật là trạng thái học nội bộ, không phải cấp hoặc chứng chỉ JLPT. Hệ thống dùng khi đủ mẫu Placement N5 nhưng kết quả dưới ngưỡng đạt 80%.')}</p>
+                  <p className="text-xs text-rp-text-muted">
+                    {trf('Nhập môn tiếng Nhật là trạng thái học nội bộ, không phải cấp hoặc chứng chỉ JLPT. Hệ thống dùng khi đủ mẫu Placement N5 nhưng kết quả dưới ngưỡng đạt {0}%.', {
+                      0: Number(draft?.settings?.evaluationGuardrails?.planningSkillPassThresholdPercent) || 80,
+                    })}
+                  </p>
 
                   <div className="space-y-2">
                     <div>

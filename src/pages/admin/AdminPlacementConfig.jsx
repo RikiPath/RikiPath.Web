@@ -34,6 +34,12 @@ import {
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
+function formatMinimumScorePercent(value) {
+  const score = Number(value);
+  if (!Number.isFinite(score)) return '—';
+  return Number.isInteger(score) ? String(score) : score.toFixed(1);
+}
+
 function buildSkillRowsFromConfig(config, availableSkills = []) {
   const existingBySkillId = new Map(
     (config?.skills || []).map((s) => [Number(s.languageSkillId), s]),
@@ -58,6 +64,7 @@ function buildSkillRowsFromConfig(config, availableSkills = []) {
         questionsPerPassage: saved.questionsPerPassage != null ? String(saved.questionsPerPassage) : (isPassageBased ? '3' : ''),
         isOptional: Boolean(saved.isOptional),
         minimumQuestionsRequired: String(saved.minimumQuestionsRequired ?? 3),
+        minimumScorePercent: String(saved.minimumScorePercent ?? 60),
         assessmentOrder: String(saved.assessmentOrder ?? index + 1),
         showOnResultChart: Boolean(saved.showOnResultChart),
         showAsZeroWhenMissing: Boolean(saved.showAsZeroWhenMissing),
@@ -77,6 +84,7 @@ function buildSkillRowsFromConfig(config, availableSkills = []) {
       questionsPerPassage: defaultQuestionsPerPassage != null ? String(defaultQuestionsPerPassage) : '',
       isOptional: true,
       minimumQuestionsRequired: '3',
+      minimumScorePercent: '60',
       assessmentOrder: String(index + 1),
       showOnResultChart: false,
       showAsZeroWhenMissing: false,
@@ -151,6 +159,7 @@ function toRequestPayload(form) {
         questionsPerPassage,
         isOptional: Boolean(skill.isOptional),
         minimumQuestionsRequired: Number(skill.minimumQuestionsRequired || 0),
+        minimumScorePercent: Number(skill.minimumScorePercent ?? 0),
         assessmentOrder: Number(skill.assessmentOrder || 1),
         showOnResultChart: Boolean(skill.showOnResultChart),
         showAsZeroWhenMissing: Boolean(skill.showOnResultChart && skill.showAsZeroWhenMissing),
@@ -435,6 +444,7 @@ export default function AdminPlacementConfig() {
                   {s.passageCount && s.questionsPerPassage
                     ? `${tr(s.displayLabel)}: ${s.passageCount}×${s.questionsPerPassage}`
                     : `${tr(s.displayLabel)}: ${s.questionCount}`}
+                  {` · ≥${formatMinimumScorePercent(s.minimumScorePercent)}%`}
                   {s.isOptional ? ` (${tr('tùy chọn')})` : ''}
                 </Badge>
               ))}
@@ -722,7 +732,7 @@ export default function AdminPlacementConfig() {
                         </div>
 
                         {skill.includeInAssessment && (
-                          <div className="grid gap-3 border-t border-rp-line/70 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <div className="grid gap-3 border-t border-rp-line/70 pt-3 sm:grid-cols-2 lg:grid-cols-5">
                             {skill.isPassageBased ? (
                               <>
                                 <Field label={tr('Số đoạn đọc')} required>
@@ -766,6 +776,18 @@ export default function AdminPlacementConfig() {
                               />
                             </Field>
 
+                            <Field label={tr('Điểm tối thiểu để đạt (%)')} hint={tr('Tỷ lệ đúng tối thiểu của kỹ năng ở cấp độ này')} required>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={0.1}
+                                required
+                                value={skill.minimumScorePercent}
+                                onChange={(e) => updateSkillRow(skill.languageSkillId, { minimumScorePercent: e.target.value })}
+                              />
+                            </Field>
+
                             <Field label={tr('Thứ tự trong bài')}>
                               <Input
                                 type="number"
@@ -776,7 +798,7 @@ export default function AdminPlacementConfig() {
                               />
                             </Field>
 
-                            <div className="flex items-center sm:col-span-2 lg:col-span-4">
+                            <div className="flex items-center sm:col-span-2 lg:col-span-full">
                               <label className="inline-flex items-center gap-2 text-xs text-rp-text-2">
                                 <Switch
                                   checked={skill.isOptional}

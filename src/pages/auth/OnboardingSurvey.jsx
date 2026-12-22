@@ -106,10 +106,12 @@ export default function OnboardingSurvey() {
   // 3. Daily study plan state
   const savedStudyTime = resolveSavedStudyTime(profile);
   const [minutesOverride, setMinutes] = useState(null);
+  const [studyTimeConfirmed, setStudyTimeConfirmed] = useState(false);
   const minutes = minutesOverride ?? savedStudyTime;
 
   // 4. Optional exam schedule state
   const [dateOverride, setExamDate] = useState(null);
+  const [examScheduleConfirmed, setExamScheduleConfirmed] = useState(false);
   const examDate = dateOverride ?? (profile?.targetExamDate?.slice(0, 10) || '');
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -136,7 +138,9 @@ export default function OnboardingSurvey() {
         loadingLevels,
         levelsError,
         minutes,
+        studyTimeConfirmed,
         examDate,
+        examScheduleConfirmed,
         today,
         isJlpt,
       }),
@@ -148,7 +152,9 @@ export default function OnboardingSurvey() {
       loadingLevels,
       levelsError,
       minutes,
+      studyTimeConfirmed,
       examDate,
+      examScheduleConfirmed,
       today,
       isJlpt,
     ],
@@ -185,9 +191,11 @@ export default function OnboardingSurvey() {
     clearFeedback();
   }
 
-  function goToStep(nextIndex) {
+  function goToStep(nextIndex, { confirmExamSchedule = false } = {}) {
     if (savingMode || nextIndex < 0 || nextIndex >= ONBOARDING_STEPS.length) return;
-    if (nextIndex > furthestAccessibleStep) return;
+    const completesOptionalExamStep = confirmExamSchedule && stepIndex === 3 && nextIndex === 4;
+    if (nextIndex > furthestAccessibleStep && !completesOptionalExamStep) return;
+    if (completesOptionalExamStep) setExamScheduleConfirmed(true);
     didNavigateRef.current = true;
     setTransitionDir(nextIndex >= stepIndex ? 'forward' : 'backward');
     setStepIndex(nextIndex);
@@ -196,7 +204,7 @@ export default function OnboardingSurvey() {
 
   function handleNext() {
     if (!canAdvanceCurrent || stepIndex >= ONBOARDING_STEPS.length - 1) return;
-    goToStep(stepIndex + 1);
+    goToStep(stepIndex + 1, { confirmExamSchedule: stepIndex === 3 });
   }
 
   function handlePrevious() {
@@ -468,6 +476,7 @@ export default function OnboardingSurvey() {
                   validationMessage={!currentValidity.valid ? currentValidity.message : ''}
                   onChangeMinutes={(val) => {
                     setMinutes(val);
+                    setStudyTimeConfirmed(true);
                     clearFeedback();
                   }}
                 />
@@ -482,6 +491,7 @@ export default function OnboardingSurvey() {
                   validationMessage={!currentValidity.valid ? currentValidity.message : ''}
                   onChangeExamDate={(val) => {
                     setExamDate(val);
+                    setExamScheduleConfirmed(true);
                     clearFeedback();
                   }}
                 />

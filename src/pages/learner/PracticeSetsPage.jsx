@@ -282,15 +282,14 @@ export default function PracticeSetsPage() {
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="brand" size="sm" icon={false}>{tr('Kanji')}</Badge>
-                  <Badge tone="neutral" size="sm" icon={false}>{tr('Bản thử')}</Badge>
-                  <h2 className="text-sm font-semibold text-rp-text">{tr('Đoạn đọc Kanji')}</h2>
+                  <h2 className="text-sm font-semibold text-rp-text">{tr('Luyện tập & Đánh giá năng lực Kanji')}</h2>
                 </div>
                 <p className="text-xs leading-5 text-rp-text-muted">
-                  {tr('Đọc đoạn có nhiều Hán tự, trả lời câu hỏi, xem chữ thành thạo / cần cải thiện. Nằm trong Bộ đề luyện tập — khi có PE Kanji thật sẽ thay bằng đề CMS.')}
+                  {tr('Luyện viết thứ tự nét, đánh giá đọc âm On/Kun, luyện đọc từ ghép Kanji (熟語) và kiểm tra phát âm — tự động lưu điểm vào hồ sơ kỹ năng Kanji và lịch ôn SM-2.')}
                 </p>
               </div>
-              <Button as={Link} to="/kanji-passage-practice/" variant="primary" size="sm" iconRight={ChevronRight}>
-                {tr('Bắt đầu')}
+              <Button as={Link} to="/kanji-writing/" variant="primary" size="sm" iconRight={ChevronRight}>
+                {tr('Mở phòng luyện Kanji')}
               </Button>
             </div>
           </Card>

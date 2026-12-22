@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpenText, Check, Image as ImageIcon, Maximize2, PanelLeftOpen, PenLine, Plus, ScanText, Ticket } from 'lucide-react';
 
 import { api } from '@/api/client.js';
+import { useAuth } from '@/app/auth/authContext.js';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import {
   Badge,
@@ -40,6 +41,13 @@ import {
 } from '@/features/writing/api/learnerEssayApi.js';
 import RomajiJapaneseInput from '@/features/writing/components/RomajiJapaneseInput.jsx';
 import WritingSituationPrompt from '@/features/writing/components/WritingSituationPrompt.jsx';
+import { getLessonDetail } from '@/features/lessons/api/lessonApi.js';
+import { buildWritingTopicPractice } from '@/features/learning-journey/utils/writingLessonPrompt.js';
+import {
+  createLessonWritingStorageKey,
+  readLessonWritingState,
+  writeLessonWritingState,
+} from '@/features/writing/utils/lessonWritingState.js';
 import { useDesktopLg } from '@/hooks/useDesktopLg.js';
 import { LearnerShell } from '@/layouts';
 import { useLocale } from '@/locales/locale.js';
@@ -70,20 +78,36 @@ function validateFile(file) {
 export default function LearnerEssayPage() {
   const { trf, tr } = useLocale();
   const { pathname, state: locationState } = useLocation();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = user?.userId;
   const inputRef = useRef(null);
   const queryClient = useQueryClient();
   const isDesktop = useDesktopLg();
-  const topicPractice = isDesktop && locationState?.topicPractice && typeof locationState.topicPractice === 'object'
+  const lessonId = Number(searchParams.get('lessonId')) || null;
+  const locationTopicPractice = locationState?.topicPractice && typeof locationState.topicPractice === 'object'
     ? locationState.topicPractice
     : null;
+  const topicLessonQuery = useQuery({
+    queryKey: ['writing-topic-lesson', lessonId],
+    queryFn: () => getLessonDetail(lessonId),
+    enabled: Boolean(lessonId && !locationTopicPractice),
+    retry: false,
+  });
+  const builtTopicPractice = topicLessonQuery.data ? buildWritingTopicPractice(topicLessonQuery.data) : null;
+  const topicPractice = locationTopicPractice
+    ? { ...locationTopicPractice, practiceFirst: true }
+    : builtTopicPractice ? { ...builtTopicPractice, practiceFirst: true } : null;
+  const lessonStorageKey = createLessonWritingStorageKey(userId, lessonId ?? topicPractice?.lessonId);
   const hasTopicBrief = Boolean(topicPractice?.prompt);
 
   const [essays, setEssays] = useState([]);
   const [selected, setSelected] = useState(null);
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => readLessonWritingState(lessonStorageKey).draftText);
+  const [lessonStatus, setLessonStatus] = useState(() => readLessonWritingState(lessonStorageKey).status);
   const [originalOcrText, setOriginalOcrText] = useState('');
   const [grade, setGrade] = useState(null);
   const [gradeQuotaError, setGradeQuotaError] = useState(false);
@@ -117,7 +141,24 @@ export default function LearnerEssayPage() {
     file || (selected ? text !== (selected.contentText || '') : text.trim()),
   );
 
-  useUnsavedGuard(changed);
+  const hydratedLessonKeyRef = useRef(lessonStorageKey);
+  useEffect(() => {
+    if (!lessonStorageKey || hydratedLessonKeyRef.current === lessonStorageKey) return;
+    const saved = readLessonWritingState(lessonStorageKey);
+    setText(saved.draftText);
+    setLessonStatus(saved.status);
+    setSelected(null);
+    hydratedLessonKeyRef.current = lessonStorageKey;
+  }, [lessonStorageKey]);
+
+  useEffect(() => {
+    if (!hasTopicBrief || !lessonStorageKey || selected) return;
+    const status = text.trim() ? 'draft' : 'not_started';
+    writeLessonWritingState(lessonStorageKey, { status, draftText: text });
+    setLessonStatus(status);
+  }, [text, hasTopicBrief, lessonStorageKey, selected]);
+
+  useUnsavedGuard(hasTopicBrief && !selected ? Boolean(file) : changed);
 
   const [refreshingList, setRefreshingList] = useState(false);
   const essaySeqRef = useRef(0);
@@ -177,6 +218,17 @@ export default function LearnerEssayPage() {
     setGradeQuotaError(false);
   }
 
+  function handleTextChange(value) {
+    const nextText = String(value ?? '');
+    setText(nextText);
+    setGrade(null);
+    if (hasTopicBrief && lessonStorageKey && !selected) {
+      const status = nextText.trim() ? 'draft' : 'not_started';
+      writeLessonWritingState(lessonStorageKey, { status, draftText: nextText });
+      setLessonStatus(status);
+    }
+  }
+
   async function confirmDiscard() {
     if (!changed) return true;
     return confirmAction({
@@ -189,6 +241,10 @@ export default function LearnerEssayPage() {
 
   async function newEssay() {
     if (busy || !(await confirmDiscard())) return;
+    if (hasTopicBrief && lessonStorageKey) {
+      writeLessonWritingState(lessonStorageKey, { status: 'not_started', draftText: '', submittedText: '' });
+      setLessonStatus('not_started');
+    }
     setSelected(null);
     setFile(null);
     setPreviewUrl('');
@@ -265,7 +321,7 @@ export default function LearnerEssayPage() {
         ? await rescanLearnerEssay(selected.id, file)
         : await scanLearnerEssay(file);
       const content = result.text ?? '';
-      setText(content);
+      handleTextChange(content);
       setOriginalOcrText(content);
       setGrade(null);
       setScanDrawerOpen(false);
@@ -336,6 +392,10 @@ export default function LearnerEssayPage() {
       });
       if (result?.grading) {
         setGrade(result.grading);
+        if (hasTopicBrief && lessonStorageKey && !selected) {
+          writeLessonWritingState(lessonStorageKey, { status: 'submitted', draftText: text, submittedText: text });
+          setLessonStatus('submitted');
+        }
         notify.success(tr('Đã có kết quả chấm bài viết!'), '', { key: toastKey, replace: true });
       } else {
         const note = result?.gradingNote || tr('Chưa chấm được bài viết.');
@@ -444,6 +504,9 @@ export default function LearnerEssayPage() {
       topicPractice={topicPractice}
       density="panel"
       onInsertText={insertTopicSnippet}
+      checklistStorageKey={lessonStorageKey}
+      draftText={text}
+      sampleMinChars={topicPractice.practiceFirst ? 40 : 0}
       footer={topicPractice.lessonId != null ? (
         <Button
           as={Link}
@@ -456,6 +519,14 @@ export default function LearnerEssayPage() {
       ) : null}
     />
   ) : null;
+
+  if (lessonId && !locationTopicPractice && topicLessonQuery.isPending) {
+    return (
+      <LearnerShell pathname={pathname} breadcrumb={tr('Viết bài')}>
+        <PageContainer width="wide"><SakuraLoader variant="section" context="writing" label={tr('Đang khôi phục đề bài')} /></PageContainer>
+      </LearnerShell>
+    );
+  }
 
   return (
     <LearnerShell pathname={pathname} breadcrumb={tr('Viết bài')}>
@@ -736,8 +807,8 @@ export default function LearnerEssayPage() {
                     {selected?.title || tr('Bài viết mới')}
                   </h2>
                   {changed && (
-                    <Badge tone="warning" size="sm" icon={false}>
-                      {tr('Chưa lưu')}
+                    <Badge tone={lessonStatus === 'submitted' ? 'success' : 'brand'} size="sm" icon={false}>
+                      {tr(lessonStatus === 'submitted' ? 'Đã nộp' : hasTopicBrief ? 'Đã tự lưu' : 'Chưa lưu')}
                     </Badge>
                   )}
                 </div>
@@ -763,12 +834,18 @@ export default function LearnerEssayPage() {
                 ) : (
                   <RomajiJapaneseInput
                     value={text}
-                    onChange={setText}
+                    onChange={handleTextChange}
                     disabled={Boolean(operation)}
                   />
                 )}
 
-                {!selected && text.trim() && (
+                {hasTopicBrief && !selected && text.trim() && (
+                  <p className="text-xs text-rp-brand-strong">
+                    {tr('Bản nháp được tự lưu trên trình duyệt này.')}
+                  </p>
+                )}
+
+                {!hasTopicBrief && !selected && text.trim() && (
                   <p className="text-xs text-rp-brand-strong">
                     {tr('Bản nháp chưa lưu. Bấm Lưu bài viết để lưu vào danh sách của bạn.')}
                   </p>
