@@ -26,6 +26,8 @@ export const jaLearningMoments = {
   'Khám phá bài tiếp theo': '次のレッスンを見る',
   'Lộ trình học': '学習ロードマップ',
   'Các chặng học đã được sắp xếp theo mục tiêu của bạn. Cùng bắt đầu chặng đầu tiên nhé!': '目標に合わせて学習ステージを用意しました。最初のステージから始めましょう！',
+  'Bạn đã hoàn thành bộ đề luyện tập!': '練習問題セットを1回修了しました！',
+  'Bài luyện tập đã được chấm. Xem lại kết quả để biết kỹ năng nào cần rèn thêm nhé.': '採点が完了しました。結果を確認して、強化すべきスキルを把握しましょう。',
   'Bạn đã hoàn thành một bài thi thử!': '模擬試験を1回修了しました！',
   'Bài làm đã được chấm. Xem lại kết quả để biết phần nào cần luyện thêm nhé.': '採点が完了しました。結果を見て、強化すべき部分を確認しましょう。',
   'Điểm: {0}': '得点：{0}',
