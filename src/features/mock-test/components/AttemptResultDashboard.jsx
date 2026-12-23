@@ -33,6 +33,7 @@ import {
   isPracticeKind,
   resolveMockResultDisplay,
   resolvePracticeResultDisplay,
+  resolveSkillLabel,
   resolveStatusMeta,
 } from '../utils/practiceStatusHelpers.js';
 
@@ -229,7 +230,7 @@ export default function AttemptResultDashboard({
                 <div key={section.mockTestSectionId} className="space-y-1 rounded-xl border border-rp-line/80 bg-rp-bg-2/50 px-3 py-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-rp-text">
-                      {tr(section.languageSkillName || section.sectionTitle)}
+                      {resolveSkillLabel(section.languageSkillName || section.sectionTitle, tr)}
                     </span>
                     <span className="font-semibold tabular-nums text-rp-text-2">
                       {trf('{0}/{1} câu đúng', { 0: correct, 1: total })} · {pct}%
@@ -259,7 +260,7 @@ export default function AttemptResultDashboard({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rp-brand-border/60 bg-rp-brand-tint/25 px-3 py-2 text-xs">
           <div className="min-w-0">
             <span className="font-semibold text-rp-brand-strong">{tr('Gợi ý ôn tập:')}{' '}</span>
-            <span className="font-medium text-rp-text">{tr(weakestSection.languageSkillName || weakestSection.sectionTitle)}</span>
+            <span className="font-medium text-rp-text">{resolveSkillLabel(weakestSection.languageSkillName || weakestSection.sectionTitle, tr)}</span>
           </div>
           <Link
             to={isPractice ? '/practice-sets/' : '/lessons/'}

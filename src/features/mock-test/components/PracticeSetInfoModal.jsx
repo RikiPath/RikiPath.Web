@@ -2,13 +2,11 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BookOpenText,
-  ChevronDown,
   Clock,
   Download,
   FileCheck2,
   FileText,
   Headphones,
-  Image as ImageIcon,
   Languages,
   Layers,
   LockKeyhole,
@@ -24,7 +22,6 @@ import {
   formatScorePercent,
   resolvePracticeResultDisplay,
   resolvePracticeSkillGroup,
-  resolveQuestionTypeLabel,
   resolveSkillLabel,
   resolveStatusMeta,
 } from '@/features/mock-test/utils/practiceStatusHelpers.js';
@@ -36,13 +33,10 @@ import {
   Modal,
   OverlayCard,
   ProgressBar,
-  RichQuestionText,
   SakuraLoader,
   cx,
 } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
-
-const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 function ModalSkillGlyph({ item, className }) {
   if (item?.examKind === 'MixedPractice') return <Puzzle aria-hidden="true" className={className} />;
@@ -98,11 +92,13 @@ export default function PracticeSetInfoModal({
     }
   }
 
+  const canDownloadPdf = Boolean(data.canDownloadPdf);
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      size="xl"
+      size="lg"
       title={
         <span className="inline-flex items-center gap-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong">
@@ -123,18 +119,25 @@ export default function PracticeSetInfoModal({
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
           <div>
-            {data.canDownloadPdf !== false && onDownloadPdf && (
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                icon={Download}
-                loading={downloadingPdf}
-                disabled={previewQuery.isPending}
-                onClick={handlePdfClick}
-              >
-                {tr('Tải đề PDF')}
-              </Button>
+            {onDownloadPdf && (
+              canDownloadPdf ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  icon={Download}
+                  loading={downloadingPdf}
+                  disabled={previewQuery.isPending}
+                  onClick={handlePdfClick}
+                >
+                  {tr('Tải đề PDF')}
+                </Button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs text-rp-text-muted">
+                  <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  {tr('Hoàn thành bài luyện tập để tải đề PDF')}
+                </span>
+              )
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -274,13 +277,13 @@ export default function PracticeSetInfoModal({
           </div>
         </OverlayCard>
 
-        {/* Question list preview (NO answers / solutions) */}
+        {/* Section structure overview (NO question content preview) */}
         <OverlayCard className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rp-drawer-inset-border)] pb-2.5">
             <div>
-              <h3 className="text-sm font-bold text-rp-text">{tr('Danh sách câu hỏi trong bộ đề')}</h3>
+              <h3 className="text-sm font-bold text-rp-text">{tr('Cấu trúc bộ đề luyện tập')}</h3>
               <p className="text-xs text-rp-text-muted">
-                {tr('Xem trước nội dung và cấu trúc bài luyện tập (đáp án chỉ hiển thị sau khi nộp bài).')}
+                {tr('Nội dung câu hỏi được ẩn trước khi làm bài để đảm bảo hiệu quả tự đánh giá.')}
               </p>
             </div>
             {sections.length > 0 && (
@@ -292,115 +295,55 @@ export default function PracticeSetInfoModal({
 
           {previewQuery.isPending ? (
             <div className="py-6">
-              <SakuraLoader variant="section" context="mocktest" label={tr('Đang tải danh sách câu hỏi')} delay={120} />
+              <SakuraLoader variant="section" context="mocktest" label={tr('Đang tải cấu trúc bộ đề')} delay={120} />
             </div>
           ) : previewQuery.isError ? (
             <ContextualErrorState
               error={previewQuery.error}
               compact
-              title={tr('Chưa tải được danh sách câu hỏi')}
+              title={tr('Chưa tải được cấu trúc bộ đề')}
               onRetry={() => previewQuery.refetch()}
               retrying={previewQuery.isFetching}
             />
           ) : sections.length === 0 ? (
-            <p className="py-4 text-sm text-rp-text-muted">{tr('Chưa có câu hỏi hiển thị trong bộ đề này.')}</p>
+            <p className="py-4 text-sm text-rp-text-muted">{tr('Chưa có thông tin cấu trúc cho bộ đề này.')}</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {sections.map((section, sIdx) => (
-                <details
+                <div
                   key={section.sectionId || sIdx}
-                  open
-                  className="group rounded-xl border border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--rp-drawer-inset-border)] bg-[var(--rp-drawer-inset-bg)] px-4 py-3"
                 >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-rp-text">{tr(section.title)}</p>
-                      <p className="text-xs text-rp-text-muted">
-                        {section.skillName ? `${resolveSkillLabel(section.skillName, tr)} · ` : ''}
-                        {trf('{0} câu', { 0: section.questionCount })}
-                        {section.requiresAudio ? ` · ${tr('Có file nghe audio')}` : ''}
-                      </p>
-                    </div>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="h-4 w-4 shrink-0 text-rp-text-muted transition-transform group-open:rotate-180"
-                    />
-                  </summary>
-
-                  <ol className="divide-y divide-rp-line border-t border-rp-line">
-                    {(section.questions || []).map((q) => (
-                      <li key={q.questionId} className="space-y-2 px-4 py-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-rp-brand-tint px-2 text-xs font-bold text-rp-brand-strong">
-                              {trf('Câu {0}', { 0: q.order })}
-                            </span>
-                            <Badge tone="neutral" size="sm" icon={false}>
-                              {resolveQuestionTypeLabel(q.questionType, tr)}
-                            </Badge>
-                            {q.skillName && (
-                              <Badge tone="info" size="sm" icon={false}>
-                                {resolveSkillLabel(q.skillName, tr)}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-rp-text-muted">
-                            {q.hasAudio && (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-rp-line bg-rp-bg-2 px-2 py-0.5">
-                                <Headphones aria-hidden="true" className="h-3 w-3 text-rp-brand-strong" />
-                                {tr('Có audio')}
-                              </span>
-                            )}
-                            {q.hasImage && (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-rp-line bg-rp-bg-2 px-2 py-0.5">
-                                <ImageIcon aria-hidden="true" className="h-3 w-3 text-rp-brand-strong" />
-                                {tr('Có hình ảnh')}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {q.passageText && !q.isConfidentialRedacted && (
-                          <div className="rounded-lg border border-rp-line bg-slate-50/80 p-2.5 text-xs text-rp-text-2">
-                            <p className="inline-flex items-center gap-1 font-semibold text-rp-text">
-                              <BookOpenText aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
-                              {q.passageTitle || tr('Đoạn văn ngữ cảnh')}
-                            </p>
-                            <RichQuestionText as="p" text={q.passageText} className="rp-jp mt-1 line-clamp-3 whitespace-pre-wrap" />
-                          </div>
-                        )}
-
-                        {q.isConfidentialRedacted ? (
-                          <p className="inline-flex items-center gap-1.5 text-xs italic text-rp-text-muted">
-                            <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5" />
-                            {q.questionText}
-                          </p>
-                        ) : (
-                          <RichQuestionText as="p" text={q.questionText} className="whitespace-pre-wrap text-sm font-medium leading-6 text-rp-text" />
-                        )}
-
-                        {q.options?.length > 0 && !q.isConfidentialRedacted && (
-                          <ul className="grid gap-1.5 sm:grid-cols-2">
-                            {q.options.map((opt, idx) => (
-                              <li
-                                key={idx}
-                                className={cx(
-                                  'flex items-start gap-2 rounded-lg border border-rp-line/80 bg-rp-bg-2/50 px-2.5 py-1.5 text-xs text-rp-text-2',
-                                )}
-                              >
-                                <span className="font-bold text-rp-brand-strong">
-                                  {OPTION_LETTERS[idx] || idx + 1}.
-                                </span>
-                                <RichQuestionText as="span" text={opt.optionText} className="min-w-0 flex-1 whitespace-pre-wrap" />
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-rp-text">{tr(section.title)}</p>
+                    <p className="mt-0.5 text-xs text-rp-text-muted">
+                      {section.skillName ? `${resolveSkillLabel(section.skillName, tr)} · ` : ''}
+                      {trf('{0} câu', { 0: section.questionCount })}
+                      {section.durationMinutes > 0 ? ` · ${trf('{0} phút', { 0: section.durationMinutes })}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {section.skillName && (
+                      <Badge tone="info" size="sm" icon={false}>
+                        {resolveSkillLabel(section.skillName, tr)}
+                      </Badge>
+                    )}
+                    {section.requiresAudio && (
+                      <Badge tone="neutral" size="sm" icon={false}>
+                        <span className="inline-flex items-center gap-1">
+                          <Headphones aria-hidden="true" className="h-3 w-3 text-rp-brand-strong" />
+                          {tr('Có audio')}
+                        </span>
+                      </Badge>
+                    )}
+                  </div>
+                </div>
               ))}
+
+              <div className="flex items-center gap-2 rounded-xl border border-rp-line/80 bg-rp-bg-2/60 px-3.5 py-2.5 text-xs text-rp-text-muted">
+                <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rp-brand-strong" />
+                <span>{tr('Không xem trước câu hỏi bộ đề luyện tập. Bấm "Bắt đầu luyện tập" để vào làm bài.')}</span>
+              </div>
             </div>
           )}
         </OverlayCard>

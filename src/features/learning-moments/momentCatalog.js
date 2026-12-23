@@ -217,17 +217,23 @@ export function describeMoment(moment, tr, trf) {
         cta: tr('Khám phá lộ trình'),
       };
     }
-    case 'MOCK_TEST_COMPLETED':
+    case 'MOCK_TEST_COMPLETED': {
+      const isPractice = String(data.kind || '').toLowerCase() === 'practice';
       return {
         accent: 'sakura',
         visual: 'result',
         animation: 'badge-pop',
-        eyebrow: tr('Thi thử'),
-        title: tr('Bạn đã hoàn thành một bài thi thử!'),
-        description: tr('Bài làm đã được chấm. Xem lại kết quả để biết phần nào cần luyện thêm nhé.'),
+        eyebrow: isPractice ? tr('Bộ đề luyện tập') : tr('Thi thử'),
+        title: isPractice
+          ? tr('Bạn đã hoàn thành bộ đề luyện tập!')
+          : tr('Bạn đã hoàn thành một bài thi thử!'),
+        description: isPractice
+          ? tr('Bài luyện tập đã được chấm. Xem lại kết quả để biết kỹ năng nào cần rèn thêm nhé.')
+          : tr('Bài làm đã được chấm. Xem lại kết quả để biết phần nào cần luyện thêm nhé.'),
         chips: data.score ? [trf('Điểm: {0}', { 0: data.score })] : [],
         cta: tr('Xem kết quả'),
       };
+    }
     case 'DAILY_SRS_COMPLETED':
       return {
         accent: 'amber',
