@@ -38,6 +38,7 @@ import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation
 import { formatDate } from '@/utils/dateTimeFormat.js';
 import { useNow } from '@/hooks/useNow.js';
 import { useLocale } from '@/locales/locale.js';
+import { COHORT_SKILL_FOCUS_OPTIONS } from '@/features/cohorts/utils/cohortSkillFocus.js';
 import {
   ALLOWED_CLASS_SESSION_MINUTES,
   DEFAULT_CLASS_SESSION_MINUTES,
@@ -74,6 +75,7 @@ const DEFAULT_POLICY_LIMITS = Object.freeze({
 const INITIAL_FORM = {
   name: '',
   level: '',
+  skillFocus: 'JLPT',
   capacity: '',
   price: '',
   durationWeeks: '',
@@ -168,9 +170,9 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
         getCurrentMentorGroupPolicy(),
       ]);
       if (catalogRes.status === 'fulfilled') {
-        const filtered = (Array.isArray(catalogRes.value) ? catalogRes.value : [])
-          .filter((item) => SUPPORTED_COHORT_LEVELS.has(item.code));
-        setLevels(filtered);
+        const list = (Array.isArray(catalogRes.value) ? catalogRes.value : [])
+          .filter((item) => item && item.code);
+        setLevels(list);
       } else {
         setCatalogError(describeApiError(catalogRes.reason).message);
       }
@@ -483,6 +485,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
       await createAdminCohort({
         name: form.name.trim(),
         level: form.level,
+        skillFocus: form.skillFocus || 'JLPT',
         mentorId: Number(form.mentorId),
         capacity: Number(form.capacity),
         price: Number(form.price),
@@ -659,12 +662,25 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                       updateField('level', val);
                       setCheckedSignature('');
                     }}
-                    options={levels.map((item) => ({ value: item.code, label: item.code }))}
+                    options={levels.map((item) => ({
+                      value: item.code,
+                      label: item.certificateType ? `${item.certificateType} ${item.code}` : item.code,
+                    }))}
                   />
                 </Field>
               </div>
 
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-6">
+                <Field label={tr('Trọng tâm lớp học')} required>
+                  <CustomSelect
+                    value={form.skillFocus || 'JLPT'}
+                    onChange={(val) => updateField('skillFocus', val || 'JLPT')}
+                    options={COHORT_SKILL_FOCUS_OPTIONS.map((opt) => ({ value: opt.value, label: tr(opt.label) }))}
+                  />
+                </Field>
+              </div>
+
+              <div className="sm:col-span-6">
                 <Field
                   label={tr('Sĩ số tối đa')}
                   required
@@ -684,7 +700,7 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                 </Field>
               </div>
 
-              <div className="sm:col-span-8">
+              <div className="sm:col-span-12">
                 <Field
                   label={tr('Học phí mỗi học viên (VND)')}
                   required

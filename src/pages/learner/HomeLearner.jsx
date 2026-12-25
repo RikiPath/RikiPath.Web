@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   ClipboardCheck,
@@ -26,6 +26,7 @@ import { getSession } from '@/app/auth/session.js';
 import { useLearnerAnalyticsFeed } from '@/features/dashboard/hooks/useLearnerAnalyticsFeed.js';
 import { useLearningPathAccess } from '@/features/learning-path/useLearningPathAccess.js';
 import { RoadmapSetupState } from '@/features/learning-path/components/RoadmapSetupState.jsx';
+import LearningIntentModal, { LEARNING_INTENT_SESSION_KEY } from '@/features/dashboard/components/LearningIntentModal.jsx';
 import { diagnoseLearningRhythm } from '@/utils/diagnostics/roadmapInsightEngine.js';
 import {
   LearningAnalytics,
@@ -390,10 +391,12 @@ function GroupLearningWidget({ className }) {
 
 export default function HomeLearner({ data = null }) {
   const { locale, tr, trf } = useLocale();
+  const location = useLocation();
   // Fallback only outside the shell's shared atmosphere; inside it the greeting follows the sky's local time.
   const fallbackGreeting = useMemo(() => sceneForHour(), []);
   const session = getSession();
   const authenticated = Boolean(session?.accessToken && !session?.isPreview);
+  const [intentModalOpen, setIntentModalOpen] = useState(false);
 
   const roadmapAccess = useLearningPathAccess({ enabled: authenticated });
   const studyAccess = useStudyAccess();
@@ -413,6 +416,26 @@ export default function HomeLearner({ data = null }) {
   const hasConfirmedGoal = authenticated
     ? Boolean(roadmapAccess.hasConfirmedGoal)
     : Boolean(targetLevel);
+
+  useEffect(() => {
+    if (setupLoading || hasConfirmedGoal) return;
+    let shouldOpen = Boolean(location.state?.promptLearningIntent);
+    if (!shouldOpen) {
+      try {
+        shouldOpen = sessionStorage.getItem(LEARNING_INTENT_SESSION_KEY) === '1';
+      } catch {
+        shouldOpen = false;
+      }
+    }
+    if (shouldOpen) {
+      setIntentModalOpen(true);
+      try {
+        sessionStorage.removeItem(LEARNING_INTENT_SESSION_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [setupLoading, hasConfirmedGoal, location.state?.promptLearningIntent]);
   const completedLessons = hasValidRoadmap
     ? (isNum(roadmapAccess.roadmapCompletedLessons) ? roadmapAccess.roadmapCompletedLessons : isNum(data?.completedExercises) ? data.completedExercises : null)
     : null;
@@ -615,6 +638,20 @@ export default function HomeLearner({ data = null }) {
                       </Button>
                     )}
 
+                    {!setupLoading && !hasConfirmedGoal && (
+                      <button
+                        type="button"
+                        onClick={() => setIntentModalOpen(true)}
+                        className={cx(
+                          'rp-focus rp-press rp-interactive inline-flex h-10 items-center gap-2 rounded-rp-input border px-4 text-sm font-semibold backdrop-blur',
+                          lightText ? 'border-white/40 bg-white/15 text-white hover:bg-white/25' : 'border-rp-line bg-white/90 text-rp-text hover:border-rp-brand-border hover:text-rp-brand-strong',
+                        )}
+                      >
+                        <Sparkles aria-hidden="true" className="h-4 w-4 text-rp-brand-strong" />
+                        {tr('Bạn muốn ôn luyện gì?')}
+                      </button>
+                    )}
+
                     {!setupLoading && primaryFlow.secondaryTo && (
                       <Link
                         to={primaryFlow.secondaryTo}
@@ -727,6 +764,10 @@ export default function HomeLearner({ data = null }) {
           feedLoading={Boolean(feed.isLoading)}
         />
       </div>
+      <LearningIntentModal
+        open={intentModalOpen}
+        onClose={() => setIntentModalOpen(false)}
+      />
     </LearnerShell>
   );
 }

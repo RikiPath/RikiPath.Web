@@ -24,10 +24,12 @@ import { NOTIFICATION_EVENT } from '@/features/notifications/hooks/useNotificati
 import { invalidateSidebarCounters } from '@/features/sidebar-counters/api/sidebarCountersApi.js';
 import {
   cancelCohortMentorInvitation,
+  courseGet,
   getCohortMentorInvitations,
   getSessionSubstituteRequests,
 } from '@/features/cohorts/api/cohortApi.js';
 import { formatDate, formatTime24, parseBusinessDate } from '@/utils/dateTimeFormat.js';
+import { formatCohortSkillFocus, cohortSkillFocusTone } from '@/features/cohorts/utils/cohortSkillFocus.js';
 import { useLocale } from '@/locales/locale.js';
 import {
   INVITATION_STATUS_META,
@@ -40,7 +42,6 @@ import AdminSessionSubstitutePanel from './AdminSessionSubstitutePanel.jsx';
 import AdminMentorAvailabilityOverviewPanel from './AdminMentorAvailabilityOverviewPanel.jsx';
 
 const ASSIGNMENT_STATUS_KEYS = ['Pending', 'Accepted', 'Declined', 'Cancelled'];
-const LEVEL_FILTER_CODES = ['N5', 'N4', 'N3', 'N2'];
 
 export default function AdminCohortAssignmentWorkspace() {
   const { tr, trf } = useLocale();
@@ -55,6 +56,7 @@ export default function AdminCohortAssignmentWorkspace() {
 
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState('ALL');
+  const [catalogLevels, setCatalogLevels] = useState([]);
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -83,9 +85,13 @@ export default function AdminCohortAssignmentWorkspace() {
     if (initial) setLoading(true);
     else setRefreshing(true);
     try {
-      const rows = await getCohortMentorInvitations();
+      const [rows, catRows] = await Promise.all([
+        getCohortMentorInvitations(),
+        courseGet('/catalog').catch(() => []),
+      ]);
       if (seq !== refreshSeqRef.current) return;
       setInvitations(Array.isArray(rows) ? rows : []);
+      if (Array.isArray(catRows)) setCatalogLevels(catRows);
       setLoadError(null);
       setHasLoaded(true);
     } catch (error) {
@@ -279,6 +285,9 @@ export default function AdminCohortAssignmentWorkspace() {
               {row.level}
             </Badge>
           )}
+          <Badge tone={cohortSkillFocusTone(row.skillFocus)} size="sm" icon={false} className="shrink-0">
+            {formatCohortSkillFocus(row.skillFocus, tr)}
+          </Badge>
         </div>
       ),
     },
@@ -432,7 +441,23 @@ export default function AdminCohortAssignmentWorkspace() {
               onChange={setLevelFilter}
               options={[
                 { value: 'ALL', label: tr('Tất cả') },
-                ...LEVEL_FILTER_CODES.map((code) => ({ value: code, label: code })),
+                ...(() => {
+                  const seen = new Set();
+                  const out = [];
+                  for (const item of catalogLevels) {
+                    const code = String(item?.code || '').toUpperCase();
+                    if (!code || seen.has(code)) continue;
+                    seen.add(code);
+                    out.push({ value: code, label: item?.certificateType ? `${item.certificateType} ${code}` : code });
+                  }
+                  for (const row of invitations) {
+                    const code = String(row?.level || '').toUpperCase();
+                    if (!code || seen.has(code)) continue;
+                    seen.add(code);
+                    out.push({ value: code, label: code });
+                  }
+                  return out;
+                })(),
               ]}
             />
             <CustomSelect

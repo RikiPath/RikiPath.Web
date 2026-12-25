@@ -42,7 +42,7 @@ export const getCohortSessionLessons = async (cohortId, sessionId) =>
 export const prepareCohortSessionLessons = async (cohortId, sessionId, lessonIds) =>
   (await api.put(`${root}/cohorts/${cohortId}/sessions/${sessionId}/learning-materials`, { lessonIds })).result;
 
-const COHORT_FILTER_KEYS = ['mentorId', 'level', 'sessionsPerWeek', 'intensity', 'weekday', 'fromTime', 'toTime'];
+const COHORT_FILTER_KEYS = ['mentorId', 'level', 'skillFocus', 'sessionsPerWeek', 'intensity', 'weekday', 'fromTime', 'toTime'];
 
 /** Bỏ tham số rỗng; chỉ gửi các bộ lọc mà máy chủ hỗ trợ. */
 export function cohortQueryParams(params = {}) {
@@ -237,15 +237,49 @@ export async function uploadCohortPreparationFileChunked(
   onProgress?.(100);
   return result;
 }
-export const listLevelPreparationZips = async () =>
-  (await api.get('/admin/level-preparation-zips')).result || [];
-export const getLevelPreparationZip = async (level) =>
-  (await api.get(`/admin/level-preparation-zips/${encodeURIComponent(level)}`)).result;
-export const uploadLevelPreparationZip = async (level, file) => {
+export const listLevelPreparationZips = async (skillFocus = 'JLPT') =>
+  (await api.get('/admin/level-preparation-zips', { params: { skillFocus } })).result || [];
+export const getLevelPreparationZip = async (level, skillFocus = 'JLPT') =>
+  (await api.get(`/admin/level-preparation-zips/${encodeURIComponent(level)}`, { params: { skillFocus } })).result;
+export const uploadLevelPreparationZip = async (level, file, skillFocus = 'JLPT') => {
   const form = new FormData();
   form.append('file', file);
-  return (await api.put(`/admin/level-preparation-zips/${encodeURIComponent(level)}`, form, multipartConfig())).result;
+  return (await api.put(`/admin/level-preparation-zips/${encodeURIComponent(level)}`, form, {
+    ...multipartConfig(),
+    params: { skillFocus },
+  })).result;
 };
+export const listPreparationMaterialPacks = async (params = {}) => {
+  const clean = {};
+  if (params.level && params.level !== 'ANY') clean.level = params.level;
+  if (params.skillFocus && params.skillFocus !== 'ALL') clean.skillFocus = params.skillFocus;
+  if (params.search && params.search.trim()) clean.search = params.search.trim();
+  return (await api.get('/admin/level-preparation-zips/packs', Object.keys(clean).length ? { params: clean } : undefined)).result || [];
+};
+export const createPreparationMaterialPack = async ({ title, description, level, skillFocus, isDefaultForTrack, file }) => {
+  const form = new FormData();
+  form.append('title', title);
+  if (description) form.append('description', description);
+  form.append('level', level || 'ALL');
+  form.append('skillFocus', skillFocus || 'JLPT');
+  form.append('isDefaultForTrack', String(Boolean(isDefaultForTrack)));
+  form.append('file', file);
+  return (await api.post('/admin/level-preparation-zips/packs', form, multipartConfig())).result;
+};
+export const updatePreparationMaterialPack = async (packId, { title, description, level, skillFocus, isDefaultForTrack, file }) => {
+  const form = new FormData();
+  form.append('title', title);
+  if (description) form.append('description', description);
+  form.append('level', level || 'ALL');
+  form.append('skillFocus', skillFocus || 'JLPT');
+  form.append('isDefaultForTrack', String(Boolean(isDefaultForTrack)));
+  if (file) form.append('file', file);
+  return (await api.put(`/admin/level-preparation-zips/packs/${packId}`, form, multipartConfig())).result;
+};
+export const downloadPreparationMaterialPack = async (packId) =>
+  (await api.get(`/admin/level-preparation-zips/packs/${packId}/download`)).result;
+export const deletePreparationMaterialPack = async (packId) =>
+  (await api.delete(`/admin/level-preparation-zips/packs/${packId}`)).result;
 export const inviteCohortMentor = async (cohortId, body) =>
   (await api.post(`${root}/cohorts/${cohortId}/mentor-invitations`, body)).result;
 export const acceptCohortMentorInvitation = async (invitationId) =>

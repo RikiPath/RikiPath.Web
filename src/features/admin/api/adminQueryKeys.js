@@ -31,6 +31,7 @@ export const ADMIN_KEYS = {
   studyCatalog: ['admin-study-catalog'],
   studyLevels: ['admin-study-catalog-levels'],
   certificateSections: ['certificate-sections'],
+  certificateGradingRubrics: ['admin-certificate-grading-rubrics'],
   placementConfigs: ['admin-placement-configs'],
 };
 
