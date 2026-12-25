@@ -25,7 +25,7 @@ export function filterSupportedJlptLevels(items = [], getCode) {
     getCode ||
     ((item) => (typeof item === 'string' ? item : item?.code || item?.value || item?.name || ''));
   return (Array.isArray(items) ? items : []).filter((item) =>
-    isSupportedJlptLevel(extractor(item)),
+    Boolean(normalizeJlptCode(extractor(item))),
   );
 }
 

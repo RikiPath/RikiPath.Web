@@ -29,6 +29,7 @@ import { queryClient } from '@/api/queryClient.js';
 import { learningMomentsKey } from '@/features/learning-moments/learningMomentsApi.js';
 import { useSetJlptGoalMutation } from '@/features/auth/hooks/useAuthMutations.js';
 import { useLearnerProfile } from '@/features/dashboard/hooks/useLearnerHome.js';
+import { LEARNING_INTENT_SESSION_KEY } from '@/features/dashboard/components/LearningIntentModal.jsx';
 import { getPlacementStatus } from '@/features/placement/api/placementApi.js';
 import {
   invalidateLearnerSetupQueries,
@@ -215,7 +216,12 @@ export default function OnboardingSurvey() {
   function skipForNow() {
     if (savingMode) return;
     patchSession({ skipOnboarding: true });
-    navigate('/app', { replace: true });
+    try {
+      sessionStorage.setItem(LEARNING_INTENT_SESSION_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    navigate('/app', { replace: true, state: { promptLearningIntent: true } });
   }
 
   /**

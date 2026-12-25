@@ -91,6 +91,10 @@ export async function restoreAdminCertificateType(id, expectedRevision) {
   return unwrapApiResult(await api.post(`/admin/certificate-types/${id}/restore`, null, { params: { expectedRevision } }));
 }
 
+export async function deleteAdminCertificateType(id) {
+  return unwrapApiResult(await api.delete(`/admin/certificate-types/${id}/permanent`));
+}
+
 export async function getAdminCertificateLevels(params = {}) {
   return unwrapApiList(await api.get('/admin/certificate-levels', { params }));
 }
@@ -111,6 +115,10 @@ export async function restoreAdminCertificateLevel(id, expectedRevision) {
   return unwrapApiResult(await api.post(`/admin/certificate-levels/${id}/restore`, null, { params: { expectedRevision } }));
 }
 
+export async function deleteAdminCertificateLevel(id) {
+  return unwrapApiResult(await api.delete(`/admin/certificate-levels/${id}/permanent`));
+}
+
 export async function getAdminLanguageSkills(params = {}) {
   return unwrapApiList(await api.get('/admin/language-skills', { params }));
 }
@@ -129,6 +137,10 @@ export async function archiveAdminLanguageSkill(id) {
 
 export async function restoreAdminLanguageSkill(id) {
   return unwrapApiResult(await api.post(`/admin/language-skills/${id}/restore`));
+}
+
+export async function deleteAdminLanguageSkill(id) {
+  return unwrapApiResult(await api.delete(`/admin/language-skills/${id}/permanent`));
 }
 
 // Quản lý xác minh hồ sơ và mẫu lịch cố vấn
@@ -244,6 +256,26 @@ export async function archiveCertificateSection(id) {
 
 export async function restoreCertificateSection(id) {
   const data = await api.post(`/admin/certificate-sections/${id}/restore`);
+  return data?.result ?? data;
+}
+
+export async function getAdminCertificateGradingRubrics({ signal } = {}) {
+  const data = await api.get('/admin/certificate-grading-rubrics', { signal });
+  return data?.result ?? data;
+}
+
+export async function createAdminCertificateGradingRubric(payload) {
+  const data = await api.post('/admin/certificate-grading-rubrics', payload);
+  return data?.result ?? data;
+}
+
+export async function updateAdminCertificateGradingRubric(id, payload) {
+  const data = await api.put(`/admin/certificate-grading-rubrics/${id}`, payload);
+  return data?.result ?? data;
+}
+
+export async function deleteAdminCertificateGradingRubric(id) {
+  const data = await api.delete(`/admin/certificate-grading-rubrics/${id}`);
   return data?.result ?? data;
 }
 

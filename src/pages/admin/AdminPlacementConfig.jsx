@@ -121,6 +121,10 @@ function serializeForm(form) {
   return JSON.stringify(form);
 }
 
+function readSwitchChecked(value) {
+  return typeof value === 'boolean' ? value : Boolean(value?.target?.checked);
+}
+
 function effectiveSkillQuestionCount(skill) {
   if (!skill.includeInAssessment) return 0;
   if (skill.isPassageBased) {
@@ -178,6 +182,7 @@ export default function AdminPlacementConfig() {
   const [formError, setFormError] = useState('');
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
   const [notice, setNotice] = useState('');
 
   const workspaceQuery = useQuery({
@@ -240,6 +245,30 @@ export default function AdminPlacementConfig() {
     onError: (err) => {
       setDeleteTarget(null);
       notify.apiError(err, tr('Không thể xóa cấu hình này.'), { key: 'admin-placement-config-delete-err' });
+    },
+  });
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: (row) => {
+      setTogglingId(row.id);
+      const form = buildInitialForm(row, availableSkills);
+      const payload = toRequestPayload({ ...form, isActive: !row.isActive });
+      return updateAdminPlacementConfig(row.id, payload);
+    },
+    onSuccess: async (_data, row) => {
+      const nextActive = !row.isActive;
+      const msg = nextActive
+        ? tr('Đã bật áp dụng cấu hình riêng.')
+        : tr('Đã tạm tắt cấu hình riêng (cấp độ này sẽ dùng cấu hình mặc định).');
+      setNotice(msg);
+      notify.success(msg, '', { key: 'admin-placement-config-toggle' });
+      await queryClient.invalidateQueries({ queryKey: ADMIN_KEYS.placementConfigs });
+    },
+    onError: (err) => {
+      notify.apiError(err, tr('Không thể thay đổi trạng thái cấu hình.'), { key: 'admin-placement-config-toggle-err' });
+    },
+    onSettled: () => {
+      setTogglingId(null);
     },
   });
 
@@ -381,7 +410,7 @@ export default function AdminPlacementConfig() {
       .filter((lv) => Number(lv.id) === currentId || unconfiguredLevels.some((u) => Number(u.id) === Number(lv.id)))
       .map((lv) => ({
         value: String(lv.id),
-        label: `JLPT ${lv.code}`,
+        label: lv.certificateTypeName ? `${lv.certificateTypeName} ${lv.code}` : lv.code,
       }));
   }, [availableLevels, modalState, unconfiguredLevels]);
 
@@ -408,7 +437,11 @@ export default function AdminPlacementConfig() {
             {row.certificateLevelId == null ? (
               <Badge tone="brand" size="sm" icon={false}>{tr('Mặc định toàn hệ thống')}</Badge>
             ) : (
-              <Badge tone="info" size="sm" icon={false}>{`JLPT ${row.certificateLevelCode}`}</Badge>
+              <Badge tone="info" size="sm" icon={false}>
+                {availableLevels.find((l) => Number(l.id) === Number(row.certificateLevelId))?.certificateTypeName
+                  ? `${availableLevels.find((l) => Number(l.id) === Number(row.certificateLevelId)).certificateTypeName} ${row.certificateLevelCode}`
+                  : row.certificateLevelCode}
+              </Badge>
             )}
           </div>
           <span className="text-xs text-rp-text-muted">
@@ -488,13 +521,23 @@ export default function AdminPlacementConfig() {
       header: tr('Trạng thái'),
       preferredWidth: '16%',
       render: (row) => (
-        <AdminStatusBadge
-          tone={row.isActive ? 'success' : 'neutral'}
-          label={row.isActive ? 'Đang áp dụng' : 'Tạm tắt'}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminStatusBadge
+            tone={row.isActive ? 'success' : 'neutral'}
+            label={row.isActive ? 'Đang áp dụng' : 'Tạm tắt'}
+          />
+          {row.certificateLevelId != null && (
+            <Switch
+              checked={Boolean(row.isActive)}
+              disabled={togglingId === row.id}
+              onChange={() => toggleActiveMutation.mutate(row)}
+              label={row.isActive ? tr('Đang áp dụng') : tr('Tạm tắt')}
+            />
+          )}
+        </div>
       ),
     },
-  ], [tr, trf]);
+  ], [availableLevels, toggleActiveMutation, togglingId, tr, trf]);
 
   return (
     <AdminShell breadcrumb={tr('Cấu hình đánh giá năng lực')}>
@@ -544,8 +587,8 @@ export default function AdminPlacementConfig() {
             fillHeight
             stickyHeader
             columns={columns}
-            data={configs}
-            getRowId={(row) => row.id}
+            rows={configs}
+            rowKey={(row) => row.id}
             showTotal={false}
             showPageJump={false}
             emptyState={(
@@ -625,21 +668,39 @@ export default function AdminPlacementConfig() {
                   )}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <Field label={tr('Phạm vi áp dụng')} required={!modalState.form.isDefault}>
-                    {modalState.form.isDefault ? (
-                      <div className="flex h-10 items-center rounded-rp-input border border-rp-line bg-rp-bg-2 px-3 text-sm font-semibold text-rp-text">
-                        {tr('Mặc định toàn hệ thống')}
-                      </div>
-                    ) : (
-                      <CustomSelect
-                        value={modalState.form.certificateLevelId}
-                        onChange={(val) => updateFormField('certificateLevelId', val)}
-                        options={modalLevelOptions}
-                        placeholder={tr('Chọn cấp độ JLPT')}
-                      />
-                    )}
-                  </Field>
+                {!modalState.form.isDefault && (
+                  <div className="flex items-center justify-between rounded-xl border border-rp-line bg-rp-bg-2/60 px-3.5 py-2.5">
+                    <div>
+                      <p className="m-0 text-sm font-semibold text-rp-text">{tr('Kích hoạt cấu hình riêng')}</p>
+                      <p className="m-0 text-xs text-rp-text-muted">
+                        {tr('Khi tắt, cấp độ này sẽ tự động áp dụng cấu hình mặc định toàn hệ thống.')}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={modalState.form.isActive}
+                      onChange={(e) => updateFormField('isActive', readSwitchChecked(e))}
+                      label={tr('Kích hoạt cấu hình riêng')}
+                    />
+                  </div>
+                )}
+
+                <div className={`grid gap-3 ${modalState.form.isDefault || modalState.form.isActive ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                  {(modalState.form.isDefault || modalState.form.isActive) && (
+                    <Field label={tr('Phạm vi áp dụng')} required={!modalState.form.isDefault}>
+                      {modalState.form.isDefault ? (
+                        <div className="flex h-10 items-center rounded-rp-input border border-rp-line bg-rp-bg-2 px-3 text-sm font-semibold text-rp-text">
+                          {tr('Mặc định toàn hệ thống')}
+                        </div>
+                      ) : (
+                        <CustomSelect
+                          value={modalState.form.certificateLevelId}
+                          onChange={(val) => updateFormField('certificateLevelId', val)}
+                          options={modalLevelOptions}
+                          placeholder={tr('Chọn cấp độ')}
+                        />
+                      )}
+                    </Field>
+                  )}
 
                   <Field label={tr('Thời gian làm bài (phút)')} required>
                     <Input
@@ -665,22 +726,6 @@ export default function AdminPlacementConfig() {
                     />
                   </Field>
                 </div>
-
-                {!modalState.form.isDefault && (
-                  <div className="flex items-center justify-between rounded-xl border border-rp-line bg-rp-bg-2/60 px-3.5 py-2.5">
-                    <div>
-                      <p className="m-0 text-sm font-semibold text-rp-text">{tr('Kích hoạt cấu hình riêng')}</p>
-                      <p className="m-0 text-xs text-rp-text-muted">
-                        {tr('Khi tắt, cấp độ này sẽ tự động áp dụng cấu hình mặc định toàn hệ thống.')}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={modalState.form.isActive}
-                      onChange={(checked) => updateFormField('isActive', checked)}
-                      label={tr('Kích hoạt cấu hình riêng')}
-                    />
-                  </div>
-                )}
               </div>
 
               {/* Per-skill configuration list */}
@@ -717,14 +762,14 @@ export default function AdminPlacementConfig() {
                             <label className="inline-flex items-center gap-2 text-xs font-semibold text-rp-text">
                               <Switch
                                 checked={skill.includeInAssessment}
-                                onChange={(checked) => updateSkillRow(skill.languageSkillId, { includeInAssessment: checked })}
+                                onChange={(e) => updateSkillRow(skill.languageSkillId, { includeInAssessment: readSwitchChecked(e) })}
                               />
                               <span>{tr('Đưa vào bài đánh giá')}</span>
                             </label>
                             <label className="inline-flex items-center gap-2 text-xs font-semibold text-rp-text">
                               <Switch
                                 checked={skill.showOnResultChart}
-                                onChange={(checked) => updateSkillRow(skill.languageSkillId, { showOnResultChart: checked })}
+                                onChange={(e) => updateSkillRow(skill.languageSkillId, { showOnResultChart: readSwitchChecked(e) })}
                               />
                               <span>{tr('Hiển thị trên biểu đồ')}</span>
                             </label>
@@ -802,7 +847,7 @@ export default function AdminPlacementConfig() {
                               <label className="inline-flex items-center gap-2 text-xs text-rp-text-2">
                                 <Switch
                                   checked={skill.isOptional}
-                                  onChange={(checked) => updateSkillRow(skill.languageSkillId, { isOptional: checked })}
+                                  onChange={(e) => updateSkillRow(skill.languageSkillId, { isOptional: readSwitchChecked(e) })}
                                 />
                                 <span>{tr('Tùy chọn (bỏ qua nếu ngân hàng câu hỏi chưa đủ số câu tối thiểu)')}</span>
                               </label>
@@ -825,7 +870,7 @@ export default function AdminPlacementConfig() {
                               <label className="inline-flex items-center gap-2 text-xs text-rp-text-2">
                                 <Switch
                                   checked={skill.showAsZeroWhenMissing}
-                                  onChange={(checked) => updateSkillRow(skill.languageSkillId, { showAsZeroWhenMissing: checked })}
+                                  onChange={(e) => updateSkillRow(skill.languageSkillId, { showAsZeroWhenMissing: readSwitchChecked(e) })}
                                 />
                                 <span>{tr('Vẫn vẽ trục ở mức 0% khi lượt làm chưa đánh giá kỹ năng này')}</span>
                               </label>

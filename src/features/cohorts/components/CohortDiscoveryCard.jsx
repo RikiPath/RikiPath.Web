@@ -12,6 +12,7 @@ import {
   enrollmentStatusOf,
 } from '@/features/cohorts/utils/cohortCardModel';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { formatCohortSkillFocus, cohortSkillFocusTone } from '@/features/cohorts/utils/cohortSkillFocus.js';
 import { useLocale } from '@/locales/locale.js';
 
 export default function CohortDiscoveryCard({
@@ -200,6 +201,9 @@ export default function CohortDiscoveryCard({
             </span>
             <Badge tone="brand" size="sm" icon={false}>
               {levelCode}
+            </Badge>
+            <Badge tone={cohortSkillFocusTone(cohort.skillFocus)} size="sm" icon={false}>
+              {formatCohortSkillFocus(cohort.skillFocus, tr)}
             </Badge>
           </div>
         )}

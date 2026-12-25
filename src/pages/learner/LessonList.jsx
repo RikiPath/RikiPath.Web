@@ -38,6 +38,12 @@ import {
 import { catalogPath, lessonPlayerPath } from '@/features/learning-journey/lessonNavigation.js';
 import SkillPracticeSwitch from '@/features/learning-journey/components/SkillPracticeSwitch.jsx';
 import { cleanLessonTitle, sanitizeLearnerCopy } from '@/features/learning-journey/utils/lessonTextCleaners.js';
+import {
+  SPEAKING_TRACKS,
+  classifySpeakingTrack,
+  getSpeakingTrackMeta,
+  normalizeSpeakingTrack,
+} from '@/features/speaking/utils/speakingTracks.js';
 import { useLocale } from '@/locales/locale.js';
 
 const DEFAULT_LEVELS = SUPPORTED_JLPT_LEVELS;
@@ -93,11 +99,12 @@ function getAvailableLanguageSkills(lessons) {
   return [...skills.values()].sort((left, right) => left.name.localeCompare(right.name, 'vi'));
 }
 
-function LessonCard({ lesson, practiceLocked, href }) {
+function LessonCard({ lesson, practiceLocked, href, showSpeakingTrack = false }) {
   const { tr, trf } = useLocale();
   const view = resolveCatalogCardView(lesson, practiceLocked);
   const displayTitle = cleanLessonTitle(lesson.title, lesson.levelCode);
   const displayDesc = sanitizeLearnerCopy(lesson.description);
+  const speakingTrackMeta = showSpeakingTrack ? getSpeakingTrackMeta(classifySpeakingTrack(lesson)) : null;
 
   return (
     <li>
@@ -108,10 +115,15 @@ function LessonCard({ lesson, practiceLocked, href }) {
           'group rp-focus rp-card-hover flex h-full flex-col rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card',
         )}
       >
-        <div className="flex items-center">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={view.tone} size="sm" icon={view.showCheckIcon ? Check : false}>
             {tr(view.label)}
           </Badge>
+          {speakingTrackMeta && (
+            <Badge tone={speakingTrackMeta.tone} size="sm" icon={false}>
+              {tr(speakingTrackMeta.label)}
+            </Badge>
+          )}
         </div>
 
         <h3 className="rp-jp mt-2.5 text-[15px] font-bold leading-snug text-[color:var(--rp-heading,var(--color-rp-text))]">
@@ -199,8 +211,9 @@ function Catalog({ section, userId }) {
   });
   const level = DEFAULT_LEVELS.includes(requestedLevel) ? requestedLevel : storedLevel;
   const query = searchParams.get('q') ?? '';
+  const speakingTrack = activeCategory === 'speaking' ? normalizeSpeakingTrack(searchParams.get('track')) : 'all';
   const filterSignature = independentSkill
-    ? `${activeCategory}|${query}`
+    ? `${activeCategory}|${speakingTrack}|${query}`
     : `${activeCategory}|${level}|${query}|${requestedSkillId}`;
   const [paginationState, setPaginationState] = useState({ sig: filterSignature, count: PAGE_SIZE });
   const visibleCount = paginationState.sig === filterSignature ? paginationState.count : PAGE_SIZE;
@@ -276,7 +289,21 @@ function Catalog({ section, userId }) {
     ? (catalog.data?.locks ?? new Map())
     : catalogPracticeLocks(lockScope);
   const needle = normalize(query.trim());
-  const filtered = categoryLessons.filter(
+  const speakingTrackCounts = activeCategory === 'speaking'
+    ? categoryLessons.reduce(
+        (acc, lesson) => {
+          const track = classifySpeakingTrack(lesson);
+          acc.all += 1;
+          acc[track] += 1;
+          return acc;
+        },
+        { all: 0, daily: 0, workplace: 0 },
+      )
+    : null;
+  const trackScopedLessons = activeCategory === 'speaking' && speakingTrack !== 'all'
+    ? categoryLessons.filter((lesson) => classifySpeakingTrack(lesson) === speakingTrack)
+    : categoryLessons;
+  const filtered = trackScopedLessons.filter(
     (lesson) => !needle || normalize(lesson.title).includes(needle) || normalize(lesson.description).includes(needle),
   );
   const visible = filtered.slice(0, visibleCount);
@@ -372,6 +399,36 @@ function Catalog({ section, userId }) {
             levels={availableLevels}
           />
         )}
+        {activeCategory === 'speaking' && (
+          <div
+            role="tablist"
+            aria-label={tr('Nhóm giao tiếp')}
+            className="flex flex-wrap items-center gap-1.5 sm:ml-auto"
+          >
+            {SPEAKING_TRACKS.map((tab) => {
+              const active = speakingTrack === tab.id;
+              const count = speakingTrackCounts?.[tab.id] ?? 0;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => updateParams({ track: tab.id === 'all' ? null : tab.id })}
+                  className={cx(
+                    'rp-focus inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors',
+                    active
+                      ? 'border-rp-brand-border bg-rp-brand-tint text-rp-brand-strong'
+                      : 'border-rp-line bg-rp-bg-2/70 text-rp-text-2 hover:border-rp-brand-border/50 hover:text-rp-text',
+                  )}
+                >
+                  <span>{tr(tab.label)}</span>
+                  <span className="tabular-nums opacity-75">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {!independentSkill && skillPracticeHref && (
           <Button as={Link} to={skillPracticeHref} variant="primary" size="sm">
             {tr('Luyện tập')} · {selectedSkill.name}
@@ -454,6 +511,7 @@ function Catalog({ section, userId }) {
               <LessonCard
                 key={lesson.lessonId}
                 lesson={lesson}
+                showSpeakingTrack={activeCategory === 'speaking'}
                 practiceLocked={Boolean(practiceLocks.get(Number(lesson.lessonId)))}
                 href={lessonPlayerPath(lesson.lessonId, {
                   from: 'catalog',

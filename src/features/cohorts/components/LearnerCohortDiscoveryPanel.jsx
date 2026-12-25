@@ -21,6 +21,7 @@ import {
 } from '@/features/cohorts/utils/cohortCardModel';
 import { parseBusinessDate } from '@/utils/dateTimeFormat.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
+import { COHORT_SKILL_FOCUS_OPTIONS } from '@/features/cohorts/utils/cohortSkillFocus.js';
 import {
   captureMainScrollTop,
   captureNavigationOrigin,
@@ -62,6 +63,7 @@ const LEVEL_SORT_ORDER = { N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
 const EMPTY_FILTERS = {
   mentorId: '',
   level: '',
+  skillFocus: '',
   sessionsPerWeek: '',
   weekday: '',
 };
@@ -86,7 +88,11 @@ export default function LearnerCohortDiscoveryPanel({
   const urlMentorId = /^\d+$/.test(String(initialMentorId || searchParams.get('mentorId') || ''))
     ? String(initialMentorId || searchParams.get('mentorId'))
     : '';
-  const hasExplicitUrlFilter = Boolean(targetCohortId || urlMentorId);
+  const rawUrlSkillFocus = String(searchParams.get('skillFocus') || '').trim();
+  const urlSkillFocus = COHORT_SKILL_FOCUS_OPTIONS.some((opt) => opt.value === rawUrlSkillFocus)
+    ? rawUrlSkillFocus
+    : '';
+  const hasExplicitUrlFilter = Boolean(targetCohortId || urlMentorId || urlSkillFocus);
   const shouldRestoreOnMount = !hasExplicitUrlFilter && (navigationType === 'POP' || Boolean(location.state?.restoredFromDetail));
 
   const [initialRestoreSnapshot] = useState(() => (
@@ -97,6 +103,7 @@ export default function LearnerCohortDiscoveryPanel({
     ...EMPTY_FILTERS,
     mentorId: urlMentorId || String(initialRestoreSnapshot?.filters?.mentorId || ''),
     level: String(initialRestoreSnapshot?.filters?.level || ''),
+    skillFocus: urlSkillFocus || String(initialRestoreSnapshot?.filters?.skillFocus || ''),
     sessionsPerWeek: String(initialRestoreSnapshot?.filters?.sessionsPerWeek || ''),
     weekday: String(initialRestoreSnapshot?.filters?.weekday || ''),
   }));
@@ -371,6 +378,10 @@ export default function LearnerCohortDiscoveryPanel({
     { value: '', label: 'Tất cả' },
     ...levelOptions.map((lvl) => ({ value: lvl, label: formatJlptLevel(lvl) })),
   ];
+  const skillFocusSelectOptions = [
+    { value: '', label: 'Tất cả' },
+    ...COHORT_SKILL_FOCUS_OPTIONS.map((opt) => ({ value: opt.value, label: tr(opt.label) })),
+  ];
   const frequencySelectOptions = [
     { value: '', label: 'Tất cả' },
     ...frequencyOptions.map((n) => ({
@@ -424,6 +435,16 @@ export default function LearnerCohortDiscoveryPanel({
             onChange={(val) => setFilter('level', val)}
             options={levelSelectOptions}
             aria-label={tr('Cấp độ')}
+          />
+
+          <CustomSelect
+            fitContent
+            size="md"
+            label={tr('Trọng tâm')}
+            value={filters.skillFocus}
+            onChange={(val) => setFilter('skillFocus', val)}
+            options={skillFocusSelectOptions}
+            aria-label={tr('Trọng tâm')}
           />
 
           <CustomSelect
