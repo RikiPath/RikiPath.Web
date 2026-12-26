@@ -408,7 +408,7 @@ export default function LearningAnalytics({
             <div>
               <h3 className="text-[15px] font-extrabold text-rp-text">{tr('Tiến độ theo kỹ năng')}</h3>
               <p className="text-[11.5px] text-rp-text-muted">
-                {tr('Từ đánh giá năng lực & thi thử JLPT')}
+                {tr('Từ đánh giá năng lực, bài luyện tập & thi thử')}
               </p>
             </div>
           </div>

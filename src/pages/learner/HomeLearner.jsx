@@ -224,7 +224,7 @@ function ProgressReviewCard({
   );
 }
 
-function GroupLearningWidget({ className }) {
+function GroupLearningWidget({ className, certificateTypeName = 'JLPT' }) {
   const { tr, trf } = useLocale();
   const session = getSession();
   const calendar = useWorkspaceCalendar({ roleKey: 'Learner', includeSrs: false, includeAuxiliary: false });
@@ -259,6 +259,18 @@ function GroupLearningWidget({ className }) {
     data: calendar.coursesQuery.data,
   };
 
+  const certUpper = String(certificateTypeName || 'JLPT').trim().toUpperCase();
+  const cohortsHref = certUpper === 'KANKEN'
+    ? '/cohorts?skillFocus=Writing'
+    : certUpper === 'JSST'
+      ? '/cohorts?skillFocus=Speaking'
+      : '/cohorts';
+  const emptyDesc = certUpper === 'KANKEN'
+    ? tr('Khám phá các lớp Luyện viết & Hán tự phù hợp mục tiêu Kanken để học trực tiếp cùng Giáo viên.')
+    : certUpper === 'JSST'
+      ? tr('Khám phá các lớp Luyện nói giao tiếp phù hợp mục tiêu JSST để học trực tiếp cùng Giáo viên.')
+      : tr('Khám phá các lớp JLPT theo cấp độ phù hợp để học trực tiếp cùng Giáo viên.');
+
   return (
     <OptionalDashboardWidget
       name="HomeLearner.GroupLearningWidget"
@@ -270,7 +282,7 @@ function GroupLearningWidget({ className }) {
       emptyPolicy="cta"
       errorPolicy="hide"
       loadingContext="cohort"
-      empty={
+      empty={(
         // Same empty state as "Lớp của tôi": one classroom illustration, centred, no nested frame.
         <ContextualEmptyState
           framed={false}
@@ -278,10 +290,10 @@ function GroupLearningWidget({ className }) {
           size={92}
           className="flex-1 !gap-2 !py-1"
           title={tr('Bạn chưa tham gia lớp nhóm nào')}
-          description={tr('Khám phá các lớp JLPT theo cấp độ phù hợp để học trực tiếp cùng Giáo viên.')}
+          description={emptyDesc}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button as={Link} to="/cohorts" variant="primary" size="md" iconRight={ArrowRight}>
+              <Button as={Link} to={cohortsHref} variant="primary" size="md" iconRight={ArrowRight}>
                 {tr('Khám phá lớp học')}
               </Button>
               <Button as={Link} to="/mentors/" variant="secondary" size="md" icon={UsersRound}>
@@ -290,7 +302,7 @@ function GroupLearningWidget({ className }) {
             </div>
           }
         />
-      }
+      )}
       wrap={(content) => (
         <Card className={cx('flex flex-col border-rp-line bg-white p-4 shadow-rp-sm sm:p-5', className)}>
           <div className="flex items-center justify-between gap-2">
@@ -405,7 +417,9 @@ export default function HomeLearner({ data = null }) {
   const feed = useLearnerAnalyticsFeed(authenticated);
 
   const targetLevel = data?.targetLevel ? String(data.targetLevel).trim() : null;
-  const targetCertName = data?.setupState?.certificateTypeCode || roadmapAccess.setupState?.certificateTypeCode || 'JLPT';
+  const targetCertName = data?.targetCertificateTypeName || data?.setupState?.certificateTypeCode || roadmapAccess.setupState?.certificateTypeCode || 'JLPT';
+  const targetCertUpper = String(targetCertName).trim().toUpperCase();
+  const isNonJlptGoal = Boolean(targetLevel && (targetCertUpper === 'KANKEN' || targetCertUpper === 'JSST'));
   const dueCards = isNum(data?.dueCards) ? Math.max(0, data.dueCards) : null;
   const streakDays = isNum(data?.streakDays) ? data.streakDays : null;
   const longestStreak = isNum(data?.longestStreakDays) ? data.longestStreakDays : null;
@@ -595,7 +609,18 @@ export default function HomeLearner({ data = null }) {
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                    {setupLoading ? null : primaryFlow.stage === 'active-roadmap' && !primaryFlow.nextDay?.lessons?.[0]?.lessonId ? (
+                    {setupLoading ? null : isNonJlptGoal ? (
+                      <Button
+                        as={Link}
+                        to={targetCertUpper === 'KANKEN' ? '/lessons?category=writing' : '/lessons?category=speaking'}
+                        variant="primary"
+                        size="md"
+                        iconRight={ArrowRight}
+                      >
+                        <Target aria-hidden="true" className="h-4 w-4" />
+                        {targetCertUpper === 'KANKEN' ? tr('Luyện viết & Kanji') : tr('Luyện nói ngay')}
+                      </Button>
+                    ) : primaryFlow.stage === 'active-roadmap' && !primaryFlow.nextDay?.lessons?.[0]?.lessonId ? (
                       <Button
                         as={Link}
                         to={primaryFlow.to}
@@ -733,6 +758,7 @@ export default function HomeLearner({ data = null }) {
             variant="dashboard"
             flow={roadmapAccess}
             targetLevelName={targetLevel}
+            certificateTypeName={targetCertName}
             onActivateStandard={authenticated ? handleActivateStandard : undefined}
             activatingStandard={roadmapAccess.activatingStandardRoadmap}
             activateStandardError={roadmapAccess.activateStandardError}
@@ -747,14 +773,20 @@ export default function HomeLearner({ data = null }) {
 
         {/* Band 4: Discovery & practice (~60%) + Group learning with a Teacher (~40%) on one row */}
         <section aria-label={tr('Khám phá và học nhóm')} className="rp-cq-two-col rp-discovery-row">
-          <SkillExplorer compact className="h-full" listClassName="rp-cq-practice" />
+          <SkillExplorer
+            compact
+            certificateTypeName={targetCertName}
+            className="h-full"
+            listClassName="rp-cq-practice"
+          />
           <aside className="min-w-0">
-            <GroupLearningWidget className="h-full" />
+            <GroupLearningWidget className="h-full" certificateTypeName={targetCertName} />
           </aside>
         </section>
 
         {/* Band 5: Learning analytics — interactive activity calendar, skill progress, recent activity */}
         <LearningAnalytics
+          certificateTypeName={targetCertName}
           streak={streakObject}
           skills={rawSkills}
           skillsQuery={skillsWidgetQuery}

@@ -1,13 +1,19 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  BookOpen,
+  Briefcase,
   Check,
   ClipboardCheck,
   LockKeyhole,
+  MessageCircle,
+  Mic,
+  PenLine,
   PlayCircle,
   Route,
   Sparkles,
   Target,
+  UsersRound,
 } from 'lucide-react';
 import { errorMessage } from '@/api/apiErrors.js';
 import { Banner, Button, cx } from '@/components/ui';
@@ -131,6 +137,7 @@ function RoadmapChoices({ flow, onActivateStandard, activatingStandard, onGenera
 export function RoadmapSetupState({
   flow,
   targetLevelName,
+  certificateTypeName,
   variant = 'page',
   onActivateStandard,
   activatingStandard = false,
@@ -144,10 +151,90 @@ export function RoadmapSetupState({
   const step = resolveSetupStep(flow);
   const currentIndex = setupStepIndex(step);
   const resolvedTarget = targetLevelName || flow?.profile?.targetJlptLevelName || flow?.setupState?.targetJlptLevelName || null;
+  const resolvedCert = (
+    certificateTypeName
+    || flow?.setupState?.certificateTypeCode
+    || flow?.profile?.targetCertificateTypeName
+    || 'JLPT'
+  ).trim();
+  const certUpper = resolvedCert.toUpperCase();
+  const titleId = isDashboard ? 'dashboard-setup-title' : 'roadmap-setup-title';
+
+  // Chứng chỉ Kanken (Writing & Kanji) hoặc JSST (Speaking) không dùng bài placement JLPT N5–N2
+  // -> hiển thị trực tiếp thẻ bắt đầu ôn luyện đúng theo chứng chỉ đã chọn.
+  if (resolvedTarget && (certUpper === 'KANKEN' || certUpper === 'JSST')) {
+    const isKanken = certUpper === 'KANKEN';
+    return (
+      <section
+        data-section={isDashboard ? 'DashboardSetupCard' : 'RoadmapSetupState'}
+        data-certificate={certUpper}
+        aria-labelledby={titleId}
+        className={cx('relative overflow-hidden rounded-2xl border border-rp-line bg-white shadow-rp-xs', isDashboard ? 'p-5' : 'p-5 sm:p-7', className)}
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3">
+            <WebClayIcon name={isKanken ? 'writing' : 'speaking'} size="xs" className="mt-0.5 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[12px] font-bold text-rp-brand-strong">
+                {trf('Mục tiêu đang chọn · {0} {1}', { 0: resolvedCert, 1: resolvedTarget })}
+              </p>
+              <h2
+                id={titleId}
+                className={cx('mt-0.5 min-w-0 font-extrabold tracking-[-0.015em] text-rp-navy', isDashboard ? 'text-[18px] leading-6 sm:text-[20px]' : 'text-[22px] leading-7 sm:text-[26px] sm:leading-8')}
+              >
+                {isKanken
+                  ? trf('Bắt đầu ôn luyện Kanken {0} (Hán tự & Viết)', { 0: resolvedTarget })
+                  : trf('Bắt đầu luyện nói JSST {0}', { 0: resolvedTarget })}
+              </h2>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-rp-text-2">
+                {isKanken
+                  ? trf('Mục tiêu Kanken {0} đã sẵn sàng. Hãy luyện viết Kanji, làm bài luyện viết chấm AI theo tiêu chí Kanken hoặc tham gia lớp nhóm cùng Giáo viên.', { 0: resolvedTarget })
+                  : trf('Mục tiêu JSST {0} đã sẵn sàng. Hãy luyện giao tiếp hằng ngày, giao tiếp công việc (nâng cao), ghi âm chấm AI theo chuẩn JSST hoặc học cùng Giáo viên.', { 0: resolvedTarget })}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {isKanken ? (
+              <>
+                <Button as={Link} to="/kanji-writing/" variant="primary" size="md" icon={BookOpen} iconRight={ArrowRight}>
+                  {tr('Luyện viết Hán tự Kanji')}
+                </Button>
+                <Button as={Link} to="/lessons?category=writing" variant="secondary" size="md" icon={PenLine}>
+                  {tr('Bài luyện viết')}
+                </Button>
+                <Button as={Link} to="/riki/essay" variant="secondary" size="md" icon={Sparkles}>
+                  {tr('Viết bài chấm AI (Kanken)')}
+                </Button>
+                <Button as={Link} to="/cohorts?skillFocus=Writing" variant="outline" size="md" icon={UsersRound}>
+                  {tr('Lớp Luyện viết cùng Giáo viên')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button as={Link} to="/lessons?category=speaking&track=daily" variant="primary" size="md" icon={MessageCircle} iconRight={ArrowRight}>
+                  {tr('Giao tiếp hằng ngày')}
+                </Button>
+                <Button as={Link} to="/lessons?category=speaking&track=workplace" variant="secondary" size="md" icon={Briefcase}>
+                  {tr('Giao tiếp công việc (nâng cao)')}
+                </Button>
+                <Button as={Link} to="/speech" variant="secondary" size="md" icon={Mic}>
+                  {tr('Ghi âm chấm AI (JSST)')}
+                </Button>
+                <Button as={Link} to="/cohorts?skillFocus=Speaking" variant="outline" size="md" icon={UsersRound}>
+                  {tr('Lớp Luyện nói cùng Giáo viên')}
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   // Same story as the Sidebar/search guide for the roadmap in the same state (one resolver).
   const lock = resolveFeatureLock(flow, 'roadmap');
   const copy = lock ? { title: lock.title, description: lock.description } : (STEP_COPY[step] || STEP_COPY.goal);
-  const titleId = isDashboard ? 'dashboard-setup-title' : 'roadmap-setup-title';
 
   return (
     <section

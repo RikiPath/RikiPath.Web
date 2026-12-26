@@ -64,11 +64,22 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
     },
   });
 
+  const activeCertName = profile?.targetCertificateTypeName
+    || profile?.setupState?.certificateTypeCode
+    || activeCert?.name
+    || 'JLPT';
+
   const targetLevelLabel = useMemo(() => {
     if (profile?.targetJlptLevelName) return profile.targetJlptLevelName;
     const found = sortedLevels.find((l) => l.id === profile?.targetJlptLevelId);
     return found?.code || null;
   }, [profile?.targetJlptLevelName, profile?.targetJlptLevelId, sortedLevels]);
+
+  const formattedGoalDisplay = targetLevelLabel
+    ? (isJlptCert
+      ? formatLearningLevel(targetLevelLabel, tr)
+      : `${activeCertName} ${targetLevelLabel}`)
+    : null;
 
   const selectedLevelObj = sortedLevels.find((l) => l.id === activeSelectionId) || null;
   const changedFromCurrent = currentStudyLevelId && activeSelectionId && currentStudyLevelId !== activeSelectionId;
@@ -103,7 +114,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             {tr('Mục tiêu đang chọn')}
           </div>
           <p className="mt-2 text-[22px] font-semibold text-rp-brand">
-            {targetLevelLabel ? formatLearningLevel(targetLevelLabel, tr) : tr('Chưa thiết lập')}
+            {formattedGoalDisplay || tr('Chưa thiết lập')}
           </p>
           <p className="mt-1 text-[11.5px] text-rp-text-muted">
             {profile?.targetExamDate
@@ -165,9 +176,11 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
               <GraduationCap aria-hidden="true" className="h-4 w-4" />
             </span>
             <div>
-              <h4 className="text-[14.5px] font-semibold text-rp-text">{tr('Cấp độ đang học trên lộ trình')}</h4>
+              <h4 className="text-[14.5px] font-semibold text-rp-text">
+                {tr('Cấp độ đang học')} · {activeCertName}
+              </h4>
               <p className="mt-0.5 text-[12px] text-rp-text-muted">
-                {tr('Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ theo mục tiêu bạn đã chọn.')}
+                {trf('Danh sách cấp độ thuộc chứng chỉ {0} được đồng bộ trực tiếp từ hệ thống.', { 0: activeCertName })}
               </p>
             </div>
           </div>
