@@ -94,7 +94,7 @@ export default function OnboardingSurvey() {
   } = useCertificateLevelsQuery(activeCertId);
 
   const levels = isJlpt
-    ? certificateLevels.filter((level) => ['PRE_N5', 'N5', 'N4', 'N3'].includes(level.code?.trim().toUpperCase()))
+    ? certificateLevels.filter((level) => ['PRE_N5', 'N5', 'N4', 'N3', 'N2'].includes(level.code?.trim().toUpperCase()))
     : certificateLevels;
 
   const [selectedLevelIdState, setSelectedLevelIdState] = useState(null);
@@ -183,6 +183,8 @@ export default function OnboardingSurvey() {
     if (certId !== activeCertId) {
       setSelectedCertIdState(certId);
       setSelectedLevelIdState(null);
+      setExamDate('');
+      setExamScheduleConfirmed(false);
     }
     clearFeedback();
   }
@@ -278,7 +280,7 @@ export default function OnboardingSurvey() {
     return <Navigate to="/auth" replace />;
   }
 
-  const examContext = formatExamSessionHeadline(examDate);
+  const examContext = formatExamSessionHeadline(examDate, selectedCert?.name);
   const studySummaryText = formatStudySummaryText({ minutes });
 
   return (
@@ -490,7 +492,7 @@ export default function OnboardingSurvey() {
 
               {stepIndex === 3 && (
                 <Step4ExamSchedulePanel
-                  isJlpt={isJlpt}
+                  certificateTypeName={selectedCert?.name || ''}
                   examDate={examDate}
                   today={today}
                   busy={Boolean(savingMode)}

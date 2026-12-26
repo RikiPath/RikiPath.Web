@@ -16,7 +16,8 @@ import {
   Target,
   Zap,
 } from 'lucide-react';
-import JlptExamDatePicker from '@/features/auth/components/JlptExamDatePicker.jsx';
+import CertificateExamDatePicker from '@/features/auth/components/CertificateExamDatePicker.jsx';
+import { getCertificateScheduleBadge } from '@/features/auth/components/certificateExamSchedules.js';
 import {
   Badge,
   Banner,
@@ -207,6 +208,13 @@ export function Step1CertificatePanel({
                 <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-rp-text-muted">
                   {cert.description || trf('Luyện thi & đánh giá chứng chỉ {0}', { 0: cert.name })}
                 </p>
+                {getCertificateScheduleBadge(cert.name) && (
+                  <div className="mt-2">
+                    <Badge tone={isSelected ? 'brand' : 'neutral'} size="sm" icon={false}>
+                      {tr(getCertificateScheduleBadge(cert.name))}
+                    </Badge>
+                  </div>
+                )}
               </div>
             </button>
           );
@@ -353,8 +361,8 @@ export function Step2LevelPanel({
                 <span
                   aria-hidden="true"
                   className={cx(
-                    'flex h-11 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold transition-colors duration-200',
-                    isPreN5 ? 'min-w-12 px-1.5' : 'w-11',
+                    'flex h-11 shrink-0 items-center justify-center rounded-xl text-[13px] font-bold transition-colors duration-200',
+                    isPreN5 || codeLabel.length > 3 ? 'min-w-12 px-2' : 'w-11',
                     isSelected
                       ? 'bg-rp-brand-pressed text-white shadow-xs'
                       : 'bg-rp-brand-soft text-rp-brand-strong',
@@ -497,7 +505,7 @@ export function Step3StudyPlanPanel({
 }
 
 export function Step4ExamSchedulePanel({
-  isJlpt,
+  certificateTypeName,
   examDate,
   today,
   busy,
@@ -508,41 +516,13 @@ export function Step4ExamSchedulePanel({
 
   return (
     <div className="space-y-4">
-      {isJlpt ? (
-        <JlptExamDatePicker
-          value={examDate}
-          today={today}
-          disabled={busy}
-          onChange={onChangeExamDate}
-        />
-      ) : (
-        <div className="space-y-3 rounded-2xl border border-rp-line bg-rp-bg-2 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="target-exam-date" className="text-[13px] font-semibold text-rp-text">
-              {tr('Ngày dự định thi (không bắt buộc)')}
-            </label>
-            {examDate && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onChangeExamDate('')}
-                className="rp-underline text-xs font-semibold text-rp-brand-strong"
-              >
-                {tr('Xóa ngày thi')}
-              </button>
-            )}
-          </div>
-          <Input
-            id="target-exam-date"
-            type="date"
-            min={today}
-            disabled={busy}
-            value={examDate}
-            onChange={(event) => onChangeExamDate(event.target.value)}
-            className="max-w-xs"
-          />
-        </div>
-      )}
+      <CertificateExamDatePicker
+        certificateTypeName={certificateTypeName}
+        value={examDate}
+        today={today}
+        disabled={busy}
+        onChange={onChangeExamDate}
+      />
 
       {validationMessage && (
         <p role="alert" className="rp-onboarding-reveal rounded-xl border border-rp-danger-line bg-rp-danger-bg px-3.5 py-2 text-[12px] font-medium text-rp-danger">
@@ -573,7 +553,7 @@ export function Step5ReviewPanel({
     : '—';
   const studySummary = formatStudySummaryText({ minutes });
   const paceLabel = resolvePaceLabelForMinutes(minutes);
-  const examHeadline = formatExamSessionHeadline(examDate);
+  const examHeadline = formatExamSessionHeadline(examDate, selectedCert?.name);
 
   const summaryTiles = [
     {
@@ -608,10 +588,12 @@ export function Step5ReviewPanel({
       value: examHeadline
         ? (examHeadline.monthKey
           ? trf('{0}, {1}', { 0: tr(examHeadline.monthKey), 1: examHeadline.year })
-          : examHeadline.dateText)
+          : examHeadline.sessionLabel
+            ? tr(examHeadline.sessionLabel)
+            : examHeadline.dateText)
         : tr('Chưa đặt lịch thi'),
       sub: examHeadline
-        ? trf('Dự kiến {0}', { 0: examHeadline.dateText })
+        ? tr(examHeadline.subLabel || trf('Dự kiến {0}', { 0: examHeadline.dateText }))
         : tr('Có thể bổ sung sau trong Cài đặt'),
     },
   ];

@@ -5,8 +5,16 @@ import { Input, cx } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 
 const MONTHS = [
-  { value: '07', label: 'Tháng 7', tag: 'Kỳ mùa hè' },
-  { value: '12', label: 'Tháng 12', tag: 'Kỳ cuối năm' },
+  {
+    value: '07',
+    label: 'Tháng 7',
+    tag: 'Kỳ mùa hè · Mở đăng ký khoảng tháng 3 – 4',
+  },
+  {
+    value: '12',
+    label: 'Tháng 12',
+    tag: 'Kỳ cuối năm · Mở đăng ký khoảng tháng 8 – 9',
+  },
 ];
 
 function diffDays(fromIso, toIso) {
@@ -96,7 +104,7 @@ export default function JlptExamDatePicker({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p id="target-exam-date-label" className="text-[13px] font-semibold text-rp-text">
-            {tr('Chọn năm & kỳ thi JLPT')}
+            {tr('Chọn năm & kỳ thi JLPT — Cố định 2 lần/năm (Chủ nhật đầu tiên tháng 7 & tháng 12)')}
             <span className="ml-1.5 font-normal text-rp-text-muted">
               {requiredForAssessment ? tr('(cần để làm bài đánh giá)') : tr('(không bắt buộc)')}
             </span>
