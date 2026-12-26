@@ -26,6 +26,7 @@ export default function Dashboard() {
       data={{
         displayName: name && name !== 'bạn' ? name : undefined,
         targetLevel: home.profile?.targetJlptLevelName,
+        targetCertificateTypeName: home.profile?.targetCertificateTypeName || setupState?.certificateTypeCode || null,
         setupState,
         hasValidRoadmap,
         completedExercises: hasValidRoadmap ? (setupState?.roadmapCompletedLessons ?? home.completion?.completedLessons) : null,

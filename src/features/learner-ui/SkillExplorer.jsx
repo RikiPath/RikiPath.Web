@@ -97,9 +97,27 @@ const SKILL_ITEMS = [
  * Skill Explorer ("Khám phá & luyện tập"): 8 skills, each with its own clay icon, entitlement-aware links.
  * `compact` is the dashboard variant that shares a row with Group Learning (2 columns, smaller icons, tighter tiles).
  */
-export default function SkillExplorer({ className, listClassName = 'rp-cq-practice', compact = false }) {
+export default function SkillExplorer({ className, listClassName = 'rp-cq-practice', compact = false, certificateTypeName = 'JLPT' }) {
   const { tr } = useLocale();
   const unlock = useStudyUnlock();
+  const certUpper = String(certificateTypeName || 'JLPT').trim().toUpperCase();
+  const subtitle = certUpper === 'KANKEN'
+    ? tr('Ưu tiên Hán tự Kanji, Luyện viết AI & kỹ năng bổ trợ cho mục tiêu Kanken')
+    : certUpper === 'JSST'
+      ? tr('Ưu tiên Luyện nói AI, Nghe hiểu & giao tiếp thực tế cho mục tiêu JSST')
+      : tr('8 kỹ năng trọng tâm theo cấu trúc JLPT & thực hành AI');
+
+  const orderedItems = (() => {
+    if (certUpper === 'KANKEN') {
+      const priority = ['kanji', 'writing', 'vocabulary', 'grammar', 'reading', 'kana', 'listening', 'speaking'];
+      return [...SKILL_ITEMS].sort((a, b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    }
+    if (certUpper === 'JSST') {
+      const priority = ['speaking', 'listening', 'vocabulary', 'grammar', 'writing', 'reading', 'kanji', 'kana'];
+      return [...SKILL_ITEMS].sort((a, b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    }
+    return SKILL_ITEMS;
+  })();
 
   return (
     <Card className={cx('w-full border-rp-line bg-white p-4 shadow-rp-sm sm:p-5', compact && 'rp-cq flex flex-col', className)} data-section="SkillExplorer">
@@ -111,7 +129,7 @@ export default function SkillExplorer({ className, listClassName = 'rp-cq-practi
               {tr('Khám phá & luyện tập')}
             </h2>
             <p className="text-xs text-rp-text-2">
-              {tr('8 kỹ năng trọng tâm theo cấu trúc JLPT & thực hành AI')}
+              {subtitle}
             </p>
           </div>
         </div>
@@ -122,7 +140,7 @@ export default function SkillExplorer({ className, listClassName = 'rp-cq-practi
       </div>
 
       <ul className={cx('grid grid-cols-1', compact ? 'rp-discovery-grid mt-3 flex-1' : 'mt-4 gap-3 sm:grid-cols-2 lg:grid-cols-4', listClassName)}>
-        {SKILL_ITEMS.map((item) => {
+        {orderedItems.map((item) => {
           const isLocked = Boolean(item.gated && unlock?.access?.lockStateFor?.(item.to) === 'locked');
           const tileContent = (
             <div className={cx('flex w-full items-center', compact ? 'gap-3' : 'gap-3.5')}>

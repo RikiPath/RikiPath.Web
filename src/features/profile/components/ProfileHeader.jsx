@@ -103,7 +103,11 @@ export default function ProfileHeader({
               {role === 'Learner' && profile?.targetJlptLevelName && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#F2D5DF] bg-[#FFF0F4] px-2 py-0.5 font-medium text-rp-brand-strong">
                   <Target aria-hidden="true" className="h-3 w-3" />
-                  {tr('Mục tiêu')}: {profile.targetJlptLevelName}
+                  {tr('Mục tiêu')}:{' '}
+                  {(() => {
+                    const cert = profile?.targetCertificateTypeName || profile?.setupState?.certificateTypeCode || '';
+                    return cert ? `${cert} ${profile.targetJlptLevelName}` : profile.targetJlptLevelName;
+                  })()}
                 </span>
               )}
               {role === 'Learner' && typeof profile?.currentStreak === 'number' && profile.currentStreak > 0 && (
