@@ -115,7 +115,7 @@ function validatePolicyDraft(draft) {
 
   // Same ranges as the Backend validator (MentorGroupPolicyService.Validate).
   const homeworkDaysInvalid = !isStrictIntInRange(draft.homeworkDeadlineDays, 1, 90);
-  const placementLimitInvalid = !isStrictIntInRange(draft.placementAttemptLimit, 1, 20);
+  const placementLimitInvalid = !isStrictIntInRange(draft.placementAttemptLimit, 1, 99);
   const remediationPctInvalid = !isPercentInRange(draft.remediationCompletionThresholdPercent);
   const attendancePctInvalid = !isPercentInRange(draft.remediationAttendanceThresholdPercent);
   const kpiDaysInvalid = !isStrictIntInRange(draft.kpiReportingPeriodDays, 1, 365);
@@ -244,7 +244,7 @@ function SectionFields({
     return (
       <div className={gridCls}>
         {intField('homeworkDeadlineDays', 'Hạn nộp bài tập mặc định', { min: 1, max: 90, unit: 'ngày', invalid: validation.homeworkDaysInvalid, error: 'Từ 1 đến 90 ngày.' })}
-        {intField('placementAttemptLimit', 'Giới hạn lượt đánh giá năng lực', { min: 1, max: 20, unit: 'lượt', invalid: validation.placementLimitInvalid, error: 'Từ 1 đến 20 lượt.' })}
+        {intField('placementAttemptLimit', 'Giới hạn lượt đánh giá năng lực', { min: 1, max: 99, unit: 'lượt', invalid: validation.placementLimitInvalid, error: 'Từ 1 đến 99 lượt.' })}
       </div>
     );
   }

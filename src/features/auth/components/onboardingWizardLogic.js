@@ -1,4 +1,5 @@
 import { isJlptExamDate } from '@/features/learning-path/utils/learningGoal.js';
+import { formatCertificateExamHeadline } from '@/features/auth/components/certificateExamSchedules.js';
 
 export const ONBOARDING_STEPS = [
   {
@@ -76,6 +77,7 @@ export const LEVEL_FALLBACKS = {
   N5: { title: 'Nhập môn & sơ cấp', desc: 'Từ vựng, chữ Hán và mẫu câu tiếng Nhật nền tảng.' },
   N4: { title: 'Sơ cấp nâng cao', desc: 'Củng cố kiến thức cơ bản và tình huống giao tiếp quen thuộc.' },
   N3: { title: 'Trung cấp', desc: 'Mở rộng từ vựng học thuật, luyện đọc hiểu và nghe hiểu.' },
+  N2: { title: 'Trung cao cấp', desc: 'Đọc hiểu báo chí, văn bản công sở và giao tiếp chuyên sâu.' },
 };
 
 export function validateStep1Certificate({ activeCertId, loadingTypes, typesError }) {
@@ -191,23 +193,6 @@ export function resolvePaceLabelForMinutes(minutes) {
   return preset ? preset.pace : 'Tùy chỉnh';
 }
 
-export function formatExamSessionHeadline(examDate) {
-  if (!examDate || !/^\d{4}-\d{2}-\d{2}$/.test(examDate)) {
-    return null;
-  }
-  const [year, month, day] = examDate.split('-');
-  if (isJlptExamDate(examDate) && (month === '07' || month === '12')) {
-    return {
-      monthKey: month === '07' ? 'Tháng 7' : 'Tháng 12',
-      year,
-      dateText: `${day}/${month}/${year}`,
-      isJlptSession: true,
-    };
-  }
-  return {
-    monthKey: null,
-    year,
-    dateText: `${day}/${month}/${year}`,
-    isJlptSession: false,
-  };
+export function formatExamSessionHeadline(examDate, certName = 'JLPT') {
+  return formatCertificateExamHeadline(examDate, certName);
 }

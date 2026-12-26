@@ -30,13 +30,20 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
     return jlpt?.id ?? certificateTypes[0]?.id ?? null;
   }, [profile?.targetCertificateTypeId, certificateTypes]);
 
+  const activeCert = useMemo(
+    () => certificateTypes.find((c) => c.id === targetCertId) || null,
+    [certificateTypes, targetCertId],
+  );
+  const isJlptCert = (activeCert?.name || 'JLPT').trim().toUpperCase() === 'JLPT';
+
   const { data: levels = [], isPending: loadingLevels } = useCertificateLevelsQuery(targetCertId);
 
   const sortedLevels = useMemo(() => {
-    return [...levels]
-      .filter((lvl) => ['PRE_N5', 'N5', 'N4', 'N3'].includes(lvl.code?.trim().toUpperCase()))
-      .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
-  }, [levels]);
+    const base = isJlptCert
+      ? levels.filter((lvl) => ['PRE_N5', 'N5', 'N4', 'N3', 'N2'].includes(lvl.code?.trim().toUpperCase()))
+      : levels;
+    return [...base].sort((a, b) => (a.sortOrder ?? a.displayOrder ?? 99) - (b.sortOrder ?? b.displayOrder ?? 99));
+  }, [levels, isJlptCert]);
 
   const [selectedLevelId, setSelectedLevelId] = useState(null);
   const currentStudyLevelId = profile?.currentStudyLevelId ?? null;
@@ -160,7 +167,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             <div>
               <h4 className="text-[14.5px] font-semibold text-rp-text">{tr('Cấp độ đang học trên lộ trình')}</h4>
               <p className="mt-0.5 text-[12px] text-rp-text-muted">
-                {tr('Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ (hỗ trợ Nhập môn tiếng Nhật và JLPT N5 đến N3).')}
+                {tr('Danh sách cấp độ được đồng bộ trực tiếp từ hệ thống chứng chỉ theo mục tiêu bạn đã chọn.')}
               </p>
             </div>
           </div>
