@@ -80,7 +80,6 @@ function placementSituation(flow) {
   if (GRADING_STATUSES.has(code)) return 'grading';
   if (flow?.hasPendingPlacementSubmission) return 'expired';
   if (flow?.isPlacementInProgress || flow?.hasActivePlacementAttempt) return 'in-progress';
-  if (flow?.placementCanStart === false && flow?.placementCannotStartReason === 'PLACEMENT_ATTEMPT_LIMIT_REACHED') return 'quota';
   if (flow?.placementCompatibilityStatus === 'INSUFFICIENT_FOR_TARGET') return 'insufficient';
   return 'not-started';
 }
@@ -155,15 +154,6 @@ export function resolveFeatureLock(flow, feature) {
         description: 'Bạn có bài đánh giá đang làm dở. Hoàn thành bài để RikiPath hiểu rõ trình độ hiện tại.',
         tooltip: ROADMAP_SETUP_IN_PROGRESS_REASON,
         primary: toPlacement('Tiếp tục đánh giá'),
-      };
-    case 'quota':
-      // Attempts are counted per goal level (current policy): changing the goal is the supported way forward.
-      return {
-        ...base, state: 'quota', steps,
-        title: 'Bạn đã dùng hết lượt đánh giá',
-        description: 'Bạn chưa thể làm thêm bài đánh giá cho mục tiêu này. Hãy xem lại kết quả hoặc đổi mục tiêu JLPT để tiếp tục.',
-        tooltip: ROADMAP_SETUP_PLACEMENT_REASON,
-        primary: { label: 'Xem kết quả đánh giá', to: '/app/placement-test/' },
       };
     case 'insufficient':
       return {

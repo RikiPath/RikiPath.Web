@@ -10,12 +10,22 @@ export function getSkillExercises(languageSkillId, certificateLevelId) {
   return api.get('/PracticeExercise/skill', { params: { languageSkillId, certificateLevelId } }).then(result);
 }
 
+export function getSelfPracticeCatalog(params = {}) {
+  const query = {};
+  if (params?.certificateLevelId) query.certificateLevelId = params.certificateLevelId;
+  return api.get('/PracticeExercise/self-practice', Object.keys(query).length ? { params: query } : undefined).then(result);
+}
+
 export function startLessonExercise(practiceExerciseId) {
   return api.post(`/PracticeExercise/${practiceExerciseId}/start`).then(result);
 }
 
 export function submitLessonExercise(attemptId, answers) {
   return api.post(`/PracticeExercise/attempt/${attemptId}/submit`, { answers }).then(result);
+}
+
+export function getPracticeAttemptResult(attemptId) {
+  return api.get(`/PracticeExercise/attempt/${attemptId}`).then(result);
 }
 
 export function getQuizExercises(lessonId) {

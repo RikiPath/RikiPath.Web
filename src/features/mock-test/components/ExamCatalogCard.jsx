@@ -25,6 +25,7 @@ export default function ExamCatalogCard({
   onViewInfo,
   onPrimaryAction,
   onViewResult,
+  onSelectHistoryAttempt,
   onRequestRestart,
 }) {
   const { tr, trf } = useLocale();
@@ -146,6 +147,43 @@ export default function ExamCatalogCard({
             </span>
           </div>
         )}
+
+        {(item.attemptCount > 0 || (item.attemptHistory && item.attemptHistory.length > 0)) && (
+          <div className="mt-2 space-y-1 rounded-lg border border-rp-line/70 bg-rp-bg-2/60 px-2.5 py-2 text-[11.5px]">
+            <div className="flex items-center justify-between gap-2 text-rp-text-muted">
+              <span className="font-semibold text-rp-text">
+                {trf('Đã làm {0} lần', { 0: item.attemptCount || item.attemptHistory.length })}
+              </span>
+              {typeof item.bestScorePercent === 'number' && (
+                <span className="font-semibold tabular-nums text-rp-brand-strong">
+                  {trf('Cao nhất: {0}%', { 0: Math.round(item.bestScorePercent) })}
+                </span>
+              )}
+            </div>
+            {Array.isArray(item.attemptHistory) && item.attemptHistory.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {item.attemptHistory.slice(-4).map((att) => (
+                  <button
+                    key={att.attemptId}
+                    type="button"
+                    disabled={!att.isCompleted || !onSelectHistoryAttempt}
+                    onClick={() => att.isCompleted && onSelectHistoryAttempt?.(att.attemptId)}
+                    className={cx(
+                      'inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors',
+                      att.isCompleted
+                        ? 'border-rp-line bg-white text-rp-text hover:border-rp-brand hover:text-rp-brand-strong'
+                        : 'border-amber-200 bg-amber-50 text-amber-800 cursor-default',
+                    )}
+                  >
+                    {att.isCompleted
+                      ? trf('Lần {0}: {1}%', { 0: att.attemptNumber, 1: Math.round(Number(att.scorePercent) || 0) })
+                      : trf('Lần {0}: Đang làm', { 0: att.attemptNumber })}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Row 5: Uniform Single-Row Footer */}
@@ -184,16 +222,18 @@ export default function ExamCatalogCard({
           </>
         ) : isInProgress ? (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={Info}
-              onClick={() => onViewInfo?.(item)}
-              className="flex-1 whitespace-nowrap"
-            >
-              {tr('Xem thông tin')}
-            </Button>
+            {onViewInfo && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon={Info}
+                onClick={() => onViewInfo(item)}
+                className="flex-1 whitespace-nowrap"
+              >
+                {tr('Xem thông tin')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="primary"
@@ -239,16 +279,18 @@ export default function ExamCatalogCard({
           </>
         ) : (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={Info}
-              onClick={() => onViewInfo?.(item)}
-              className="flex-1 whitespace-nowrap"
-            >
-              {tr('Xem thông tin')}
-            </Button>
+            {onViewInfo && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon={Info}
+                onClick={() => onViewInfo(item)}
+                className="flex-1 whitespace-nowrap"
+              >
+                {tr('Xem thông tin')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="primary"

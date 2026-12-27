@@ -20,6 +20,7 @@ import PlacementResultView, { ResultCardHeader } from '@/features/placement/comp
 import PlacementComparisonView from '@/features/placement/components/PlacementComparisonView.jsx';
 import { compareAttempts, formatDateTime24, levelResults } from '@/features/placement/placementResultModel.js';
 import { getLatestLearningPath } from '@/features/learning-path/api/learningPathApi.js';
+import { useLearnerProfile } from '@/features/dashboard/hooks/useLearnerHome.js';
 import { aiLearningPathQueryKey, invalidateLearnerSetupQueries, placementStatusQueryKey } from '@/features/learning-path/useLearningPathAccess.js';
 import { IllustratedPageHeader } from '@/features/learner-ui';
 import { formatSkillLabel } from '@/features/cohorts/utils/skillLabels.js';
@@ -55,6 +56,8 @@ export default function ExamN3() {
     retry: (count, err) => err?.status !== 401 && count < 1,
   });
   const status = statusQuery.data || null;
+  const profileQuery = useLearnerProfile({ enabled: signedIn });
+  const profile = profileQuery.data || null;
   const activeQuery = useQuery({
     queryKey: activeKey(userId),
     queryFn: getActivePlacementAttempt,
@@ -81,6 +84,18 @@ export default function ExamN3() {
   const hasGoal = Boolean(status?.isGoalConfirmed && status?.targetJlptLevelId);
   const target = status?.targetJlptLevelName || null;
   const plannedSkills = status?.plannedSkillCodes || [];
+  const certName = profile?.targetCertificateTypeName
+    || profile?.setupState?.certificateTypeCode
+    || 'JLPT';
+  const certUpper = certName.trim().toUpperCase();
+  const isJlptGoal = certUpper === 'JLPT';
+  const isKankenGoal = certUpper === 'KANKEN';
+  const isJsstGoal = certUpper === 'JSST';
+  const hasProfileGoal = Boolean(profile?.targetJlptLevelId || profile?.targetJlptLevelName);
+  const displayTarget = isJlptGoal
+    ? (target ? formatJlptLevel(target) : (profile?.targetJlptLevelName ? formatJlptLevel(profile.targetJlptLevelName) : null))
+    : (profile?.targetJlptLevelName ? `${certName} ${profile.targetJlptLevelName}` : certName);
+  const isNonJlptGoal = !isJlptGoal && hasProfileGoal;
   const completed = useMemo(() => {
     const list = Array.isArray(status?.completedAttempts) ? status.completedAttempts : [];
     if (list.length > 0) return list;
@@ -91,7 +106,7 @@ export default function ExamN3() {
     return latestId ? [{ attemptId: latestId, attemptNumber: null, otherScope: true }] : [];
   }, [status]);
   const inScopeCompleted = completed.filter((c) => !c.otherScope);
-  const canTake = Boolean(status && (status.hasActiveAttempt || pendingSubmissionId || (allowance?.remaining ?? 0) > 0));
+  const canTake = Boolean(status);
 
   const mainTabs = [
     canTake && { value: 'take', label: tr('Làm bài đánh giá') },
@@ -193,7 +208,7 @@ export default function ExamN3() {
     setParams({ tab: 'results', view: null });
   }, { loading: 'Đang nộp lượt đã hết giờ…', success: 'Đã hoàn tất lượt đánh giá!', errorTitle: 'Chưa nộp được lượt đánh giá', key: 'placement-submit-expired' });
 
-  if (signedIn && status && !hasGoal && completed.length === 0 && !status.hasActiveAttempt && !pendingSubmissionId) {
+  if (signedIn && status && !hasGoal && !hasProfileGoal && completed.length === 0 && !status.hasActiveAttempt && !pendingSubmissionId) {
     return <Navigate to="/app/?setupGate=placement" replace />;
   }
 
@@ -227,19 +242,16 @@ export default function ExamN3() {
         <IllustratedPageHeader
           icon="placement"
           tone="navy"
-          eyebrow="JLPT N5 – N2"
-          title={tr('Đánh giá năng lực JLPT')}
-          description={target ? trf('Mục tiêu học tập: {0}', { 0: formatJlptLevel(target) }) : null}
+          eyebrow={isJlptGoal ? 'JLPT N5 – N2' : certName}
+          title={isJlptGoal ? tr('Đánh giá năng lực JLPT') : trf('Đánh giá năng lực {0}', { 0: certName })}
+          description={displayTarget ? trf('Mục tiêu học tập: {0}', { 0: displayTarget }) : null}
           actions={(
             <>
               {mainTabs.length > 1 && (
-                <SegmentedControl value={tab} onChange={(v) => setParams({ tab: v })} options={mainTabs} label={tr('Đánh giá năng lực JLPT')} />
+                <SegmentedControl value={tab} onChange={(v) => setParams({ tab: v })} options={mainTabs} label={tr('Đánh giá năng lực')} />
               )}
-              {allowance && completed.length > 0 && (
-                <span className="text-[13px] tabular-nums text-rp-text-2">{trf('Đã dùng {0}/{1} lượt', { 0: allowance.started, 1: allowance.limit })}</span>
-              )}
-              {hasGoal && (
-                <Button as={Link} to="/onboarding" variant="secondary" size="sm" icon={Repeat2}>{tr('Đổi mục tiêu')}</Button>
+              {signedIn && (
+                <Button as={Link} to="/onboarding" variant="secondary" size="sm" icon={Repeat2}>{tr('Đổi chứng chỉ / mục tiêu')}</Button>
               )}
               {roadmapCta}
             </>
@@ -289,10 +301,32 @@ export default function ExamN3() {
                 {pendingSubmissionId && <Banner tone="warning" title={tr('Bài đánh giá đã hết giờ')}>{tr('Hãy nộp bài để xem kết quả.')}</Banner>}
                 <dl className="m-0 grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
                   {[
-                    { key: 'target', icon: GraduationCap, tone: 'mentor', label: tr('Mục tiêu JLPT'), value: target ? formatJlptLevel(target) : '—' },
-                    { key: 'scope', icon: ChartColumn, tone: 'reading', label: tr('Phạm vi đánh giá'), value: (status.plannedAssessmentLevelCodes || []).map(formatJlptLevel).join(' · ') || '—' },
-                    { key: 'skills', icon: Star, tone: 'vocabulary', label: tr('Kỹ năng được đánh giá'), value: plannedSkills.map((c) => formatSkillLabel(c, tr)).join(' · ') || '—' },
-                    { key: 'remaining', icon: Clock3, tone: 'kanji', label: tr('Lượt còn lại'), value: allowance ? trf('{0}/{1} lượt', { 0: allowance.remaining, 1: allowance.limit }) : '—' },
+                    {
+                      key: 'target',
+                      icon: GraduationCap,
+                      tone: 'mentor',
+                      label: isJlptGoal ? tr('Mục tiêu JLPT') : trf('Mục tiêu {0}', { 0: certName }),
+                      value: displayTarget || '—',
+                    },
+                    {
+                      key: 'scope',
+                      icon: ChartColumn,
+                      tone: 'reading',
+                      label: tr('Phạm vi đánh giá'),
+                      value: isNonJlptGoal
+                        ? (isKankenGoal ? tr('Hán tự & Luyện viết theo Kanken') : isJsstGoal ? tr('Giao tiếp & Luyện nói theo JSST') : displayTarget || '—')
+                        : ((status.plannedAssessmentLevelCodes || []).map(formatJlptLevel).join(' · ') || '—'),
+                    },
+                    {
+                      key: 'skills',
+                      icon: Star,
+                      tone: 'vocabulary',
+                      label: tr('Kỹ năng được đánh giá'),
+                      value: isNonJlptGoal
+                        ? (isKankenGoal ? tr('Hán tự (Kanji) · Đọc hiểu · Luyện viết') : isJsstGoal ? tr('Phát âm · Phản xạ hội thoại · Kính ngữ') : '—')
+                        : (plannedSkills.map((c) => formatSkillLabel(c, tr)).join(' · ') || '—'),
+                    },
+                    { key: 'attempts', icon: Clock3, tone: 'kanji', label: tr('Số lượt đánh giá'), value: tr('Không giới hạn') },
                   ].map((item) => (
                     <div key={item.key} className="flex min-w-0 items-center gap-3 rounded-rp-card border border-rp-line bg-rp-surface p-4 shadow-rp-card">
                       <FeatureIcon feature={item.tone} icon={item.icon} size="lg" interactive={false} className="rounded-full" />
@@ -306,21 +340,51 @@ export default function ExamN3() {
                 <section className="rp-placement-sakura-banner flex min-h-[320px] flex-col justify-center rounded-rp-card border border-rp-line px-6 py-10 shadow-rp-card sm:px-10 sm:py-12" aria-labelledby="placement-start-title">
                   <div className="max-w-[520px] sm:max-w-[52%] lg:max-w-[46%]">
                     <h2 id="placement-start-title" className="m-0 text-[24px] font-bold leading-tight text-rp-text sm:text-[28px]">
-                      {tr('Sẵn sàng khám phá năng lực?')}
+                      {isNonJlptGoal
+                        ? trf('Mục tiêu hiện tại: {0}', { 0: displayTarget })
+                        : tr('Sẵn sàng khám phá năng lực?')}
                     </h2>
                     <p className="m-0 mt-3 text-[14.5px] leading-relaxed text-rp-text-2">
-                      {tr('Bắt đầu bài đánh giá để nhận phân tích chi tiết và lộ trình học phù hợp.')}
+                      {isNonJlptGoal
+                        ? (isKankenGoal
+                          ? tr('Chứng chỉ Kanken đánh giá chuyên sâu Hán tự & Luyện viết bằng AI, không dùng bài trắc nghiệm đầu vào JLPT. Bạn có thể vào luyện ngay hoặc đổi sang chứng chỉ khác (JLPT, JSST).')
+                          : isJsstGoal
+                            ? tr('Chứng chỉ JSST đánh giá chuyên sâu kỹ năng Nói & Giao tiếp bằng AI, không dùng bài trắc nghiệm đầu vào JLPT. Bạn có thể vào luyện nói ngay hoặc đổi sang chứng chỉ khác (JLPT, Kanken).')
+                            : tr('Chứng chỉ hiện tại không dùng bài trắc nghiệm đầu vào JLPT. Bạn có thể đổi sang chứng chỉ khác bất cứ lúc nào.'))
+                        : tr('Bắt đầu bài đánh giá để nhận phân tích chi tiết và lộ trình học phù hợp.')}
                     </p>
                     <div className="mt-6 flex flex-wrap items-center gap-2">
                       {pendingSubmissionId ? (
                         <Button variant="primary" size="lg" disabled={pending} onClick={submitExpired}>{tr('Nộp bài đánh giá')}</Button>
+                      ) : isNonJlptGoal ? (
+                        <>
+                          {isKankenGoal && (
+                            <Button as={Link} to="/riki/writing" variant="primary" size="lg" iconRight={ArrowRight}>
+                              {tr('Luyện viết & Hán tự Kanken')}
+                            </Button>
+                          )}
+                          {isJsstGoal && (
+                            <Button as={Link} to="/riki/speaking" variant="primary" size="lg" iconRight={ArrowRight}>
+                              {tr('Luyện nói JSST với AI')}
+                            </Button>
+                          )}
+                          <Button as={Link} to="/onboarding" variant="secondary" size="lg" icon={Repeat2}>
+                            {tr('Đổi chứng chỉ khác')}
+                          </Button>
+                        </>
+                      ) : !hasGoal ? (
+                        <Button as={Link} to="/onboarding" variant="primary" size="lg" icon={Repeat2} iconRight={ArrowRight}>
+                          {tr('Chọn chứng chỉ & mục tiêu')}
+                        </Button>
                       ) : (
                         <Button variant="primary" size="lg" icon={PlayCircle} iconRight={ArrowRight} disabled={pending || !hasGoal || status.canStartNewAttempt === false} onClick={start}>
                           {inScopeCompleted.length > 0 ? trf('Bắt đầu lượt {0}', { 0: (allowance?.started ?? inScopeCompleted.length) + 1 }) : tr('Bắt đầu đánh giá')}
                         </Button>
                       )}
                     </div>
-                    <p className="m-0 mt-3 text-[12.5px] text-rp-text-muted">{tr('Số câu và thời gian làm bài hiển thị khi bạn bắt đầu.')}</p>
+                    {!isNonJlptGoal && (
+                      <p className="m-0 mt-3 text-[12.5px] text-rp-text-muted">{tr('Số câu và thời gian làm bài hiển thị khi bạn bắt đầu.')}</p>
+                    )}
                   </div>
                 </section>
               </div>
