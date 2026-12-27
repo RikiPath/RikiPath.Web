@@ -19,6 +19,7 @@ import {
   getPracticeSets,
   startMockTest,
 } from '@/features/mock-test/api/mockTestApi.js';
+import { getSelfPracticeCatalog } from '@/features/practice/api/practiceExerciseApi.js';
 import { exportExamFile, triggerBlobDownload } from '@/features/content-author/api/contentAuthoringV2Api.js';
 import { api } from '@/api/client.js';
 import { useAuth } from '@/app/auth/authContext.js';
@@ -102,6 +103,15 @@ export default function PracticeSetsPage() {
       }),
   });
 
+  const selfPracticeQuery = useQuery({
+    queryKey: ['learner-self-practice-exercises', user?.userId, activeLevelObj?.id],
+    queryFn: () =>
+      getSelfPracticeCatalog({
+        certificateLevelId: activeLevelObj?.id || undefined,
+      }),
+    retry: false,
+  });
+
   const startMutation = useMutation({
     mutationFn: ({ testId, forceNew }) => startMockTest(testId, { forceNew }),
     onSuccess: (attempt) => {
@@ -113,7 +123,52 @@ export default function PracticeSetsPage() {
     onError: (err) => notify.apiError(err, tr('Không thể bắt đầu bộ đề luyện tập'), { key: 'ps-start-err' }),
   });
 
-  const allItems = useMemo(() => practiceQuery.data || [], [practiceQuery.data]);
+  const allItems = useMemo(() => {
+    const mockItems = (practiceQuery.data || []).map((item) => ({
+      ...item,
+      sourceKind: 'mock-test',
+      cardKey: `mt-${item.mockTestId}`,
+    }));
+    const selfItems = (selfPracticeQuery.data || [])
+      .map((ex) => {
+        const latest = ex.latestAttempt;
+        const userStatus = latest && !latest.isCompleted
+          ? 'IN_PROGRESS'
+          : latest && latest.isCompleted
+            ? 'COMPLETED'
+            : 'NOT_STARTED';
+        return {
+          sourceKind: 'practice-exercise',
+          cardKey: `pe-${ex.id}`,
+          practiceExerciseId: ex.id,
+          mockTestId: `pe-${ex.id}`,
+          title: ex.title,
+          description: ex.description || '',
+          jlptLevelId: ex.certificateLevelId ?? null,
+          jlptLevelName: ex.certificateLevelName || '',
+          languageSkillId: ex.languageSkillId,
+          includedSkills: ex.languageSkillName ? [ex.languageSkillName] : [],
+          examKind: 'PracticeExercise',
+          questionCount: ex.questionCount ?? 0,
+          timeLimitMinutes: 0,
+          createdDate: ex.createdDate || null,
+          publishedAt: ex.createdDate || null,
+          userStatus,
+          canStart: true,
+          canRestart: false,
+          activeAttemptId: latest && !latest.isCompleted ? latest.attemptId : null,
+          latestCompletedAttemptId: latest && latest.isCompleted ? latest.attemptId : null,
+          bestScorePercent: ex.bestScorePercent,
+          latestScorePercent: latest?.scorePercent ?? null,
+          latestPercentage: latest?.scorePercent ?? ex.bestScorePercent ?? null,
+          attemptCount: ex.attemptCount ?? (ex.attemptHistory?.length || (latest ? 1 : 0)),
+          attemptHistory: ex.attemptHistory || [],
+          passed: ex.passed,
+        };
+      })
+      .filter((item) => statusFilter === 'ALL' || item.userStatus === statusFilter);
+    return [...selfItems, ...mockItems];
+  }, [practiceQuery.data, selfPracticeQuery.data, statusFilter]);
   const hasServerFilter = levelParam !== 'ALL' || statusFilter !== 'ALL';
 
   const unfilteredCatalogQuery = useQuery({
@@ -156,7 +211,7 @@ export default function PracticeSetsPage() {
   }, [allItems, skillFilter, keyword]);
 
   const inProgressItems = useMemo(
-    () => allItems.filter((item) => item.userStatus === 'IN_PROGRESS' && item.activeAttemptId),
+    () => allItems.filter((item) => item.sourceKind !== 'practice-exercise' && item.userStatus === 'IN_PROGRESS' && item.activeAttemptId),
     [allItems],
   );
 
@@ -193,8 +248,42 @@ export default function PracticeSetsPage() {
     }
   }
 
+  function openSelfPracticeExercise(item) {
+    saveListViewState('/practice-sets', {
+      search: location.search,
+      scrollTop: captureMainScrollTop(),
+    });
+    const query = new URLSearchParams();
+    query.set('exerciseId', String(item.practiceExerciseId));
+    if (item.languageSkillId) query.set('languageSkillId', String(item.languageSkillId));
+    if (item.jlptLevelId) query.set('certificateLevelId', String(item.jlptLevelId));
+    if (item.jlptLevelName) query.set('level', item.jlptLevelName);
+    query.set('from', 'practice-sets');
+    navigate(`/lesson-practice/?${query.toString()}`, {
+      state: {
+        navigationOrigin: captureNavigationOrigin(location, { backLabel: 'Quay lại bộ đề' }),
+      },
+    });
+  }
+
+  function openSelfPracticeResult(attemptId) {
+    saveListViewState('/practice-sets', {
+      search: location.search,
+      scrollTop: captureMainScrollTop(),
+    });
+    navigate(`/lesson-practice/?attemptId=${attemptId}&from=practice-sets`, {
+      state: {
+        navigationOrigin: captureNavigationOrigin(location, { backLabel: 'Quay lại bộ đề' }),
+      },
+    });
+  }
+
   function handleCardPrimaryAction(item) {
     if (!item || startMutation.isPending) return;
+    if (item.sourceKind === 'practice-exercise') {
+      openSelfPracticeExercise(item);
+      return;
+    }
     if (item.userStatus === 'UNAVAILABLE' || (item.canStart === false && item.userStatus !== 'IN_PROGRESS')) {
       notify.info(item.unavailableReason || tr('Bộ đề hiện chưa khả dụng.'), '', { key: 'ps-unavail' });
       return;
@@ -412,19 +501,27 @@ export default function PracticeSetsPage() {
             </div>
 
             <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {items.map((item) => (
-                <li key={item.mockTestId} className="min-w-0">
-                  <ExamCatalogCard
-                    item={item}
-                    variant="practice"
-                    pending={startMutation.isPending}
-                    onViewInfo={(target) => openInfoModal(target.mockTestId)}
-                    onViewResult={(target) => openPracticeAttempt(target.latestCompletedAttemptId, { result: true })}
-                    onPrimaryAction={(target) => handleCardPrimaryAction(target)}
-                    onRequestRestart={(target) => setResumeTarget(target)}
-                  />
-                </li>
-              ))}
+              {items.map((item) => {
+                const isSelfPractice = item.sourceKind === 'practice-exercise';
+                return (
+                  <li key={item.cardKey || item.mockTestId} className="min-w-0">
+                    <ExamCatalogCard
+                      item={item}
+                      variant="practice"
+                      pending={startMutation.isPending}
+                      onViewInfo={isSelfPractice ? undefined : (target) => openInfoModal(target.mockTestId)}
+                      onViewResult={isSelfPractice
+                        ? (target) => openSelfPracticeResult(target.latestCompletedAttemptId)
+                        : (target) => openPracticeAttempt(target.latestCompletedAttemptId, { result: true })}
+                      onSelectHistoryAttempt={isSelfPractice
+                        ? (attemptId) => openSelfPracticeResult(attemptId)
+                        : undefined}
+                      onPrimaryAction={(target) => handleCardPrimaryAction(target)}
+                      onRequestRestart={isSelfPractice ? undefined : (target) => setResumeTarget(target)}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}

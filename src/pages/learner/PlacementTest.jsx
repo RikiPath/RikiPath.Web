@@ -75,16 +75,8 @@ export default function PlacementTest() {
   const status = statusQuery.data;
 
   const allowance = status?.attemptAllowance ?? null;
-  const quotaInitialized = Boolean(status?.quotaInitialized ?? allowance);
   const hasActiveAttempt = Boolean(status?.hasActiveAttempt);
   const pendingSubmissionId = allowance?.pendingSubmissionAttemptId ?? null;
-  const quotaExhausted = Boolean(
-    status &&
-    quotaInitialized &&
-    !hasActiveAttempt &&
-    !pendingSubmissionId &&
-    (status.cannotStartReason === 'PLACEMENT_ATTEMPT_LIMIT_REACHED' || allowance?.remaining === 0),
-  );
 
   const isRetakeForScope = Boolean(status?.completedAttempts?.length);
 
@@ -243,26 +235,15 @@ export default function PlacementTest() {
             </Banner>
           )}
 
-          {quotaExhausted && (
-            <Banner tone="warning" title={tr('Chưa thể làm thêm lượt đánh giá ở phạm vi này')}>
-              {trf('Bạn đã sử dụng hết {0}/{1} lượt đánh giá ở cấp độ đang chọn. Bạn có thể xem lại kết quả hoặc chọn cấp độ khác nếu còn lượt.', {
-                0: allowance?.started ?? 0,
-                1: allowance?.limit ?? 2,
-              })}
-            </Banner>
-          )}
-
           <Card>
             <CardHeader
               title={tr('Chọn cấp độ đánh giá')}
               description={tr('Bài đánh giá chỉ dùng câu hỏi của cấp độ bạn chọn.')}
-              action={
-                allowance && quotaInitialized && (
-                  <Badge tone={allowance.remaining > 0 ? 'brand' : 'warning'} size="sm" icon={false}>
-                    {trf('Còn {0}/{1} lượt', { 0: allowance.remaining, 1: allowance.limit })}
-                  </Badge>
-                )
-              }
+              action={(
+                <Badge tone="brand" size="sm" icon={false}>
+                  {tr('Không giới hạn lượt')}
+                </Badge>
+              )}
             />
 
             <div role="radiogroup" aria-label={tr('Cấp độ đề')} style={{ '--rp-grid-min': '9.5rem' }} className="rp-fluid-grid-fill">
@@ -303,7 +284,7 @@ export default function PlacementTest() {
                   variant="primary"
                   icon={ClipboardCheck}
                   loading={start.isPending}
-                  disabled={busy || !hasGoal || statusQuery.isPending || quotaExhausted || Boolean(pendingSubmissionId)}
+                  disabled={busy || !hasGoal || statusQuery.isPending || Boolean(pendingSubmissionId)}
                   onClick={() => {
                     setError('');
                     start.mutate();

@@ -188,7 +188,7 @@ export default function LearningGoalsSection({ profile, onProfileUpdated }) {
             to="/onboarding"
             className="rp-focus inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE3E4] bg-white px-3 text-[12px] font-medium text-rp-brand-strong hover:bg-[#FFF0F4]"
           >
-            {targetLevelLabel ? tr('Chỉnh sửa mục tiêu đầy đủ') : tr('Thiết lập mục tiêu')}
+            {targetLevelLabel ? tr('Đổi chứng chỉ / mục tiêu') : tr('Thiết lập mục tiêu')}
             <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
           </Link>
         </div>

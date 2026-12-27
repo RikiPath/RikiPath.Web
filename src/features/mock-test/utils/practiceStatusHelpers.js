@@ -378,8 +378,13 @@ export function resolveAttemptKindKey(attempt) {
 
 export function resolveAttemptTargetRoute(attempt) {
   if (!attempt?.attemptId) return '/exam-result/';
-  const kindKey = resolveAttemptKindKey(attempt);
   const inProgress = String(attempt?.attemptStatus || '').toLowerCase() === 'in_progress';
+  if (String(attempt?.attemptKind || '').toLowerCase() === 'practiceexercise') {
+    return inProgress
+      ? `/lesson-practice/?exerciseId=${attempt.mockTestId}&from=exam-result`
+      : `/lesson-practice/?attemptId=${attempt.attemptId}&from=exam-result`;
+  }
+  const kindKey = resolveAttemptKindKey(attempt);
   if (kindKey === 'PLACEMENT') {
     return inProgress ? '/placement/exam/' : `/placement/result/${attempt.attemptId}/`;
   }

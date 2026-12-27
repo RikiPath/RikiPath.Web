@@ -124,13 +124,20 @@ function AttemptScoreCell({ attempt, tr }) {
 
   if (kindKey === 'PRACTICE') {
     const p = resolvePracticeResultDisplay(attempt, tr);
+    const hasCounts = Number(attempt?.totalQuestions) > 0;
     return (
-      <span className={cx('whitespace-nowrap text-[14.5px] font-extrabold tabular-nums', p.classes.scoreText)}>
-        {p.isValid ? `${formatScaleScore(p.score10)}/10` : formatPercentage(p.accuracyPct)}
-        {p.isValid && (
-          <span className="ml-1 text-xs font-semibold text-rp-text-muted">{tr('điểm')}</span>
-        )}
-      </span>
+      <div className="space-y-0.5">
+        <p className={cx('whitespace-nowrap text-[14.5px] font-extrabold tabular-nums', p.classes.scoreText)}>
+          {p.isValid ? `${formatScaleScore(p.score10)}/10` : formatPercentage(p.accuracyPct)}
+          {p.isValid && (
+            <span className="ml-1 text-xs font-semibold text-rp-text-muted">{tr('điểm')}</span>
+          )}
+        </p>
+        <p className="whitespace-nowrap text-[11px] text-rp-text-muted tabular-nums">
+          {formatPercentage(p.accuracyPct)}
+          {hasCounts ? ` (${attempt.correctCount ?? 0}/${attempt.totalQuestions} ${tr('câu')})` : ''}
+        </p>
+      </div>
     );
   }
 
@@ -304,9 +311,18 @@ export default function ExamResult() {
               <meta.Icon aria-hidden="true" className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1 overflow-hidden">
-              <Tooltip block content={fullTitle}>
-                <p className="block w-full truncate font-semibold text-rp-text">{displayTitle}</p>
-              </Tooltip>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Tooltip block content={fullTitle}>
+                  <p className="block min-w-0 truncate font-semibold text-rp-text">{displayTitle}</p>
+                </Tooltip>
+                {Number(attempt.attemptNumber) > 0 && (
+                  <Badge tone="neutral" size="sm" icon={false} className="shrink-0 whitespace-nowrap tabular-nums">
+                    {Number(attempt.totalAttemptsForTest) > 1
+                      ? trf('Lần {0}/{1}', { 0: attempt.attemptNumber, 1: attempt.totalAttemptsForTest })
+                      : trf('Lần {0}', { 0: attempt.attemptNumber })}
+                  </Badge>
+                )}
+              </div>
               <p className="truncate text-[11px] text-rp-text-muted tabular-nums">
                 {attempt.jlptLevelName || 'JLPT'}
                 {attempt.totalQuestions > 0 ? ` · ${attempt.totalQuestions} ${tr('câu')}` : ''}
@@ -606,7 +622,7 @@ export default function ExamResult() {
                   <DataTable
                     columns={columns}
                     rows={rows}
-                    rowKey={(row) => `${resolveKindKey(row)}-${row.attemptId}`}
+                    rowKey={(row) => `${row.attemptKind || resolveKindKey(row)}-${row.attemptId}`}
                     page={page}
                     pageSize={PAGE_SIZE}
                     total={totalItems}
@@ -626,12 +642,19 @@ export default function ExamResult() {
                     const abandoned = String(attempt.attemptStatus || '').toLowerCase() === 'abandoned';
                     const inProgress = String(attempt.attemptStatus || '').toLowerCase() === 'in_progress';
                     return (
-                      <Card key={`${resolveKindKey(attempt)}-${attempt.attemptId}`} className="space-y-2.5 p-3.5">
+                      <Card key={`${attempt.attemptKind || resolveKindKey(attempt)}-${attempt.attemptId}`} className="space-y-2.5 p-3.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {attempt.jlptLevelName && <Badge tone="brand" size="sm" icon={false}>{attempt.jlptLevelName}</Badge>}
                               <Badge tone={meta.tone} size="sm" icon={false}>{meta.label}</Badge>
+                              {Number(attempt.attemptNumber) > 0 && (
+                                <Badge tone="neutral" size="sm" icon={false} className="tabular-nums">
+                                  {Number(attempt.totalAttemptsForTest) > 1
+                                    ? trf('Lần {0}/{1}', { 0: attempt.attemptNumber, 1: attempt.totalAttemptsForTest })
+                                    : trf('Lần {0}', { 0: attempt.attemptNumber })}
+                                </Badge>
+                              )}
                               <Badge tone={statusMeta.tone} size="sm" icon={false}>{statusMeta.label}</Badge>
                             </div>
                             <h3 className="mt-1.5 font-bold text-rp-text">{tr(attempt.title)}</h3>
