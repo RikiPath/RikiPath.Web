@@ -80,6 +80,7 @@ const PAGES = {
   MentorLearnerCompetencyPage: page(() => import('@/pages/mentor/MentorLearnerCompetencyPage.jsx')),
   MentorHomeworkGradingPage: page(() => import('@/pages/mentor/MentorHomeworkGradingPage.jsx')),
   // mentor & shared meeting
+  PhoneHandwritingPad: page(() => import('@/pages/shared/PhoneHandwritingPadPage.jsx')),
   MentorPublicProfile: page(() => import('@/pages/learner/MentorPublicProfile.jsx')),
   ConsultationRoom: page(() => import('@/pages/shared/MeetingRoom.jsx')),
   ConsultantOverview: page(() => import('@/pages/mentor/ConsultantOverview.jsx')),

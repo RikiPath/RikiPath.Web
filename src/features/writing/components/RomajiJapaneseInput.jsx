@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { PenTool } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { PenTool, QrCode, Smartphone, Unplug } from 'lucide-react';
 import { searchJapaneseDictionary } from '@/features/vocabulary/api/japaneseDictionaryApi.js';
 import { isRomajiKey, romajiToHiragana } from '@/utils/romaji.js';
 import { Button, CustomSelect } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
 import JapaneseHandwritingPad from './JapaneseHandwritingPad.jsx';
+import PhoneHandwritingSyncModal from './PhoneHandwritingSyncModal.jsx';
+import { usePhoneHandwritingHost } from '../hooks/usePhoneHandwritingHost.js';
 
 export default function RomajiJapaneseInput({ value = '', onChange, disabled = false }) {
   const { tr, trf } = useLocale();
@@ -14,6 +16,8 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
   useEffect(() => { latestValueRef.current = value; }, [value]);
 
   const [mode, setMode] = useState('romaji');
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const autoCloseTimerRef = useRef(null);
   const [romaji, setRomaji] = useState('');
   const [candidates, setCandidates] = useState([]);
   const [activeCandidateIndex, setActiveCandidateIndex] = useState(0);
@@ -92,7 +96,7 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
     bufferRange.current = null;
   }
 
-  function insertAtCursor(snippet) {
+  const insertAtCursor = useCallback((snippet) => {
     if (!snippet) return;
     const current = latestValueRef.current || '';
     const textarea = textareaRef.current;
@@ -109,9 +113,9 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
       const pos = start + snippet.length;
       textarea?.setSelectionRange(pos, pos);
     });
-  }
+  }, [onChange]);
 
-  function deleteBeforeCursor() {
+  const deleteBeforeCursor = useCallback(() => {
     const current = latestValueRef.current || '';
     if (!current.length) return;
     const textarea = textareaRef.current;
@@ -137,7 +141,37 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
       textarea?.focus();
       textarea?.setSelectionRange(nextPos, nextPos);
     });
-  }
+  }, [onChange]);
+
+  const phoneSync = usePhoneHandwritingHost({
+    onInsertText: insertAtCursor,
+    onBackspace: deleteBeforeCursor,
+    onPhoneConnected: () => {
+      if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = setTimeout(() => {
+        setQrModalOpen(false);
+      }, 950);
+    },
+  });
+
+  const { status: phoneStatus, sendPreview: sendPhonePreview } = phoneSync;
+
+  useEffect(() => () => {
+    if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (phoneStatus === 'connected') {
+      sendPhonePreview(value);
+    }
+  }, [phoneStatus, sendPhonePreview, value]);
+
+  const handleOpenPhoneSync = () => {
+    setQrModalOpen(true);
+    if (phoneSync.status === 'idle' || phoneSync.status === 'error') {
+      void phoneSync.startSession();
+    }
+  };
 
   function handleKeyDown(event) {
     if (event.key === 'Escape' && (candidates.length > 0 || lookupSearched)) {
@@ -224,6 +258,16 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
           >
             {showHandwritingPad ? tr('Ẩn bảng viết tay') : tr('Bảng viết tay')}
           </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={phoneSync.status === 'connected' ? 'primary' : 'outline'}
+            icon={Smartphone}
+            disabled={disabled}
+            onClick={handleOpenPhoneSync}
+          >
+            {phoneSync.status === 'connected' ? tr('Điện thoại đang kết nối') : tr('Viết từ điện thoại')}
+          </Button>
           <div className="w-56">
             <CustomSelect
               size="sm"
@@ -240,6 +284,51 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
           </div>
         </div>
       </div>
+      {(phoneSync.status === 'connected' || (phoneSync.status === 'waiting' && !qrModalOpen)) && (
+        <div
+          className={`mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            phoneSync.status === 'connected'
+              ? 'border-emerald-200 bg-emerald-50/90 text-emerald-900'
+              : 'border-rp-line bg-rp-bg-2 text-rp-text-muted'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                phoneSync.status === 'connected' ? 'animate-pulse bg-emerald-500' : 'bg-amber-400'
+              }`}
+            />
+            <span className="font-medium">
+              {phoneSync.status === 'connected'
+                ? trf('Đang đồng bộ viết tay từ {0} — viết trên điện thoại để chữ hiện trực tiếp vào đây.', {
+                  0: phoneSync.phoneLabel || tr('Điện thoại'),
+                })
+                : tr('Đang chờ điện thoại quét mã QR…')}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              icon={QrCode}
+              onClick={() => setQrModalOpen(true)}
+            >
+              {tr('Mã QR')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              icon={Unplug}
+              onClick={() => void phoneSync.disconnect()}
+            >
+              {tr('Ngắt')}
+            </Button>
+          </div>
+        </div>
+      )}
       <textarea
         ref={textareaRef}
         lang="ja"
@@ -302,6 +391,16 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
       {error && (
         <p role="alert" className="mt-2 text-xs font-medium text-rp-danger">{error}</p>
       )}
+      <PhoneHandwritingSyncModal
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        status={phoneSync.status}
+        sessionToken={phoneSync.sessionToken}
+        phoneLabel={phoneSync.phoneLabel}
+        error={phoneSync.error}
+        onRefreshSession={() => void phoneSync.startSession()}
+        onDisconnect={phoneSync.disconnect}
+      />
     </div>
   );
 }
