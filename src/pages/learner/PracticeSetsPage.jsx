@@ -13,6 +13,7 @@ import {
   History,
   PlayCircle,
   RotateCcw,
+  Target,
 } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import {
@@ -21,7 +22,7 @@ import {
 } from '@/features/mock-test/api/mockTestApi.js';
 import { getSelfPracticeCatalog } from '@/features/practice/api/practiceExerciseApi.js';
 import { exportExamFile, triggerBlobDownload } from '@/features/content-author/api/contentAuthoringV2Api.js';
-import { api } from '@/api/client.js';
+import { useExamCertificateFilter } from '@/features/mock-test/hooks/useExamCertificateFilter.js';
 import { useAuth } from '@/app/auth/authContext.js';
 import { errorMessage as formatApiError } from '@/api/apiErrors.js';
 import ExamCatalogCard, { ExamCatalogCardSkeleton } from '@/features/mock-test/components/ExamCatalogCard.jsx';
@@ -44,7 +45,7 @@ import {
   ProgressBar,
   notify,
 } from '@/components/ui';
-import { ControlGroup, filterSupportedJlptLevels, IllustratedPageHeader } from '@/features/learner-ui';
+import { ControlGroup, IllustratedPageHeader } from '@/features/learner-ui';
 import { useLocale } from '@/locales/locale.js';
 
 export default function PracticeSetsPage() {
@@ -69,6 +70,7 @@ export default function PracticeSetsPage() {
   }
 
   const deepLinkTestId = Number(params.get('testId')) || null;
+  const certParam = params.get('cert');
   const levelParam = params.get('level') || 'ALL';
   const skillFromUrl = params.get('skill');
   const initialSkill = SKILL_FILTER_OPTIONS.some((opt) => opt.value === skillFromUrl) ? skillFromUrl : 'ALL';
@@ -84,15 +86,18 @@ export default function PracticeSetsPage() {
 
   const activeInfoModalTestId = infoModalTestId ?? (!deepLinkDismissed ? deepLinkTestId : null);
 
-  const levelsQuery = useQuery({
-    queryKey: ['jlpt-levels-supported'],
-    queryFn: async () => {
-      const { result } = await api.get('/CertificateLevel/jlpt');
-      return filterSupportedJlptLevels(result || []);
-    },
-  });
-
-  const activeLevelObj = (levelsQuery.data || []).find((l) => l.code === levelParam) || null;
+  const {
+    profile,
+    learnerCert,
+    activeCert,
+    activeCertKey,
+    levels,
+    activeLevelObj,
+    certificateOptions,
+    matchesCertificate,
+    sortRecommendedFirst,
+    metaError,
+  } = useExamCertificateFilter({ certParam, levelParam });
 
   const practiceQuery = useQuery({
     queryKey: ['learner-practice-sets', user?.userId, activeLevelObj?.id, statusFilter],
@@ -181,13 +186,14 @@ export default function PracticeSetsPage() {
   const hasUnderlyingCatalog = practiceQuery.isSuccess && (
     allItems.length > 0 || (hasServerFilter && (unfilteredCatalogQuery.data?.length ?? 0) > 0)
   );
-  const showFilterToolbar = practiceQuery.isSuccess && !levelsQuery.isError && (
+  const showFilterToolbar = practiceQuery.isSuccess && !metaError && (
     allItems.length > 0 || (hasServerFilter && (unfilteredCatalogQuery.isPending || (unfilteredCatalogQuery.data?.length ?? 0) > 0))
   );
 
   const items = useMemo(() => {
     const q = keyword.trim().toLowerCase();
-    return allItems.filter((item) => {
+    const filtered = allItems.filter((item) => {
+      if (!matchesCertificate(item)) return false;
       if (skillFilter === 'Mixed') {
         if (item.examKind !== 'MixedPractice' && (item.includedSkills || []).length < 3) {
           return false;
@@ -208,7 +214,8 @@ export default function PracticeSetsPage() {
         String(item.jlptLevelName || '').toLowerCase().includes(q)
       );
     });
-  }, [allItems, skillFilter, keyword]);
+    return sortRecommendedFirst(filtered);
+  }, [allItems, matchesCertificate, sortRecommendedFirst, skillFilter, keyword]);
 
   const inProgressItems = useMemo(
     () => allItems.filter((item) => item.sourceKind !== 'practice-exercise' && item.userStatus === 'IN_PROGRESS' && item.activeAttemptId),
@@ -221,6 +228,7 @@ export default function PracticeSetsPage() {
   );
 
   const hasActiveFilters =
+    activeCertKey !== 'ALL' ||
     levelParam !== 'ALL' ||
     skillFilter !== 'ALL' ||
     statusFilter !== 'ALL' ||
@@ -230,7 +238,14 @@ export default function PracticeSetsPage() {
     setKeyword('');
     setSkillFilter('ALL');
     setStatusFilter('ALL');
-    setParams({});
+    setParams({ cert: 'ALL' });
+  }
+
+  function handleCertificateChange(nextCertValue) {
+    const next = new URLSearchParams(params);
+    next.set('cert', nextCertValue || 'ALL');
+    next.delete('level');
+    setParams(next);
   }
 
   function openInfoModal(testId) {
@@ -306,9 +321,21 @@ export default function PracticeSetsPage() {
   }
 
   const levelOptions = useMemo(
-    () => [{ code: 'ALL', label: 'Tất cả' }, ...(levelsQuery.data || []).map((l) => ({ code: l.code, label: l.code }))],
-    [levelsQuery.data],
+    () => (levels.length > 0
+      ? [{ code: 'ALL', label: 'Tất cả' }, ...levels.map((l) => ({ code: l.code, label: l.code }))]
+      : []),
+    [levels],
   );
+
+  const pageHeading = activeCert
+    ? trf('Bộ đề luyện tập {0}', { 0: activeCert.name })
+    : tr('Bộ đề luyện tập');
+  const mockLinkLabel = activeCert
+    ? trf('Thi thử {0}', { 0: activeCert.name })
+    : tr('Thi thử chứng chỉ');
+  const mockLinkHref = activeCert
+    ? `/mock-tests/?cert=${encodeURIComponent(activeCert.name)}`
+    : '/mock-tests/';
 
   return (
     <LearnerShell breadcrumb={tr('Bộ đề luyện tập')}>
@@ -316,13 +343,24 @@ export default function PracticeSetsPage() {
         <IllustratedPageHeader
           icon="mock"
           tone="sakura"
-          eyebrow={tr('Luyện tập theo kỹ năng')}
-          title={tr('Bộ đề luyện tập JLPT')}
-          description={tr('Rèn luyện từng kỹ năng hoặc kết hợp nhiều kỹ năng để từng bước nâng cao năng lực tiếng Nhật.')}
+          eyebrow={tr('Luyện tập theo chứng chỉ & kỹ năng')}
+          title={pageHeading}
+          description={
+            activeCert
+              ? trf('Đề xuất các bộ đề ôn luyện phù hợp chứng chỉ {0} và kỹ năng bạn đang theo học.', { 0: activeCert.name })
+              : tr('Rèn luyện từng kỹ năng hoặc kết hợp nhiều kỹ năng theo chứng chỉ bạn lựa chọn.')
+          }
+          badges={
+            learnerCert && profile?.targetJlptLevelName ? (
+              <Badge tone="brand" size="sm" icon={Target}>
+                {trf('Mục tiêu của bạn: {0} {1}', { 0: learnerCert.name, 1: profile.targetJlptLevelName })}
+              </Badge>
+            ) : null
+          }
           actions={
             <ControlGroup>
-              <Button as={Link} to="/mock-tests/" variant="outline" size="md" icon={FileCheck2}>
-                {tr('Thi thử JLPT')}
+              <Button as={Link} to={mockLinkHref} variant="outline" size="md" icon={FileCheck2}>
+                {mockLinkLabel}
               </Button>
               <Button as={Link} to="/exam-result/" variant="primary" size="md" icon={History}>
                 {tr('Lịch sử & kết quả')}
@@ -345,6 +383,13 @@ export default function PracticeSetsPage() {
             setParams(next);
           }}
           selects={[
+            {
+              key: 'cert',
+              label: 'Chứng chỉ',
+              value: activeCertKey,
+              onChange: handleCertificateChange,
+              options: certificateOptions,
+            },
             {
               key: 'skill',
               label: 'Kỹ năng',
@@ -482,14 +527,19 @@ export default function PracticeSetsPage() {
               title={hasActiveFilters && hasUnderlyingCatalog ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có bộ đề luyện tập nào.')}
               description={
                 hasActiveFilters && hasUnderlyingCatalog
-                  ? tr('Hãy thử bỏ bớt bộ lọc đang chọn hoặc sang mục Thi thử JLPT để làm đề tổng hợp.')
-                  : tr('Các bộ đề luyện tập JLPT sẽ hiển thị tại đây khi được phát hành.')
+                  ? trf('Chưa có bộ đề luyện tập phù hợp với bộ lọc hiện tại. Bạn có thể xem tất cả chứng chỉ hoặc chuyển sang mục {0}.', { 0: mockLinkLabel })
+                  : tr('Các bộ đề luyện tập sẽ hiển thị tại đây khi được phát hành.')
               }
               action={
                 hasActiveFilters && hasUnderlyingCatalog ? (
-                  <Button type="button" variant="outline" size="sm" icon={RotateCcw} onClick={handleResetFilters}>
-                    {tr('Xóa bộ lọc')}
-                  </Button>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button type="button" variant="outline" size="sm" icon={RotateCcw} onClick={handleResetFilters}>
+                      {tr('Xem tất cả chứng chỉ')}
+                    </Button>
+                    <Button as={Link} to={mockLinkHref} variant="primary" size="sm" icon={FileCheck2}>
+                      {mockLinkLabel}
+                    </Button>
+                  </div>
                 ) : null
               }
             />

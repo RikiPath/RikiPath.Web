@@ -30,6 +30,7 @@ import { IllustratedPageHeader } from '@/features/learner-ui';
 import { useAuth } from '@/app/auth/authContext.js';
 import { LearnerShell } from '@/layouts';
 import { getMockTestHistory, getMockTestPagedHistory } from '@/features/mock-test/api/mockTestApi.js';
+import { useAllCertificateLevelsQuery } from '@/features/mock-test/hooks/useExamCertificateFilter.js';
 import MockTestProgress from '@/features/mock-test/components/MockTestProgress.jsx';
 import {
   formatDurationSeconds,
@@ -72,14 +73,6 @@ const HISTORY_STATUS_FILTERS = [
   { value: 'expired', label: 'Hết thời gian' },
   { value: 'in_progress', label: 'Đang làm dở' },
   { value: 'abandoned', label: 'Đã bỏ lượt' },
-];
-
-const LEVEL_FILTERS = [
-  { value: 'ALL', label: 'Tất cả' },
-  { value: 'N5', label: 'N5' },
-  { value: 'N4', label: 'N4' },
-  { value: 'N3', label: 'N3' },
-  { value: 'N2', label: 'N2' },
 ];
 
 function formatAttemptDate(value) {
@@ -411,8 +404,15 @@ export default function ExamResult() {
     },
   ], [tr, trf, openAttempt, updateParam]);
 
+  const { levels: allCertLevels } = useAllCertificateLevelsQuery(isAuthenticated);
   const kindOptions = useMemo(() => KIND_FILTERS.map((o) => ({ value: o.value, label: tr(o.label) })), [tr]);
-  const levelOptions = useMemo(() => LEVEL_FILTERS.map((o) => ({ value: o.value, label: tr(o.label) })), [tr]);
+  const levelOptions = useMemo(
+    () => [
+      { value: 'ALL', label: tr('Tất cả') },
+      ...allCertLevels.map((lvl) => ({ value: lvl.code, label: lvl.code })),
+    ],
+    [allCertLevels, tr],
+  );
   const statusOptions = useMemo(() => HISTORY_STATUS_FILTERS.map((o) => ({ value: o.value, label: tr(o.label) })), [tr]);
   const rangeOptions = useMemo(() => RANGES.map((o) => ({ value: o.value, label: tr(o.label) })), [tr]);
 
