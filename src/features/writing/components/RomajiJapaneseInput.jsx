@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { PenTool } from 'lucide-react';
 import { searchJapaneseDictionary } from '@/features/vocabulary/api/japaneseDictionaryApi.js';
 import { isRomajiKey, romajiToHiragana } from '@/utils/romaji.js';
-import { CustomSelect } from '@/components/ui';
+import { Button, CustomSelect } from '@/components/ui';
 import { useLocale } from '@/locales/locale.js';
+import JapaneseHandwritingPad from './JapaneseHandwritingPad.jsx';
 
 export default function RomajiJapaneseInput({ value = '', onChange, disabled = false }) {
   const { tr, trf } = useLocale();
@@ -90,6 +92,53 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
     bufferRange.current = null;
   }
 
+  function insertAtCursor(snippet) {
+    if (!snippet) return;
+    const current = latestValueRef.current || '';
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? current.length;
+    const nextValue = `${current.slice(0, start)}${snippet}${current.slice(end)}`;
+    latestValueRef.current = nextValue;
+    onChange(nextValue);
+    bufferRange.current = null;
+    setRomaji('');
+    closeCandidates();
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      const pos = start + snippet.length;
+      textarea?.setSelectionRange(pos, pos);
+    });
+  }
+
+  function deleteBeforeCursor() {
+    const current = latestValueRef.current || '';
+    if (!current.length) return;
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? current.length;
+    let nextValue;
+    let nextPos;
+    if (start !== end) {
+      nextValue = `${current.slice(0, start)}${current.slice(end)}`;
+      nextPos = start;
+    } else if (start > 0) {
+      nextValue = `${current.slice(0, start - 1)}${current.slice(end)}`;
+      nextPos = start - 1;
+    } else {
+      return;
+    }
+    latestValueRef.current = nextValue;
+    onChange(nextValue);
+    bufferRange.current = null;
+    setRomaji('');
+    closeCandidates();
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(nextPos, nextPos);
+    });
+  }
+
   function handleKeyDown(event) {
     if (event.key === 'Escape' && (candidates.length > 0 || lookupSearched)) {
       event.preventDefault();
@@ -149,17 +198,33 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
 
   const modeOptions = [
     { value: 'romaji', label: tr('Gõ Romaji') },
-    { value: 'direct', label: tr('Gõ tiếng Nhật trực tiếp') },
+    { value: 'handwriting', label: tr('Viết tay trực tiếp') },
+    { value: 'direct', label: tr('Gõ tiếng Nhật trực tiếp (IME)') },
   ];
 
   const showPopover = loading || candidates.length > 0;
+  const showHandwritingPad = mode === 'handwriting';
 
   return (
     <div ref={containerRef} className="relative">
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-sm font-semibold text-rp-text">{tr('Nội dung bài viết')}</span>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="w-52">
+          <Button
+            type="button"
+            size="sm"
+            variant={showHandwritingPad ? 'primary' : 'outline'}
+            icon={PenTool}
+            disabled={disabled}
+            onClick={() => {
+              setMode((prev) => (prev === 'handwriting' ? 'romaji' : 'handwriting'));
+              setRomaji('');
+              closeCandidates();
+            }}
+          >
+            {showHandwritingPad ? tr('Ẩn bảng viết tay') : tr('Bảng viết tay')}
+          </Button>
+          <div className="w-56">
             <CustomSelect
               size="sm"
               aria-label={tr('Kiểu gõ tiếng Nhật')}
@@ -183,8 +248,21 @@ export default function RomajiJapaneseInput({ value = '', onChange, disabled = f
         onKeyDown={handleKeyDown}
         disabled={disabled}
         className="rp-focus min-h-[280px] w-full rounded-rp-card border border-rp-line bg-rp-bg-2 p-4 text-[15px] leading-8 text-rp-text placeholder:text-rp-text-muted focus:border-rp-brand-border focus:bg-rp-surface disabled:opacity-60"
-        placeholder={mode === 'romaji' ? tr('Gõ watashi wa rồi nhấn Space để chọn 私は...') : tr('Nhập tiếng Nhật bằng IME hệ điều hành...')}
+        placeholder={
+          mode === 'romaji'
+            ? tr('Gõ watashi wa rồi nhấn Space để chọn 私は...')
+            : mode === 'handwriting'
+              ? tr('Vẽ chữ ở bảng viết tay bên dưới rồi bấm chữ gợi ý để chèn vào đây (hoặc gõ trực tiếp)...')
+              : tr('Nhập tiếng Nhật bằng IME hệ điều hành...')
+        }
       />
+      {showHandwritingPad && (
+        <JapaneseHandwritingPad
+          disabled={disabled}
+          onInsert={insertAtCursor}
+          onBackspace={deleteBeforeCursor}
+        />
+      )}
       {romaji && (
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rp-text-muted">
           <span>{trf('Đang nhập: {0}', { 0: romajiToHiragana(romaji) })}</span>

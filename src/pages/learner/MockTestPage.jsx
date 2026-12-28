@@ -9,9 +9,10 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
+  Target,
 } from 'lucide-react';
-import { api } from '@/api/client.js';
 import { useAuth } from '@/app/auth/authContext.js';
+import { useExamCertificateFilter } from '@/features/mock-test/hooks/useExamCertificateFilter.js';
 import { LearnerShell } from '@/layouts';
 import {
   captureMainScrollTop,
@@ -63,7 +64,7 @@ import {
   useOnlineStatus,
   useUnsavedGuard,
 } from '@/components/ui';
-import { ControlGroup, filterSupportedJlptLevels, IllustratedPageHeader } from '@/features/learner-ui';
+import { ControlGroup, IllustratedPageHeader } from '@/features/learner-ui';
 import { useLocale } from '@/locales/locale.js';
 
 const MOCK_STATUS_FILTER_OPTIONS = [
@@ -679,6 +680,7 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
 
   const attemptId = Number(routeParams.attemptId) || Number(params.get('attemptId')) || null;
   const deepLinkTestId = Number(params.get('testId')) || null;
+  const certParam = params.get('cert');
   const levelCode = params.get('level') || 'ALL';
 
   const [keyword, setKeyword] = useState('');
@@ -688,17 +690,20 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
 
   const attemptKey = ['mock-test-page', user?.userId, attemptId];
 
-  const levelsQuery = useQuery({
-    queryKey: ['jlpt-levels-supported'],
-    enabled: !attemptId,
-    queryFn: async () => {
-      const { result } = await api.get('/CertificateLevel/jlpt');
-      return filterSupportedJlptLevels(result || []);
-    },
-  });
-
-  const supportedLevels = useMemo(() => levelsQuery.data || [], [levelsQuery.data]);
-  const activeLevelObj = supportedLevels.find((l) => l.code === levelCode) || null;
+  const {
+    profile,
+    learnerCert,
+    activeCert,
+    activeCertKey,
+    levels: supportedLevels,
+    activeLevelObj,
+    certificateOptions,
+    matchesCertificate,
+    sortRecommendedFirst,
+    isLoadingMeta,
+    metaError,
+    refetchMeta,
+  } = useExamCertificateFilter({ certParam, levelParam: levelCode, enabled: !attemptId });
 
   const mockExamsQuery = useQuery({
     queryKey: ['mock-exams-catalog', user?.userId, activeLevelObj?.id, statusFilter],
@@ -842,19 +847,22 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
   const hasUnderlyingMockCatalog = mockExamsQuery.isSuccess && (
     allMockTests.length > 0 || (hasServerFilter && (unfilteredMockQuery.data?.length ?? 0) > 0)
   );
-  const showMockFilterToolbar = mockExamsQuery.isSuccess && !levelsQuery.isError && (
+  const showMockFilterToolbar = mockExamsQuery.isSuccess && !metaError && (
     allMockTests.length > 0 || (hasServerFilter && (unfilteredMockQuery.isPending || (unfilteredMockQuery.data?.length ?? 0) > 0))
   );
   const visibleMockTests = useMemo(() => {
     const q = keyword.trim().toLowerCase();
-    if (!q) return allMockTests;
-    return allMockTests.filter(
-      (test) =>
+    const filtered = allMockTests.filter((test) => {
+      if (!matchesCertificate(test)) return false;
+      if (!q) return true;
+      return (
         String(test.title || '').toLowerCase().includes(q) ||
         String(test.description || '').toLowerCase().includes(q) ||
-        String(test.jlptLevelName || '').toLowerCase().includes(q),
-    );
-  }, [allMockTests, keyword]);
+        String(test.jlptLevelName || '').toLowerCase().includes(q)
+      );
+    });
+    return sortRecommendedFirst(filtered);
+  }, [allMockTests, matchesCertificate, sortRecommendedFirst, keyword]);
 
   const inProgressMockTests = useMemo(
     () => allMockTests.filter((t) => t.userStatus === 'IN_PROGRESS' && t.activeAttemptId),
@@ -862,22 +870,31 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
   );
 
   const hasActiveFilters =
-    levelCode !== 'ALL' || statusFilter !== 'ALL' || keyword.trim().length > 0;
+    activeCertKey !== 'ALL' || levelCode !== 'ALL' || statusFilter !== 'ALL' || keyword.trim().length > 0;
 
   function handleResetFilters() {
     setKeyword('');
     setStatusFilter('ALL');
-    setParams({});
+    setParams({ cert: 'ALL' });
+  }
+
+  function handleCertificateChange(nextCertValue) {
+    const next = new URLSearchParams(params);
+    next.set('cert', nextCertValue || 'ALL');
+    next.delete('level');
+    setParams(next);
   }
 
   const levelOptions = useMemo(
-    () => [{ code: 'ALL', label: 'Tất cả' }, ...supportedLevels.map((l) => ({ code: l.code, label: l.code }))],
+    () => (supportedLevels.length > 0
+      ? [{ code: 'ALL', label: 'Tất cả' }, ...supportedLevels.map((l) => ({ code: l.code, label: l.code }))]
+      : []),
     [supportedLevels],
   );
 
   const blockingError = !attemptId
-    ? levelsQuery.isError
-      ? levelsQuery.error
+    ? metaError
+      ? metaError
       : mockExamsQuery.isError
         ? mockExamsQuery.error
         : null
@@ -887,17 +904,22 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
 
   const retryBlocking = () => {
     if (attemptId) return current.refetch();
-    if (levelsQuery.isError) return levelsQuery.refetch();
+    if (metaError) return refetchMeta();
     return mockExamsQuery.refetch();
   };
 
+  const mockHeaderTitle = activeCert ? trf('Thi thử {0}', { 0: activeCert.name }) : tr('Thi thử chứng chỉ');
+  const practiceLinkHref = activeCert
+    ? `/practice-sets/?cert=${encodeURIComponent(activeCert.name)}`
+    : '/practice-sets/';
+
   const pageTitle = (() => {
-    if (!attemptId) return tr('Thi thử JLPT');
+    if (!attemptId) return mockHeaderTitle;
     const isPracticeCtx = resolvedLoadedExamKind ? isPracticeKind(resolvedLoadedExamKind) : routeMode === 'practice';
     if (resolvedIsResult || resultOnly) {
       return isPracticeCtx ? tr('Kết quả luyện tập') : tr('Kết quả thi thử');
     }
-    return isPracticeCtx ? tr('Làm bài luyện tập') : tr('Làm bài thi thử JLPT');
+    return isPracticeCtx ? tr('Làm bài luyện tập') : tr('Làm bài thi thử');
   })();
 
   return (
@@ -907,12 +929,23 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
           <IllustratedPageHeader
             icon="mock"
             tone="navy"
-            eyebrow="JLPT N5 – N2"
-            title={tr('Thi thử JLPT')}
-            description={tr('Đề thi mô phỏng nghiêm túc theo cấu trúc, thời lượng và quy chế làm bài từng cấp độ JLPT.')}
+            eyebrow={activeCert ? activeCert.name : tr('Đề thi thử các chứng chỉ')}
+            title={mockHeaderTitle}
+            description={
+              activeCert
+                ? trf('Đề thi mô phỏng theo cấu trúc, thời lượng và quy chế làm bài của chứng chỉ {0}.', { 0: activeCert.name })
+                : tr('Đề thi mô phỏng nghiêm túc theo cấu trúc, thời lượng và quy chế làm bài từng chứng chỉ và cấp độ.')
+            }
+            badges={
+              learnerCert && profile?.targetJlptLevelName ? (
+                <Badge tone="brand" size="sm" icon={Target}>
+                  {trf('Mục tiêu của bạn: {0} {1}', { 0: learnerCert.name, 1: profile.targetJlptLevelName })}
+                </Badge>
+              ) : null
+            }
             actions={
               <ControlGroup>
-                <Button as={Link} to="/practice-sets/" variant="outline" size="md" icon={Layers}>
+                <Button as={Link} to={practiceLinkHref} variant="outline" size="md" icon={Layers}>
                   {tr('Bộ đề luyện tập')}
                 </Button>
                 <Button as={Link} to="/exam-result/" variant="primary" size="md" icon={History}>
@@ -939,6 +972,7 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
                 setParams(next);
               }}
               selects={[
+                { key: 'cert', label: 'Chứng chỉ', value: activeCertKey, onChange: handleCertificateChange, options: certificateOptions },
                 { key: 'status', label: 'Trạng thái', value: statusFilter, onChange: setStatusFilter, options: MOCK_STATUS_FILTER_OPTIONS },
               ]}
               hasActiveFilters={hasActiveFilters}
@@ -1001,7 +1035,7 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
               error={blockingError}
               title={attemptId ? tr('Chưa tải được bài làm') : tr('Chưa tải được danh sách đề thi thử')}
               onRetry={retryBlocking}
-              retrying={attemptId ? current.isFetching : levelsQuery.isFetching || mockExamsQuery.isFetching}
+              retrying={attemptId ? current.isFetching : isLoadingMeta || mockExamsQuery.isFetching}
               action={
                 attemptId ? (
                   <div className="flex flex-wrap gap-2">
@@ -1043,7 +1077,7 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
 
         {!attemptId && (
           <>
-            {(levelsQuery.isPending || mockExamsQuery.isPending) && (
+            {(isLoadingMeta || mockExamsQuery.isPending) && (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {[1, 2, 3].map((n) => (
                   <ExamCatalogCardSkeleton key={n} />
@@ -1056,17 +1090,22 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
                 <EmptyState
                   variant={hasActiveFilters && hasUnderlyingMockCatalog ? 'search' : 'compact'}
                   illustration={hasActiveFilters && hasUnderlyingMockCatalog ? 'search' : 'certificate'}
-                  title={hasActiveFilters && hasUnderlyingMockCatalog ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có đề thi thử JLPT nào.')}
+                  title={hasActiveFilters && hasUnderlyingMockCatalog ? tr('Không tìm thấy kết quả phù hợp') : tr('Chưa có đề thi thử nào.')}
                   description={
                     hasActiveFilters && hasUnderlyingMockCatalog
-                      ? tr('Hãy thử đổi cấp độ JLPT, trạng thái hoặc xóa bộ lọc.')
-                      : tr('Các đề thi thử JLPT sẽ hiển thị tại đây khi được phát hành.')
+                      ? tr('Hãy thử đổi chứng chỉ, cấp độ, trạng thái hoặc xem tất cả chứng chỉ.')
+                      : tr('Các đề thi thử sẽ hiển thị tại đây khi được phát hành.')
                   }
                   action={
                     hasActiveFilters && hasUnderlyingMockCatalog ? (
-                      <Button type="button" variant="outline" size="sm" icon={RotateCcw} onClick={handleResetFilters}>
-                        {tr('Xóa bộ lọc')}
-                      </Button>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Button type="button" variant="outline" size="sm" icon={RotateCcw} onClick={handleResetFilters}>
+                          {tr('Xem tất cả chứng chỉ')}
+                        </Button>
+                        <Button as={Link} to={practiceLinkHref} variant="primary" size="sm" icon={Layers}>
+                          {tr('Bộ đề luyện tập')}
+                        </Button>
+                      </div>
                     ) : null
                   }
                 />
@@ -1076,7 +1115,11 @@ export default function MockTestPage({ routeMode = null, resultOnly = false }) {
             {mockExamsQuery.isSuccess && visibleMockTests.length > 0 && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-rp-text-muted">
-                  <span>{trf('Hiển thị {0} đề thi thử JLPT', { 0: visibleMockTests.length })}</span>
+                  <span>
+                    {activeCert
+                      ? trf('Hiển thị {0} đề thi thử {1}', { 0: visibleMockTests.length, 1: activeCert.name })
+                      : trf('Hiển thị {0} đề thi thử', { 0: visibleMockTests.length })}
+                  </span>
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-rp-brand-strong" />
                     {tr('Không xem trước câu hỏi đề thi thử để đảm bảo công bằng')}
