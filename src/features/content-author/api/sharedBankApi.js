@@ -22,8 +22,13 @@ export function getSharedBankDetail(endpoint, id) {
   return api.get(`${endpoint}/${id}`).then(result);
 }
 
-export function searchVocabulary(keyword) {
-  return api.post('/SharedBank/vocabulary/search', { keyword, page: 1, pageSize: 12 }).then(result);
+export function searchVocabulary(keyword, { page = 1, pageSize = 12, jlptLevelId } = {}) {
+  return api.post('/SharedBank/vocabulary/search', {
+    keyword,
+    page,
+    pageSize,
+    ...(jlptLevelId ? { jlptLevelId: Number(jlptLevelId) } : {}),
+  }).then(result);
 }
 
 export function getVocabulary(id) {

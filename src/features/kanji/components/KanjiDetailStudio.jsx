@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -13,8 +13,11 @@ import {
 } from 'lucide-react';
 import CharacterDetailCard from './CharacterDetailCard.jsx';
 import KanjiStrokeStrip from './KanjiStrokeStrip.jsx';
+import VocabWordWritingModal from './VocabWordWritingModal.jsx';
+import { extractWritableWordChars } from '@/features/kanji/utils/vocabWriting.js';
 import { getKanji, searchVocabulary } from '@/features/content-author/api/sharedBankApi.js';
 import { submitKanjiPronunciation } from '@/features/kanji/api/kanjiWritingApi.js';
+import { JLPT_LEVEL_CODES, parseJlptLevels } from '@/features/kanji/utils/kanjiLibrary.js';
 import { bookmarkKanji, createNotebookList, getNotebookLists } from '@/features/notebook/api/notebookApi.js';
 import SrsEnrollButton from '@/features/srs/components/SrsEnrollButton.jsx';
 import {
@@ -95,6 +98,8 @@ export default function KanjiDetailStudio({
   const [selectedListId, setSelectedListId] = useState('');
   const [listeningPronunciation, setListeningPronunciation] = useState(false);
   const [pronunciationFeedback, setPronunciationFeedback] = useState(null);
+  const [vocabLevelFilter, setVocabLevelFilter] = useState('ALL');
+  const [vocabWritingModal, setVocabWritingModal] = useState({ open: false, initialIndex: 0 });
   const recognitionRef = useRef(null);
 
   useEffect(() => () => {
@@ -112,8 +117,8 @@ export default function KanjiDetailStudio({
   });
 
   const vocabQuery = useQuery({
-    queryKey: ['kanji-vocab', item.character],
-    queryFn: () => searchVocabulary(item.character),
+    queryKey: ['kanji-vocab', item.character, 'v2'],
+    queryFn: () => searchVocabulary(item.character, { pageSize: 60 }),
     enabled: Boolean(item.character),
     staleTime: 5 * 60 * 1000,
   });
@@ -179,7 +184,67 @@ export default function KanjiDetailStudio({
   });
 
   const detail = detailQuery.data;
+
+  const allVocabEntries = useMemo(() => {
+    const levelOrder = new Map(JLPT_LEVEL_CODES.map((code, idx) => [code, idx]));
+    const rawItems = Array.isArray(vocabQuery.data?.items) ? vocabQuery.data.items : [];
+    return rawItems
+      .filter((row) => typeof row?.word === 'string' && row.word.includes(item.character))
+      .map((row) => {
+        const levels = parseJlptLevels([
+          ...(Array.isArray(row.jlptLevels) ? row.jlptLevels : []),
+          ...parseJlptLevels(row.jlptLevelName),
+        ]);
+        return {
+          ...row,
+          levels,
+          primaryRank: levels.length ? Math.min(...levels.map((c) => levelOrder.get(c) ?? 99)) : 99,
+        };
+      })
+      .sort((a, b) =>
+        a.primaryRank - b.primaryRank
+        || (a.word === item.character ? -1 : b.word === item.character ? 1 : 0)
+        || a.word.length - b.word.length
+        || a.word.localeCompare(b.word),
+      );
+  }, [vocabQuery.data, item.character]);
+
+  const vocabLevelCounts = useMemo(() => {
+    const map = new Map();
+    for (const row of allVocabEntries) {
+      for (const lvl of row.levels) {
+        map.set(lvl, (map.get(lvl) || 0) + 1);
+      }
+    }
+    return JLPT_LEVEL_CODES
+      .filter((code) => map.has(code))
+      .map((code) => ({ code, count: map.get(code) }));
+  }, [allVocabEntries]);
+
+  const filteredVocabEntries = useMemo(() => {
+    if (vocabLevelFilter === 'ALL') return allVocabEntries;
+    return allVocabEntries.filter((row) => row.levels.includes(vocabLevelFilter));
+  }, [allVocabEntries, vocabLevelFilter]);
+
+  const writableVocabEntries = useMemo(
+    () => filteredVocabEntries.filter((row) => extractWritableWordChars(row.word).length > 0),
+    [filteredVocabEntries],
+  );
+
+  const openVocabWritingForRow = (row) => {
+    const idx = writableVocabEntries.findIndex((entry) => entry.id === row.id);
+    setVocabWritingModal({ open: true, initialIndex: idx >= 0 ? idx : 0 });
+  };
+
+  const mergedKanjiLevels = useMemo(() => parseJlptLevels([
+    ...(item.jlptLevels || []),
+    ...(Array.isArray(detail?.jlptLevels) ? detail.jlptLevels : []),
+    ...parseJlptLevels(detail?.jlptLevelName),
+    ...allVocabEntries.flatMap((row) => row.levels),
+  ]), [item.jlptLevels, detail, allVocabEntries]);
+
   const resolved = {
+    id: item.kanjiId,
     character: item.character,
     meaning: item.meaning || detail?.meaning || '',
     sinoVietnamese: item.sinoVietnamese || detail?.sinoVietnamese || '',
@@ -187,12 +252,8 @@ export default function KanjiDetailStudio({
     kunYomi: item.kunYomi || detail?.kunYomi || '',
     strokeCount: strokeCountFromData || item.strokeCount || detail?.strokeCount || 0,
     audioUrl: item.audioUrl || detail?.audioUrl || null,
-    jlptLevels: item.jlptLevels?.length ? item.jlptLevels : detail?.jlptLevelName ? [detail.jlptLevelName] : [],
+    jlptLevels: mergedKanjiLevels,
   };
-
-  const examples = (vocabQuery.data?.items || [])
-    .filter((row) => row.word?.includes(item.character) && row.word !== item.character)
-    .slice(0, 8);
 
   const notebookLists = listsQuery.data || [];
 
@@ -465,13 +526,70 @@ export default function KanjiDetailStudio({
           />
         </section>
 
-        {/* Example vocabulary words */}
+        {/* Multi-level vocabulary table */}
         <section aria-labelledby={`vocab-sec-${item.kanjiId}`} className="space-y-3 border-t border-rp-line pt-6">
-          <h3 id={`vocab-sec-${item.kanjiId}`} className="text-sm font-bold text-rp-text">
-            {tr('Từ vựng ví dụ')}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 id={`vocab-sec-${item.kanjiId}`} className="text-sm font-bold text-rp-text">
+                {tr('Từ vựng theo cấp độ')}
+              </h3>
+              <p className="mt-0.5 text-xs text-rp-text-muted">
+                {trf('Một chữ Hán có thể xuất hiện ở nhiều cấp độ khác nhau thông qua các từ vựng ghép chứa chữ "{0}".', { 0: item.character })}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {writableVocabEntries.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="soft"
+                  icon={PenLine}
+                  onClick={() => {
+                    const firstCompoundIdx = writableVocabEntries.findIndex(
+                      (entry) => extractWritableWordChars(entry.word).length >= 2,
+                    );
+                    setVocabWritingModal({
+                      open: true,
+                      initialIndex: firstCompoundIdx >= 0 ? firstCompoundIdx : 0,
+                    });
+                  }}
+                >
+                  {tr('Luyện viết cặp chữ')}
+                </Button>
+              )}
+              {vocabLevelCounts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setVocabLevelFilter('ALL')}
+                    className={`rp-focus rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      vocabLevelFilter === 'ALL'
+                        ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong'
+                        : 'border-rp-line bg-white text-rp-text-muted hover:border-rp-brand-border hover:text-rp-text'
+                    }`}
+                  >
+                    {tr('Tất cả')} ({allVocabEntries.length})
+                  </button>
+                  {vocabLevelCounts.map(({ code, count }) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setVocabLevelFilter(code)}
+                      className={`rp-focus rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        vocabLevelFilter === code
+                          ? 'border-rp-brand bg-rp-brand-tint text-rp-brand-strong'
+                          : 'border-rp-line bg-white text-rp-text-muted hover:border-rp-brand-border hover:text-rp-text'
+                      }`}
+                    >
+                      {code} ({count})
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
 
-          {vocabQuery.isPending && examples.length === 0 && (
+          {vocabQuery.isPending && allVocabEntries.length === 0 && (
             <SakuraLoader variant="inline" size={16} context="vocabulary" label={tr('Đang tìm từ có chữ này…')} delay={160} />
           )}
 
@@ -480,41 +598,88 @@ export default function KanjiDetailStudio({
               variant="inline"
               compact
               error={vocabQuery.error}
-              title={tr('Chưa tải được từ ví dụ')}
+              title={tr('Chưa tải được danh sách từ vựng')}
               onRetry={() => vocabQuery.refetch()}
               retrying={vocabQuery.isFetching}
             />
           )}
 
-          {!vocabQuery.isPending && !vocabQuery.isError && examples.length === 0 && (
+          {!vocabQuery.isPending && !vocabQuery.isError && allVocabEntries.length === 0 && (
             <p className="rounded-rp-input border border-dashed border-rp-line bg-rp-surface-subtle px-3.5 py-2.5 text-[13px] text-rp-text-muted">
-              {tr('Chưa có từ ví dụ cho chữ này trong kho từ vựng.')}
+              {tr('Chưa có từ vựng chứa chữ này trong kho từ vựng.')}
             </p>
           )}
 
-          {examples.length > 0 && (
-            <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {examples.map((row) => (
-                <li key={row.id}>
-                  <Link
-                    to={`/vocabulary-detail/?id=${row.id}`}
-                    className="rp-focus block rounded-rp-input border border-rp-line/80 bg-rp-surface-subtle px-3.5 py-2.5 transition-colors hover:border-rp-brand-border hover:bg-white"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span lang="ja" className="rp-kanji text-base font-semibold text-rp-text">{row.word}</span>
-                        {row.reading && <span lang="ja" className="text-xs text-rp-text-muted">{row.reading}</span>}
-                      </div>
-                      {row.jlptLevelName && (
-                        <Badge tone="neutral" icon={false} size="sm">{row.jlptLevelName}</Badge>
-                      )}
-                    </div>
-                    {row.meaning && <p className="mt-1 text-[13px] text-rp-text-2">{row.meaning}</p>}
-                    {row.exampleSentence && <p lang="ja" className="mt-1 text-xs text-rp-text-muted">{row.exampleSentence}</p>}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {filteredVocabEntries.length > 0 && (
+            <div className="overflow-x-auto rounded-rp-card border border-rp-line bg-white">
+              <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-rp-line bg-rp-surface-subtle text-xs font-semibold text-rp-text-muted">
+                    <th scope="col" className="px-4 py-2.5">{tr('Từ vựng')}</th>
+                    <th scope="col" className="px-4 py-2.5">{tr('Cách đọc')}</th>
+                    <th scope="col" className="px-4 py-2.5">{tr('Ý nghĩa')}</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">{tr('Cấp độ tham khảo')}</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">{tr('Luyện viết')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rp-line/70">
+                  {filteredVocabEntries.map((row) => {
+                    const writableCount = extractWritableWordChars(row.word).length;
+                    return (
+                      <tr
+                        key={row.id}
+                        className="transition-colors hover:bg-rp-row-hover/60"
+                      >
+                        <td className="px-4 py-2.5 align-top">
+                          <Link
+                            to={`/vocabulary-detail/?id=${row.id}`}
+                            lang="ja"
+                            className="rp-link rp-kanji text-base font-semibold text-rp-text"
+                          >
+                            {row.word}
+                          </Link>
+                        </td>
+                        <td lang="ja" className="px-4 py-2.5 align-top text-sm text-rp-text-2">
+                          {row.reading || '—'}
+                        </td>
+                        <td className="px-4 py-2.5 align-top">
+                          <p className="text-sm text-rp-text">{row.meaning || '—'}</p>
+                          {row.exampleSentence && (
+                            <p lang="ja" className="mt-0.5 text-xs text-rp-text-muted">{row.exampleSentence}</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 align-top text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1">
+                            {row.levels.length > 0 ? (
+                              row.levels.map((lvl) => (
+                                <Badge key={lvl} tone="brand" icon={false} size="sm">{lvl}</Badge>
+                              ))
+                            ) : (
+                              <span className="text-xs text-rp-text-muted">—</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 align-top text-right">
+                          {writableCount > 0 ? (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              icon={PenLine}
+                              onClick={() => openVocabWritingForRow(row)}
+                            >
+                              {tr('Viết từ')}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-rp-text-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 
@@ -561,6 +726,12 @@ export default function KanjiDetailStudio({
           />
         </Field>
       </Modal>
+      <VocabWordWritingModal
+        open={vocabWritingModal.open}
+        onClose={() => setVocabWritingModal((prev) => ({ ...prev, open: false }))}
+        words={writableVocabEntries}
+        initialWordIndex={vocabWritingModal.initialIndex}
+      />
     </>
   );
 }

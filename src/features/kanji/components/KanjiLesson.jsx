@@ -414,7 +414,7 @@ export default function KanjiLesson({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                 {pagedItems.map((row) => {
-                  const primaryLevel = row.jlptLevels[0];
+                  const rowLevels = row.jlptLevels || [];
                   const itemAssessment = assessmentByKanjiId.get(row.kanjiId);
                   return (
                     <button
@@ -423,14 +423,23 @@ export default function KanjiLesson({
                       onClick={() => onSelectChar(row.character)}
                       className="rp-focus group flex flex-col justify-between rounded-rp-card border border-rp-line bg-rp-surface p-3.5 text-left shadow-rp-xs transition-all hover:border-rp-brand-border hover:bg-rp-row-hover"
                     >
-                      <div className="flex w-full items-center justify-between gap-1">
-                        {primaryLevel ? (
-                          <Badge tone="neutral" icon={false} size="sm">
-                            {primaryLevel}
-                          </Badge>
-                        ) : (
-                          <span />
-                        )}
+                      <div className="flex w-full items-start justify-between gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {rowLevels.length > 0 ? (
+                            rowLevels.map((lvl) => (
+                              <Badge
+                                key={lvl}
+                                tone={levelFilter !== 'ALL' && levelFilter === lvl ? 'brand' : 'neutral'}
+                                icon={false}
+                                size="sm"
+                              >
+                                {lvl}
+                              </Badge>
+                            ))
+                          ) : (
+                            <span />
+                          )}
+                        </div>
                         {itemAssessment?.needsPractice ? (
                           <Badge tone="warning" icon={false} size="sm">
                             {tr('Cần ôn')}

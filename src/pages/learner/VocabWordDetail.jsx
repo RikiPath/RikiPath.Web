@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Bookmark, Repeat, Search, Volume2 } from 'lucide-react';
+import { BookOpen, Bookmark, PenLine, Repeat, Search, Volume2 } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
 import {
@@ -26,6 +26,8 @@ import { bookmarkVocabulary, createNotebookList, getNotebookLists } from '@/feat
 import { getVocabulary, searchVocabulary } from '@/features/content-author/api/sharedBankApi.js';
 import HighlightableText from '@/features/notebook/components/HighlightableText.jsx';
 import SrsEnrollButton from '@/features/srs/components/SrsEnrollButton.jsx';
+import VocabWordWritingModal from '@/features/kanji/components/VocabWordWritingModal.jsx';
+import { extractWritableWordChars } from '@/features/kanji/utils/vocabWriting.js';
 
 function speakJapanese(text) {
   if (typeof window === 'undefined' || !window.speechSynthesis || !text) return;
@@ -46,6 +48,7 @@ export default function VocabWordDetail() {
   const [submitted, setSubmitted] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedListId, setSelectedListId] = useState('');
+  const [writingModalOpen, setWritingModalOpen] = useState(false);
 
   const listsQuery = useQuery({
     queryKey: ['notebook-lists', getSession()?.userId ?? 'anon'],
@@ -168,6 +171,11 @@ export default function VocabWordDetail() {
                   {word.jlptLevelName && <Badge tone="brand" icon={false} className="mt-2">{formatJlptLevel(word.jlptLevelName)}</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {extractWritableWordChars(word.word).length > 0 && (
+                    <Button variant="primary" size="sm" icon={PenLine} onClick={() => setWritingModalOpen(true)}>
+                      {tr('Luyện viết từ')}
+                    </Button>
+                  )}
                   {!word.audioUrl && (
                     <Button variant="secondary" size="sm" icon={Volume2} onClick={() => speakJapanese(word.word)}>
                       {tr('Nghe')}
@@ -291,6 +299,14 @@ export default function VocabWordDetail() {
           </Field>
         </Modal>
       </PageContainer>
+      {word && (
+        <VocabWordWritingModal
+          open={writingModalOpen}
+          onClose={() => setWritingModalOpen(false)}
+          words={[word]}
+          initialWordIndex={0}
+        />
+      )}
     </LearnerShell>
   );
 }

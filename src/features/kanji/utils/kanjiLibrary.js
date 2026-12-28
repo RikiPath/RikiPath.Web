@@ -54,7 +54,11 @@ export function mergeKanjiLibrary(catalogItems = []) {
     if (!(kanjiId > 0)) continue;
 
     const existing = byId.get(kanjiId);
-    const mergedLevels = parseJlptLevels(raw.jlptLevelName || raw.levelCode || existing?.jlptLevelName);
+    const mergedLevels = parseJlptLevels([
+      ...(Array.isArray(raw.jlptLevels) ? raw.jlptLevels : []),
+      ...parseJlptLevels(raw.jlptLevelName || raw.levelCode),
+      ...(existing?.jlptLevels || []),
+    ]);
     const strokeCount = Number(raw.strokeCount ?? existing?.strokeCount ?? 0) || 0;
 
     byId.set(kanjiId, {
