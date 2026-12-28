@@ -22,7 +22,9 @@ const QUICK_PUNCTUATION = ['。', '、', '「', '」', '・', 'ー', '？', '！
 export default function JapaneseHandwritingPad({
   onInsert,
   onBackspace,
+  onCommand,
   disabled = false,
+  variant = 'desktop',
 }) {
   const { tr, trf } = useLocale();
   const canvasRef = useRef(null);
@@ -128,6 +130,163 @@ export default function JapaneseHandwritingPad({
     setCandidates([]);
     setErrorMsg('');
   };
+
+  const isMobile = variant === 'mobile';
+
+  const handleSpace = () => {
+    if (onCommand) onCommand('space');
+    else onInsert?.('　');
+  };
+
+  const handleNewline = () => {
+    if (onCommand) onCommand('newline');
+    else onInsert?.('\n');
+  };
+
+  const handleBackspace = () => {
+    if (onCommand) onCommand('backspace');
+    else onBackspace?.();
+  };
+
+  if (isMobile) {
+    return (
+      <div data-testid="japanese-handwriting-pad-mobile" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <SegmentedControl
+            size="sm"
+            label={tr('Loại chữ nhận dạng')}
+            value={script}
+            onChange={handleScriptChange}
+            options={SCRIPT_OPTIONS.map((opt) => ({ value: opt.value, label: tr(opt.label) }))}
+          />
+          {recognizing && (
+            <span className="shrink-0 text-[11px] font-medium text-rp-brand-strong">
+              {tr('Đang nhận dạng…')}
+            </span>
+          )}
+        </div>
+
+        {/* Horizontal swipeable/grid candidate strip right above the canvas for fast thumb picking */}
+        <div className="min-h-[64px] rounded-2xl border border-rp-line bg-white p-2 shadow-xs">
+          {errorMsg ? (
+            <p className="py-3 text-center text-xs text-rp-danger">{errorMsg}</p>
+          ) : candidates.length > 0 ? (
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {candidates.map((item, idx) => (
+                <button
+                  key={`${item.char}-${idx}`}
+                  type="button"
+                  lang="ja"
+                  disabled={disabled}
+                  onClick={() => handlePickChar(item.char)}
+                  className={cx(
+                    'rp-focus flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-[26px] font-medium leading-none active:scale-95 transition-transform disabled:opacity-50',
+                    idx === 0
+                      ? 'border-rp-brand bg-rp-brand-tint/70 text-rp-brand-strong'
+                      : 'border-rp-line bg-rp-bg-2/50 text-rp-text',
+                  )}
+                  title={trf('Gửi chữ "{0}"', { 0: item.char })}
+                >
+                  {item.char}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="py-3.5 text-center text-xs text-rp-text-muted">
+              {tr('Viết chữ ở khung bên dưới rồi chạm chữ gợi ý tại đây để gửi lên máy tính.')}
+            </p>
+          )}
+        </div>
+
+        {/* Large touch drawing canvas */}
+        <div className="flex flex-col items-center gap-2">
+          <HandwritingCanvas
+            ref={canvasRef}
+            maxSize={340}
+            minSize={240}
+            disabled={disabled}
+            onChange={handleCanvasChange}
+            ariaLabel={tr('Khung vẽ chữ tiếng Nhật trên điện thoại')}
+          />
+          <div className="flex w-full max-w-[340px] items-center justify-between gap-2">
+            <span className="text-xs tabular-nums text-rp-text-muted">
+              {strokeCount > 0 ? trf('{0} nét', { 0: strokeCount }) : tr('Vẽ bằng ngón tay hoặc bút')}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={Undo2}
+                disabled={disabled || strokeCount === 0}
+                onClick={() => canvasRef.current?.undo()}
+              >
+                {tr('Hoàn tác')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={Eraser}
+                disabled={disabled || strokeCount === 0}
+                onClick={() => canvasRef.current?.clear()}
+              >
+                {tr('Xóa')}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Punctuation & editing actions */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {QUICK_PUNCTUATION.map((mark) => (
+            <button
+              key={mark}
+              type="button"
+              lang="ja"
+              disabled={disabled}
+              onClick={() => onInsert?.(mark)}
+              className="rp-focus flex h-10 min-w-10 items-center justify-center rounded-xl border border-rp-line bg-white px-2.5 text-base font-medium text-rp-text active:bg-rp-brand-tint/40 disabled:opacity-50"
+            >
+              {mark}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon={Space}
+            disabled={disabled}
+            onClick={handleSpace}
+          >
+            {tr('Cách')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon={CornerDownLeft}
+            disabled={disabled}
+            onClick={handleNewline}
+          >
+            {tr('Xuống dòng')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon={Delete}
+            disabled={disabled}
+            onClick={handleBackspace}
+          >
+            {tr('Xóa lùi')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

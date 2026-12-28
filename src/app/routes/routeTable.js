@@ -20,6 +20,7 @@ export const ROUTES = [
   { path: '/courses', page: 'CourseCatalog' },
   { path: '/thi-thu', page: 'MockExam' },
   { path: '/feature/:slug', page: 'FeatureDetail' },
+  { path: '/handwriting-pad/:token', page: 'PhoneHandwritingPad' },
 
   // Auth (public pages handle the signed-in case themselves)
   { path: '/auth', page: 'Auth' },

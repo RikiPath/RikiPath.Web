@@ -244,6 +244,9 @@ const HandwritingCanvas = forwardRef(function HandwritingCanvas(
           height: `${cssSize}px`,
           backgroundImage: GUIDE_BG,
           backgroundSize: '100% 100%',
+          touchAction: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none',
         }}
         className={cx(
           'block touch-none select-none rounded-[24px] border border-rp-line bg-white shadow-rp-xs',
