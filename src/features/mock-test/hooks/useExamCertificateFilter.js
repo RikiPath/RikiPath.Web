@@ -65,6 +65,10 @@ export function useExamCertificateFilter({
         const kanken = certificateTypes.find((c) => normalizeCode(c.name) === 'KANKEN');
         if (kanken) return kanken;
       }
+      if (/^LV\d/i.test(lvlUpper)) {
+        const jsst = certificateTypes.find((c) => normalizeCode(c.name) === 'JSST');
+        if (jsst) return jsst;
+      }
     }
     return learnerCert;
   }, [certificateTypes, certParam, levelParam, learnerCert]);

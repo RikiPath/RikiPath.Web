@@ -17,7 +17,7 @@ import VocabWordWritingModal from './VocabWordWritingModal.jsx';
 import { extractWritableWordChars } from '@/features/kanji/utils/vocabWriting.js';
 import { getKanji, searchVocabulary } from '@/features/content-author/api/sharedBankApi.js';
 import { submitKanjiPronunciation } from '@/features/kanji/api/kanjiWritingApi.js';
-import { JLPT_LEVEL_CODES, parseJlptLevels } from '@/features/kanji/utils/kanjiLibrary.js';
+import { levelSortRank, parseJlptLevels } from '@/features/kanji/utils/kanjiLibrary.js';
 import { bookmarkKanji, createNotebookList, getNotebookLists } from '@/features/notebook/api/notebookApi.js';
 import SrsEnrollButton from '@/features/srs/components/SrsEnrollButton.jsx';
 import {
@@ -81,6 +81,8 @@ function speakOrPlayKanji({ audioUrl, character, kunYomi, onYomi }) {
 export default function KanjiDetailStudio({
   item,
   assessment = null,
+  activeCert = null,
+  activeCertLevelCodes = null,
   signedIn = false,
   onBack,
   onPrev,
@@ -185,20 +187,31 @@ export default function KanjiDetailStudio({
 
   const detail = detailQuery.data;
 
+  const activeCertLevelSetUpper = useMemo(
+    () => (Array.isArray(activeCertLevelCodes) && activeCertLevelCodes.length > 0
+      ? new Set(activeCertLevelCodes.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))
+      : null),
+    [activeCertLevelCodes],
+  );
+
   const allVocabEntries = useMemo(() => {
-    const levelOrder = new Map(JLPT_LEVEL_CODES.map((code, idx) => [code, idx]));
     const rawItems = Array.isArray(vocabQuery.data?.items) ? vocabQuery.data.items : [];
     return rawItems
       .filter((row) => typeof row?.word === 'string' && row.word.includes(item.character))
       .map((row) => {
-        const levels = parseJlptLevels([
+        const allLevels = parseJlptLevels([
           ...(Array.isArray(row.jlptLevels) ? row.jlptLevels : []),
           ...parseJlptLevels(row.jlptLevelName),
         ]);
+        const scopedLevels = activeCertLevelSetUpper
+          ? allLevels.filter((lvl) => activeCertLevelSetUpper.has(lvl.toUpperCase()))
+          : allLevels;
+        const levels = scopedLevels.length > 0 ? scopedLevels : allLevels;
         return {
           ...row,
+          allLevels,
           levels,
-          primaryRank: levels.length ? Math.min(...levels.map((c) => levelOrder.get(c) ?? 99)) : 99,
+          primaryRank: levels.length ? Math.min(...levels.map((c) => levelSortRank(c))) : 99,
         };
       })
       .sort((a, b) =>
@@ -207,7 +220,7 @@ export default function KanjiDetailStudio({
         || a.word.length - b.word.length
         || a.word.localeCompare(b.word),
       );
-  }, [vocabQuery.data, item.character]);
+  }, [vocabQuery.data, item.character, activeCertLevelSetUpper]);
 
   const vocabLevelCounts = useMemo(() => {
     const map = new Map();
@@ -216,14 +229,15 @@ export default function KanjiDetailStudio({
         map.set(lvl, (map.get(lvl) || 0) + 1);
       }
     }
-    return JLPT_LEVEL_CODES
-      .filter((code) => map.has(code))
-      .map((code) => ({ code, count: map.get(code) }));
+    return [...map.entries()]
+      .sort(([a], [b]) => levelSortRank(a) - levelSortRank(b) || a.localeCompare(b))
+      .map(([code, count]) => ({ code, count }));
   }, [allVocabEntries]);
 
   const filteredVocabEntries = useMemo(() => {
     if (vocabLevelFilter === 'ALL') return allVocabEntries;
-    return allVocabEntries.filter((row) => row.levels.includes(vocabLevelFilter));
+    const targetUpper = vocabLevelFilter.toUpperCase();
+    return allVocabEntries.filter((row) => row.levels.some((lvl) => lvl.toUpperCase() === targetUpper));
   }, [allVocabEntries, vocabLevelFilter]);
 
   const writableVocabEntries = useMemo(
@@ -236,12 +250,17 @@ export default function KanjiDetailStudio({
     setVocabWritingModal({ open: true, initialIndex: idx >= 0 ? idx : 0 });
   };
 
-  const mergedKanjiLevels = useMemo(() => parseJlptLevels([
-    ...(item.jlptLevels || []),
-    ...(Array.isArray(detail?.jlptLevels) ? detail.jlptLevels : []),
-    ...parseJlptLevels(detail?.jlptLevelName),
-    ...allVocabEntries.flatMap((row) => row.levels),
-  ]), [item.jlptLevels, detail, allVocabEntries]);
+  const mergedKanjiLevels = useMemo(() => {
+    const allLevels = parseJlptLevels([
+      ...(item.jlptLevels || []),
+      ...(Array.isArray(detail?.jlptLevels) ? detail.jlptLevels : []),
+      ...parseJlptLevels(detail?.jlptLevelName),
+      ...allVocabEntries.flatMap((row) => row.allLevels || row.levels),
+    ]);
+    if (!activeCertLevelSetUpper) return allLevels;
+    const scoped = allLevels.filter((lvl) => activeCertLevelSetUpper.has(lvl.toUpperCase()));
+    return scoped.length > 0 ? scoped : allLevels;
+  }, [item.jlptLevels, detail, allVocabEntries, activeCertLevelSetUpper]);
 
   const resolved = {
     id: item.kanjiId,
@@ -531,7 +550,7 @@ export default function KanjiDetailStudio({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 id={`vocab-sec-${item.kanjiId}`} className="text-sm font-bold text-rp-text">
-                {tr('Từ vựng theo cấp độ')}
+                {activeCert ? trf('Từ vựng theo cấp độ · {0}', { 0: activeCert.name }) : tr('Từ vựng theo cấp độ')}
               </h3>
               <p className="mt-0.5 text-xs text-rp-text-muted">
                 {trf('Một chữ Hán có thể xuất hiện ở nhiều cấp độ khác nhau thông qua các từ vựng ghép chứa chữ "{0}".', { 0: item.character })}

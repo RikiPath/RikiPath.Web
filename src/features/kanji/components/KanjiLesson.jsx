@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   ContextualErrorState,
+  CustomSelect,
   EmptyState,
   FilterChip,
   Pagination,
@@ -17,7 +18,7 @@ import {
   SearchInput,
   Tabs,
 } from '@/components/ui';
-import { IllustratedPageHeader, filterSupportedJlptLevels } from '@/features/learner-ui';
+import { IllustratedPageHeader } from '@/features/learner-ui';
 import { useLocale } from '@/locales/locale.js';
 
 const PAGE_SIZE = 24;
@@ -32,10 +33,13 @@ const PAGE_SIZE = 24;
 export default function KanjiLesson({
   library,
   assessmentSummary = null,
+  certFilter = null,
+  allCertLevels = [],
   keyword = '',
   levelFilter = 'ALL',
   page = 1,
   selectedChar = '',
+  onCertChange,
   onKeywordChange,
   onLevelChange,
   onPageChange,
@@ -64,11 +68,29 @@ export default function KanjiLesson({
     [assessmentSummary],
   );
 
+  const activeCert = certFilter?.activeCert || null;
+  const activeCertKey = certFilter?.activeCertKey || 'ALL';
+  const activeCertLevelCodes = useMemo(() => {
+    if (activeCert) {
+      return (certFilter?.levels || []).map((lvl) => String(lvl.code || lvl.name || '').trim()).filter(Boolean);
+    }
+    return null;
+  }, [activeCert, certFilter?.levels]);
+
+  const activeCertLevelSetUpper = useMemo(
+    () => (activeCertLevelCodes ? new Set(activeCertLevelCodes.map((c) => c.toUpperCase())) : null),
+    [activeCertLevelCodes],
+  );
+
   const filteredItems = useMemo(() => {
-    const base = filterKanjiCatalog(items, { keyword, level: levelFilter });
+    const base = filterKanjiCatalog(items, {
+      keyword,
+      level: levelFilter,
+      allowedLevelCodes: activeCertLevelCodes,
+    });
     if (!practiceOnly) return base;
     return base.filter((row) => assessmentByKanjiId.get(row.kanjiId)?.needsPractice);
-  }, [items, keyword, levelFilter, practiceOnly, assessmentByKanjiId]);
+  }, [items, keyword, levelFilter, activeCertLevelCodes, practiceOnly, assessmentByKanjiId]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -94,16 +116,21 @@ export default function KanjiLesson({
 
   const hasFilters = Boolean(keyword.trim()) || levelFilter !== 'ALL' || practiceOnly;
 
-  const jlptTabs = useMemo(
-    () => [
+  const levelTabs = useMemo(() => {
+    const sourceLevels = activeCert
+      ? (certFilter?.levels || []).map((lvl) => String(lvl.code || lvl.name || '').trim()).filter(Boolean)
+      : allCertLevels.length > 0
+        ? allCertLevels.map((lvl) => String(lvl.code || lvl.name || '').trim()).filter(Boolean)
+        : summary.levels.map((lvl) => lvl.code);
+    return [
       { value: 'ALL', label: 'Tất cả' },
-      ...filterSupportedJlptLevels(summary.levels).map((lvl) => ({
-        value: lvl.code,
-        label: lvl.code,
-      })),
-    ],
-    [summary.levels],
-  );
+      ...sourceLevels.map((code) => ({ value: code, label: code })),
+    ];
+  }, [activeCert, certFilter?.levels, allCertLevels, summary.levels]);
+
+  const certHeadingSubtitle = activeCert
+    ? trf('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ vựng theo cấp độ và luyện viết Hán tự chứng chỉ {0}.', { 0: activeCert.name })
+    : tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ vựng theo cấp độ và luyện viết Hán tự (JLPT, Kanken, JSST).');
 
   // Detail mode when `?char=...` is active in URL
   if (selectedChar) {
@@ -122,7 +149,7 @@ export default function KanjiLesson({
           description={
             activeItem
               ? [activeItem.sinoVietnamese, activeItem.meaning].filter(Boolean).join(' · ')
-              : tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ ví dụ và luyện viết Hán tự JLPT N5–N2.')
+              : certHeadingSubtitle
           }
         />
 
@@ -164,6 +191,8 @@ export default function KanjiLesson({
             key={activeItem.kanjiId}
             item={activeItem}
             assessment={assessmentByKanjiId.get(activeItem.kanjiId) || null}
+            activeCert={activeCert}
+            activeCertLevelCodes={activeCertLevelCodes}
             signedIn={signedIn}
             onBack={onClearSelection}
             hasPrev={hasPrev}
@@ -186,8 +215,8 @@ export default function KanjiLesson({
         tone="lavender"
         compact
         eyebrow={tr('Thư viện tiếng Nhật')}
-        title={tr('Hán tự Kanji')}
-        description={tr('Tra cứu nghĩa, âm On/Kun, thứ tự nét, từ ví dụ và luyện viết Hán tự JLPT N5–N2.')}
+        title={activeCert ? trf('Hán tự Kanji · {0}', { 0: activeCert.name }) : tr('Hán tự Kanji')}
+        description={certHeadingSubtitle}
         actions={
           <>
             <Button
@@ -196,7 +225,7 @@ export default function KanjiLesson({
               size="md"
               icon={BookOpenCheck}
               disabled={!signedIn || loading || !items.length}
-              onClick={() => onOpenReadingAssessment?.(filterKanjiCatalog(items, { level: levelFilter }))}
+              onClick={() => onOpenReadingAssessment?.(filterKanjiCatalog(items, { level: levelFilter, allowedLevelCodes: activeCertLevelCodes }))}
             >
               {tr('Đánh giá cách đọc')}
             </Button>
@@ -342,16 +371,27 @@ export default function KanjiLesson({
             </Card>
           )}
 
-          {/* JLPT level filter + result count share one compact row */}
+          {/* Certificate + Level filter + result count */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
+              {certFilter?.certificateOptions?.length > 1 && (
+                <div className="w-48">
+                  <CustomSelect
+                    size="sm"
+                    aria-label={tr('Chọn chứng chỉ')}
+                    value={activeCertKey}
+                    onChange={(val) => onCertChange?.(val)}
+                    options={certFilter.certificateOptions}
+                  />
+                </div>
+              )}
               <Tabs
                 variant="pill"
                 size="md"
-                label={tr('Lọc cấp độ JLPT')}
+                label={tr('Lọc theo cấp độ')}
                 value={levelFilter}
                 onChange={onLevelChange}
-                tabs={jlptTabs}
+                tabs={levelTabs}
               />
               {signedIn && needsPracticeCount > 0 && (
                 <FilterChip
@@ -414,7 +454,12 @@ export default function KanjiLesson({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                 {pagedItems.map((row) => {
-                  const rowLevels = row.jlptLevels || [];
+                  const allRowLevels = row.jlptLevels || [];
+                  const scopedLevels = activeCertLevelSetUpper
+                    ? allRowLevels.filter((lvl) => activeCertLevelSetUpper.has(lvl.toUpperCase()))
+                    : allRowLevels;
+                  const displayLevels = (scopedLevels.length > 0 ? scopedLevels : allRowLevels).slice(0, 4);
+                  const hiddenCount = Math.max(0, (scopedLevels.length > 0 ? scopedLevels : allRowLevels).length - displayLevels.length);
                   const itemAssessment = assessmentByKanjiId.get(row.kanjiId);
                   return (
                     <button
@@ -425,17 +470,22 @@ export default function KanjiLesson({
                     >
                       <div className="flex w-full items-start justify-between gap-1">
                         <div className="flex flex-wrap items-center gap-1">
-                          {rowLevels.length > 0 ? (
-                            rowLevels.map((lvl) => (
-                              <Badge
-                                key={lvl}
-                                tone={levelFilter !== 'ALL' && levelFilter === lvl ? 'brand' : 'neutral'}
-                                icon={false}
-                                size="sm"
-                              >
-                                {lvl}
-                              </Badge>
-                            ))
+                          {displayLevels.length > 0 ? (
+                            <>
+                              {displayLevels.map((lvl) => (
+                                <Badge
+                                  key={lvl}
+                                  tone={levelFilter !== 'ALL' && levelFilter.toUpperCase() === lvl.toUpperCase() ? 'brand' : 'neutral'}
+                                  icon={false}
+                                  size="sm"
+                                >
+                                  {lvl}
+                                </Badge>
+                              ))}
+                              {hiddenCount > 0 && (
+                                <Badge tone="neutral" icon={false} size="sm">+{hiddenCount}</Badge>
+                              )}
+                            </>
                           ) : (
                             <span />
                           )}
