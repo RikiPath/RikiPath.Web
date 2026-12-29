@@ -13,6 +13,7 @@ import HandwritingSearchModal from '@/features/kanji/components/HandwritingSearc
 import { getAllKanaVariants, getGojuonRows, getKanaMeta } from '@/features/kanji/components/kanaFamilies.js';
 import { useKanjiLibrary } from '@/features/kanji/hooks/useKanjiLibrary.js';
 import { useKanaWritingPractice } from '@/features/kanji/hooks/useKanaWritingPractice.js';
+import { useAllCertificateLevelsQuery, useExamCertificateFilter } from '@/features/mock-test/hooks/useExamCertificateFilter.js';
 import { filterKanjiCatalog } from '@/features/kanji/utils/kanjiLibrary.js';
 import { getKanjiAssessmentSummary, submitKanjiWritingResult } from '@/features/kanji/api/kanjiWritingApi.js';
 
@@ -25,6 +26,7 @@ function getScriptFromParams(searchParams) {
 function buildFilterSnapshot(script, params) {
   if (script === 'kanji') {
     return {
+      cert: params.get('cert') || '',
       level: params.get('level') || 'ALL',
       q: params.get('q') || '',
       page: Math.max(1, Number(params.get('page')) || 1),
@@ -37,6 +39,7 @@ function buildFilterSnapshot(script, params) {
 
 function applySnapshotToParams(nextParams, script, snap) {
   if (script === 'kanji') {
+    if (snap?.cert) nextParams.set('cert', snap.cert);
     if (snap?.level && snap.level !== 'ALL') nextParams.set('level', snap.level);
     if (snap?.q) nextParams.set('q', snap.q);
     if (snap?.page > 1) nextParams.set('page', String(snap.page));
@@ -57,8 +60,22 @@ export default function KanjiWritingPracticePage() {
   // Script-scoped filter values stored in URL query params (browser Back/Forward friendly).
   const kanaKeyword = isKana ? (searchParams.get('q') || '') : '';
   const kanjiKeyword = !isKana ? (searchParams.get('q') || '') : '';
+  const kanjiCertParam = !isKana ? searchParams.get('cert') : null;
   const kanjiLevel = !isKana ? (searchParams.get('level') || 'ALL') : 'ALL';
   const kanjiPage = !isKana ? Math.max(1, Number(searchParams.get('page')) || 1) : 1;
+
+  const certFilter = useExamCertificateFilter({
+    certParam: kanjiCertParam,
+    levelParam: kanjiLevel,
+    enabled: !isKana,
+  });
+  const allCertLevelsQuery = useAllCertificateLevelsQuery(!isKana && !certFilter.activeCert);
+  const activeCertLevelCodes = useMemo(() => {
+    if (certFilter.activeCert) {
+      return certFilter.levels.map((l) => String(l.code || l.name || '').trim()).filter(Boolean);
+    }
+    return null;
+  }, [certFilter.activeCert, certFilter.levels]);
 
   // Preserve per-script filters & scroll positions when entering detail or jumping scripts via Handwriting Search.
   const scrollByScriptRef = useRef({ hiragana: 0, katakana: 0, kanji: 0 });
@@ -173,9 +190,10 @@ export default function KanjiWritingPracticePage() {
         : filterKanjiCatalog(kanjiLibrary.items, {
             keyword: kanjiKeyword,
             level: kanjiLevel,
+            allowedLevelCodes: activeCertLevelCodes,
           })
     ),
-    [isKana, kanjiLibrary.items, kanjiKeyword, kanjiLevel],
+    [isKana, kanjiLibrary.items, kanjiKeyword, kanjiLevel, activeCertLevelCodes],
   );
 
   const activeKanjiItem = useMemo(() => {
@@ -313,10 +331,21 @@ export default function KanjiWritingPracticePage() {
           <KanjiLesson
             library={kanjiLibrary}
             assessmentSummary={kanjiAssessmentSummary}
+            certFilter={certFilter}
+            allCertLevels={allCertLevelsQuery.levels}
             keyword={kanjiKeyword}
             levelFilter={kanjiLevel}
             page={kanjiPage}
             selectedChar={selectedChar}
+            onCertChange={(nextCert) => {
+              updateParams((next) => {
+                next.set('type', 'kanji');
+                if (nextCert) next.set('cert', nextCert);
+                else next.delete('cert');
+                next.delete('level');
+                next.delete('page');
+              });
+            }}
             onKeywordChange={(val) => {
               updateParams((next) => {
                 next.set('type', 'kanji');
