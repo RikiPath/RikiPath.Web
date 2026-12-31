@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ChartColumn, Clock3, GraduationCap, Map as MapIcon, PlayCircle, Repeat2, Sparkles, Star } from 'lucide-react';
 import { LearnerShell } from '@/layouts';
 import { useAuth } from '@/app/auth/authContext.js';
 import { getSession } from '@/app/auth/session.js';
 import { notify } from '@/components/ui/feedbackStore.js';
-import { Banner, Badge, Button, Card, FeatureIcon, PageContainer, SakuraLoader, SegmentedControl } from '@/components/ui';
+import { Banner, Badge, Button, Card, FeatureIcon, Modal, PageContainer, SakuraLoader, SegmentedControl } from '@/components/ui';
+import { useStudyAccess } from '@/features/entitlements/useStudyAccess.js';
+import { resolveFeatureAiQuota } from '@/features/checkout/planGroups.js';
 import {
   getActivePlacementAttempt,
   getPlacementResult,
@@ -30,6 +32,25 @@ import '@/features/placement/placementSakuraBanner.css';
 
 const resultKey = (userId, attemptId) => ['placement', 'result', userId ?? 'anon', Number(attemptId)];
 const activeKey = (userId) => ['placement', 'active-attempt', userId ?? 'anon'];
+const ROADMAP_SWITCH_DISMISS_PREFIX = 'rp_placement_roadmap_choice_v1:';
+
+function readDismissedRoadmapChoice(attemptId) {
+  if (!attemptId || typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(`${ROADMAP_SWITCH_DISMISS_PREFIX}${attemptId}`) === 'keep';
+  } catch {
+    return false;
+  }
+}
+
+function writeDismissedRoadmapChoice(attemptId) {
+  if (!attemptId || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(`${ROADMAP_SWITCH_DISMISS_PREFIX}${attemptId}`, 'keep');
+  } catch {
+    // Ignore storage quota / privacy errors.
+  }
+}
 
 /**
  * Đánh giá năng lực JLPT — assessment workspace.
@@ -40,12 +61,14 @@ const activeKey = (userId) => ['placement', 'active-attempt', userId ?? 'anon'];
 export default function ExamN3() {
   const { tr, trf } = useLocale();
   const { pathname, state } = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const session = getSession();
   const userId = user?.userId ?? session?.userId;
   const signedIn = Boolean(session?.accessToken);
+  const studyAccess = useStudyAccess();
 
   // Shared with the shell/setup flow (same key) → no duplicate status request.
   const statusQuery = useQuery({
@@ -77,6 +100,8 @@ export default function ExamN3() {
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [dismissedPromptAttemptId, setDismissedPromptAttemptId] = useState(null);
+  const [reopenedPromptAttemptId, setReopenedPromptAttemptId] = useState(null);
   const inFlight = useRef(false);
 
   const allowance = status?.attemptAllowance ?? null;
@@ -94,8 +119,9 @@ export default function ExamN3() {
   const hasProfileGoal = Boolean(profile?.targetJlptLevelId || profile?.targetJlptLevelName);
   const displayTarget = isJlptGoal
     ? (target ? formatJlptLevel(target) : (profile?.targetJlptLevelName ? formatJlptLevel(profile.targetJlptLevelName) : null))
-    : (profile?.targetJlptLevelName ? `${certName} ${profile.targetJlptLevelName}` : certName);
-  const isNonJlptGoal = !isJlptGoal && hasProfileGoal;
+    : ((target || profile?.targetJlptLevelName) ? `${certName} ${target || profile?.targetJlptLevelName}` : certName);
+  const isSupportedAssessmentCert = isJlptGoal || isKankenGoal || isJsstGoal;
+  const isNonJlptGoal = !isSupportedAssessmentCert && hasProfileGoal;
   const completed = useMemo(() => {
     const list = Array.isArray(status?.completedAttempts) ? status.completedAttempts : [];
     if (list.length > 0) return list;
@@ -195,6 +221,8 @@ export default function ExamN3() {
     await saved;
     const done = await submitPlacementAttempt(id, answers);
     finish(done);
+    setDismissedPromptAttemptId(null);
+    setReopenedPromptAttemptId(done.attemptId);
     await refreshAfterChange();
     const fresh = queryClient.getQueryData(placementStatusQueryKey(userId));
     const number = fresh?.completedAttempts?.find((c) => c.attemptId === done.attemptId)?.attemptNumber;
@@ -204,6 +232,8 @@ export default function ExamN3() {
   const submitExpired = () => run(async () => {
     const done = await submitPlacementAttempt(pendingSubmissionId, []);
     finish(done);
+    setDismissedPromptAttemptId(null);
+    setReopenedPromptAttemptId(done.attemptId);
     await refreshAfterChange();
     setParams({ tab: 'results', view: null });
   }, { loading: 'Đang nộp lượt đã hết giờ…', success: 'Đã hoàn tất lượt đánh giá!', errorTitle: 'Chưa nộp được lượt đánh giá', key: 'placement-submit-expired' });
@@ -213,11 +243,79 @@ export default function ExamN3() {
   }
 
   const activeAttempt = status?.hasActiveAttempt ? activeQuery.data : null;
-  const hasPath = Boolean(pathQuery.data);
+  const existingPath = pathQuery.data || null;
+  const hasPath = Boolean(existingPath);
+  const existingPathLevelId = existingPath?.targetCertificateLevelId ?? existingPath?.targetJlptLevelId ?? null;
+  const currentTargetLevelId = status?.targetJlptLevelId ?? profile?.targetJlptLevelId ?? null;
+  const existingPathCertName = (existingPath?.certificateTypeName || 'JLPT').trim();
+  const existingPathLevelCode = existingPath?.startingStudyLevelCode && existingPath?.targetJlptLevelId === existingPath?.startingJlptLevelId
+    ? existingPath.startingStudyLevelCode
+    : null;
+  const oldPathLabel = existingPathLevelCode
+    ? `${existingPathCertName} ${existingPathLevelCode}`
+    : existingPathCertName;
+  const hasMismatchedExistingPath = Boolean(
+    existingPath
+    && String(existingPath.status || '').toUpperCase() === 'ACTIVE'
+    && existingPathLevelId
+    && currentTargetLevelId
+    && Number(existingPathLevelId) !== Number(currentTargetLevelId)
+    && status?.placementCompatibilityStatus === 'COMPATIBLE',
+  );
+  const latestScopeAttemptId = inScopeCompleted.at(-1)?.attemptId ?? status?.latestCompletedAttemptId ?? null;
+  const roadmapQuotaInfo = resolveFeatureAiQuota(studyAccess?.data, 'AI_LEARNING_PATH', 'learning_path');
+  const aiRoadmapCost = roadmapQuotaInfo?.cost ?? 1;
+  const aiRemaining = roadmapQuotaInfo?.remaining;
+  const isPromptDismissed = Boolean(
+    latestScopeAttemptId
+    && reopenedPromptAttemptId !== latestScopeAttemptId
+    && (dismissedPromptAttemptId === latestScopeAttemptId || readDismissedRoadmapChoice(latestScopeAttemptId)),
+  );
+  const showRoadmapSwitchModal = Boolean(
+    tab === 'results'
+    && hasMismatchedExistingPath
+    && latestScopeAttemptId
+    && !isPromptDismissed,
+  );
+
+  const handleKeepOldRoadmap = () => {
+    if (latestScopeAttemptId) {
+      writeDismissedRoadmapChoice(latestScopeAttemptId);
+      setDismissedPromptAttemptId(latestScopeAttemptId);
+      setReopenedPromptAttemptId(null);
+    }
+    notify.info(
+      tr('Đã giữ lại lộ trình cũ'),
+      tr('Bạn không bị trừ lượt dùng AI. Bạn vẫn có thể tạo lộ trình mới bất cứ lúc nào.'),
+      { key: 'placement-keep-old-roadmap' },
+    );
+  };
+
+  const handleCreateNewRoadmap = () => {
+    if (latestScopeAttemptId) {
+      writeDismissedRoadmapChoice(latestScopeAttemptId);
+      setDismissedPromptAttemptId(latestScopeAttemptId);
+      setReopenedPromptAttemptId(null);
+    }
+    navigate('/roadmap/?generateAi=1&replaceGoal=1');
+  };
+
   const roadmapCta = completed.length > 0 && hasGoal && status?.placementCompatibilityStatus === 'COMPATIBLE' ? (
-    <Button as={Link} to="/roadmap/" variant={hasPath ? 'secondary' : 'primary'} size="sm" icon={hasPath ? MapIcon : Sparkles} iconRight={ArrowRight}>
-      {tr(hasPath ? 'Xem lộ trình học' : 'Tạo lộ trình học')}
-    </Button>
+    hasMismatchedExistingPath ? (
+      <Button
+        variant="primary"
+        size="sm"
+        icon={Sparkles}
+        iconRight={ArrowRight}
+        onClick={() => setReopenedPromptAttemptId(latestScopeAttemptId)}
+      >
+        {trf('Tạo lộ trình mới ({0})', { 0: displayTarget || certName })}
+      </Button>
+    ) : (
+      <Button as={Link} to="/roadmap/" variant={hasPath ? 'secondary' : 'primary'} size="sm" icon={hasPath ? MapIcon : Sparkles} iconRight={ArrowRight}>
+        {tr(hasPath ? 'Xem lộ trình học' : 'Tạo lộ trình học')}
+      </Button>
+    )
   ) : null;
 
   // Lần 1 / Lần 2 / So sánh năng lực stay mounted in one persistent card header so the sliding pill animates smoothly across tabs.
@@ -272,7 +370,7 @@ export default function ExamN3() {
         {isInsufficientForTarget && status?.placementCompatibilityReason && (
           <Banner
             tone="warning"
-            title={trf('Cần đánh giá bổ sung cho mục tiêu JLPT {0}', { 0: target })}
+            title={trf('Cần đánh giá bổ sung cho mục tiêu {0}', { 0: displayTarget || target })}
             actions={canSupplement ? <Button variant="primary" size="sm" disabled={pending} onClick={start}>{trf('Đánh giá bổ sung {0}', { 0: target })}</Button> : null}
           >
             {status.placementCompatibilityReason}
@@ -313,18 +411,16 @@ export default function ExamN3() {
                       icon: ChartColumn,
                       tone: 'reading',
                       label: tr('Phạm vi đánh giá'),
-                      value: isNonJlptGoal
-                        ? (isKankenGoal ? tr('Hán tự & Luyện viết theo Kanken') : isJsstGoal ? tr('Giao tiếp & Luyện nói theo JSST') : displayTarget || '—')
-                        : ((status.plannedAssessmentLevelCodes || []).map(formatJlptLevel).join(' · ') || '—'),
+                      value: (status.plannedAssessmentLevelCodes || []).map(formatJlptLevel).join(' · ')
+                        || (isKankenGoal ? tr('Hán tự & Viết tay Kanken') : isJsstGoal ? tr('Nghe hiểu & Nói phản xạ JSST') : displayTarget || '—'),
                     },
                     {
                       key: 'skills',
                       icon: Star,
                       tone: 'vocabulary',
                       label: tr('Kỹ năng được đánh giá'),
-                      value: isNonJlptGoal
-                        ? (isKankenGoal ? tr('Hán tự (Kanji) · Đọc hiểu · Luyện viết') : isJsstGoal ? tr('Phát âm · Phản xạ hội thoại · Kính ngữ') : '—')
-                        : (plannedSkills.map((c) => formatSkillLabel(c, tr)).join(' · ') || '—'),
+                      value: plannedSkills.map((c) => formatSkillLabel(c, tr)).join(' · ')
+                        || (isKankenGoal ? tr('Hán tự (Kanji) · Viết tay Kanji') : isJsstGoal ? tr('Nghe hiểu · Nói phản xạ') : '—'),
                     },
                     { key: 'attempts', icon: Clock3, tone: 'kanji', label: tr('Số lượt đánh giá'), value: tr('Không giới hạn') },
                   ].map((item) => (
@@ -340,46 +436,50 @@ export default function ExamN3() {
                 <section className="rp-placement-sakura-banner flex min-h-[320px] flex-col justify-center rounded-rp-card border border-rp-line px-6 py-10 shadow-rp-card sm:px-10 sm:py-12" aria-labelledby="placement-start-title">
                   <div className="max-w-[520px] sm:max-w-[52%] lg:max-w-[46%]">
                     <h2 id="placement-start-title" className="m-0 text-[24px] font-bold leading-tight text-rp-text sm:text-[28px]">
-                      {isNonJlptGoal
-                        ? trf('Mục tiêu hiện tại: {0}', { 0: displayTarget })
-                        : tr('Sẵn sàng khám phá năng lực?')}
+                      {isKankenGoal
+                        ? trf('Sẵn sàng đánh giá {0}?', { 0: displayTarget || 'Kanken' })
+                        : isJsstGoal
+                          ? trf('Sẵn sàng đánh giá {0}?', { 0: displayTarget || 'JSST' })
+                          : isNonJlptGoal
+                            ? trf('Mục tiêu hiện tại: {0}', { 0: displayTarget })
+                            : tr('Sẵn sàng khám phá năng lực?')}
                     </h2>
                     <p className="m-0 mt-3 text-[14.5px] leading-relaxed text-rp-text-2">
-                      {isNonJlptGoal
-                        ? (isKankenGoal
-                          ? tr('Chứng chỉ Kanken đánh giá chuyên sâu Hán tự & Luyện viết bằng AI, không dùng bài trắc nghiệm đầu vào JLPT. Bạn có thể vào luyện ngay hoặc đổi sang chứng chỉ khác (JLPT, JSST).')
-                          : isJsstGoal
-                            ? tr('Chứng chỉ JSST đánh giá chuyên sâu kỹ năng Nói & Giao tiếp bằng AI, không dùng bài trắc nghiệm đầu vào JLPT. Bạn có thể vào luyện nói ngay hoặc đổi sang chứng chỉ khác (JLPT, Kanken).')
-                            : tr('Chứng chỉ hiện tại không dùng bài trắc nghiệm đầu vào JLPT. Bạn có thể đổi sang chứng chỉ khác bất cứ lúc nào.'))
-                        : tr('Bắt đầu bài đánh giá để nhận phân tích chi tiết và lộ trình học phù hợp.')}
+                      {isKankenGoal
+                        ? tr('Bài đánh giá Kanken kết hợp trắc nghiệm nhận diện Hán tự và bài thực hành vẽ tay Kanji trực tiếp trên bảng viết để đo chính xác nền tảng chữ Hán hiện tại của bạn.')
+                        : isJsstGoal
+                          ? tr('Bài đánh giá JSST kết hợp phần Nghe hiểu tình huống tiếng Nhật và phần Nói phản xạ qua micro để đo mức độ giao tiếp thực tế của bạn.')
+                          : isNonJlptGoal
+                            ? tr('Chứng chỉ hiện tại chưa có bài đánh giá đầu vào. Bạn có thể đổi sang chứng chỉ khác bất cứ lúc nào.')
+                            : tr('Bắt đầu bài đánh giá để nhận phân tích chi tiết và lộ trình học phù hợp.')}
                     </p>
                     <div className="mt-6 flex flex-wrap items-center gap-2">
                       {pendingSubmissionId ? (
                         <Button variant="primary" size="lg" disabled={pending} onClick={submitExpired}>{tr('Nộp bài đánh giá')}</Button>
                       ) : isNonJlptGoal ? (
-                        <>
-                          {isKankenGoal && (
-                            <Button as={Link} to="/riki/writing" variant="primary" size="lg" iconRight={ArrowRight}>
-                              {tr('Luyện viết & Hán tự Kanken')}
-                            </Button>
-                          )}
-                          {isJsstGoal && (
-                            <Button as={Link} to="/riki/speaking" variant="primary" size="lg" iconRight={ArrowRight}>
-                              {tr('Luyện nói JSST với AI')}
-                            </Button>
-                          )}
-                          <Button as={Link} to="/onboarding" variant="secondary" size="lg" icon={Repeat2}>
-                            {tr('Đổi chứng chỉ khác')}
-                          </Button>
-                        </>
+                        <Button as={Link} to="/onboarding" variant="secondary" size="lg" icon={Repeat2}>
+                          {tr('Đổi chứng chỉ khác')}
+                        </Button>
                       ) : !hasGoal ? (
                         <Button as={Link} to="/onboarding" variant="primary" size="lg" icon={Repeat2} iconRight={ArrowRight}>
                           {tr('Chọn chứng chỉ & mục tiêu')}
                         </Button>
                       ) : (
-                        <Button variant="primary" size="lg" icon={PlayCircle} iconRight={ArrowRight} disabled={pending || !hasGoal || status.canStartNewAttempt === false} onClick={start}>
-                          {inScopeCompleted.length > 0 ? trf('Bắt đầu lượt {0}', { 0: (allowance?.started ?? inScopeCompleted.length) + 1 }) : tr('Bắt đầu đánh giá')}
-                        </Button>
+                        <>
+                          <Button variant="primary" size="lg" icon={PlayCircle} iconRight={ArrowRight} disabled={pending || !hasGoal || status.canStartNewAttempt === false} onClick={start}>
+                            {inScopeCompleted.length > 0 ? trf('Bắt đầu lượt {0}', { 0: (allowance?.started ?? inScopeCompleted.length) + 1 }) : tr('Bắt đầu đánh giá')}
+                          </Button>
+                          {isKankenGoal && (
+                            <Button as={Link} to="/kanji/" variant="secondary" size="lg">
+                              {tr('Ôn tập Thư viện Kanji')}
+                            </Button>
+                          )}
+                          {isJsstGoal && (
+                            <Button as={Link} to="/riki/speaking" variant="secondary" size="lg">
+                              {tr('Luyện nói JSST với AI')}
+                            </Button>
+                          )}
+                        </>
                       )}
                     </div>
                     {!isNonJlptGoal && (
@@ -392,6 +492,28 @@ export default function ExamN3() {
           </div>
         ) : status && tab === 'results' ? (
           <div className="space-y-3.5">
+            {hasMismatchedExistingPath && (
+              <Banner
+                tone="info"
+                title={trf('Bạn vừa đổi mục tiêu sang {0} và hoàn thành đánh giá năng lực', { 0: displayTarget || certName })}
+                actions={(
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="primary" size="sm" icon={Sparkles} onClick={handleCreateNewRoadmap}>
+                      {trf('Tạo lộ trình mới (-{0} lượt AI)', { 0: aiRoadmapCost })}
+                    </Button>
+                    <Button as={Link} to="/roadmap/" variant="secondary" size="sm" icon={MapIcon}>
+                      {tr('Giữ & xem lộ trình cũ')}
+                    </Button>
+                  </div>
+                )}
+              >
+                {trf('Hiện bạn vẫn đang giữ lộ trình cũ ({0}). Tạo lộ trình AI mới sẽ phù hợp với {1} và trừ {2} lượt dùng AI.', {
+                  0: oldPathLabel,
+                  1: displayTarget || certName,
+                  2: aiRoadmapCost,
+                })}
+              </Banner>
+            )}
             <Card className="flex flex-col gap-3.5 p-4 sm:p-5">
               <ResultCardHeader
                 title={headerTitle}
@@ -428,6 +550,45 @@ export default function ExamN3() {
           </div>
         ) : null}
       </PageContainer>
+
+      <Modal
+        variant="confirm"
+        open={showRoadmapSwitchModal}
+        onClose={handleKeepOldRoadmap}
+        title={trf('Tạo lộ trình mới cho {0}?', { 0: displayTarget || certName })}
+        description={trf('Bạn vừa đổi chứng chỉ sang {0} và hoàn thành bài đánh giá năng lực.', { 0: displayTarget || certName })}
+        size="md"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={handleKeepOldRoadmap}>
+              {tr('Giữ lại lộ trình cũ')}
+            </Button>
+            <Button variant="primary" icon={Sparkles} iconRight={ArrowRight} onClick={handleCreateNewRoadmap}>
+              {trf('Tạo lộ trình mới (-{0} lượt AI)', { 0: aiRoadmapCost })}
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3 text-sm leading-6 text-rp-text-2">
+          <p className="m-0">
+            {trf('Hệ thống ghi nhận bạn vẫn đang có lộ trình học cũ ({0}). Bạn muốn tạo 1 lộ trình AI mới phù hợp với mục tiêu hiện tại là {1} hay giữ lại lộ trình cũ?', {
+              0: oldPathLabel,
+              1: displayTarget || certName,
+            })}
+          </p>
+          <div className="rounded-xl border border-rp-brand-border/70 bg-rp-brand-tint/40 px-3.5 py-2.5 text-xs text-rp-text">
+            <p className="m-0 font-semibold text-rp-brand-strong">
+              {trf('• Tạo lộ trình mới: Trừ {0} lượt dùng AI', { 0: aiRoadmapCost })}
+              {aiRemaining != null && Number.isFinite(Number(aiRemaining))
+                ? ` (${trf('còn {0} lượt', { 0: aiRemaining })})`
+                : ''}
+            </p>
+            <p className="m-0 mt-1 text-rp-text-2">
+              {tr('• Giữ lại lộ trình cũ: Không trừ lượt dùng AI nào, tiến độ cũ vẫn được bảo toàn.')}
+            </p>
+          </div>
+        </div>
+      </Modal>
     </LearnerShell>
   );
 }

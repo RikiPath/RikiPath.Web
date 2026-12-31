@@ -1,19 +1,13 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BookOpen,
-  Briefcase,
   Check,
   ClipboardCheck,
   LockKeyhole,
-  MessageCircle,
-  Mic,
-  PenLine,
   PlayCircle,
   Route,
   Sparkles,
   Target,
-  UsersRound,
 } from 'lucide-react';
 import { errorMessage } from '@/api/apiErrors.js';
 import { Banner, Button, cx } from '@/components/ui';
@@ -24,7 +18,7 @@ import { SETUP_STEP_COPY as STEP_COPY, resolveFeatureLock, resolveSetupStep, set
 import './roadmapSetupFlow.css';
 
 const STEPS = [
-  { id: 'goal', label: 'Đặt mục tiêu JLPT', icon: Target },
+  { id: 'goal', label: 'Đặt mục tiêu', icon: Target },
   { id: 'placement', label: 'Đánh giá năng lực', icon: ClipboardCheck },
   { id: 'roadmap', label: 'Tạo lộ trình học', icon: Route },
 ];
@@ -37,14 +31,14 @@ function placementCta(flow, tr) {
   return tr('Đánh giá năng lực');
 }
 
-function placementDescription(flow, tr, trf, targetLevelName) {
+function placementDescription(flow, tr, trf, targetLevelName, certName = 'JLPT') {
   if (flow?.hasPendingPlacementSubmission) return tr('Bài đánh giá đã hết giờ. Hãy nộp bài để xem kết quả.');
   if (flow?.isPlacementInProgress) return tr('Bạn có bài đánh giá đang làm dở. Tiếp tục để hoàn thành.');
   if (flow?.placementCompatibilityStatus === 'INSUFFICIENT_FOR_TARGET') {
     return tr('Kết quả trước chưa phù hợp với mục tiêu mới. Hãy làm bài đánh giá cho mục tiêu hiện tại.');
   }
   return targetLevelName
-    ? trf('Mục tiêu JLPT {0} đã sẵn sàng. Bước tiếp theo, hãy đánh giá năng lực để tìm ra lộ trình học phù hợp với bạn.', { 0: targetLevelName })
+    ? trf('Mục tiêu {0} {1} đã sẵn sàng. Bước tiếp theo, hãy đánh giá năng lực để tìm ra lộ trình học phù hợp với bạn.', { 0: certName, 1: targetLevelName })
     : tr(STEP_COPY.placement.description);
 }
 
@@ -88,15 +82,15 @@ function SetupStepper({ currentIndex }) {
 }
 
 /** Roadmap choice once goal + valid assessment are ready (AI still checks credits on the server). */
-function RoadmapChoices({ flow, onActivateStandard, activatingStandard, onGenerateAi, generatingAi }) {
-  const { tr } = useLocale();
+function RoadmapChoices({ flow, certName = 'JLPT', onActivateStandard, activatingStandard, onGenerateAi, generatingAi }) {
+  const { tr, trf } = useLocale();
   const aiEligible = Boolean(flow?.aiRoadmapEligible);
   return (
     <div className="rp-roadmap-unlock grid gap-3 sm:grid-cols-2" data-setup-card="roadmap" data-card-status="unlocked">
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-rp-line bg-rp-bg-2/50 p-3.5">
         <div className="space-y-1">
           <p className="text-sm font-bold text-rp-navy">{tr('Lộ trình tiêu chuẩn')}</p>
-          <p className="text-xs leading-5 text-rp-text-2">{tr('Học theo từng chặng JLPT, có thể bắt đầu ngay.')}</p>
+          <p className="text-xs leading-5 text-rp-text-2">{trf('Học theo từng chặng {0}, có thể bắt đầu ngay.', { 0: certName })}</p>
         </div>
         {onActivateStandard ? (
           <Button type="button" variant={aiEligible ? 'secondary' : 'primary'} size="md" icon={Route} loading={activatingStandard} disabled={generatingAi} onClick={() => onActivateStandard()}>
@@ -157,80 +151,7 @@ export function RoadmapSetupState({
     || flow?.profile?.targetCertificateTypeName
     || 'JLPT'
   ).trim();
-  const certUpper = resolvedCert.toUpperCase();
   const titleId = isDashboard ? 'dashboard-setup-title' : 'roadmap-setup-title';
-
-  // Chứng chỉ Kanken (Writing & Kanji) hoặc JSST (Speaking) không dùng bài placement JLPT N5–N2
-  // -> hiển thị trực tiếp thẻ bắt đầu ôn luyện đúng theo chứng chỉ đã chọn.
-  if (resolvedTarget && (certUpper === 'KANKEN' || certUpper === 'JSST')) {
-    const isKanken = certUpper === 'KANKEN';
-    return (
-      <section
-        data-section={isDashboard ? 'DashboardSetupCard' : 'RoadmapSetupState'}
-        data-certificate={certUpper}
-        aria-labelledby={titleId}
-        className={cx('relative overflow-hidden rounded-2xl border border-rp-line bg-white shadow-rp-xs', isDashboard ? 'p-5' : 'p-5 sm:p-7', className)}
-      >
-        <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            <WebClayIcon name={isKanken ? 'writing' : 'speaking'} size="xs" className="mt-0.5 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[12px] font-bold text-rp-brand-strong">
-                {trf('Mục tiêu đang chọn · {0} {1}', { 0: resolvedCert, 1: resolvedTarget })}
-              </p>
-              <h2
-                id={titleId}
-                className={cx('mt-0.5 min-w-0 font-extrabold tracking-[-0.015em] text-rp-navy', isDashboard ? 'text-[18px] leading-6 sm:text-[20px]' : 'text-[22px] leading-7 sm:text-[26px] sm:leading-8')}
-              >
-                {isKanken
-                  ? trf('Bắt đầu ôn luyện Kanken {0} (Hán tự & Viết)', { 0: resolvedTarget })
-                  : trf('Bắt đầu luyện nói JSST {0}', { 0: resolvedTarget })}
-              </h2>
-              <p className="mt-1 max-w-3xl text-sm leading-6 text-rp-text-2">
-                {isKanken
-                  ? trf('Mục tiêu Kanken {0} đã sẵn sàng. Hãy luyện viết Kanji, làm bài luyện viết chấm AI theo tiêu chí Kanken hoặc tham gia lớp nhóm cùng Giáo viên.', { 0: resolvedTarget })
-                  : trf('Mục tiêu JSST {0} đã sẵn sàng. Hãy luyện giao tiếp hằng ngày, giao tiếp công việc (nâng cao), ghi âm chấm AI theo chuẩn JSST hoặc học cùng Giáo viên.', { 0: resolvedTarget })}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2.5">
-            {isKanken ? (
-              <>
-                <Button as={Link} to="/kanji-writing/" variant="primary" size="md" icon={BookOpen} iconRight={ArrowRight}>
-                  {tr('Luyện viết Hán tự Kanji')}
-                </Button>
-                <Button as={Link} to="/lessons?category=writing" variant="secondary" size="md" icon={PenLine}>
-                  {tr('Bài luyện viết')}
-                </Button>
-                <Button as={Link} to="/riki/essay" variant="secondary" size="md" icon={Sparkles}>
-                  {tr('Viết bài chấm AI (Kanken)')}
-                </Button>
-                <Button as={Link} to="/cohorts?skillFocus=Writing" variant="outline" size="md" icon={UsersRound}>
-                  {tr('Lớp Luyện viết cùng Giáo viên')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button as={Link} to="/lessons?category=speaking&track=daily" variant="primary" size="md" icon={MessageCircle} iconRight={ArrowRight}>
-                  {tr('Giao tiếp hằng ngày')}
-                </Button>
-                <Button as={Link} to="/lessons?category=speaking&track=workplace" variant="secondary" size="md" icon={Briefcase}>
-                  {tr('Giao tiếp công việc (nâng cao)')}
-                </Button>
-                <Button as={Link} to="/speech" variant="secondary" size="md" icon={Mic}>
-                  {tr('Ghi âm chấm AI (JSST)')}
-                </Button>
-                <Button as={Link} to="/cohorts?skillFocus=Speaking" variant="outline" size="md" icon={UsersRound}>
-                  {tr('Lớp Luyện nói cùng Giáo viên')}
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </section>
-    );
-  }
 
   // Same story as the Sidebar/search guide for the roadmap in the same state (one resolver).
   const lock = resolveFeatureLock(flow, 'roadmap');
@@ -239,6 +160,7 @@ export function RoadmapSetupState({
   return (
     <section
       data-section={isDashboard ? 'DashboardSetupCard' : 'RoadmapSetupState'}
+      data-certificate={resolvedCert.toUpperCase()}
       data-setup-step={step}
       data-setup-stage={flow?.setupStage || undefined}
       aria-labelledby={titleId}
@@ -258,7 +180,9 @@ export function RoadmapSetupState({
               {tr(copy.title)}
             </h2>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-rp-text-2">
-              {lock ? tr(copy.description) : step === 'placement' ? placementDescription(flow, tr, trf, resolvedTarget) : tr(copy.description)}
+              {step === 'placement'
+                ? placementDescription(flow, tr, trf, resolvedTarget, resolvedCert)
+                : tr(copy.description)}
             </p>
           </div>
         </div>
@@ -268,7 +192,7 @@ export function RoadmapSetupState({
         {step === 'goal' && (
           <div className="flex flex-wrap gap-2">
             <Button as={Link} to="/onboarding/" variant="primary" size="md" icon={Target} iconRight={ArrowRight}>
-              {tr('Đặt mục tiêu JLPT')}
+              {tr('Đặt mục tiêu học tập')}
             </Button>
           </div>
         )}
@@ -282,6 +206,7 @@ export function RoadmapSetupState({
         {step === 'ready' && (
           <RoadmapChoices
             flow={flow}
+            certName={resolvedCert}
             onActivateStandard={onActivateStandard}
             activatingStandard={activatingStandard}
             onGenerateAi={onGenerateAi}
@@ -300,8 +225,9 @@ export function RoadmapSetupState({
 }
 
 /** Locked AI tab: one clear next step (assessment), no generation attempt, no mascot. */
-export function LockedAiRoadmapCard({ targetLevelName, onBackToStandard }) {
+export function LockedAiRoadmapCard({ targetLevelName, certificateTypeName = 'JLPT', onBackToStandard }) {
   const { tr, trf } = useLocale();
+  const certLabel = (certificateTypeName || 'JLPT').trim();
   return (
     <section
       data-section="LockedAiRoadmapCard"
@@ -316,7 +242,7 @@ export function LockedAiRoadmapCard({ targetLevelName, onBackToStandard }) {
           </h2>
           <p className="max-w-2xl text-sm leading-6 text-rp-text-2">
             {targetLevelName
-              ? trf('Làm bài đánh giá năng lực để RikiPath xây dựng lộ trình JLPT {0} dành riêng cho bạn.', { 0: targetLevelName })
+              ? trf('Làm bài đánh giá năng lực để RikiPath xây dựng lộ trình {0} {1} dành riêng cho bạn.', { 0: certLabel, 1: targetLevelName })
               : tr('Làm bài đánh giá năng lực để RikiPath xây dựng lộ trình dành riêng cho bạn.')}
           </p>
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
