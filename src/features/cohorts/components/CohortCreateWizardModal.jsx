@@ -38,7 +38,10 @@ import { formatTuitionVnd } from '@/features/scheduling/utils/proposalValidation
 import { formatDate } from '@/utils/dateTimeFormat.js';
 import { useNow } from '@/hooks/useNow.js';
 import { useLocale } from '@/locales/locale.js';
-import { COHORT_SKILL_FOCUS_OPTIONS } from '@/features/cohorts/utils/cohortSkillFocus.js';
+import {
+  COHORT_SKILL_FOCUS_OPTIONS,
+  inferCohortFocusFromLevelItem,
+} from '@/features/cohorts/utils/cohortSkillFocus.js';
 import {
   ALLOWED_CLASS_SESSION_MINUTES,
   DEFAULT_CLASS_SESSION_MINUTES,
@@ -646,7 +649,13 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                     onPointerDown={() => setTitleAutofillLocked(false)}
                     maxLength={200}
                     value={form.name}
-                    placeholder={tr('VD: Lớp JLPT N4 buổi tối')}
+                    placeholder={
+                      form.skillFocus === 'Kanken'
+                        ? tr('VD: Lớp Kanken 8-kyu luyện Hán tự & Viết')
+                        : form.skillFocus === 'JSST'
+                          ? tr('VD: Lớp JSST LV7-8 giao tiếp công việc')
+                          : tr('VD: Lớp JLPT N4 buổi tối')
+                    }
                     onChange={(e) => updateField('name', e.target.value)}
                   />
                 </Field>
@@ -659,10 +668,20 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                     disabled={loadingLevels || levels.length === 0}
                     value={form.level}
                     onChange={(val) => {
-                      updateField('level', val);
+                      const picked = levels.find((item) => item.code === val);
+                      const inferredFocus = picked ? inferCohortFocusFromLevelItem(picked) : form.skillFocus;
+                      setForm((prev) => ({
+                        ...prev,
+                        level: val,
+                        skillFocus: inferredFocus || prev.skillFocus || 'JLPT',
+                      }));
                       setCheckedSignature('');
                     }}
-                    options={levels.map((item) => ({
+                    options={(
+                      levels.some((item) => inferCohortFocusFromLevelItem(item) === (form.skillFocus || 'JLPT'))
+                        ? levels.filter((item) => inferCohortFocusFromLevelItem(item) === (form.skillFocus || 'JLPT'))
+                        : levels
+                    ).map((item) => ({
                       value: item.code,
                       label: item.certificateType ? `${item.certificateType} ${item.code}` : item.code,
                     }))}
@@ -674,7 +693,19 @@ export default function CohortCreateWizardModal({ open, onClose, onCreated }) {
                 <Field label={tr('Trọng tâm lớp học')} required>
                   <CustomSelect
                     value={form.skillFocus || 'JLPT'}
-                    onChange={(val) => updateField('skillFocus', val || 'JLPT')}
+                    onChange={(val) => {
+                      const nextFocus = val || 'JLPT';
+                      setForm((prev) => {
+                        const currentItem = levels.find((item) => item.code === prev.level);
+                        const keepLevel = currentItem && inferCohortFocusFromLevelItem(currentItem) === nextFocus;
+                        return {
+                          ...prev,
+                          skillFocus: nextFocus,
+                          level: keepLevel ? prev.level : '',
+                        };
+                      });
+                      setCheckedSignature('');
+                    }}
                     options={COHORT_SKILL_FOCUS_OPTIONS.map((opt) => ({ value: opt.value, label: tr(opt.label) }))}
                   />
                 </Field>

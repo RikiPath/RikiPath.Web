@@ -590,6 +590,35 @@ export function groupInvitationsByCohort(invitations = []) {
   });
 }
 
+function getEquivalentTeachingJlptRank(code) {
+  const jlpt = getJlptRank(code);
+  if (jlpt > 0) return jlpt;
+  switch (String(code || '').trim().toUpperCase()) {
+    case '10-KYU':
+    case '9-KYU':
+    case 'LV1-3':
+      return 1;
+    case '8-KYU':
+    case '7-KYU':
+    case 'LV4-6':
+      return 2;
+    case '6-KYU':
+    case '5-KYU':
+    case 'LV7-8':
+      return 3;
+    case '4-KYU':
+    case '3-KYU':
+    case 'PRE-2-KYU':
+    case '2-KYU':
+    case 'PRE-1-KYU':
+    case '1-KYU':
+    case 'LV9-10':
+      return 4;
+    default:
+      return 0;
+  }
+}
+
 function isMentorQualifiedForLevel(mentor, targetLevel) {
   if (!mentor || (mentor.verificationStatus && mentor.verificationStatus !== 'Approved')) return false;
   if (!targetLevel) return false;
@@ -598,9 +627,10 @@ function isMentorQualifiedForLevel(mentor, targetLevel) {
   if (explicitLevels.some((item) => String(item || '').trim().toUpperCase() === code)) {
     return true;
   }
-  const highestExplicit = explicitLevels.reduce((best, item) => Math.max(best, getJlptRank(item)), 0);
+  const highestExplicit = explicitLevels.reduce((best, item) => Math.max(best, getEquivalentTeachingJlptRank(item)), 0);
   const profileRank = getJlptRank(mentor.jlptLevel);
-  const targetRank = getJlptRank(code);
+  const targetRank = getEquivalentTeachingJlptRank(code);
+  if (profileRank > 0 && targetRank >= 1 && targetRank <= 4 && targetRank <= profileRank) return true;
   if (profileRank > 0 && canMentorTeachJlptLevel(mentor.jlptLevel, code)) return true;
   return targetRank > 0 && highestExplicit >= targetRank;
 }

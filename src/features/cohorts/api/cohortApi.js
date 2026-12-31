@@ -266,14 +266,27 @@ export const createPreparationMaterialPack = async ({ title, description, level,
   form.append('file', file);
   return (await api.post('/admin/level-preparation-zips/packs', form, multipartConfig())).result;
 };
-export const updatePreparationMaterialPack = async (packId, { title, description, level, skillFocus, isDefaultForTrack, file }) => {
+export const listPreparationMaterialPackEntries = async (packId) =>
+  (await api.get(`/admin/level-preparation-zips/packs/${packId}/entries`)).result;
+export const updatePreparationMaterialPack = async (
+  packId,
+  { title, description, level, skillFocus, isDefaultForTrack, file, removeEntryPaths, addFiles },
+) => {
   const form = new FormData();
   form.append('title', title);
   if (description) form.append('description', description);
-  form.append('level', level || 'ALL');
+  form.append('level', level || '');
   form.append('skillFocus', skillFocus || 'JLPT');
   form.append('isDefaultForTrack', String(Boolean(isDefaultForTrack)));
   if (file) form.append('file', file);
+  if (Array.isArray(removeEntryPaths) && removeEntryPaths.length > 0) {
+    form.append('removeEntryPathsJson', JSON.stringify(removeEntryPaths));
+  }
+  if (Array.isArray(addFiles) && addFiles.length > 0) {
+    for (const f of addFiles) {
+      if (f) form.append('addFiles', f);
+    }
+  }
   return (await api.put(`/admin/level-preparation-zips/packs/${packId}`, form, multipartConfig())).result;
 };
 export const downloadPreparationMaterialPack = async (packId) =>
