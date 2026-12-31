@@ -18,6 +18,7 @@ export default function PlacementComparisonView({ first, second, headerAside = n
   const { tr, trf } = useLocale();
   const tag = currentIntlTag();
   const cmp = compareAttempts(first, second);
+  const isNonJlptComparison = cmp.levels.some((l) => !/^N[1-5]$/i.test(String(l || '').trim()));
   const cmpDiag = comparePlacementDiagnostics(first, second, { tr, trf });
   const latestDiag = diagnosePlacement(second, { tr, trf });
   const [level, setLevel] = useState(cmp.levels[cmp.levels.length - 1] || null);
@@ -31,7 +32,7 @@ export default function PlacementComparisonView({ first, second, headerAside = n
     />
   ) : null;
 
-  if (!cmp.comparable || cmpDiag.code === 'C06') {
+  if (!cmp.comparable || (!isNonJlptComparison && cmpDiag.code === 'C06')) {
     const emptyContent = (
       <>
         {header}
@@ -62,13 +63,13 @@ export default function PlacementComparisonView({ first, second, headerAside = n
           ]}
         />
       </div>
-      {(cmpDiag.scopeNotice || cmp.onlyFirstLevels.length > 0 || cmp.onlySecondLevels.length > 0) && (
+      {(!isNonJlptComparison && cmpDiag.scopeNotice) || cmp.onlyFirstLevels.length > 0 || cmp.onlySecondLevels.length > 0 ? (
         <Banner tone="warning">
           <span className="text-xs leading-5">
-            {cmpDiag.scopeNotice || tr('Hai lượt có phạm vi cấp độ khác nhau; chỉ so sánh các cấp độ có ở cả hai lượt.')}
+            {(!isNonJlptComparison && cmpDiag.scopeNotice) || tr('Hai lượt có phạm vi cấp độ khác nhau; chỉ so sánh các cấp độ có ở cả hai lượt.')}
           </span>
         </Banner>
-      )}
+      ) : null}
 
       <div className="grid items-stretch gap-4 border-t border-rp-line/70 pt-3.5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)]">
         <div className="relative min-w-0">
@@ -100,22 +101,24 @@ export default function PlacementComparisonView({ first, second, headerAside = n
               ? <p className="m-0 text-xs text-rp-text-2">{tr('Chưa đủ dữ liệu so sánh')}</p>
               : <SkillComparisonList rows={view.rows} gaps={view.gaps} baselineLabel="Lần 1" currentLabel="Lần 2" deltaUnit="đpt" />}
           </section>
-          <section
-            aria-label={tr('Phân tích tiến bộ giữa hai lần')}
-            className="space-y-2 rounded-xl border border-rp-line bg-rp-bg-2/40 p-3.5"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={cmpDiag.tone} size="sm" icon={false}>{cmpDiag.badgeLabel}</Badge>
-              <span className="text-sm font-bold text-rp-text">{cmpDiag.headline}</span>
-            </div>
-            <p className="m-0 text-xs leading-5 text-rp-text">{cmpDiag.detail}</p>
-            <p className="m-0 text-xs leading-5 text-rp-text-2">
-              <strong className="text-rp-text">{tr('Định hướng tiếp theo')}:</strong> {cmpDiag.recommendation}
-            </p>
-          </section>
+          {!isNonJlptComparison && (
+            <section
+              aria-label={tr('Phân tích tiến bộ giữa hai lần')}
+              className="space-y-2 rounded-xl border border-rp-line bg-rp-bg-2/40 p-3.5"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={cmpDiag.tone} size="sm" icon={false}>{cmpDiag.badgeLabel}</Badge>
+                <span className="text-sm font-bold text-rp-text">{cmpDiag.headline}</span>
+              </div>
+              <p className="m-0 text-xs leading-5 text-rp-text">{cmpDiag.detail}</p>
+              <p className="m-0 text-xs leading-5 text-rp-text-2">
+                <strong className="text-rp-text">{tr('Định hướng tiếp theo')}:</strong> {cmpDiag.recommendation}
+              </p>
+            </section>
+          )}
         </div>
       </div>
-      <StudySuggestionList skillDiagnostics={latestDiag.skillDiagnostics} />
+      {!isNonJlptComparison && <StudySuggestionList skillDiagnostics={latestDiag.skillDiagnostics} />}
     </>
   );
 

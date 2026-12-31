@@ -58,6 +58,8 @@ const COMPARISON_SKILL_LABELS = [
   { key: 'grammar', label: 'Ngữ pháp' },
   { key: 'reading', label: 'Đọc hiểu' },
   { key: 'listening', label: 'Nghe hiểu' },
+  { key: 'writing', label: 'Luyện viết' },
+  { key: 'speaking', label: 'Luyện nói' },
 ];
 
 function AiVsSystemComparisonCard({ comparison }) {

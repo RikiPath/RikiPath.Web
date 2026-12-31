@@ -1,4 +1,5 @@
 export const jlptLevels = ['N5', 'N4', 'N3', 'N2', 'N1'];
+const EXTRA_CERT_LEVEL_ORDER = ['10-KYU', '9-KYU', '8-KYU', '7-KYU', '6-KYU', '5-KYU', 'LV1-3', 'LV4-6', 'LV7-8', 'LV9-10'];
 
 // Mandatory Comparison Color Convention:
 // Series 0 (Before / Baseline) = Green (#16A34A)
@@ -191,12 +192,18 @@ export function splitPlacementScores(result) {
     ].filter(Boolean)),
   ];
   const singleLevel = knownLevels.length === 1 ? knownLevels[0] : undefined;
+  const normalizedKnown = knownLevels.map((l) => String(l).trim());
+  const nonJlptLevels = [
+    ...EXTRA_CERT_LEVEL_ORDER.filter((code) => normalizedKnown.some((k) => k.toUpperCase() === code)),
+    ...normalizedKnown.filter((k) => !jlptLevels.includes(k.toUpperCase()) && !EXTRA_CERT_LEVEL_ORDER.includes(k.toUpperCase())),
+  ];
+  const candidateLevels = [...jlptLevels, ...nonJlptLevels];
   return Object.fromEntries(
-    jlptLevels
+    candidateLevels
       .map((level) => [
         level,
         summarizeSkills(
-          sections.filter((section) => (sectionLevel(section) ?? singleLevel) === level),
+          sections.filter((section) => String(sectionLevel(section) ?? singleLevel ?? '').trim().toUpperCase() === level.toUpperCase()),
           result?.skillAssessments ?? null,
           result?.chartConfig ?? null,
         ),

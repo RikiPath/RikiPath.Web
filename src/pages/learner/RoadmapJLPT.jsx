@@ -20,7 +20,7 @@ import { useLearnerProfile } from '@/features/dashboard/hooks/useLearnerHome.js'
 import { IllustratedPageHeader } from '@/features/learner-ui';
 import AiLearningPathPanel from './AiLearningPathPanel.jsx';
 import StandardAssessmentRoadmap from './StandardAssessmentRoadmap.jsx';
-import { Badge, Card, ContextualErrorState, SakuraLoader, StaleDataBar, Tabs, notify } from '@/components/ui';
+import { Badge, Banner, Button, Card, ContextualErrorState, SakuraLoader, StaleDataBar, Tabs, notify } from '@/components/ui';
 import Icon from '@/components/ui/Icon.jsx';
 
 export default function RoadmapJLPT() {
@@ -33,9 +33,15 @@ export default function RoadmapJLPT() {
   const roadmapAccess = useLearningPathAccess();
   const studyAccess = useStudyAccess();
   const preferredLevel = profile?.targetJlptLevelName || roadmapAccess.setupState?.targetJlptLevelName || null;
+  const certName = (
+    profile?.targetCertificateTypeName
+    || roadmapAccess.setupState?.certificateTypeCode
+    || 'JLPT'
+  ).trim();
   const [selectedMode, setSelectedMode] = useState(null);
   const autoTriggeredRef = useRef(false);
   const triggerGenerate = searchParams.get('generateAi') === '1';
+  const replaceGoal = searchParams.get('replaceGoal') === '1';
 
   const setupPending = roadmapAccess.enabled && roadmapAccess.isPending && !profile;
   const setupError = roadmapAccess.enabled && roadmapAccess.isError && !profile;
@@ -138,16 +144,20 @@ export default function RoadmapJLPT() {
     autoTriggeredRef.current = true;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('generateAi');
+    nextParams.delete('replaceGoal');
     setSearchParams(nextParams, { replace: true });
 
-    if (aiEligible && !roadmapAccess.hasActiveAiPath) {
+    const matchesCurrentGoal = Boolean(roadmapAccess.setupState?.activeAiRoadmapMatchesGoal);
+    if (aiEligible && (!roadmapAccess.hasActiveAiPath || replaceGoal || !matchesCurrentGoal)) {
       generation.start();
     }
   }, [
     triggerGenerate,
+    replaceGoal,
     roadmapAccess.enabled,
     roadmapAccess.isPending,
     roadmapAccess.hasActiveAiPath,
+    roadmapAccess.setupState?.activeAiRoadmapMatchesGoal,
     aiEligible,
     searchParams,
     setSearchParams,
@@ -165,6 +175,13 @@ export default function RoadmapJLPT() {
   const aiUsesRemaining = roadmapQuotaInfo?.remaining;
   const aiRoadmapCost = roadmapQuotaInfo?.cost ?? 1;
   const aiPath = roadmapAccess.hasActiveAiPath || roadmapAccess.hasDraftAiPreview ? roadmapAccess.latestPath : null;
+  const aiPathMismatchesCurrentGoal = Boolean(
+    aiPath
+    && String(aiPath.status || '').toUpperCase() === 'ACTIVE'
+    && roadmapAccess.setupState?.activeAiRoadmapMatchesGoal === false
+    && aiEligible,
+  );
+  const aiPathOldCertLabel = aiPath?.certificateTypeName ? String(aiPath.certificateTypeName).trim() : 'JLPT';
   const aiTree = useMemo(
     () => (aiPath ? buildAiRoadmapTree(aiPath, { targetLevelLabel: preferredLevel }) : null),
     [aiPath, preferredLevel],
@@ -218,7 +235,7 @@ export default function RoadmapJLPT() {
               tone="sakura"
               compact
               className="mb-4"
-              eyebrow={tr('Lộ trình JLPT')}
+              eyebrow={trf('Lộ trình {0}', { 0: certName })}
               title={tr('Lộ trình học của tôi')}
               description={
                 hasConfirmedGoal
@@ -228,7 +245,7 @@ export default function RoadmapJLPT() {
               badges={
                 hasConfirmedGoal && preferredLevel ? (
                   <Badge tone="brand" size="sm" icon={false}>
-                    {trf('Mục tiêu JLPT {0}', { 0: preferredLevel })}
+                    {trf('Mục tiêu {0} {1}', { 0: certName, 1: preferredLevel })}
                   </Badge>
                 ) : null
               }
@@ -249,6 +266,7 @@ export default function RoadmapJLPT() {
               variant="page"
               flow={roadmapAccess}
               targetLevelName={preferredLevel}
+              certificateTypeName={certName}
               onActivateStandard={standardEligible ? handleActivateStandard : undefined}
               activatingStandard={roadmapAccess.activatingStandardRoadmap}
               activateStandardError={roadmapAccess.activateStandardError}
@@ -264,14 +282,14 @@ export default function RoadmapJLPT() {
               tone="sakura"
               compact
               className="mb-4"
-              eyebrow={tr('Lộ trình JLPT')}
+              eyebrow={trf('Lộ trình {0}', { 0: certName })}
               title={tr('Lộ trình học của tôi')}
               description={tr('Biết mình đang ở chặng nào, đã hoàn thành bao nhiêu và nên học gì tiếp theo.')}
               badges={
                 <>
                   {preferredLevel && (
                     <Badge tone="brand" size="sm" icon={false}>
-                      {trf('Mục tiêu JLPT {0}', { 0: preferredLevel })}
+                      {trf('Mục tiêu {0} {1}', { 0: certName, 1: preferredLevel })}
                     </Badge>
                   )}
                 </>
@@ -323,6 +341,7 @@ export default function RoadmapJLPT() {
               !aiEligible ? (
                 <LockedAiRoadmapCard
                   targetLevelName={preferredLevel}
+                  certificateTypeName={certName}
                   onBackToStandard={() => setSelectedMode('STANDARD')}
                 />
               ) : roadmapAccess.isPending && !generation.isRunning ? (
@@ -353,7 +372,37 @@ export default function RoadmapJLPT() {
                   />
                 </Card>
               ) : (
-                aiPanel
+                <>
+                  {aiPathMismatchesCurrentGoal && (
+                    <Banner
+                      tone="info"
+                      className="mb-4"
+                      title={trf('Bạn đang giữ lộ trình cũ ({0})', { 0: aiPathOldCertLabel })}
+                      actions={(
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          loading={generation.isRunning}
+                          disabled={generation.isRunning}
+                          onClick={generation.start}
+                        >
+                          {trf('Tạo lộ trình mới cho {0} {1} (-{2} lượt AI)', {
+                            0: certName,
+                            1: preferredLevel || '',
+                            2: aiRoadmapCost,
+                          })}
+                        </Button>
+                      )}
+                    >
+                      {trf('Lộ trình AI hiện tại thuộc mục tiêu trước đó. Bạn có thể tiếp tục học lộ trình cũ hoặc tạo lộ trình mới phù hợp với {0} {1} (trừ {2} lượt dùng AI).', {
+                        0: certName,
+                        1: preferredLevel || '',
+                        2: aiRoadmapCost,
+                      })}
+                    </Banner>
+                  )}
+                  {aiPanel}
+                </>
               )
             ) : (
               <StandardAssessmentRoadmap />

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, Clock, Headphones, Languages, Layers, NotebookPen, PenLine, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Headphones, Languages, Layers, Mic, NotebookPen, PenLine, PenTool, Sparkles } from 'lucide-react';
 import { AnimatedScoreReveal, Badge, Banner, Button, Card, EmptyState, FeatureIcon, Tooltip, cx } from '@/components/ui';
 import ExamSkillRadar from '@/features/mock-test/components/ExamSkillRadar.jsx';
 import { diagnosePlacement } from '@/utils/diagnostics/placementDiagnosticEngine.js';
@@ -71,6 +71,8 @@ const SUGGESTION_SKILL_ICON_MAP = Object.freeze({
   reading: BookOpen,
   listening: Headphones,
   kanji: PenLine,
+  writing: PenTool,
+  speaking: Mic,
 });
 
 /**
@@ -193,12 +195,33 @@ export default function PlacementResultView({
   const levels = levelResults(result);
   const byLevel = scoresByLevel(result);
   const series = Object.entries(byLevel).map(([level, scores]) => ({ label: formatJlptLevel(level), scores }));
+  const isNonJlptCertResult = levels.some((l) => !/^N[1-5]$/i.test(String(l.level || '').trim()));
   const diag = diagnosePlacement(result, { targetLevel, canSupplement, tr, trf });
+  const nonJlptSkillDiagnostics = isNonJlptCertResult
+    ? (result?.skillAssessments || [])
+      .filter((a) => a && Number(a.totalCount) > 0)
+      .map((a) => {
+        const skillKey = normalizeSkillCode(a.skillCode || a.skill) || 'kanji';
+        const pct = Number(a.scorePercent ?? (a.totalCount > 0 ? (a.correctCount * 100) / a.totalCount : 0));
+        const tone = pct >= 75 ? 'success' : pct >= 55 ? 'info' : pct >= 40 ? 'warning' : 'danger';
+        const statusLabel = pct >= 75 ? tr('Vững vàng') : pct >= 55 ? tr('Khá ổn định') : pct >= 40 ? tr('Cần củng cố') : tr('Cần luyện nền');
+        return {
+          skillKey,
+          skillLabel: a.skill || formatSkillLabel(skillKey, tr),
+          tone,
+          statusLabel,
+          scoreSummary: `${a.correctCount}/${a.totalCount} (${Math.round(pct)}%)`,
+          diagnosis: a.comment || trf('Đạt {0}% ở kỹ năng này.', { 0: Math.round(pct) }),
+          priorityFocus: [a.recommendation].filter(Boolean),
+        };
+      })
+    : [];
   const scope = levels.map((l) => formatJlptLevel(l.level)).join(' + ');
   const detail = graded && graded.blank !== null && graded.wrong !== null
     ? trf('Đúng {0} · Sai {1} · Bỏ trống {2}', { 0: graded.correct, 1: graded.wrong, 2: graded.blank })
     : null;
-  const countText = diag.partialNotice
+  const showPartialNotice = !isNonJlptCertResult && Boolean(diag.partialNotice);
+  const countText = showPartialNotice
     ? trf('{0}/{1} câu đúng (đã đánh giá)', { 0: graded?.correct ?? 0, 1: graded?.evaluated ?? 0 })
     : trf('{0}/{1} câu đúng', { 0: graded?.correct ?? 0, 1: graded?.evaluated ?? 0 });
 
@@ -209,7 +232,7 @@ export default function PlacementResultView({
           <strong className="text-sm font-bold tabular-nums text-rp-brand-strong">
             {graded?.percent == null ? '—' : <AnimatedScoreReveal key={result.attemptId} value={graded.percent} animate={animate} formatFn={(v) => formatPct(v, tag)} />}
           </strong>{' '}
-          {diag.partialNotice ? tr('tỷ lệ đúng (phần đã đánh giá)') : tr('tỷ lệ đúng')}
+          {showPartialNotice ? tr('tỷ lệ đúng (phần đã đánh giá)') : tr('tỷ lệ đúng')}
         </span>,
         detail ? <Tooltip key="cnt" content={detail}><span tabIndex={0} className="rp-focus tabular-nums underline decoration-dotted underline-offset-4">{countText}</span></Tooltip> : <span key="cnt" className="tabular-nums">{countText}</span>,
         result.durationSeconds > 0 ? <span key="dur" className="font-semibold text-rp-text">{formatDuration(result.durationSeconds, trf)}</span> : null,
@@ -232,7 +255,7 @@ export default function PlacementResultView({
         </div>
       )}
 
-      {diag.partialNotice && (
+      {showPartialNotice && (
         <Banner tone="warning">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <span className="text-xs leading-5">{diag.partialNotice.message}</span>
@@ -260,56 +283,90 @@ export default function PlacementResultView({
           <div className="flex min-w-0 flex-col gap-3">
             <ExamSkillRadar series={series} tableOnly showMissingKanjiAsZero={!result?.chartConfig} chartConfig={result?.chartConfig} />
 
-            <section
-              aria-label={tr('Chẩn đoán năng lực tổng hợp')}
-              className="space-y-2.5 rounded-xl border border-rp-line bg-rp-bg-2/40 p-3.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={diag.gradedArchetype.tone} size="sm" icon={Sparkles}>
-                    {diag.gradedArchetype.label}
+            {isNonJlptCertResult ? (
+              <section
+                aria-label={tr('Chẩn đoán năng lực tổng hợp')}
+                className="space-y-2.5 rounded-xl border border-rp-line bg-rp-bg-2/40 p-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge tone={(graded?.percent ?? 0) >= 70 ? 'success' : (graded?.percent ?? 0) >= 50 ? 'info' : 'warning'} size="sm" icon={Sparkles}>
+                    {scope || tr('Đánh giá năng lực')}
                   </Badge>
-                  {diag.pacing && (
-                    <Badge tone={diag.pacing.tone} size="sm" icon={Clock}>
-                      {diag.pacing.label}
+                  {result.durationSeconds > 0 && (
+                    <Badge tone="neutral" size="sm" icon={Clock}>
+                      {formatDuration(result.durationSeconds, trf)}
                     </Badge>
                   )}
                 </div>
-                {diag.gradedArchetype.recommendUpgradeLevel && (
-                  <Button as={Link} to="/onboarding/" variant="secondary" size="sm" iconRight={ArrowRight}>
-                    {trf('Nâng mục tiêu lên {0}', { 0: diag.gradedArchetype.recommendUpgradeLevel })}
-                  </Button>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <p className="m-0 text-sm font-bold text-rp-text">{diag.gradedArchetype.title}</p>
-                {diag.partialNotice?.scopeSummary && (
-                  <p className="m-0 rounded-lg border border-rp-warning-line bg-rp-warning-bg/45 px-2.5 py-1.5 text-xs font-medium leading-5 text-rp-text">
-                    {diag.partialNotice.scopeSummary}
+                <div className="space-y-1.5">
+                  <p className="m-0 text-sm font-bold text-rp-text">
+                    {(graded?.percent ?? 0) >= 70
+                      ? trf('Nền tảng khá vững cho mục tiêu {0}', { 0: scope || formatJlptLevel(targetLevel) })
+                      : (graded?.percent ?? 0) >= 50
+                        ? trf('Đã có nền cơ bản cho {0}, cần rèn thêm thực hành', { 0: scope || formatJlptLevel(targetLevel) })
+                        : trf('Cần củng cố nền tảng trước khi thi {0}', { 0: scope || formatJlptLevel(targetLevel) })}
                   </p>
-                )}
-                <p className="m-0 text-xs leading-5 text-rp-text-2">{diag.gradedArchetype.summary}</p>
-                {diag.pacing && (
-                  <p className="m-0 text-xs leading-5 text-rp-text-2">{diag.pacing.detail}</p>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-rp-brand-border/80 bg-rp-brand-tint/40 p-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-rp-brand-strong">
-                  <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{tr('Điểm nghẽn cốt lõi (Phân tích chéo)')}: {diag.crossSkill.title}</span>
+                  <p className="m-0 text-xs leading-5 text-rp-text-2">
+                    {trf('Bạn đạt {0}/{1} câu ({2}%) qua các phần thi chuyên biệt của chứng chỉ. Hãy xem phân tích từng kỹ năng bên dưới để ưu tiên luyện tập đúng trọng tâm.', {
+                      0: graded?.correct ?? 0,
+                      1: graded?.evaluated ?? 0,
+                      2: Math.round(graded?.percent ?? 0),
+                    })}
+                  </p>
                 </div>
-                <p className="m-0 mt-1 text-xs leading-5 text-rp-text">{diag.crossSkill.diagnosis}</p>
-                <p className="m-0 mt-1 text-xs font-medium leading-5 text-rp-text-2">
-                  <strong className="text-rp-text">{tr('Hướng xử lý')}:</strong> {diag.crossSkill.actionPlan}
-                </p>
-              </div>
-            </section>
+              </section>
+            ) : (
+              <section
+                aria-label={tr('Chẩn đoán năng lực tổng hợp')}
+                className="space-y-2.5 rounded-xl border border-rp-line bg-rp-bg-2/40 p-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={diag.gradedArchetype.tone} size="sm" icon={Sparkles}>
+                      {diag.gradedArchetype.label}
+                    </Badge>
+                    {diag.pacing && (
+                      <Badge tone={diag.pacing.tone} size="sm" icon={Clock}>
+                        {diag.pacing.label}
+                      </Badge>
+                    )}
+                  </div>
+                  {diag.gradedArchetype.recommendUpgradeLevel && (
+                    <Button as={Link} to="/onboarding/" variant="secondary" size="sm" iconRight={ArrowRight}>
+                      {trf('Nâng mục tiêu lên {0}', { 0: diag.gradedArchetype.recommendUpgradeLevel })}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="m-0 text-sm font-bold text-rp-text">{diag.gradedArchetype.title}</p>
+                  {diag.partialNotice?.scopeSummary && (
+                    <p className="m-0 rounded-lg border border-rp-warning-line bg-rp-warning-bg/45 px-2.5 py-1.5 text-xs font-medium leading-5 text-rp-text">
+                      {diag.partialNotice.scopeSummary}
+                    </p>
+                  )}
+                  <p className="m-0 text-xs leading-5 text-rp-text-2">{diag.gradedArchetype.summary}</p>
+                  {diag.pacing && (
+                    <p className="m-0 text-xs leading-5 text-rp-text-2">{diag.pacing.detail}</p>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-rp-brand-border/80 bg-rp-brand-tint/40 p-3">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-rp-brand-strong">
+                    <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{tr('Điểm nghẽn cốt lõi (Phân tích chéo)')}: {diag.crossSkill.title}</span>
+                  </div>
+                  <p className="m-0 mt-1 text-xs leading-5 text-rp-text">{diag.crossSkill.diagnosis}</p>
+                  <p className="m-0 mt-1 text-xs font-medium leading-5 text-rp-text-2">
+                    <strong className="text-rp-text">{tr('Hướng xử lý')}:</strong> {diag.crossSkill.actionPlan}
+                  </p>
+                </div>
+              </section>
+            )}
           </div>
         </div>
       )}
-      <StudySuggestionList skillDiagnostics={diag.skillDiagnostics} />
+      <StudySuggestionList skillDiagnostics={isNonJlptCertResult ? nonJlptSkillDiagnostics : diag.skillDiagnostics} />
     </>
   );
 

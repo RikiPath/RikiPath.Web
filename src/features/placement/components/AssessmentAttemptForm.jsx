@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ExamWorkspace from '@/features/mock-test/components/ExamWorkspace.jsx';
 import OrderingAnswer from '@/features/mock-test/components/OrderingAnswer.jsx';
+import PlacementKanjiHandwritingQuestion from './PlacementKanjiHandwritingQuestion.jsx';
+import PlacementSpeakingQuestion from './PlacementSpeakingQuestion.jsx';
+import PlacementTtsAudioPlayer from './PlacementTtsAudioPlayer.jsx';
 import { Button, Modal, Radio, RichQuestionText } from '@/components/ui';
 import { savePlacementAnswers } from '@/features/placement/api/placementApi.js';
 import { useLocale } from '@/locales/locale.js';
 
+function isStructuredResponseValue(value) {
+  return Array.isArray(value) || (typeof value === 'object' && value !== null);
+}
+
 function placementAnswer(questionId, value) {
-  return Array.isArray(value) ? { questionId, response: value } : { questionId, selectedOptionId: value };
+  if (value === null || value === undefined) {
+    return { questionId, selectedOptionId: null, response: null };
+  }
+  return isStructuredResponseValue(value)
+    ? { questionId, response: value }
+    : { questionId, selectedOptionId: value };
 }
 
 /**
@@ -17,7 +29,7 @@ function placementAnswer(questionId, value) {
 export default function AssessmentAttemptForm({ attempt, pending, onSubmit, reportError, syncAttempt, title }) {
   const { tr, trf } = useLocale();
   const [answers, setAnswers] = useState(() => Object.fromEntries(attempt.questions
-    .filter(question => question.selectedOptionId != null || Array.isArray(question.response))
+    .filter(question => question.selectedOptionId != null || isStructuredResponseValue(question.response))
     .map(question => [question.questionId, question.selectedOptionId ?? question.response])));
   const savedQueue = useRef(Promise.resolve());
   const [saving, setSaving] = useState(false);
@@ -83,9 +95,19 @@ export default function AssessmentAttemptForm({ attempt, pending, onSubmit, repo
   const questions = [...attempt.questions].sort((a, b) => a.order - b.order);
   function isAnswered(question) {
     const value = answers[question.questionId];
-    return Array.isArray(value)
-      ? value.length > 0 && value.length === question.interactionData?.tokens?.length
-      : value != null;
+    if (Array.isArray(value)) {
+      return value.length > 0 && value.length === question.interactionData?.tokens?.length;
+    }
+    if (typeof value === 'object' && value !== null) {
+      if (question.questionType === 'KanjiHandwriting') {
+        return Boolean(String(value.recognizedChar || '').trim());
+      }
+      if (question.questionType === 'SpeakingPrompt') {
+        return Boolean(String(value.transcript || '').trim());
+      }
+      return true;
+    }
+    return value != null;
   }
   const answeredCount = questions.filter(isAnswered).length;
   const resolvedTitle = title
@@ -114,39 +136,62 @@ export default function AssessmentAttemptForm({ attempt, pending, onSubmit, repo
               value={answers[question.questionId]}
               onChange={(value) => choose(question.questionId, value)}
             />
+          ) : question.questionType === 'KanjiHandwriting' ? (
+            <PlacementKanjiHandwritingQuestion
+              question={question}
+              value={answers[question.questionId]}
+              onChange={(value) => choose(question.questionId, value)}
+              disabled={pending || seconds === 0}
+            />
+          ) : question.questionType === 'SpeakingPrompt' ? (
+            <PlacementSpeakingQuestion
+              question={question}
+              value={answers[question.questionId]}
+              onChange={(value) => choose(question.questionId, value)}
+              disabled={pending || seconds === 0}
+            />
           ) : (
-            <div className="grid gap-2">
-              {question.options.map((option, optionIndex) => {
-                const selected = answers[question.questionId] === option.optionId;
-                return (
-                  <div
-                    key={option.optionId}
-                    className={`rounded-xl border px-3.5 py-2.5 transition-colors ${
-                      selected
-                        ? 'border-rp-brand bg-rp-brand-tint/65'
-                        : 'border-rp-line bg-rp-surface hover:border-rp-brand-border hover:bg-rp-brand-tint/30'
-                    }`}
-                  >
-                    <Radio
-                      name={`question-${question.questionId}`}
-                      checked={selected}
-                      onChange={() => choose(question.questionId, option.optionId)}
-                      label={(
-                        <span className="min-w-0 whitespace-pre-wrap">
-                          <RichQuestionText text={option.content} />
-                          {option.imageUrl && (
-                            <img
-                              src={option.imageUrl}
-                              alt={trf('Hình đáp án {0}', { 0: optionIndex + 1 })}
-                              className="mt-1 max-h-48 max-w-full rounded-md"
-                            />
-                          )}
-                        </span>
-                      )}
-                    />
-                  </div>
-                );
-              })}
+            <div className="space-y-2.5">
+              {!question.audioUrl && question.interactionData?.audioScript && (
+                <PlacementTtsAudioPlayer
+                  audioScript={question.interactionData.audioScript}
+                  defaultRate={question.interactionData.audioRate}
+                  contextLabel={question.interactionData.contextLabel}
+                />
+              )}
+              <div className="grid gap-2">
+                {question.options.map((option, optionIndex) => {
+                  const selected = answers[question.questionId] === option.optionId;
+                  return (
+                    <div
+                      key={option.optionId}
+                      className={`rounded-xl border px-3.5 py-2.5 transition-colors ${
+                        selected
+                          ? 'border-rp-brand bg-rp-brand-tint/65'
+                          : 'border-rp-line bg-rp-surface hover:border-rp-brand-border hover:bg-rp-brand-tint/30'
+                      }`}
+                    >
+                      <Radio
+                        name={`question-${question.questionId}`}
+                        checked={selected}
+                        onChange={() => choose(question.questionId, option.optionId)}
+                        label={(
+                          <span className="min-w-0 whitespace-pre-wrap">
+                            <RichQuestionText text={option.content} />
+                            {option.imageUrl && (
+                              <img
+                                src={option.imageUrl}
+                                alt={trf('Hình đáp án {0}', { 0: optionIndex + 1 })}
+                                className="mt-1 max-h-48 max-w-full rounded-md"
+                              />
+                            )}
+                          </span>
+                        )}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )
         )}

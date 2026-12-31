@@ -91,6 +91,17 @@ export default function StandardAssessmentRoadmap() {
   if (!roadmap) return null;
 
   const { stages, totalLessons, completedLessons, currentStage } = overview;
+  const certName = (
+    roadmapAccess.profile?.targetCertificateTypeName
+    || roadmapAccess.setupState?.certificateTypeCode
+    || 'JLPT'
+  ).trim();
+  const certUpper = certName.toUpperCase();
+  const finalAction = certUpper === 'KANKEN'
+    ? { to: '/kanji/', label: 'Luyện viết & Hán tự Kanji' }
+    : certUpper === 'JSST'
+      ? { to: '/riki/speaking', label: 'Luyện nói JSST với AI' }
+      : { to: '/mock-tests/', label: 'Làm đề thi thử JLPT' };
   const nextStep = resolveNextStep(roadmap, overview);
   const focusStage = nextStep?.stage ?? currentStage;
   const focusIndex = focusStage ? stages.indexOf(focusStage) : -1;
@@ -152,7 +163,7 @@ export default function StandardAssessmentRoadmap() {
           <EmptyState
             variant="compact"
             illustration="book"
-            title={trf('Kho học liệu chưa có bài học JLPT {0} khả dụng.', { 0: roadmap.targetJlptLevelName || '' })}
+            title={trf('Kho học liệu chưa có bài học {0} {1} khả dụng.', { 0: certName, 1: roadmap.targetJlptLevelName || '' })}
             description={tr('Nội dung sẽ xuất hiện khi bài học được duyệt và công bố.')}
           />
         </Card>
@@ -175,9 +186,9 @@ export default function StandardAssessmentRoadmap() {
           currentKey={focusStage ? stageKey(focusStage) : null}
           goal={{
             reached: finished,
-            title: roadmap.targetJlptLevelName ? trf('JLPT {0}', { 0: roadmap.targetJlptLevelName }) : tr('Mục tiêu JLPT'),
+            title: roadmap.targetJlptLevelName ? `${certName} ${roadmap.targetJlptLevelName}` : trf('Mục tiêu {0}', { 0: certName }),
             lines: [totalLessons > 0 ? trf('{0} bài học', { 0: totalLessons }) : null],
-            action: { to: '/mock-tests/', label: 'Làm đề thi thử JLPT' },
+            action: finalAction,
           }}
         />
       )}
@@ -192,7 +203,7 @@ export default function StandardAssessmentRoadmap() {
               ? tr('Đã hoàn thành lộ trình')
               : focusIndex >= 0 ? trf('Đang ở chặng {0}', { 0: focusIndex + 1 }) : null}
             rows={[
-              { label: tr('Mục tiêu'), value: roadmap.targetJlptLevelName ? `JLPT ${roadmap.targetJlptLevelName}` : null },
+              { label: tr('Mục tiêu'), value: roadmap.targetJlptLevelName ? `${certName} ${roadmap.targetJlptLevelName}` : null },
               { label: tr('Lộ trình'), value: levelPath && levelPath !== roadmap.targetJlptLevelName ? levelPath : null },
               { label: tr('Số chặng'), value: stages.length || null },
               { label: tr('Nhịp học'), value: roadmap.dailyStudyMinutes > 0 ? trf('{0} phút/ngày', { 0: roadmap.dailyStudyMinutes }) : null },
