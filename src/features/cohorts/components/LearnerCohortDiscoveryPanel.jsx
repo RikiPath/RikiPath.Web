@@ -21,7 +21,7 @@ import {
 } from '@/features/cohorts/utils/cohortCardModel';
 import { parseBusinessDate } from '@/utils/dateTimeFormat.js';
 import { formatJlptLevel } from '@/utils/jlptLevel.js';
-import { COHORT_SKILL_FOCUS_OPTIONS } from '@/features/cohorts/utils/cohortSkillFocus.js';
+import { COHORT_SKILL_FOCUS_OPTIONS, normalizeCohortSkillFocus } from '@/features/cohorts/utils/cohortSkillFocus.js';
 import {
   captureMainScrollTop,
   captureNavigationOrigin,
@@ -89,8 +89,9 @@ export default function LearnerCohortDiscoveryPanel({
     ? String(initialMentorId || searchParams.get('mentorId'))
     : '';
   const rawUrlSkillFocus = String(searchParams.get('skillFocus') || '').trim();
-  const urlSkillFocus = COHORT_SKILL_FOCUS_OPTIONS.some((opt) => opt.value === rawUrlSkillFocus)
-    ? rawUrlSkillFocus
+  const normalizedUrlSkillFocus = rawUrlSkillFocus ? normalizeCohortSkillFocus(rawUrlSkillFocus) : '';
+  const urlSkillFocus = COHORT_SKILL_FOCUS_OPTIONS.some((opt) => opt.value === normalizedUrlSkillFocus)
+    ? normalizedUrlSkillFocus
     : '';
   const hasExplicitUrlFilter = Boolean(targetCohortId || urlMentorId || urlSkillFocus);
   const shouldRestoreOnMount = !hasExplicitUrlFilter && (navigationType === 'POP' || Boolean(location.state?.restoredFromDetail));

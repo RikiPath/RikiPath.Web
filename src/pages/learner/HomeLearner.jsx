@@ -261,9 +261,9 @@ function GroupLearningWidget({ className, certificateTypeName = 'JLPT' }) {
 
   const certUpper = String(certificateTypeName || 'JLPT').trim().toUpperCase();
   const cohortsHref = certUpper === 'KANKEN'
-    ? '/cohorts?skillFocus=Writing'
+    ? '/cohorts?skillFocus=Kanken'
     : certUpper === 'JSST'
-      ? '/cohorts?skillFocus=Speaking'
+      ? '/cohorts?skillFocus=JSST'
       : '/cohorts';
   const emptyDesc = certUpper === 'KANKEN'
     ? tr('Khám phá các lớp Luyện viết & Hán tự phù hợp mục tiêu Kanken để học trực tiếp cùng Giáo viên.')
